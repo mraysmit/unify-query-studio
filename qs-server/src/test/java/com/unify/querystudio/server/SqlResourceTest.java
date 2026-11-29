@@ -74,4 +74,22 @@ class SqlResourceTest {
                 .body("diagnostics[0].startColumn", equalTo(8))
                 .body("diagnostics[0].message", containsString("nope"));
     }
+
+    @Test
+    void sqlThatNoLongerValidatesStillOpensAsADesign_withTheDiagnostics() {
+        // A saved query whose field has since been dropped: the designer shows it and marks the field.
+        parse("SELECT \"Customers\".\"name\", \"Customers\".\"nope\" FROM \"Customers\"")
+                .statusCode(422)
+                .body("representable", equalTo(true))
+                .body("design.columns.field", contains("name", "nope"))
+                .body("diagnostics[0].message", containsString("nope"));
+    }
+
+    @Test
+    void sqlThatDoesNotParseHasNoDesign() {
+        parse("SELECT FROM WHERE")
+                .statusCode(422)
+                .body("design", nullValue())
+                .body("diagnostics[0].element", equalTo("sql"));
+    }
 }
