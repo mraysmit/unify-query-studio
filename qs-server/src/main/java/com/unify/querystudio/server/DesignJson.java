@@ -32,7 +32,7 @@ public record DesignJson(List<SourceJson> sources, List<JoinJson> joins, List<Co
     }
 
     /**
-     * A grid column: a field of a table ({@code "*"} for all fields), or an expression in Access syntax.
+     * A grid column: a field of a table ({@code "*"} for all fields), or an expression in standard SQL.
      * {@code total} is GROUP_BY (default), WHERE, EXPRESSION, SUM, AVG, MIN, MAX, COUNT, STDEV or VAR;
      * {@code sort} is ASC or DESC.
      */
