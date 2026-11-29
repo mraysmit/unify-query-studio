@@ -159,10 +159,9 @@ The panel below the grid has the prototype's two tabs, *SQL* and *Results*; unli
 
 **SQL tab**
 
-- Shows the query's SQL with line numbers and syntax colouring, updated as the design changes.
-- The user can edit it. Leaving the editor or pressing Ctrl+Enter applies the edit: the canvas and grid are rebuilt from the SQL.
+- Shows the complete SQL for the connected database, the SQL Query Studio hands on, with line numbers and syntax colouring, updated as the design changes. It is written from Calcite's plan, so it may differ in form from the design while meaning the same (for example Unique Values written as `GROUP BY`, or a saved query used as a source written out in full).
+- The user can edit it. Clicking the SQL opens the editor on the standard SQL the design is saved as (decided 2026-11-29). Leaving the editor or pressing Ctrl+Enter applies the edit: the canvas and grid are rebuilt from the SQL.
 - SQL the designer cannot show (a UNION, a non-equality join, a subquery in FROM it cannot place) switches the query to SQL-only. The canvas and grid are replaced by a notice in Access's words, for example "Query Studio can't represent the join expression … in Design view". The query still runs and saves.
-- A *Sent to database* toggle shows the SQL as generated for the connected database, read-only, for users who need to see exactly what runs.
 - Actions: *Copy SQL* and *Export* (downloads a `.sql` file).
 
 **Results tab**
@@ -246,3 +245,75 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 - Unique Records (`DISTINCTROW`) is not available at first.
 - First and Last are left out of the Total row, because Access documents their result as arbitrary and no target database reproduces its row order.
 - Only select queries are in scope. Make Table, Append, Update, Delete and Crosstab are not.
+
+## Behaviour checklist
+
+Each behaviour below has an end-to-end test that drives the page in a real browser (Chromium, through Playwright), signed in as a user would. The checklist is phase 4's gate; with PostgreSQL added, it is part of the definition of done. Test names start with the item's code, in the classes named in each heading (`qs-server/src/test/java/com/unify/querystudio/server/ui/`).
+
+**Connecting and the table list** (`ConnectingTest`)
+
+- C1. The start card lists only the connections the user may use, with name and database type.
+- C2. Picking a connection fills the sidebar and opens a new query with the Add Tables pane.
+- C3. The last connection used opens automatically on the next visit.
+- C4. *Change connection* returns to the start card.
+- C5. *Find a table* filters the table list as the user types.
+- C6. A table on the canvas shows ✓ in the list; one that is not shows +.
+
+**Relationships canvas** (`CanvasTest`)
+
+- V1. A card shows `*` and each field, with a key on primary-key fields, a type badge, and the declared type on hover.
+- V2. Adding a table already on the canvas adds a second copy named `Customers_1`.
+- V3. Foreign keys draw inner join lines when a source is added.
+- V4. × removes a source with its grid columns and joins.
+- V5. Dragging a field onto another source's field joins them; the source dragged from is the left side.
+- V6. Join Properties offers Access's three options word for word; an outer join shows an arrow and its label. *Remove join* deletes the line, and so does Delete on a selected line.
+- V7. A join between fields of different types is marked, with "Type mismatch in expression."
+- V8. Ambiguous outer joins are reported in Access's words on the source where they meet.
+- V9. Arrow keys on a focused card header move the card 10 px.
+- V10. The Add Tables pane has Tables, Queries and All tabs, and adds several sources at once.
+- V11. A saved query is added to the canvas as a source.
+- V12. Shift-clicking a field and then a field of another source joins them.
+
+**Query design grid and properties** (`GridTest`)
+
+- G1. Double-clicking a field adds a grid column, marks the field on its card, and updates the SQL.
+- G2. Enter on a focused field adds it.
+- G3. ‹ and › move a column; × removes it.
+- G4. *Totals* adds the Total row set to Group By; Sum, Avg, StDev and Var are offered only for number fields.
+- G5. Choosing Where clears Show; ticking Show on a Where column is refused in Access's words.
+- G6. Criteria on one row are ANDed; rows are ORed.
+- G7. *Insert row* adds a criteria row above the selected one; *Delete row* removes it.
+- G8. An invalid cell is outlined, marked invalid for screen readers, and shows the message on hover.
+- G9. Typing `Name: expression` into the empty column adds a calculated field with that alias.
+- G10. The `Table.*` column has no Sort, Total or Criteria.
+- G11. Unique Values and Top Values change the SQL.
+- G12. *Parameters* lists each `:name` with the type the criteria give it.
+- G13. F4 opens and closes the property sheet; Output All Fields changes the SQL; Unique Records is shown disabled.
+- G14. Delete removes the selected grid column.
+- G15. *+ Add field* picks a source and field in a dialog.
+
+**Output panel** (`OutputTest`)
+
+- S1. The SQL tab shows the complete SQL with line numbers, updated as the design changes.
+- S2. Edited SQL, applied with Ctrl+Enter, rebuilds the canvas and grid.
+- S3. SQL the designer cannot show switches the query to SQL only; it still runs.
+- S4. *Copy SQL* puts the complete SQL on the clipboard.
+- S5. *Export* downloads the SQL as a `.sql` file.
+- R1. *Run query* shows a results table with a row-number column and numbers right-aligned, and the status line gives the row count.
+- R2. More than 100 rows shows `100+` and says the preview holds the first 100.
+- R3. Parameters are asked for on Run; a wrong value is refused with the parameter named; values are offered again in the same session.
+- R4. A design error is shown in place of results.
+- R5. Any change to the design clears the results and says the query changed.
+- R6. Ctrl+Enter runs the query.
+
+**Saving and opening queries** (`SavingTest`)
+
+- Q1. The first save asks for a name; the query is then listed and highlighted.
+- Q2. Opening a saved query restores its design and card positions.
+- Q3. Unsaved changes ask before a new query, with *Cancel*, *Discard & continue* and *Save & continue*.
+- Q4. If a newer version was saved elsewhere, Save offers to open it or save a copy; nothing is overwritten.
+- Q5. A field that changed in the database since the query was saved is marked when it opens, with the reason.
+- Q6. The Description property is saved with the query.
+- Q7. Ctrl+S saves a new version of an open query; *History* lists the versions.
+
+**Not yet in the checklist:** the Zoom box (Shift+F2), F6 between panes, dragging grid columns, dragging a card header's selection onto the grid, sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
