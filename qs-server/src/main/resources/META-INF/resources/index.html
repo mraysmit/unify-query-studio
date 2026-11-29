@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Query Studio</title>
+<style>
+:root{font-family:Inter,"Segoe UI",Arial,sans-serif;color:#253047;background:#f4f5f9;font-size:16px;--accent:#6354c7;--line:#e4e7ee;--muted:#738095;--ink:#20293e;--teal:#137b70;--rail:#192239}*{box-sizing:border-box}body{margin:0}button,input,select{font:inherit}button{cursor:pointer}button:disabled{cursor:not-allowed;opacity:.45}button,input,select{outline-offset:3px}button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:2px solid #8474ef}button{border:0;background:none;color:inherit}input,select{min-width:0}select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8'%3E%3Cpath d='m2 2 4 4 4-4' fill='none' stroke='%23738095' stroke-width='1.5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 9px center;padding-right:28px!important}svg{vertical-align:middle;flex:none}.icon{width:19px;height:19px;stroke:currentColor;fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}.app{min-height:100vh;display:grid;grid-template-columns:228px minmax(0,1fr)}.sidebar{background:var(--rail);color:#c4cbdc;display:flex;flex-direction:column;padding:30px 18px 20px;gap:26px}.brand{display:flex;align-items:center;gap:11px;padding:0 8px;font-size:20px;letter-spacing:-.6px;font-weight:650;color:white}.brand-mark{display:grid;place-items:center;width:35px;height:35px;background:#a89aec;color:#192239;border-radius:9px}.brand-mark .icon{width:23px;height:23px}.workspace-tag{margin:10px 8px 0;color:#8d99b2;font-size:12px;letter-spacing:1.4px;text-transform:uppercase}.source{padding:13px;border:1px solid #394159;border-radius:9px;display:flex;gap:10px;align-items:center;background:#202b42}.source strong{font-size:14px;color:#e7eaf3;display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;max-width:138px}.source small{font-size:12px;display:block;color:#96a4bb;margin-top:5px}.source .icon{color:#a698ea}.sidebar-heading{display:flex;justify-content:space-between;align-items:center;padding:0 7px;margin-bottom:12px;font-size:12px;letter-spacing:1.2px;font-weight:600;color:#8f9bb4;text-transform:uppercase}.counter{letter-spacing:0;font-size:11px;background:#313c54;padding:2px 6px;border-radius:4px}.search{display:flex;align-items:center;border:1px solid #3a445e;border-radius:6px;padding:8px 10px;margin-bottom:10px;gap:7px;color:#8490aa}.search input{width:100%;background:none;border:0;color:white;font-size:14px;outline:none}.search input::placeholder{color:#98a3b9}.catalog-table{width:100%;display:flex;text-align:left;align-items:center;gap:10px;padding:11px 9px;border-radius:6px;font-size:14px;margin:2px 0}.catalog-table:hover{background:#303951;color:white}.catalog-table.added{color:#e9e7ff}.catalog-table .icon{color:#9c91db;width:17px;height:17px}.catalog-table small{margin-left:auto;color:#92a0b9;font-size:12px}.catalog-table .plus{font-size:19px;color:#a9b5cc;margin-left:3px}.saved-query{font-size:14px;width:100%;text-align:left;padding:10px 9px;border-radius:6px;display:flex;align-items:center;gap:9px;color:#b6bfd3;line-height:1.3}.saved-query.active{background:#363451;color:#d9d2ff}.saved-query:hover{background:#303951}.saved-query .icon{width:16px;height:16px}.sidebar-bottom{margin-top:auto;border-top:1px solid #344057;padding-top:17px}.sidebar-bottom button{display:flex;gap:9px;font-size:14px;padding:9px;color:#c7cee0;align-items:center}.local-label{display:flex;gap:7px;align-items:center;font-size:12px;color:#8f9db6;margin:12px 9px 0}.local-label span{height:6px;width:6px;background:#75b3a6;border-radius:50%}.main{min-width:0;display:flex;flex-direction:column}.topbar{min-height:92px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;gap:16px;padding:18px 30px}.breadcrumb{color:#8992a5;font-size:12px;margin-bottom:7px}.breadcrumb span{color:#c0c5cf;padding:0 7px}.title-line{display:flex;align-items:center;gap:10px}.title-line h1{font-size:23px;letter-spacing:-.7px;margin:0;font-weight:650;line-height:1.3}.query-title{max-width:390px;min-width:80px;border-bottom:1px dashed transparent;cursor:text}.query-title:focus{outline:none;border-color:#afa7dc}.badge{padding:4px 7px;border:1px solid #e0dbf4;color:#7866ad;background:#f7f4fd;font-size:11px;border-radius:4px;letter-spacing:.4px}.top-actions{display:flex;gap:9px;align-items:center}.btn{display:inline-flex;align-items:center;justify-content:center;gap:7px;min-height:36px;padding:8px 13px;border-radius:6px;border:1px solid #dce0e9;background:white;font-size:14px;font-weight:500;white-space:nowrap}.btn:hover{background:#f6f6fb;border-color:#b8b5d3}.btn.primary{background:var(--accent);color:white;border-color:var(--accent);box-shadow:0 2px 3px #33286713}.btn.primary:hover{background:#5143ad}.btn.run{background:var(--teal);border-color:var(--teal);color:#fff;padding:9px 18px}.btn.run:hover{background:#0b675e}.btn .icon{width:16px;height:16px}.icon-button{width:28px;height:28px;display:inline-grid;place-items:center;border-radius:4px;color:#8590a3}.icon-button:hover{background:#edf0f7;color:#4c4480}.icon-button .icon{width:15px;height:15px}.toolbar{min-height:59px;display:flex;align-items:center;gap:13px;border-bottom:1px solid var(--line);background:white;padding:9px 30px;flex-wrap:wrap}.tool{display:inline-flex;align-items:center;gap:7px;font-size:14px;min-height:32px;padding:6px 8px;border-radius:5px;color:#657087}.tool:hover,.tool.on{background:#f1eefa;color:var(--accent)}.tool .icon{width:17px;height:17px}.divider{height:23px;width:1px;background:var(--line);margin:0 3px}.dialect{margin-left:auto;display:flex;align-items:center;gap:8px;color:#7a8598;font-size:12px}.dialect select{border:1px solid #dfe3eb;border-radius:5px;padding:6px 28px 6px 9px;color:#4b586e;background-color:white;font-size:13px}.content{padding:24px 28px 0;min-width:0;flex:1;display:flex;flex-direction:column;gap:18px}.section-label{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:11px}.section-label h2{font-weight:600;font-size:14px;margin:0;color:#3f4c64}.section-label small{color:#929aab;font-size:12px;display:flex;gap:5px;align-items:center}.section-label small .icon{width:14px;height:14px}.canvas-viewport{height:292px;border:1px solid #dfe3ed;border-radius:9px;background-color:#fbfcfe;background-image:radial-gradient(#d9dfeb .85px,transparent .85px);background-size:18px 18px;overflow:auto;position:relative;isolation:isolate}.canvas{position:relative;min-width:100%;min-height:100%}.connections{position:absolute;inset:0;overflow:visible;z-index:0;pointer-events:none}.join-path{stroke:#a49bcf;stroke-width:2;fill:none}.join-hit{stroke:transparent;stroke-width:18;fill:none;pointer-events:stroke;cursor:pointer}.join-label{cursor:pointer;pointer-events:auto}.join-label rect{fill:#fff;stroke:#dcd6f0}.join-label text{fill:#7866ad;font-size:10px;font-weight:600;letter-spacing:.4px}.table-card{position:absolute;width:226px;border:1px solid #d8ddec;border-radius:8px;background:white;box-shadow:0 4px 12px #2838570b;user-select:none;z-index:1;overflow:hidden}.table-head{height:42px;background:#f1eefb;border-bottom:1px solid #e5def3;display:flex;gap:8px;align-items:center;padding:8px 9px 8px 12px;color:#6b58b4;cursor:grab;touch-action:none}.table-head:active{cursor:grabbing}.table-head strong{font-size:14px;color:#3f365e}.table-head .icon{width:16px;height:16px}.table-head .icon-button{margin-left:auto}.table-head.blue{background:#edf3fd;color:#547db9;border-color:#dfe8f7}.table-head.teal{background:#eaf5f2;color:#418e7f;border-color:#d9ebe6}.table-head.amber{background:#fcf3e5;color:#ae803d;border-color:#f1e5d3}.table-field{height:30px;display:flex;align-items:center;padding:0 12px;gap:8px;font-size:13px;cursor:crosshair;border-bottom:1px solid #f3f4f8;position:relative}.table-field:last-child{border-bottom:none}.table-field:hover{background:#f2f0fb}.table-field.selected{background:#f9f8ff}.field-key{width:13px;font-size:10px;color:#b3bbcc;display:inline-flex;justify-content:center}.field-key .icon{width:12px;height:12px;color:#9e80b9}.table-field .datatype{margin-left:auto;color:#a1aabd;font-size:10px;text-transform:uppercase;letter-spacing:.3px}.table-field .selected-dot{width:5px;height:5px;border-radius:50%;background:#8976ce;position:absolute;right:3px}.table-field.join-source{background:#ddd6fc;box-shadow:inset 0 0 0 2px #8c79d4}.canvas-hint{position:absolute;right:30px;top:48px;max-width:180px;color:#9aa3b6;font-size:12px;line-height:1.7;pointer-events:none}.canvas-hint strong{display:block;color:#8b95aa;font-size:13px;font-weight:500;margin-bottom:7px}.canvas-footer{display:flex;align-items:center;justify-content:space-between;padding:8px 2px 0;font-size:12px;color:#8a94a7}.canvas-footer .legend{display:flex;gap:12px}.canvas-footer .legend span{display:flex;align-items:center;gap:5px}.join-line{width:19px;height:1px;background:#a69bcc}.canvas-action{font-size:12px;color:#6d5caa;padding:0}.field-panel{background:white;border:1px solid #e0e4ed;border-radius:8px;overflow:hidden}.field-panel-top{padding:11px 15px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:9px}.field-panel-top h2{font-size:14px;font-weight:600;margin:0}.subtle-badge{font-size:11px;background:#f1f2f8;color:#808b9f;padding:3px 6px;border-radius:4px}.field-panel-top .hint{font-size:12px;color:#929bad;margin-left:auto}.grid-scroll{overflow:auto}.design-grid{display:grid;min-width:100%;width:max-content;grid-template-columns:102px;position:relative}.grid-labels{position:sticky;left:0;background:#fafbfe;z-index:2;border-right:1px solid var(--line);box-shadow:2px 0 5px #22222a03}.grid-label,.grid-cell{height:35px;display:flex;align-items:center;border-bottom:1px solid #edf0f5}.grid-label{font-size:12px;color:#79859a;padding:0 13px}.grid-label:first-child{height:39px;color:#4d5a72;font-weight:600}.grid-label:last-child,.grid-cell:last-child{border-bottom:0}.grid-column{width:174px;border-right:1px solid var(--line)}.grid-column .grid-cell{padding:0 8px;position:relative;gap:3px}.grid-column .grid-cell:first-child{height:39px;background:#fdfdff}.grid-cell input:not([type=checkbox]),.grid-cell select{border:0;background-color:transparent;width:100%;height:27px;font-size:12px;color:#47536a;padding:3px 5px;border-radius:3px}.grid-cell input:focus,.grid-cell select:focus{background-color:#f3f0ff;outline:1px solid #b8a7ec;outline-offset:0}.grid-cell input::placeholder{color:#b2b9c7}.grid-cell select{background-position:right 4px center}.grid-cell .table-value{font-size:12px;color:#8b94a8;padding-left:5px}.grid-cell input[type=checkbox]{accent-color:var(--accent);width:14px;height:14px;margin-left:5px;cursor:pointer}.column-name{font-size:12px;font-weight:600;color:#4c426a;max-width:114px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding-left:5px}.column-controls{display:flex;margin-left:auto;gap:0}.column-controls button{width:17px;height:23px;color:#a4adbe;font-size:13px;border-radius:3px;line-height:1}.column-controls button:hover{background:#eeeafa;color:#6d58b3}.grid-add{width:106px;display:flex;align-items:flex-start;justify-content:center;padding-top:8px;background:#fdfdff}.grid-add button{font-size:12px;color:#8b83aa;padding:5px}.criteria-cell:focus-within{z-index:3}.criteria-error{outline:1px solid #cf6371!important;background:#fff3f4!important}.panel-footnote{padding:8px 13px;background:#fcfcfe;font-size:11px;color:#939daf;border-top:1px solid var(--line);display:flex;align-items:center;gap:5px}.panel-footnote .icon{width:13px;height:13px}.output-panel{border:1px solid #e0e4ed;background:white;border-radius:8px;overflow:hidden;min-height:242px;flex:1;display:flex;flex-direction:column}.output-bar{display:flex;justify-content:space-between;align-items:center;min-height:46px;border-bottom:1px solid var(--line);padding:0 15px;gap:15px}.tabs{display:flex;gap:23px;align-self:stretch}.tab{display:flex;align-items:center;gap:7px;border-bottom:2px solid transparent;font-size:13px;color:#8b94a7;padding:12px 0 10px}.tab.active{border-bottom-color:var(--accent);color:#6350a6;font-weight:600}.tab .icon{width:15px;height:15px}.tab small{font-size:10px;padding:2px 5px;background:#f0edf9;border-radius:4px;color:#8c7cb6}.output-actions{display:flex;align-items:center;gap:11px;color:#9aa3b3;font-size:11px}.output-actions button{font-size:12px;color:#7d879b;display:flex;align-items:center;gap:5px;padding:5px}.output-actions .icon{width:13px;height:13px}.output-content{flex:1;max-height:320px;overflow:auto;min-height:187px}.sql-wrap{display:flex;padding:18px 0 20px;background:#fff;min-height:187px}.line-numbers{min-width:48px;text-align:right;padding-right:16px;color:#bdc3d1;white-space:pre;font:12px/1.85 Consolas,"Courier New",monospace;user-select:none}.sql-code{margin:0;white-space:pre;font:12px/1.85 Consolas,"Courier New",monospace;color:#4f5b73;padding-right:24px}.sql-keyword{color:#8c57b8;font-weight:600}.sql-string{color:#3a9479}.sql-number{color:#b77e44}.result-table{border-collapse:collapse;width:100%;font-size:12px;white-space:nowrap}.result-table th{position:sticky;top:0;background:#f8f9fd;text-align:left;font-weight:600;color:#636e84;border-bottom:1px solid #e1e5ee;padding:11px 17px;z-index:1}.result-table td{padding:9px 17px;border-bottom:1px solid #edf0f5;color:#59657a}.result-table tbody tr:hover{background:#f8f6ff}.result-table .row-index{width:40px;text-align:right;color:#a8b1c2;padding-right:12px}.result-table .num{text-align:right;font-variant-numeric:tabular-nums}.null-value{font-style:italic;font-size:11px;color:#adb5c4}.empty-state{padding:35px;display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;gap:10px;color:#8c98ad;font-size:13px;min-height:180px}.empty-state .icon{width:28px;height:28px;color:#b5abd7}.empty-state strong{color:#626d83;font-size:14px;font-weight:500}.error-state{color:#b55263;background:#fff8f9}.output-bottom{display:flex;justify-content:space-between;align-items:center;font-size:11px;padding:8px 14px;background:#fcfcfe;border-top:1px solid var(--line);color:#99a2b4}.output-bottom span:first-child{display:flex;gap:6px;align-items:center}.output-bottom .icon{width:12px;height:12px;color:#65a591}.statusbar{padding:13px 29px;display:flex;justify-content:space-between;font-size:11px;color:#9ba4b5;gap:10px}.statusbar kbd{font:10px "Segoe UI",sans-serif;border:1px solid #dcdfe8;border-bottom-width:2px;border-radius:3px;padding:1px 4px;background:#fafbfe;color:#8a94a7}.statusbar span{display:flex;gap:6px;align-items:center}.statusbar .icon{width:12px;height:12px}.loader{position:fixed;inset:0;background:#f3f4fa;z-index:50;display:grid;place-items:center;padding:20px}.loader[hidden]{display:none}.load-card{max-width:530px;width:100%;background:#fff;border:1px solid #e3e2ef;border-radius:16px;padding:42px;box-shadow:0 22px 80px #21134012}.load-card .brand{color:#253047;padding:0}.load-card h2{font-size:26px;letter-spacing:-.8px;margin:32px 0 12px}.load-card p{font-size:14px;color:#7b8498;line-height:1.8;margin:0 0 23px}.load-card .btn{width:100%;min-height:43px}.load-card .load-note{font-size:12px;margin:18px 0 0;color:#9a9fb0}.load-card code{font-size:12px;color:#776997;background:#f4f1fa;padding:2px 5px;border-radius:4px}.loader-error{font-size:13px;color:#b14e60;margin:14px 0 0;line-height:1.6}.toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%) translateY(15px);background:#28334b;color:#fff;font-size:13px;padding:12px 20px;border-radius:8px;box-shadow:0 6px 25px #22324b28;opacity:0;pointer-events:none;transition:.2s;z-index:80;max-width:90vw}.toast.visible{opacity:1;transform:translateX(-50%) translateY(0)}dialog{border:1px solid #dce0eb;border-radius:12px;padding:0;max-width:510px;width:calc(100% - 32px);color:var(--ink);box-shadow:0 25px 90px #14213730}dialog::backdrop{background:#1b254957;backdrop-filter:blur(3px)}.dialog-head{padding:23px 25px 15px;display:flex;align-items:center;justify-content:space-between}.dialog-head h2{font-size:19px;letter-spacing:-.4px;margin:0}.dialog-body{padding:0 25px 24px;font-size:14px;color:#748098;line-height:1.7}.dialog-body p{margin:0 0 17px}.dialog-foot{padding:15px 25px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:9px;background:#fcfcfe}.dialog-foot .danger{color:#b35264;margin-right:auto}.form-row{display:flex;gap:13px;margin-bottom:15px}.form-row label{flex:1;display:flex;flex-direction:column;gap:5px;font-size:12px;color:#7a879e}.form-row select{border:1px solid #dce1eb;border-radius:5px;padding:8px 9px;background-color:white;font-size:13px;color:#47546a;width:100%}.radio-option{display:flex;align-items:flex-start;gap:10px;padding:12px;border:1px solid #e1e5ee;border-radius:7px;margin:9px 0;cursor:pointer}.radio-option:has(input:checked){background:#f7f4ff;border-color:#b6a9df}.radio-option input{margin-top:5px;accent-color:var(--accent)}.radio-option strong{display:block;color:#49536c;font-size:13px;font-weight:600}.radio-option small{font-size:12px;color:#8b96a9}.add-list{display:flex;flex-direction:column;gap:7px}.add-list button{border:1px solid #e1e5ee;border-radius:6px;display:flex;align-items:center;gap:10px;text-align:left;padding:12px}.add-list button:hover{background:#f7f4fe;border-color:#c6bde2}.add-list button strong{font-size:14px;display:block;font-weight:500}.add-list button small{font-size:12px;color:#8e99ad}.add-list button .icon{color:#9887c5}.help-list{margin:0;padding-left:19px}.help-list li{margin:10px 0}.help-list strong{color:#5a647c}.help-sample{font:12px Consolas,monospace;background:#f7f6fb;color:#78668d;padding:11px 13px;border-radius:6px;line-height:1.9}.mobile-label{display:none}.totals-row[hidden]{display:none!important}[hidden]{display:none!important}
+@media(min-width:1550px){.canvas-hint{right:65px;max-width:240px}.content{padding:28px 36px 0}.canvas-viewport{height:318px}.topbar,.toolbar{padding-left:36px;padding-right:36px}.grid-column{width:195px}.grid-cell input:not([type=checkbox]),.grid-cell select{font-size:13px}.column-name{font-size:13px;max-width:132px}.table-card{width:240px}.table-field{font-size:14px;height:32px}.table-head{height:44px}}
+@media(max-width:1120px){.app{grid-template-columns:195px minmax(0,1fr)}.sidebar{padding:26px 12px 18px}.brand{font-size:18px}.source strong{max-width:115px}.topbar{padding:18px 21px}.content{padding:20px 20px 0}.toolbar{padding:9px 20px;gap:6px}.top-actions .optional-label{display:none}.canvas-hint{display:none}.title-line h1{font-size:21px}.dialect label{display:none}.field-panel-top .hint{display:none}}
+.table-field,.grid-label,.column-name,.grid-cell input:not([type=checkbox]),.grid-cell select,.grid-cell .table-value,.result-table{font-size:14px}.sql-code{font-size:14px;line-height:1.75}.line-numbers{font-size:14px;line-height:1.75}.tab,.dialog-body .form-row label,.dialog-body .form-row select{font-size:14px}.output-bottom{margin-top:auto}.load-card p,.dialog-body{font-size:16px}.grid-column .grid-cell{padding-left:6px;padding-right:6px}.column-name{max-width:112px}.grid-cell .table-value{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.source strong{max-width:100%}.source>div{min-width:0}.column-controls button{font-size:15px}.table-field .datatype{font-size:11px}.panel-footnote{line-height:1.6}.grid-add button,.output-actions button{font-size:14px}.badge{font-size:12px}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+.source{position:relative}.source .refresh{margin-left:auto;color:#a9b5cc}.source .refresh:hover{background:#303951;color:#fff}
+.sidebar-empty{font-size:12px;color:#a3aec2;padding:6px 9px}
+.saved-query{padding:0;gap:0}.saved-query .open-query{flex:1;display:flex;align-items:center;gap:9px;padding:10px 9px;text-align:left;min-width:0}.saved-query .open-query span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.saved-query .add-source{color:#a9b5cc;margin-right:4px}.saved-query .add-source:hover{background:#3d4763;color:#fff}
+.sidebar-bottom button{width:100%}
+.connection-list{display:flex;flex-direction:column;gap:9px}.connection{display:flex;align-items:center;gap:12px;text-align:left;border:1px solid #dcdfe9;border-radius:9px;padding:14px}.connection:hover{background:#f7f4fe;border-color:#c6bde2}.connection strong{display:block;font-size:15px}.connection small{color:#5f6b80;font-size:12px}.connection .icon{color:#6354c7}
+.dialect span:first-child{color:#5f6b80}.top-values select{border:1px solid #dfe3eb;border-radius:5px;padding:4px 26px 4px 8px;background-color:#fff;font-size:13px;color:#3f4c64}.param-mark{font:600 13px Consolas,monospace}.tool.small{min-height:28px;font-size:13px;padding:4px 8px}
+.notice{display:flex;gap:9px;align-items:flex-start;border:1px solid #d9d3f2;background:#f7f5ff;color:#3f365e;border-radius:8px;padding:12px 15px;font-size:14px;line-height:1.5}.notice.warn{border-color:#efd9b3;background:#fff8ec;color:#6b4a12}.notice .icon{width:17px;height:17px;margin-top:2px}
+.table-card.error{border-color:#cf6371;box-shadow:0 0 0 2px #f6cdd3}.table-card.error .table-head{background:#fff0f2;color:#a63d4f}.table-card.drift{border-color:#e2b25e;box-shadow:0 0 0 2px #f8e3bd}.table-head .kind{font-size:11px;color:#6b7590}
+.connections circle{fill:#a49bcf}.join-arrow{fill:#7d6fc0}.join.selected .join-path{stroke:#6354c7;stroke-width:3}.join.selected .join-label rect{stroke:#6354c7}.join.error .join-path{stroke:#cf6371;stroke-dasharray:5 4}.join.error .join-label rect{stroke:#cf6371}.join.error .join-label text{fill:#a63d4f}
+.grid-column.selected .grid-cell.head{background:#efeafd}.grid-column.drift{background:#fff8ec}.grid-column.blank .grid-cell.head{background:#fdfdff}.grid-column.blank input::placeholder{color:#8a93a6}.grid-cell input:disabled,.grid-cell select:disabled{opacity:.5;cursor:not-allowed}
+.sql-notice{margin:12px 15px 0;padding:10px 12px;border-radius:6px;background:#fff3f4;color:#9c3446;font-size:13px;line-height:1.6;display:flex;gap:8px;align-items:flex-start}.sql-notice[hidden]{display:none}.sql-code{cursor:text;flex:1;min-height:150px}.sql-code:hover{background:#fbfaff}.sql-comment{color:#6f7a8e;font-style:italic}.sql-param{color:#b2367a;font-weight:600}
+#sqlEditor{flex:1;margin:0 16px 0 0;min-height:180px;font:14px/1.75 Consolas,"Courier New",monospace;color:#2f3a52;border:1px solid #b8a7ec;border-radius:6px;padding:8px 10px;resize:vertical;outline:none}
+.property-sheet{position:fixed;top:0;right:0;bottom:0;width:320px;background:#fff;border-left:1px solid var(--line);box-shadow:-12px 0 40px #1a213a1a;padding:22px;z-index:40;display:flex;flex-direction:column;gap:16px;overflow:auto}.sheet-head{display:flex;justify-content:space-between;align-items:center}.sheet-head h2{font-size:17px;margin:0}
+.prop{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#3f4c64;font-weight:600}.prop textarea,.prop input:not([type=checkbox]){font:inherit;font-weight:400;border:1px solid #d5dae5;border-radius:6px;padding:8px 9px;color:#2f3a52}.prop.check{display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:start}.prop.check small{grid-column:2;font-weight:400;color:#5f6b80;font-size:12px}.prop.check input{margin-top:3px;accent-color:var(--accent)}.prop input:disabled{opacity:.6}
+.pick-tabs{display:flex;gap:6px;margin-bottom:12px}.pick-tabs button{padding:6px 12px;border-radius:5px;color:#4b586e;font-size:14px}.pick-tabs button[aria-selected=true]{background:#f1eefa;color:#4c3d9a;font-weight:600}.search.light{border-color:#dce1eb;color:#6b7590}.search.light input{color:#2f3a52}.search.light input::placeholder{color:#7b8498}
+.pick-list{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow:auto}.pick{display:flex;align-items:center;gap:10px;border:1px solid #e1e5ee;border-radius:6px;padding:10px 12px;color:#2f3a52;cursor:pointer}.pick:has(input:checked){background:#f7f4ff;border-color:#b6a9df}.pick small{margin-left:auto;color:#6b7590}.pick .icon{color:#8473c2}.pick input{accent-color:var(--accent)}
+.form-row b{font-weight:600;color:#2f3a52;font-size:14px}.param-row{display:flex;flex-direction:column;gap:5px;margin-bottom:12px;color:#2f3a52;font-weight:600}.param-row small{font-weight:400;color:#5f6b80}.param-row input{font:inherit;font-weight:400;border:1px solid #d5dae5;border-radius:6px;padding:8px 9px}
+.version{width:100%}.dialog-body .result-table th,.dialog-body .result-table td{padding:7px 10px}
+.grid-label{color:#5f6b80}.canvas-footer,.section-label small,.statusbar,.output-bottom,.panel-footnote{color:#5f6b80}.sidebar-heading{color:#a7b1c6}.table-field .datatype{color:#6f7a8e}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-table" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M9 9v11M3 14h18"/></symbol>
+<symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></symbol>
+<symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="m8 5 11 7-11 7Z" fill="currentColor" stroke="none"/></symbol>
+<symbol id="i-save" viewBox="0 0 24 24"><path d="M4 3h13l4 4v14H3V3ZM7 3v7h10V3M7 21v-7h10v7"/></symbol>
+<symbol id="i-code" viewBox="0 0 24 24"><path d="m7 7-5 5 5 5m10-10 5 5-5 5M14 4l-4 16"/></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><path d="m10 14 4-4m-6 5-2 2a4 4 0 0 1-5-5l4-4a4 4 0 0 1 6 0m2 1 2-2a4 4 0 0 1 5 5l-4 4a4 4 0 0 1-6 0" transform="translate(1 -1)"/></symbol>
+<symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m16 16 5 5"/></symbol>
+<symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="9" r="5"/><path d="m12 13 8 8m-3-3 3-3m-6 0 3-3"/></symbol>
+<symbol id="i-query" viewBox="0 0 24 24"><path d="M5 3h10l4 4v14H5ZM14 3v5h5M8 12h8M8 16h6"/></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7h.01"/></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="13" rx="2"/><path d="M15 8V3H3v13h5"/></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V3m-5 5 5-5 5 5M4 16v5h16v-5"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+<symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4 3c-1 .5-1 1-1 2M12 17h.01"/></symbol>
+<symbol id="i-reset" viewBox="0 0 24 24"><path d="M4 10a8 8 0 1 1 1 8M4 4v6h6"/></symbol>
+<symbol id="i-filter" viewBox="0 0 24 24"><path d="M3 4h18l-7 8v7l-4 2v-9Z"/></symbol>
+</defs></svg>
+<div class="app">
+  <aside class="sidebar" aria-label="Database explorer">
+    <div><div class="brand"><span class="brand-mark"><svg class="icon"><use href="#i-table"/></svg></span>Query Studio</div><div class="workspace-tag">Visual query designer</div></div>
+    <div class="source"><svg class="icon"><use href="#i-database"/></svg><div><strong id="databaseName">No connection</strong><small id="databaseMeta"></small></div><button class="icon-button refresh" id="refreshCatalog" title="Read the catalog again" aria-label="Read the catalog again"><svg class="icon"><use href="#i-reset"/></svg></button></div>
+    <section><div class="sidebar-heading">Tables <span class="counter" id="tableCount">0</span></div><label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="tableSearch" aria-label="Find a table" placeholder="Find a table…"></label><div id="catalog"></div></section>
+    <section><div class="sidebar-heading">Saved queries <span class="counter" id="queryCount">0</span></div><div id="savedQueries"></div></section>
+    <div class="sidebar-bottom"><button id="changeConnection"><svg class="icon"><use href="#i-database"/></svg>Change connection</button><button id="helpButton"><svg class="icon"><use href="#i-help"/></svg>Quick guide</button></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div><div class="breadcrumb">Workspace <span>/</span> Query designer</div><div class="title-line"><h1 id="queryName" class="query-title" contenteditable="plaintext-only" role="textbox" aria-label="Query name" spellcheck="false">Untitled query</h1><span class="badge">SELECT</span></div></div><div class="top-actions"><button class="btn" id="historyButton" title="Versions of this query" disabled><svg class="icon"><use href="#i-query"/></svg><span class="optional-label">History</span></button><button class="btn" id="newQuery" title="Start a new query"><svg class="icon"><use href="#i-plus"/></svg><span class="optional-label">New query</span></button><button class="btn" id="saveQuery" title="Save a new version (Ctrl+S)"><svg class="icon"><use href="#i-save"/></svg><span class="optional-label">Save</span></button><button class="btn run" id="runQuery" title="Run a preview (Ctrl+Enter)"><svg class="icon"><use href="#i-play"/></svg><span id="runLabel">Run query</span></button></div></header>
+    <nav class="toolbar" aria-label="Query tools"><button class="tool" id="addTable"><svg class="icon"><use href="#i-plus"/></svg>Add table</button><button class="tool" id="addJoin"><svg class="icon"><use href="#i-link"/></svg>Join</button><span class="divider"></span><button class="tool" id="toggleTotals" aria-pressed="false"><span style="font-size:18px;line-height:15px">Σ</span>Totals</button><button class="tool" id="toggleUnique" aria-pressed="false"><svg class="icon"><use href="#i-filter"/></svg>Unique Values</button><label class="tool top-values">Return <select id="topValues" aria-label="Top Values"><option value="">All</option><option value="5">5</option><option value="25">25</option><option value="100">100</option></select></label><span class="divider"></span><button class="tool" id="parametersButton"><span class="param-mark">:x</span>Parameters</button><button class="tool" id="propertiesButton" title="Property sheet (F4)"><svg class="icon"><use href="#i-info"/></svg>Properties</button><button class="tool" id="resetLayout" title="Arrange table cards"><svg class="icon"><use href="#i-reset"/></svg><span class="optional-label">Arrange</span></button><div class="dialect"><span>SQL for</span><span class="badge" id="dialectLabel">—</span></div></nav>
+    <div class="content">
+      <div class="notice" id="sqlOnlyNotice" hidden role="status"></div>
+      <div class="notice warn" id="driftNotice" hidden role="alert"></div>
+      <section aria-label="Table relationships" id="canvasSection"><div class="section-label"><h2>Relationships</h2><small><svg class="icon"><use href="#i-info"/></svg>Double-click a field to add it to your query</small></div><div class="canvas-viewport" id="canvasViewport"><div class="canvas" id="canvas"><svg class="connections" id="connections" aria-label="Join lines"></svg><div class="canvas-hint" id="canvasHint"><strong>Your data, connected.</strong>Drag tables to arrange.<br>Drag one field onto another to join.<br>Double-click a line to edit it.</div><div id="cards"></div></div></div><div class="canvas-footer"><div class="legend"><span id="relationshipCount">0 tables · 0 joins</span><span><i class="join-line"></i>Join line</span></div><button class="canvas-action" id="cancelJoin" hidden>Cancel field connection</button><button class="canvas-action" id="canvasHelp">How it works</button></div></section>
+      <section class="field-panel" aria-label="Query design grid" id="gridSection"><div class="field-panel-top"><h2>Query design</h2><span class="subtle-badge" id="fieldCount">0 fields</span><button class="tool small" id="insertRow" title="Insert a criteria row above the selected one">Insert row</button><button class="tool small" id="deleteRow" title="Delete the selected criteria row">Delete row</button><span class="hint">Criteria on the same row are combined with AND</span></div><div class="grid-scroll" id="gridScroll"><div class="design-grid" id="designGrid"></div></div><div class="panel-footnote"><svg class="icon"><use href="#i-info"/></svg><span>Try <b>&gt;= 100</b>, <b>'Completed'</b>, <b>LIKE 'S%'</b>, <b>IS NULL</b> or a parameter such as <b>&gt;= :MinTotal</b>. A cell may leave out its column. Each “or” row is an alternative.</span></div></section>
+      <section class="output-panel" aria-label="Query output"><div class="output-bar"><div class="tabs" role="tablist" aria-label="Output view"><button class="tab active" id="sqlTab" role="tab" aria-selected="true" aria-controls="sqlView"><svg class="icon"><use href="#i-code"/></svg>SQL</button><button class="tab" id="resultsTab" role="tab" aria-selected="false" aria-controls="resultsView"><svg class="icon"><use href="#i-table"/></svg>Results <small id="resultCount">—</small></button></div><div class="output-actions"><button id="exportSql" title="Download the SQL as a .sql file"><svg class="icon"><use href="#i-download"/></svg>Export</button><button id="copySql"><svg class="icon"><use href="#i-copy"/></svg>Copy SQL</button></div></div><div class="output-content" id="sqlView" role="tabpanel" aria-labelledby="sqlTab"><div class="sql-notice" id="sqlNotice" role="alert" hidden></div><div class="sql-wrap"><div class="line-numbers" id="sqlLines"></div><pre class="sql-code" id="sqlCode" tabindex="0" title="The SQL for the connected database. Click to edit the query as standard SQL."></pre><textarea id="sqlEditor" aria-label="SQL editor" spellcheck="false" hidden></textarea></div></div><div class="output-content" id="resultsView" role="tabpanel" aria-labelledby="resultsTab" hidden></div><div class="output-bottom"><span id="queryStatus"><svg class="icon"><use href="#i-check"/></svg>Ready to run</span><span id="resultLimit">Preview limit: 100 rows</span></div></section>
+    </div>
+    <footer class="statusbar"><span><svg class="icon"><use href="#i-database"/></svg><span id="statusConnection">Not connected</span></span><span><kbd>Ctrl</kbd> + <kbd>Enter</kbd> to run <span style="padding:0 6px">·</span><kbd>Ctrl</kbd> + <kbd>S</kbd> to save <span style="padding:0 6px">·</span><kbd>F4</kbd> properties</span></footer>
+  </main>
+  <aside class="property-sheet" id="propertySheet" hidden aria-label="Property sheet">
+    <div class="sheet-head"><h2>Query properties</h2><button class="icon-button" id="closeSheet" aria-label="Close the property sheet"><svg class="icon"><use href="#i-close"/></svg></button></div>
+    <label class="prop">Description<textarea id="propDescription" rows="4"></textarea></label>
+    <label class="prop check"><input type="checkbox" id="propOutputAll"> Output All Fields <small>Every field of every source; the grid needs only sort and criteria columns.</small></label>
+    <label class="prop check"><input type="checkbox" id="propUnique"> Unique Values <small>Removes duplicate rows over the shown fields.</small></label>
+    <label class="prop check"><input type="checkbox" id="propUniqueRecords" disabled> Unique Records <small>Not available yet; Unique Values covers most needs.</small></label>
+    <label class="prop">Top Values<input id="propTopValues" type="number" min="1" placeholder="All"></label>
+  </aside>
+</div>
+<div class="loader" id="startCard" hidden><div class="load-card"><div class="brand"><span class="brand-mark"><svg class="icon"><use href="#i-table"/></svg></span>Query Studio</div><h2>Choose a database.</h2><p>Pick the database to design queries for. Its tables, views and your saved queries fill the sidebar.</p><div class="connection-list" id="connectionList"></div><div class="loader-error" id="startError" role="alert"></div></div></div>
+<dialog id="addTables" aria-labelledby="addTablesTitle"><div class="dialog-head"><h2 id="addTablesTitle">Add Tables</h2><button class="icon-button" data-close aria-label="Close"><svg class="icon"><use href="#i-close"/></svg></button></div><div class="dialog-body"><div class="pick-tabs" role="tablist"><button role="tab" data-pick-tab="tables" aria-selected="true">Tables</button><button role="tab" data-pick-tab="queries" aria-selected="false">Queries</button><button role="tab" data-pick-tab="all" aria-selected="false">All</button></div><label class="search light"><svg class="icon"><use href="#i-search"/></svg><input id="pickSearch" aria-label="Find a source" placeholder="Find…"></label><div class="pick-list" id="pickList"></div></div><div class="dialog-foot"><button class="btn" data-close>Close</button><button class="btn primary" id="addPicked">Add selected</button></div></dialog>
+<dialog id="dialog"><div class="dialog-head"><h2 id="dialogTitle"></h2><button class="icon-button" data-close aria-label="Close dialog"><svg class="icon"><use href="#i-close"/></svg></button></div><div class="dialog-body" id="dialogBody"></div><div class="dialog-foot" id="dialogFoot"></div></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+'use strict';
+// Query Studio designer. The server owns the catalog, the design-to-SQL mapping, validation and
+// running; this page only edits a design and shows what the server answers. No framework, no build.
+const $ = id => document.getElementById(id);
+const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ico = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
+const uuid = () => globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
+const NUMERIC = new Set(['TINYINT','SMALLINT','INTEGER','BIGINT','DECIMAL','NUMERIC','FLOAT','REAL','DOUBLE']);
+const TOTALS = [['GROUP_BY','Group By'],['SUM','Sum'],['AVG','Avg'],['MIN','Min'],['MAX','Max'],['COUNT','Count'],['STDEV','StDev'],['VAR','Var'],['EXPRESSION','Expression'],['WHERE','Where']];
+const NUMBERS_ONLY = new Set(['SUM','AVG','STDEV','VAR']);
+const WHERE_SHOWN = "Query Studio can't display the field for which you entered Where in the Total row. To show the field, add it to the grid a second time.";
+
+let connections = [], conn = null, catalog = {tables: []}, saved = [];
+let q = blank(), dirty = false, compiled = null, diagnostics = [], compileSeq = 0, compileTimer = null, compiling = Promise.resolve();
+let result = null, running = null, selectedJoin = null, selectedColumn = null, joinStart = null, criteriaRow = 0, nextId = 1, toastTimer;
+const parameterValues = JSON.parse(sessionStorage.getItem('qs.parameters') || '{}');
+
+function blank() {
+  return {id: null, version: null, name: 'Untitled query', description: '', sources: [], joins: [], columns: [], criteria: [{}, {}],
+    totals: false, uniqueValues: false, topValues: null, outputAllFields: false, sqlOnly: null, drift: []};
+}
+function columnId() { return 'k' + (nextId++); }
+function toast(message) { $('toast').textContent = message; $('toast').classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('visible'), 4000); }
+function badge(type) {
+  if (NUMERIC.has(type)) return '123';
+  if (/CHAR/.test(type)) return 'abc';
+  if (type === 'DATE' || /TIMESTAMP/.test(type)) return 'date';
+  if (/^TIME/.test(type)) return 'time';
+  if (type === 'BOOLEAN') return 'bool';
+  if (/BINARY|BLOB/.test(type)) return 'bin';
+  return (type || '?').toLowerCase();
+}
+
+// ---- Talking to the server ----
+async function api(method, path, body) {
+  let response;
+  try {
+    response = await fetch(path, {method, credentials: 'same-origin', headers: body === undefined ? {} : {'Content-Type': 'application/json'},
+      body: body === undefined ? undefined : JSON.stringify(body)});
+  } catch {
+    toast('The server could not be reached, or your session has ended. Reload the page to sign in again.');
+    return {ok: false, status: 0, data: null};
+  }
+  const text = await response.text();
+  let data = null;
+  if (text) { try { data = JSON.parse(text); } catch { data = {message: text}; } }
+  return {ok: response.ok, status: response.status, data};
+}
+const connectionPath = path => `api/connections/${encodeURIComponent(conn.id)}/${path}`;
+function messageOf(r) { return r.data?.message || r.data?.diagnostics?.map(d => d.message).join(' ') || `The server answered ${r.status}.`; }
+
+// ---- Connections ----
+async function bootstrap() {
+  const r = await api('GET', 'api/connections');
+  connections = r.ok ? r.data : [];
+  const last = localStorage.getItem('qs.connection');
+  if (last && connections.some(c => c.id === last)) await useConnection(last, false); else showStart();
+}
+function showStart() {
+  $('connectionList').innerHTML = connections.map(c => `<button class="connection" data-connection="${esc(c.id)}">${ico('database')}<span><strong>${esc(c.name)}</strong><small>${esc(c.dialect)}</small></span></button>`).join('')
+    || '<p>You may not use any connection yet. Ask an administrator for access.</p>';
+  $('startCard').hidden = false;
+}
+async function useConnection(id, addTables = true) {
+  conn = connections.find(c => c.id === id);
+  localStorage.setItem('qs.connection', id);
+  $('startCard').hidden = true;
+  $('databaseName').textContent = conn.name;
+  $('dialectLabel').textContent = conn.dialect;
+  $('statusConnection').textContent = conn.name + ' · ' + conn.dialect;
+  await Promise.all([loadCatalog(), loadSaved()]);
+  load(blank());
+  if (addTables) showAddTables();
+}
+async function loadCatalog() {
+  const r = await api('GET', connectionPath('catalog'));
+  catalog = r.ok ? r.data : {tables: []};
+  $('databaseMeta').textContent = `${conn.dialect} · ${catalog.tables.length} tables`;
+  renderSidebar();
+}
+async function loadSaved() {
+  const r = await api('GET', 'api/queries');
+  saved = r.ok ? r.data.filter(s => s.connectionId === conn.id) : [];
+  renderSidebar();
+}
+function catalogTable(source) { return source.table.length === 1 ? catalog.tables.find(t => t.name === source.table[0]) : null; }
+
+// ---- Sidebar ----
+function onCanvas(name) { return q.sources.some(s => s.table.length === 1 && s.table[0] === name); }
+function renderSidebar() {
+  const search = $('tableSearch').value.toLowerCase();
+  $('tableCount').textContent = catalog.tables.length;
+  $('catalog').innerHTML = catalog.tables.filter(t => t.name.toLowerCase().includes(search)).map(t =>
+    `<button class="catalog-table ${onCanvas(t.name) ? 'added' : ''}" data-table="${esc(t.name)}" draggable="true" title="Add ${esc(t.name)} to the canvas">${ico('table')}<span>${esc(t.name)}</span>${t.type === 'VIEW' ? '<small>view</small>' : '<small></small>'}<span class="plus">${onCanvas(t.name) ? '✓' : '+'}</span></button>`).join('')
+    || '<p class="sidebar-empty">No tables found</p>';
+  $('queryCount').textContent = saved.length;
+  $('savedQueries').innerHTML = saved.map(s => `<div class="saved-query ${s.id === q.id ? 'active' : ''}" data-query="${esc(s.id)}" title="${esc(s.description || '')}"><button class="open-query">${ico('query')}<span>${esc(s.name)}</span></button><button class="icon-button add-source" title="Add ${esc(s.name)} to the canvas as a source" aria-label="Add ${esc(s.name)} as a source">${ico('plus')}</button></div>`).join('')
+    || '<div class="sidebar-empty">Saved queries appear here.</div>';
+}
+
+// ---- The open query ----
+function load(query) {
+  q = query; dirty = false; compiled = null; diagnostics = []; result = null; selectedJoin = null; selectedColumn = null; joinStart = null;
+  setTab('sql'); clearResults('Ready to run');
+  closeSqlEditor();
+  render(); compileNow();
+}
+function render() {
+  $('queryName').textContent = q.name;
+  $('historyButton').disabled = !q.id;
+  $('sqlOnlyNotice').hidden = !q.sqlOnly;
+  if (q.sqlOnly) $('sqlOnlyNotice').innerHTML = `${ico('info')} <span><strong>SQL only.</strong> ${esc(q.sqlOnly.reason)} The query still runs and saves; edit it in the SQL tab.</span>`;
+  $('canvasSection').hidden = !!q.sqlOnly; $('gridSection').hidden = !!q.sqlOnly;
+  renderDrift(); renderSidebar(); renderCards(); renderGrid(); syncTools();
+}
+function syncTools() {
+  for (const [id, on] of [['toggleTotals', q.totals], ['toggleUnique', q.uniqueValues]]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', String(on)); }
+  const top = q.topValues == null ? '' : String(q.topValues);
+  if (![...$('topValues').options].some(o => o.value === top)) $('topValues').add(new Option(top, top));
+  $('topValues').value = top;
+  $('propDescription').value = q.description || '';
+  $('propOutputAll').checked = q.outputAllFields; $('propUnique').checked = q.uniqueValues; $('propTopValues').value = q.topValues ?? '';
+  $('relationshipCount').textContent = `${q.sources.length} table${q.sources.length === 1 ? '' : 's'} · ${q.joins.length} join${q.joins.length === 1 ? '' : 's'}`;
+  $('fieldCount').textContent = `${q.columns.length} field${q.columns.length === 1 ? '' : 's'}`;
+}
+/** The design changed: results are stale, and the SQL is compiled again. `redraw` re-renders the canvas and grid. */
+function changed(redraw = true) {
+  dirty = true; result = null; clearResults('Query changed · run to refresh');
+  if (redraw) render(); else syncTools();
+  scheduleCompile();
+}
+function designJson() {
+  return {
+    sources: q.sources.map(s => ({alias: s.alias, table: s.table})),
+    joins: q.joins.map(j => ({type: j.type, left: j.left, right: j.right})),
+    columns: q.columns.map(c => ({id: c.id, table: c.table ?? null, field: c.field ?? null, expression: c.expression ?? null,
+      alias: c.alias || null, total: q.totals ? (c.total || 'GROUP_BY') : null, sort: c.sort || null, show: c.show})),
+    criteria: q.criteria, totals: q.totals, uniqueValues: q.uniqueValues, topValues: q.topValues, outputAllFields: q.outputAllFields
+  };
+}
+
+// ---- Compiling: the SQL tab and the marks on the design ----
+function scheduleCompile() { clearTimeout(compileTimer); compileTimer = setTimeout(compileNow, 120); }
+function compileNow() { clearTimeout(compileTimer); compiling = compile(); return compiling; }
+async function compile() {
+  const seq = ++compileSeq;
+  if (q.sqlOnly) { compiled = null; diagnostics = []; showSql(q.sqlOnly.sql); mark(); return; }
+  if (!q.columns.length && !q.outputAllFields) {
+    compiled = null; diagnostics = [];
+    showSql(q.sources.length ? '-- Add fields to the grid: double-click a field on a card.' : '-- Add a table to begin your query.');
+    mark(); return;
+  }
+  const r = await api('POST', connectionPath('design:compile'), designJson());
+  if (seq !== compileSeq) return;
+  compiled = r.ok ? r.data : null;
+  diagnostics = r.ok ? [] : (r.data?.diagnostics || [{element: 'design', message: messageOf(r)}]);
+  showSql(r.ok ? r.data.targetSql : (r.data?.canonicalSql || '-- The design has a problem: see the marked elements.'));
+  mark();
+}
+function showSql(sql) {
+  $('sqlCode').innerHTML = colorSql(sql);
+  $('sqlLines').textContent = sql.split('\n').map((_, i) => i + 1).join('\n');
+}
+const KEYWORDS = 'SELECT|DISTINCT|AS|FROM|INNER|LEFT|RIGHT|FULL|OUTER|CROSS|JOIN|ON|WHERE|AND|OR|NOT|IS|NULL|LIKE|BETWEEN|ASYMMETRIC|SYMMETRIC|IN|EXISTS|GROUP|BY|HAVING|ORDER|ASC|DESC|NULLS|FIRST|LAST|LIMIT|OFFSET|FETCH|NEXT|ROWS|ROW|ONLY|UNION|ALL|EXCEPT|INTERSECT|CASE|WHEN|THEN|ELSE|END|CAST|DATE|TIME|TIMESTAMP|INTERVAL|SUM|COUNT|AVG|MIN|MAX|STDDEV_SAMP|VAR_SAMP|TRUE|FALSE';
+const TOKENS = new RegExp(`('(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\\n]*|:[A-Za-z_][A-Za-z0-9_]*|\\b(?:${KEYWORDS})\\b|\\b\\d+(?:\\.\\d+)?\\b)`, 'gi');
+function colorSql(sql) {
+  return sql.split(TOKENS).map((t, i) => {
+    if (i % 2 === 0 || !t) return esc(t);
+    if (t.startsWith("'")) return `<span class="sql-string">${esc(t)}</span>`;
+    if (t.startsWith('"')) return esc(t);
+    if (t.startsWith('--')) return `<span class="sql-comment">${esc(t)}</span>`;
+    if (t.startsWith(':')) return `<span class="sql-param">${esc(t)}</span>`;
+    if (/^\d/.test(t)) return `<span class="sql-number">${esc(t)}</span>`;
+    return `<span class="sql-keyword">${esc(t)}</span>`;
+  }).join('');
+}
+/** Puts each diagnostic on the element at fault: a cell, a column, a source card or a join line; the rest in the SQL tab. */
+function mark() {
+  document.querySelectorAll('.criteria-error').forEach(el => { el.classList.remove('criteria-error'); el.removeAttribute('aria-invalid'); el.title = ''; });
+  document.querySelectorAll('.table-card.error, .grid-column.error, #connections .join.error').forEach(el => { el.classList.remove('error'); if (!el.classList.contains('drift')) el.removeAttribute('title'); });
+  const notes = [];
+  for (const d of diagnostics) {
+    let el = null;
+    if (d.element === 'cell') el = document.querySelector(`.grid-column[data-column="${CSS.escape(d.column)}"] [data-row="c${d.row}"] input`);
+    if (d.element === 'column') el = document.querySelector(`.grid-column[data-column="${CSS.escape(d.column)}"] [data-row="field"] input`);
+    if (el) { el.classList.add('criteria-error'); el.setAttribute('aria-invalid', 'true'); el.title = d.message; }
+    if (d.element === 'source') { const card = cardFor(d.source); if (card) { card.classList.add('error'); card.title = d.message; } }
+    if (d.element === 'join') { const line = document.querySelector(`#connections .join[data-join="${d.join}"]`); if (line) line.classList.add('error'); }
+    if (!el) notes.push(d.message);
+  }
+  $('sqlNotice').hidden = !notes.length && !diagnostics.length;
+  $('sqlNotice').innerHTML = diagnostics.length ? ico('info') + ' ' + [...new Set(diagnostics.map(d => d.message))].map(esc).join('<br>') : '';
+}
+
+// ---- Sources and the canvas ----
+let queue = Promise.resolve();
+function serial(task) { queue = queue.then(task, task); return queue; }
+function addSource(request, position) {
+  return serial(async () => {
+    const r = await api('POST', connectionPath('design:add-source'), {design: designJson(), ...request});
+    if (!r.ok) { toast(messageOf(r)); return; }
+    const {source, joins, fields} = r.data;
+    q.sources.push(sourceOf(source, fields, position));
+    q.joins.push(...joins);
+    changed();
+  });
+}
+function sourceOf(source, fields, position) {
+  const i = q.sources.length, meta = source.table.length === 1 ? catalog.tables.find(t => t.name === source.table[0]) : null;
+  return {alias: source.alias, table: source.table, x: Math.round(position?.x ?? 40 + (i % 3) * 300), y: Math.round(position?.y ?? 30 + Math.floor(i / 3) * 250),
+    kind: source.table[0] === 'queries' && source.table.length === 2 ? 'query' : meta?.type === 'VIEW' ? 'view' : 'table',
+    pk: meta?.primaryKey || [], fields: fields.map(f => ({name: f.name, type: f.type, nullable: meta?.columns.find(c => c.name === f.name)?.nullable}))};
+}
+/** The fields of a source that came from SQL: from the catalog, or for a saved query from the server. */
+async function fieldsOf(table) {
+  if (table.length === 1) return catalog.tables.find(t => t.name === table[0])?.columns.map(c => ({name: c.name, type: c.type})) || [];
+  const r = await api('POST', connectionPath('design:add-source'), {design: null, query: table[1]});
+  return r.ok ? r.data.fields : [];
+}
+function removeSource(alias) {
+  q.sources = q.sources.filter(s => s.alias !== alias);
+  const gone = new Set(q.columns.filter(c => c.table === alias).map(c => c.id));
+  q.columns = q.columns.filter(c => !gone.has(c.id));
+  q.joins = q.joins.filter(j => j.left.source !== alias && j.right.source !== alias);
+  selectedJoin = null; changed();
+}
+const COLORS = ['violet', 'blue', 'teal', 'amber'];
+function renderCards() {
+  $('canvasHint').hidden = q.sources.length > 0;
+  $('cards').innerHTML = q.sources.map((s, i) => {
+    const used = new Set(q.columns.filter(c => c.table === s.alias).map(c => c.field));
+    const rows = [{name: '*', type: null}, ...s.fields].map(f => {
+      const title = f.name === '*' ? 'All fields' : `${f.type}${f.nullable === false ? ' · required' : ''}`;
+      return `<div class="table-field ${used.has(f.name) ? 'selected' : ''} ${joinStart?.source === s.alias && joinStart.column === f.name ? 'join-source' : ''}" draggable="true" tabindex="0" role="button" data-field="${esc(f.name)}" title="${esc(title)}" aria-label="${esc(s.alias + '.' + f.name)}"><span class="field-key">${s.pk.includes(f.name) ? ico('key') : '·'}</span><span>${esc(f.name)}</span>${f.type ? `<span class="datatype">${esc(badge(f.type))}</span>` : ''}${used.has(f.name) ? '<span class="selected-dot"></span>' : ''}</div>`;
+    }).join('');
+    return `<article class="table-card" data-alias="${esc(s.alias)}" style="left: ${s.x}px; top: ${s.y}px;"><div class="table-head ${s.kind === 'query' ? 'amber' : COLORS[i % 4]}" tabindex="0" role="button" title="Drag to move; arrow keys move it 10 px" aria-label="Move ${esc(s.alias)}">${ico(s.kind === 'query' ? 'query' : 'table')}<strong>${esc(s.alias)}</strong>${s.kind === 'view' ? '<small class="kind">view</small>' : ''}<button class="icon-button remove-table" title="Remove ${esc(s.alias)} with its grid columns and joins" aria-label="Remove ${esc(s.alias)}">${ico('close')}</button></div>${rows}</article>`;
+  }).join('');
+  markDrift(); updateCanvasSize(); drawJoins(); mark();
+}
+function cardFor(alias) { return [...$('cards').children].find(el => el.dataset.alias === alias); }
+function updateCanvasSize() {
+  const width = Math.max(760, ...q.sources.map(s => s.x + 280)), height = Math.max(282, ...q.sources.map(s => s.y + 72 + (s.fields.length + 1) * 31));
+  for (const el of [$('canvas'), $('connections')]) { el.style.width = width + 'px'; el.style.height = height + 'px'; }
+}
+function fieldPoint(alias, field, side) {
+  const card = cardFor(alias); if (!card) return null;
+  const row = [...card.querySelectorAll('.table-field')].find(el => el.dataset.field === field); if (!row) return null;
+  return {x: card.offsetLeft + (side === 'right' ? card.offsetWidth : 0), y: card.offsetTop + row.offsetTop + row.offsetHeight / 2};
+}
+/** One line per join; an outer join carries an arrow pointing at the side that shows only matching rows, as in Access. */
+function drawJoins() {
+  $('connections').innerHTML = q.joins.map((j, i) => {
+    const a = cardFor(j.left.source), b = cardFor(j.right.source); if (!a || !b) return '';
+    const forward = a.offsetLeft <= b.offsetLeft;
+    const p = fieldPoint(j.left.source, j.left.column, forward ? 'right' : 'left'), t = fieldPoint(j.right.source, j.right.column, forward ? 'left' : 'right');
+    if (!p || !t) return '';
+    const d = Math.max(40, Math.abs(t.x - p.x) * .48), s = forward ? 1 : -1;
+    const path = `M ${p.x} ${p.y} C ${p.x + d * s} ${p.y}, ${t.x - d * s} ${t.y}, ${t.x} ${t.y}`;
+    const mx = (p.x + t.x) / 2, my = (p.y + t.y) / 2;
+    const head = j.type === 'LEFT' ? {at: t, dir: forward ? 1 : -1} : j.type === 'RIGHT' ? {at: p, dir: forward ? -1 : 1} : null;
+    const arrow = head ? `<path class="join-arrow" d="M ${head.at.x} ${head.at.y} l ${-9 * head.dir} -5 l 0 10 Z"/>` : '';
+    return `<g class="join ${selectedJoin === i ? 'selected' : ''}" data-join="${i}"><path class="join-path" d="${path}"/><path class="join-hit" d="${path}"/><circle cx="${p.x}" cy="${p.y}" r="3.5"/><circle cx="${t.x}" cy="${t.y}" r="3.5"/>${arrow}<g class="join-label" tabindex="0" role="button" aria-label="${esc(j.type)} join between ${esc(j.left.source)} and ${esc(j.right.source)}"><rect x="${mx - 26}" y="${my - 10}" width="52" height="20" rx="4"/><text x="${mx}" y="${my + 3.5}" text-anchor="middle">${esc(j.type)}</text></g></g>`;
+  }).join('');
+}
+function addJoin(left, right) {
+  if (left.source === right.source) { toast('Join two different sources. Add a second copy of a table to join it to itself.'); return; }
+  q.joins.push({type: 'INNER', left, right});
+  joinStart = null; $('cancelJoin').hidden = true; changed();
+}
+function joinOptions(j, left, right) {
+  return [['INNER', 'Only include rows where the joined fields from both tables are equal.'],
+    ['LEFT', `Include ALL records from '${left}' and only those records from '${right}' where the joined fields are equal.`],
+    ['RIGHT', `Include ALL records from '${right}' and only those records from '${left}' where the joined fields are equal.`]]
+    .map(([v, text], n) => `<label class="radio-option"><input type="radio" name="joinType" value="${v}" ${j.type === v ? 'checked' : ''}><span><strong>${n + 1}:</strong> ${esc(text)}</span></label>`).join('');
+}
+function showJoinProperties(index) {
+  const j = q.joins[index];
+  dialog('Join Properties', `<div class="form-row"><label>Left table<b>${esc(j.left.source)}</b></label><label>Right table<b>${esc(j.right.source)}</b></label></div><div class="form-row"><label>Left column<b>${esc(j.left.column)}</b></label><label>Right column<b>${esc(j.right.column)}</b></label></div>${joinOptions(j, j.left.source, j.right.source)}`,
+    '<button class="btn danger" id="removeJoin">Remove join</button><button class="btn" data-close>Cancel</button><button class="btn primary" id="applyJoin">OK</button>');
+  $('applyJoin').onclick = () => { j.type = document.querySelector('#dialog input[name=joinType]:checked').value; closeDialog(); changed(); };
+  $('removeJoin').onclick = () => { q.joins.splice(index, 1); selectedJoin = null; closeDialog(); changed(); };
+}
+/** The toolbar's Join: both fields picked in a dialog, for users who do not drag. */
+function showNewJoin() {
+  if (q.sources.length < 2) { toast('Add at least two sources to join.'); return; }
+  const sourceSelect = (id, n) => `<select id="${id}">${q.sources.map((s, i) => `<option ${i === n ? 'selected' : ''}>${esc(s.alias)}</option>`).join('')}</select>`;
+  dialog('New join', `<div class="form-row"><label>Left table${sourceSelect('joinLeft', 0)}</label><label>Right table${sourceSelect('joinRight', 1)}</label></div><div class="form-row"><label>Left column<select id="joinLeftField"></select></label><label>Right column<select id="joinRightField"></select></label></div>${joinOptions({type: 'INNER'}, 'the left table', 'the right table')}`,
+    '<button class="btn" data-close>Cancel</button><button class="btn primary" id="createJoin">OK</button>');
+  const fill = side => { const s = q.sources.find(x => x.alias === $('join' + side).value); $('join' + side + 'Field').innerHTML = s.fields.map(f => `<option>${esc(f.name)}</option>`).join(''); };
+  fill('Left'); fill('Right'); $('joinLeft').onchange = () => fill('Left'); $('joinRight').onchange = () => fill('Right');
+  $('createJoin').onclick = () => {
+    const type = document.querySelector('#dialog input[name=joinType]:checked').value;
+    closeDialog(); addJoin({source: $('joinLeft').value, column: $('joinLeftField').value}, {source: $('joinRight').value, column: $('joinRightField').value});
+    q.joins[q.joins.length - 1].type = type; changed();
+  };
+}
+
+// ---- The design grid ----
+function fieldType(c) { return q.sources.find(s => s.alias === c.table)?.fields.find(f => f.name === c.field)?.type; }
+function addColumn(alias, field) {
+  q.columns.push({id: columnId(), table: alias, field, expression: null, alias: '', total: 'GROUP_BY', sort: '', show: true});
+  changed();
+  requestAnimationFrame(() => { $('gridScroll').scrollLeft = $('gridScroll').scrollWidth; });
+}
+function fieldText(c) { return c.expression != null ? c.expression : c.field === '*' ? c.table + '.*' : c.field; }
+function rowLabels() { return ['', 'Field', 'Table', 'Alias', ...(q.totals ? ['Total'] : []), 'Sort', 'Show', ...q.criteria.map((_, r) => r === 0 ? 'Criteria' : 'or')]; }
+function renderGrid() {
+  const labels = rowLabels();
+  $('designGrid').style.gridTemplateColumns = `102px repeat(${q.columns.length + 1}, 174px) 106px`;
+  const select = (row, c, options, disabled) => `<select data-prop="${row}" aria-label="${esc(fieldText(c))} ${row}" ${disabled ? 'disabled' : ''}>${options.map(([v, l]) => `<option value="${v}" ${(c[row] || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  const columns = q.columns.map((c, i) => {
+    const all = c.field === '*', numeric = c.expression != null || NUMERIC.has(fieldType(c));
+    const totals = TOTALS.filter(([v]) => numeric || !NUMBERS_ONLY.has(v));
+    return `<div class="grid-column ${selectedColumn === c.id ? 'selected' : ''}" data-column="${esc(c.id)}">
+      <div class="grid-cell head" data-row="head"><span class="column-name" tabindex="0" title="Select the column; Delete removes it">${esc(c.alias || fieldText(c))}</span><div class="column-controls"><button data-move="-1" aria-label="Move ${esc(fieldText(c))} left" ${i === 0 ? 'disabled' : ''}>‹</button><button data-move="1" aria-label="Move ${esc(fieldText(c))} right" ${i === q.columns.length - 1 ? 'disabled' : ''}>›</button><button data-remove aria-label="Remove ${esc(fieldText(c))}">×</button></div></div>
+      <div class="grid-cell" data-row="field"><input data-prop="field" value="${esc(fieldText(c))}" aria-label="Field" autocomplete="off" spellcheck="false"></div>
+      <div class="grid-cell" data-row="table"><span class="table-value">${esc(c.expression != null ? '' : c.table)}</span></div>
+      <div class="grid-cell" data-row="alias"><input data-prop="alias" value="${esc(c.alias)}" aria-label="Alias of ${esc(fieldText(c))}" placeholder="Optional name" autocomplete="off" ${all ? 'disabled' : ''}></div>
+      ${q.totals ? `<div class="grid-cell" data-row="total">${select('total', c, totals, all)}</div>` : ''}
+      <div class="grid-cell" data-row="sort">${select('sort', c, [['', 'Not sorted'], ['ASC', 'Ascending'], ['DESC', 'Descending']], all)}</div>
+      <div class="grid-cell" data-row="show"><input type="checkbox" data-prop="show" aria-label="Show ${esc(fieldText(c))}" ${c.show ? 'checked' : ''}></div>
+      ${q.criteria.map((row, r) => `<div class="grid-cell criteria-cell" data-row="c${r}"><input data-criteria="${r}" value="${esc(row[c.id] || '')}" aria-label="${r === 0 ? 'Criteria' : 'or'} for ${esc(fieldText(c))}" placeholder="${all ? 'Add the field separately' : r === 0 ? 'Add a condition…' : 'Or condition…'}" autocomplete="off" spellcheck="false" ${all ? 'disabled' : ''}></div>`).join('')}
+    </div>`;
+  }).join('');
+  const blankColumn = `<div class="grid-column blank"><div class="grid-cell head" data-row="head"></div><div class="grid-cell" data-row="field"><input data-blank aria-label="New field or expression" placeholder="Field or expression" autocomplete="off" spellcheck="false"></div>${labels.slice(3).map(() => '<div class="grid-cell"></div>').join('')}</div>`;
+  $('designGrid').innerHTML = `<div class="grid-labels">${labels.map(l => `<div class="grid-label">${l}</div>`).join('')}</div>${columns}${blankColumn}<div class="grid-add"><button id="addFieldButton" title="Pick a source and field">+ Add field</button></div>`;
+  markDrift(); mark();
+}
+/** Field-row text as Access reads it: an optional "Name:" before a field name or an expression. */
+function readField(text, current) {
+  const m = text.match(/^\s*([A-Za-z_][A-Za-z0-9_ ]*?)\s*:(?!:)\s*(.+)$/s);
+  const alias = m ? m[1] : null, body = (m ? m[2] : text).trim();
+  const star = body.match(/^(.+)\.\*$/);
+  if (star && q.sources.some(s => s.alias === star[1])) return {alias, table: star[1], field: '*', expression: null};
+  const qualified = body.match(/^"?([^".]+)"?\."?([^".]+)"?$/);
+  if (qualified && q.sources.find(s => s.alias === qualified[1])?.fields.some(f => f.name === qualified[2])) return {alias, table: qualified[1], field: qualified[2], expression: null};
+  const preferred = current?.table && q.sources.find(s => s.alias === current.table)?.fields.some(f => f.name === body) ? current.table : null;
+  const owners = q.sources.filter(s => s.fields.some(f => f.name === body));
+  if (preferred || owners.length === 1) return {alias, table: preferred || owners[0].alias, field: body, expression: null};
+  return {alias, table: null, field: null, expression: body};
+}
+function showAddField() {
+  if (!q.sources.length) { showAddTables(); return; }
+  dialog('Add a field', `<p>Pick a source and one of its fields.</p><div class="form-row"><label>Source<select id="fieldSource">${q.sources.map(s => `<option>${esc(s.alias)}</option>`).join('')}</select></label><label>Field<select id="fieldName"></select></label></div>`,
+    '<button class="btn" data-close>Cancel</button><button class="btn primary" id="confirmAddField">Add field</button>');
+  const fill = () => { $('fieldName').innerHTML = ['*', ...q.sources.find(s => s.alias === $('fieldSource').value).fields.map(f => f.name)].map(f => `<option>${esc(f)}</option>`).join(''); };
+  $('fieldSource').onchange = fill; fill();
+  $('confirmAddField').onclick = () => { closeDialog(); addColumn($('fieldSource').value, $('fieldName').value); };
+}
+
+// ---- Drift: what changed in the database since the query was saved ----
+function driftMessage(d) {
+  const table = d.table.join('.');
+  if (d.problem === 'TABLE_MISSING') return `The table ${table} no longer exists.`;
+  if (d.problem === 'FIELD_MISSING') return `The field ${table}.${d.column} no longer exists.`;
+  return `The field ${table}.${d.column} was ${d.savedType} when the query was saved and is now ${d.currentType}.`;
+}
+function renderDrift() {
+  $('driftNotice').hidden = !q.drift.length;
+  $('driftNotice').innerHTML = q.drift.length ? `${ico('info')} <span><strong>The database has changed since this query was saved.</strong> ${q.drift.map(d => esc(driftMessage(d))).join(' ')}</span>` : '';
+}
+function markDrift() {
+  for (const d of q.drift) {
+    for (const s of q.sources.filter(s => s.table.join('.') === d.table.join('.'))) {
+      const card = cardFor(s.alias);
+      if (card && d.problem === 'TABLE_MISSING') { card.classList.add('drift'); card.title = driftMessage(d); }
+      for (const c of q.columns.filter(c => c.table === s.alias && (d.problem === 'TABLE_MISSING' || c.field === d.column))) {
+        const el = document.querySelector(`.grid-column[data-column="${CSS.escape(c.id)}"]`);
+        if (el) { el.classList.add('drift'); el.title = driftMessage(d); }
+      }
+    }
+  }
+}
+
+// ---- SQL view ----
+let editingSql = false, applyingSql = false;
+function openSqlEditor() {
+  if (editingSql) return;
+  editingSql = true;
+  $('sqlEditor').value = q.sqlOnly ? q.sqlOnly.sql : (compiled?.canonicalSql || '');
+  $('sqlEditor').dataset.original = $('sqlEditor').value;
+  $('sqlCode').hidden = true; $('sqlLines').hidden = true; $('sqlEditor').hidden = false; $('sqlEditor').focus();
+}
+function closeSqlEditor() { editingSql = false; $('sqlEditor').hidden = true; $('sqlCode').hidden = false; $('sqlLines').hidden = false; }
+/** Applies edited SQL: the canvas and grid are rebuilt from it, or the query becomes SQL only. */
+async function applySql() {
+  const sql = $('sqlEditor').value;
+  if (applyingSql) return;
+  if (sql === $('sqlEditor').dataset.original) { closeSqlEditor(); return; }
+  applyingSql = true;
+  try {
+    const r = await api('POST', connectionPath('sql:parse'), {sql});
+    if (!r.ok && !r.data?.design) {
+      diagnostics = r.data?.diagnostics || [{element: 'sql', message: messageOf(r)}]; mark(); return;
+    }
+    closeSqlEditor();
+    if (r.data.representable) await fromDesign(r.data.design); else { q.sqlOnly = {sql, reason: r.data.reason}; }
+    changed();
+  } finally { applyingSql = false; }
+}
+/** Replaces the canvas and grid with a design from the server; cards keep their places where they can. */
+async function fromDesign(design) {
+  const places = new Map(q.sources.map(s => [s.alias, s]));
+  const sources = [];
+  for (const s of design.sources) {
+    const fields = await fieldsOf(s.table), old = places.get(s.alias);
+    q.sources = sources;
+    sources.push(sourceOf(s, fields, old ? {x: old.x, y: old.y} : null));
+  }
+  q.sources = sources;
+  q.joins = design.joins.map(j => ({type: j.type, left: j.left, right: j.right}));
+  const ids = new Map();
+  q.columns = design.columns.map(c => { const id = columnId(); ids.set(c.id, id); return {id, table: c.table, field: c.field, expression: c.expression, alias: c.alias || '', total: c.total || 'GROUP_BY', sort: c.sort || '', show: c.show !== false}; });
+  q.criteria = (design.criteria || []).map(row => Object.fromEntries(Object.entries(row).map(([k, v]) => [ids.get(k), v])));
+  while (q.criteria.length < 2) q.criteria.push({});
+  q.totals = !!design.totals; q.uniqueValues = !!design.uniqueValues; q.topValues = design.topValues ?? null; q.outputAllFields = !!design.outputAllFields;
+  q.sqlOnly = null;
+}
+function currentSql() { return q.sqlOnly ? q.sqlOnly.sql : compiled?.targetSql; }
+async function copySql() {
+  await compileNow();
+  const sql = currentSql();
+  if (!sql) { toast('There is no SQL yet: add fields, or fix the marked problems.'); return; }
+  try { await navigator.clipboard.writeText(sql); toast('SQL copied to the clipboard.'); } catch { toast('The clipboard is not available here. Use Export to download the SQL.'); }
+}
+async function exportSql() {
+  await compileNow();
+  const sql = currentSql();
+  if (!sql) { toast('There is no SQL yet: add fields, or fix the marked problems.'); return; }
+  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([sql + '\n'], {type: 'application/sql'}));
+  a.href = url; a.download = (q.name.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-|-$/g, '') || 'query') + '.sql'; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ---- Running a preview ----
+function setTab(tab) {
+  for (const name of ['sql', 'results']) { $(name + 'Tab').classList.toggle('active', name === tab); $(name + 'Tab').setAttribute('aria-selected', String(name === tab)); $(name + 'View').hidden = name !== tab; }
+}
+function clearResults(status) {
+  $('resultCount').textContent = '—'; $('resultLimit').textContent = 'Preview limit: 100 rows';
+  $('queryStatus').innerHTML = ico(status === 'Ready to run' ? 'check' : 'info') + ' ' + esc(status);
+  $('resultsView').innerHTML = `<div class="empty-state">${ico('play')}<strong>${status === 'Ready to run' ? 'Your results will appear here' : 'Ready for a fresh look'}</strong><span>Run the query to preview the first 100 rows.</span></div>`;
+}
+function showRunError(message) {
+  $('resultCount').textContent = '!';
+  $('resultsView').innerHTML = `<div class="empty-state error-state">${ico('info')}<strong>Check your query</strong><span>${esc(message)}</span></div>`;
+  $('queryStatus').innerHTML = ico('info') + ' Query needs attention'; setTab('results');
+}
+async function run() {
+  if (running) { await api('DELETE', `api/runs/${running}`); return; }
+  if (editingSql) await applySql();
+  await compileNow();
+  const sql = q.sqlOnly ? q.sqlOnly.sql : compiled?.canonicalSql;
+  if (diagnostics.length) { showRunError(diagnostics.map(d => d.message).join(' ')); return; }
+  if (!sql) { showRunError('Add fields to the grid first.'); return; }
+  const params = q.sqlOnly ? [] : compiled.parameters || [];
+  const values = params.length ? await askParameters(params) : {};
+  if (values) await execute(sql, values);
+}
+function askParameters(params) {
+  return new Promise(resolve => {
+    dialog('Enter Parameter Values', `<p>The query asks for ${params.length === 1 ? 'a value' : 'these values'}.</p>${params.map(p => `<label class="param-row"><span>${esc(p.name)} <small>${esc(p.type)}</small></span><input data-param="${esc(p.name)}" value="${esc(parameterValues[p.name] ?? '')}" autocomplete="off"></label>`).join('')}`,
+      '<button class="btn" data-close>Cancel</button><button class="btn run" id="confirmParameters">Run</button>');
+    let done = false;
+    const finish = v => { if (!done) { done = true; resolve(v); } };
+    $('dialog').addEventListener('close', () => finish(null), {once: true});
+    $('confirmParameters').onclick = () => {
+      const values = {};
+      for (const el of document.querySelectorAll('#dialog [data-param]')) { values[el.dataset.param] = el.value; parameterValues[el.dataset.param] = el.value; }
+      sessionStorage.setItem('qs.parameters', JSON.stringify(parameterValues));
+      finish(values); closeDialog();
+    };
+    document.querySelector('#dialog [data-param]')?.focus();
+  });
+}
+async function execute(sql, values) {
+  const runId = uuid();
+  running = runId; $('runLabel').textContent = 'Cancel'; $('queryStatus').innerHTML = ico('info') + ' Running…';
+  const r = await api('POST', connectionPath('runs'), {runId, sql, maxRows: 100, parameterValues: values});
+  running = null; $('runLabel').textContent = 'Run query';
+  if (!r.ok) { showRunError(messageOf(r)); return; }
+  result = r.data;
+  const numeric = result.columns.map(c => NUMERIC.has(c.type));
+  $('resultCount').textContent = result.rows.length + (result.truncated ? '+' : '');
+  $('resultsView').innerHTML = result.rows.length
+    ? `<table class="result-table"><thead><tr><th class="row-index" scope="col">#</th>${result.columns.map((c, i) => `<th class="${numeric[i] ? 'num' : ''}" scope="col">${esc(c.name)}</th>`).join('')}</tr></thead><tbody>${result.rows.map((row, n) => `<tr><td class="row-index">${n + 1}</td>${row.map((v, i) => `<td class="${numeric[i] ? 'num' : ''}">${v == null ? '<span class="null-value">NULL</span>' : esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+    : `<div class="empty-state">${ico('search')}<strong>No matching rows</strong><span>Try changing the criteria or a join.</span></div>`;
+  $('queryStatus').innerHTML = ico('check') + ` ${result.rows.length}${result.truncated ? '+' : ''} row${result.rows.length === 1 ? '' : 's'} · ${result.durationMs} ms`;
+  $('resultLimit').textContent = result.truncated ? 'Showing the first 100 rows; there are more.' : 'Preview limit: 100 rows';
+  setTab('results');
+}
+
+// ---- Saving and opening ----
+function layout() { return {sources: Object.fromEntries(q.sources.map(s => [s.alias, {x: s.x, y: s.y}]))}; }
+async function savableSql() {
+  if (editingSql) await applySql();
+  await compileNow();
+  if (q.sqlOnly) return q.sqlOnly.sql;
+  if (diagnostics.length || !compiled) { toast(diagnostics.length ? 'Fix the marked problems before saving.' : 'Add fields to the grid before saving.'); return null; }
+  return compiled.canonicalSql;
+}
+async function save(then) {
+  const sql = await savableSql(); if (sql == null) return false;
+  if (!q.id) return askName(sql, then);
+  const r = await api('PUT', `api/queries/${q.id}`, {name: q.name, connectionId: conn.id, sql, layout: layout(), baseVersion: q.version, description: q.description});
+  if (r.status === 409) { conflict(sql, r.data.current, then); return false; }
+  if (!r.ok) { toast(messageOf(r)); return false; }
+  q.version = r.data.version; dirty = false; await loadSaved(); toast(`Saved version ${q.version}.`); then?.(); return true;
+}
+function askName(sql, then) {
+  dialog('Save As', '<label class="prop">Query name<input id="saveName" autocomplete="off"></label>', '<button class="btn" data-close>Cancel</button><button class="btn primary" id="confirmSave">Save</button>');
+  $('saveName').value = q.name === 'Untitled query' ? '' : q.name; $('saveName').focus();
+  $('saveName').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('confirmSave').click(); } };
+  $('confirmSave').onclick = async () => {
+    const name = $('saveName').value.trim(); if (!name) { $('saveName').focus(); return; }
+    closeDialog(); q.name = name; await create(sql, name, then);
+  };
+  return false;
+}
+async function create(sql, name, then) {
+  const r = await api('POST', 'api/queries', {name, connectionId: conn.id, sql, layout: layout(), description: q.description});
+  if (!r.ok) { toast(messageOf(r)); return; }
+  q.id = r.data.id; q.version = r.data.version; q.name = name; dirty = false;
+  await loadSaved(); render(); toast(`Saved ${name}.`); then?.();
+}
+function conflict(sql, current, then) {
+  dialog('Someone saved first', `<p>${esc(current.author)} saved a newer version (version ${current.version}) since you opened this query. Nothing has been overwritten.</p>`,
+    '<button class="btn" data-close>Cancel</button><button class="btn" id="openNewer">Open newer version</button><button class="btn primary" id="saveCopy">Save as a copy</button>');
+  $('openNewer').onclick = () => { closeDialog(); open(current.id); };
+  $('saveCopy').onclick = async () => { closeDialog(); q.id = null; await create(sql, q.name + ' (copy)', then); };
+}
+async function open(id, version) {
+  const r = await api('GET', `api/queries/${id}`);
+  if (!r.ok) { toast('The saved query could not be opened.'); return; }
+  let view = r.data;
+  if (version != null && version !== view.version) {
+    const all = await api('GET', `api/queries/${id}/versions`);
+    view = {...all.data.find(v => v.version === version), version: r.data.version, drift: r.data.drift};
+  }
+  const query = {...blank(), id: view.id, version: view.version, name: view.name, description: view.description || '', drift: view.drift || []};
+  const parsed = await api('POST', connectionPath('sql:parse'), {sql: view.sql});
+  q = query;
+  if (parsed.data?.design) await fromDesign(parsed.data.design); else q.sqlOnly = {sql: view.sql, reason: parsed.data?.reason || messageOf(parsed)};
+  for (const s of q.sources) { const p = view.layout?.sources?.[s.alias]; if (p) { s.x = p.x; s.y = p.y; } }
+  load(q);
+  if (version != null) { dirty = true; toast(`Version ${version} is open. Save to restore it as the newest version.`); }
+}
+async function history() {
+  if (!q.id) return;
+  const r = await api('GET', `api/queries/${q.id}/versions`);
+  if (!r.ok) { toast(messageOf(r)); return; }
+  dialog('History', `<div class="add-list">${r.data.map(v => `<button class="version" data-version="${v.version}"><span><strong>Version ${v.version}</strong><small>${esc(v.author)} · ${esc(new Date(v.savedAt).toLocaleString())}</small></span></button>`).join('')}</div>`, '<button class="btn" data-close>Close</button>');
+  $('dialogBody').onclick = e => { const b = e.target.closest('[data-version]'); if (b) { closeDialog(); confirmUnsaved(() => open(q.id, Number(b.dataset.version))); } };
+}
+/** Runs `action` once unsaved changes are dealt with: the prototype's three choices. */
+function confirmUnsaved(action) {
+  if (!dirty) { action(); return; }
+  dialog('Unsaved changes', '<p>This query has unsaved changes. Save them first, or discard them?</p>',
+    '<button class="btn" data-close>Cancel</button><button class="btn" id="discardContinue">Discard &amp; continue</button><button class="btn primary" id="saveContinue">Save &amp; continue</button>');
+  $('discardContinue').onclick = () => { closeDialog(); dirty = false; action(); };
+  $('saveContinue').onclick = () => { closeDialog(); save(action); };
+}
+function newQuery() { load(blank()); showAddTables(); }
+
+// ---- Dialogs ----
+function dialog(title, body, foot) {
+  $('dialogTitle').textContent = title; $('dialogBody').innerHTML = body; $('dialogBody').onclick = null;
+  $('dialogFoot').innerHTML = foot || '<button class="btn primary" data-close>OK</button>';
+  if (!$('dialog').open) $('dialog').showModal();
+}
+function closeDialog() { if ($('dialog').open) $('dialog').close(); }
+let pickTab = 'tables';
+function showAddTables() { $('pickSearch').value = ''; renderPicks(); if (!$('addTables').open) $('addTables').showModal(); }
+function renderPicks() {
+  document.querySelectorAll('[data-pick-tab]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.pickTab === pickTab)));
+  const search = $('pickSearch').value.toLowerCase();
+  const tables = pickTab === 'queries' ? [] : catalog.tables.filter(t => t.name.toLowerCase().includes(search));
+  const queries = pickTab === 'tables' ? [] : saved.filter(s => s.name.toLowerCase().includes(search) && s.id !== q.id);
+  $('pickList').innerHTML = tables.map(t => `<label class="pick">${ico('table')}<input type="checkbox" data-pick="${esc(t.name)}"><span>${esc(t.name)}</span><small>${t.type === 'VIEW' ? 'view' : ''}</small></label>`).join('')
+    + queries.map(s => `<label class="pick">${ico('query')}<input type="checkbox" data-pick-query="${esc(s.id)}"><span>${esc(s.name)}</span><small>query</small></label>`).join('')
+    || '<p>Nothing to add here.</p>';
+}
+async function addPicked() {
+  const picks = [...$('pickList').querySelectorAll('input:checked')];
+  $('addTables').close();
+  for (const p of picks) await addSource(p.dataset.pick ? {table: p.dataset.pick} : {query: p.dataset.pickQuery});
+}
+function showParameters() {
+  const params = compiled?.parameters || [];
+  dialog('Query Parameters', params.length
+    ? `<p>Values are asked for when the query runs. Each type is the one the criteria give the parameter.</p><table class="result-table"><thead><tr><th>Parameter</th><th>Data type</th></tr></thead><tbody>${params.map(p => `<tr><td>:${esc(p.name)}</td><td>${esc(p.type)}</td></tr>`).join('')}</tbody></table>`
+    : '<p>This query has no parameters. Write one as <b>:name</b> in a criteria cell, for example <b>&gt;= :MinTotal</b>.</p>');
+}
+function toggleSheet(show = $('propertySheet').hidden) { $('propertySheet').hidden = !show; if (show) $('propDescription').focus(); }
+function help() {
+  dialog('Make a query', `<ol class="help-list"><li><strong>Add sources.</strong> Click a table in the sidebar or use Add table. Foreign keys draw their joins.</li><li><strong>Join fields.</strong> Drag a field onto another source's field, Shift-click two fields, or use Join. Double-click a line for Join Properties.</li><li><strong>Fill the grid.</strong> Double-click a field. Criteria on one row must all hold; each "or" row is an alternative. Write a parameter as <b>:name</b>.</li><li><strong>Check the SQL.</strong> The SQL tab shows what Query Studio hands on. Click it to edit the query as standard SQL.</li><li><strong>Preview and save.</strong> Run shows the first 100 rows. Every save keeps a version.</li></ol>`);
+}
+
+// ---- Events ----
+$('connectionList').addEventListener('click', e => { const b = e.target.closest('[data-connection]'); if (b) useConnection(b.dataset.connection); });
+$('changeConnection').onclick = () => confirmUnsaved(() => { conn = null; localStorage.removeItem('qs.connection'); showStart(); });
+$('refreshCatalog').onclick = async () => { await loadCatalog(); toast('Catalog read again.'); };
+$('tableSearch').addEventListener('input', renderSidebar);
+$('catalog').addEventListener('click', e => { const el = e.target.closest('[data-table]'); if (el) addSource({table: el.dataset.table}); });
+$('catalog').addEventListener('dragstart', e => { const el = e.target.closest('[data-table]'); if (el) e.dataTransfer.setData('application/x-qs-table', el.dataset.table); });
+$('savedQueries').addEventListener('click', e => {
+  const row = e.target.closest('[data-query]'); if (!row) return;
+  if (e.target.closest('.add-source')) { addSource({query: row.dataset.query}); return; }
+  confirmUnsaved(() => open(row.dataset.query));
+});
+$('cards').addEventListener('click', e => {
+  const remove = e.target.closest('.remove-table'); if (remove) { removeSource(remove.closest('[data-alias]').dataset.alias); return; }
+  const row = e.target.closest('.table-field');
+  if (row && e.shiftKey) {
+    const point = {source: row.closest('[data-alias]').dataset.alias, column: row.dataset.field};
+    if (joinStart && joinStart.source !== point.source) addJoin(joinStart, point);
+    else { joinStart = point; $('cancelJoin').hidden = false; renderCards(); toast('Shift-click a field of another source to join them.'); }
+  }
+});
+$('cards').addEventListener('dblclick', e => {
+  const row = e.target.closest('.table-field');
+  if (row) { addColumn(row.closest('[data-alias]').dataset.alias, row.dataset.field); return; }
+  const head = e.target.closest('.table-head');
+  if (head) { const s = q.sources.find(x => x.alias === head.closest('[data-alias]').dataset.alias); s.fields.forEach(f => q.columns.push({id: columnId(), table: s.alias, field: f.name, expression: null, alias: '', total: 'GROUP_BY', sort: '', show: true})); changed(); }
+});
+$('cards').addEventListener('keydown', e => {
+  const row = e.target.closest('.table-field');
+  if (row && e.key === 'Enter') { e.preventDefault(); addColumn(row.closest('[data-alias]').dataset.alias, row.dataset.field); }
+  const head = e.target.closest('.table-head');
+  if (head && e.target === head && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+    e.preventDefault();
+    const s = q.sources.find(x => x.alias === head.closest('[data-alias]').dataset.alias);
+    s.x = Math.max(0, s.x + (e.key === 'ArrowLeft' ? -10 : e.key === 'ArrowRight' ? 10 : 0));
+    s.y = Math.max(0, s.y + (e.key === 'ArrowUp' ? -10 : e.key === 'ArrowDown' ? 10 : 0));
+    head.parentElement.style.left = s.x + 'px'; head.parentElement.style.top = s.y + 'px';
+    updateCanvasSize(); drawJoins(); mark(); dirty = true;
+  }
+});
+let moving = null;
+$('cards').addEventListener('pointerdown', e => {
+  const head = e.target.closest('.table-head'); if (!head || e.target.closest('button') || e.button !== 0) return;
+  const card = head.parentElement, s = q.sources.find(x => x.alias === card.dataset.alias);
+  moving = {card, s, x: e.clientX, y: e.clientY, ox: s.x, oy: s.y}; head.setPointerCapture(e.pointerId); card.style.zIndex = 3;
+});
+$('cards').addEventListener('pointermove', e => {
+  if (!moving) return;
+  const m = moving; m.s.x = Math.min(10000, Math.max(0, m.ox + e.clientX - m.x)); m.s.y = Math.min(10000, Math.max(0, m.oy + e.clientY - m.y));
+  m.card.style.left = m.s.x + 'px'; m.card.style.top = m.s.y + 'px'; updateCanvasSize(); drawJoins();
+});
+function endMove() { if (!moving) return; moving.card.style.zIndex = ''; if (moving.s.x !== moving.ox || moving.s.y !== moving.oy) dirty = true; moving = null; mark(); }
+$('cards').addEventListener('pointerup', endMove); $('cards').addEventListener('pointercancel', endMove);
+$('cards').addEventListener('dragstart', e => {
+  const row = e.target.closest('.table-field'); if (!row) return;
+  e.dataTransfer.setData('application/x-qs-field', JSON.stringify({source: row.closest('[data-alias]').dataset.alias, column: row.dataset.field}));
+  e.dataTransfer.effectAllowed = 'copyLink';
+});
+$('canvasViewport').addEventListener('dragover', e => { if ([...e.dataTransfer.types].some(t => t.startsWith('application/x-qs-'))) e.preventDefault(); });
+$('canvasViewport').addEventListener('drop', e => {
+  e.preventDefault();
+  const table = e.dataTransfer.getData('application/x-qs-table');
+  if (table) { const rect = $('canvas').getBoundingClientRect(); addSource({table}, {x: Math.max(0, e.clientX - rect.left - 80), y: Math.max(0, e.clientY - rect.top - 15)}); return; }
+  const data = e.dataTransfer.getData('application/x-qs-field'), row = e.target.closest('.table-field');
+  if (data && row) { const from = JSON.parse(data); if (from.column !== '*' && row.dataset.field !== '*') addJoin(from, {source: row.closest('[data-alias]').dataset.alias, column: row.dataset.field}); }
+});
+$('designGrid').addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('application/x-qs-field')) e.preventDefault(); });
+$('designGrid').addEventListener('drop', e => { e.preventDefault(); const data = e.dataTransfer.getData('application/x-qs-field'); if (data) { const f = JSON.parse(data); addColumn(f.source, f.column); } });
+// Selection changes classes in place: redrawing would replace the element under the pointer and lose a double-click.
+function markSelection() {
+  document.querySelectorAll('#connections .join').forEach(g => g.classList.toggle('selected', Number(g.dataset.join) === selectedJoin));
+  document.querySelectorAll('.grid-column[data-column]').forEach(el => el.classList.toggle('selected', el.dataset.column === selectedColumn));
+}
+$('connections').addEventListener('click', e => { const g = e.target.closest('.join'); if (g) { selectedJoin = Number(g.dataset.join); selectedColumn = null; markSelection(); } });
+$('connections').addEventListener('dblclick', e => { const g = e.target.closest('.join'); if (g) showJoinProperties(Number(g.dataset.join)); });
+$('connections').addEventListener('keydown', e => { const g = e.target.closest('.join'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showJoinProperties(Number(g.dataset.join)); } });
+$('cancelJoin').onclick = () => { joinStart = null; $('cancelJoin').hidden = true; renderCards(); };
+$('designGrid').addEventListener('click', e => {
+  if (e.target.closest('#addFieldButton')) { showAddField(); return; }
+  const col = e.target.closest('[data-column]'); if (!col) return;
+  const i = q.columns.findIndex(c => c.id === col.dataset.column);
+  if (e.target.closest('[data-remove]')) { q.columns.splice(i, 1); changed(); return; }
+  const move = e.target.closest('[data-move]');
+  if (move) { const j = i + Number(move.dataset.move); [q.columns[i], q.columns[j]] = [q.columns[j], q.columns[i]]; changed(); return; }
+  if (e.target.closest('.column-name')) { selectedColumn = q.columns[i].id; selectedJoin = null; markSelection(); }
+});
+$('designGrid').addEventListener('focusin', e => { const el = e.target.closest('[data-criteria]'); if (el) criteriaRow = Number(el.dataset.criteria); });
+$('designGrid').addEventListener('input', e => {
+  const el = e.target; const col = el.closest('[data-column]'); if (!col) return;
+  const c = q.columns.find(x => x.id === col.dataset.column);
+  if (el.dataset.criteria != null) { const row = q.criteria[Number(el.dataset.criteria)]; if (el.value) row[c.id] = el.value; else delete row[c.id]; changed(false); }
+  else if (el.dataset.prop === 'alias') { c.alias = el.value; changed(false); }
+});
+$('designGrid').addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.blank != null) { addTyped(el.value); return; }
+  const col = el.closest('[data-column]'); if (!col) return;
+  const c = q.columns.find(x => x.id === col.dataset.column);
+  if (el.dataset.prop === 'field') { if (el.value.trim()) { const f = readField(el.value, c); Object.assign(c, {table: f.table, field: f.field, expression: f.expression}); if (f.alias) c.alias = f.alias; } changed(); }
+  if (el.dataset.prop === 'total') { c.total = el.value; if (c.total === 'WHERE') c.show = false; changed(); }
+  if (el.dataset.prop === 'sort') { c.sort = el.value; changed(false); }
+  if (el.dataset.prop === 'show') {
+    if (el.checked && q.totals && c.total === 'WHERE') { el.checked = false; toast(WHERE_SHOWN); return; }
+    c.show = el.checked; changed(false);
+  }
+});
+$('designGrid').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.blank != null) { e.preventDefault(); addTyped(e.target.value); } });
+function addTyped(text) {
+  if (!text.trim()) return;
+  const f = readField(text);
+  q.columns.push({id: columnId(), table: f.table, field: f.field, expression: f.expression, alias: f.alias || '', total: 'GROUP_BY', sort: '', show: true});
+  changed();
+  requestAnimationFrame(() => document.querySelector('.grid-column.blank input')?.focus());
+}
+$('insertRow').onclick = () => { q.criteria.splice(criteriaRow, 0, {}); changed(); };
+$('deleteRow').onclick = () => { if (q.criteria.length > 2) q.criteria.splice(criteriaRow, 1); else q.criteria[criteriaRow] = {}; criteriaRow = Math.min(criteriaRow, q.criteria.length - 1); changed(); };
+$('toggleTotals').onclick = () => { q.totals = !q.totals; if (q.totals) q.columns.forEach(c => { c.total = 'GROUP_BY'; }); changed(); };
+$('toggleUnique').onclick = () => { q.uniqueValues = !q.uniqueValues; changed(false); };
+$('topValues').onchange = () => { q.topValues = $('topValues').value ? Number($('topValues').value) : null; changed(false); };
+$('propTopValues').onchange = () => { const n = parseInt($('propTopValues').value, 10); q.topValues = n > 0 ? n : null; changed(false); };
+$('propUnique').onchange = () => { q.uniqueValues = $('propUnique').checked; changed(false); };
+$('propOutputAll').onchange = () => { q.outputAllFields = $('propOutputAll').checked; changed(false); };
+$('propDescription').oninput = () => { q.description = $('propDescription').value; dirty = true; };
+$('propertiesButton').onclick = () => toggleSheet(); $('closeSheet').onclick = () => toggleSheet(false);
+$('parametersButton').onclick = async () => { await compileNow(); showParameters(); };
+$('addTable').onclick = showAddTables; $('addJoin').onclick = showNewJoin;
+$('resetLayout').onclick = () => { q.sources.forEach((s, i) => { s.x = 40 + (i % 3) * 300; s.y = 30 + Math.floor(i / 3) * 250; }); dirty = true; renderCards(); };
+$('runQuery').onclick = run;
+$('saveQuery').onclick = () => save();
+$('newQuery').onclick = () => confirmUnsaved(newQuery);
+$('historyButton').onclick = history;
+$('sqlTab').onclick = () => setTab('sql'); $('resultsTab').onclick = () => setTab('results');
+$('sqlCode').addEventListener('click', openSqlEditor);
+$('sqlCode').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); openSqlEditor(); } });
+$('sqlEditor').addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); applySql(); }
+  if (e.key === 'Escape') { e.preventDefault(); closeSqlEditor(); }
+});
+$('sqlEditor').addEventListener('blur', () => { if (editingSql) applySql(); });
+$('copySql').onclick = copySql; $('exportSql').onclick = exportSql;
+$('helpButton').onclick = help; $('canvasHelp').onclick = help;
+$('queryName').addEventListener('input', () => { q.name = $('queryName').textContent.trim().slice(0, 200) || 'Untitled query'; dirty = true; });
+$('queryName').addEventListener('blur', () => { $('queryName').textContent = q.name; });
+$('queryName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+for (const d of [$('dialog'), $('addTables')]) d.addEventListener('click', e => { if (e.target.closest('[data-close]')) d.close(); });
+document.querySelectorAll('[data-pick-tab]').forEach(t => t.onclick = () => { pickTab = t.dataset.pickTab; renderPicks(); });
+$('pickSearch').addEventListener('input', renderPicks);
+$('addPicked').onclick = addPicked;
+document.addEventListener('keydown', e => {
+  if (!conn) return;
+  const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
+  const modal = $('dialog').open || $('addTables').open;
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !modal) { e.preventDefault(); run(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !modal) { e.preventDefault(); save(); }
+  else if (e.key === 'F4') { e.preventDefault(); toggleSheet(); }
+  else if (e.key === 'Escape' && joinStart) { joinStart = null; $('cancelJoin').hidden = true; renderCards(); }
+  else if (e.key === 'Delete' && !typing && !modal) {
+    if (selectedJoin != null) { q.joins.splice(selectedJoin, 1); selectedJoin = null; changed(); }
+    else if (selectedColumn) { q.columns = q.columns.filter(c => c.id !== selectedColumn); selectedColumn = null; changed(); }
+  }
+});
+window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('resize', () => { if (conn) { updateCanvasSize(); drawJoins(); mark(); } });
+bootstrap();
+</script>
+</body>
+</html>
