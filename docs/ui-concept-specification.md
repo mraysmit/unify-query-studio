@@ -99,7 +99,7 @@ The grid sits below the canvas with one column per query field and one row per p
 | Field | Always | Field name, `Table.*`, or an expression; accepts Access's `Alias: expression` |
 | Table | Always | The source's name or alias, read-only |
 | Alias | Always | Output name; kept in step with an `Alias:` typed in the Field row |
-| Total | When *Totals* is on | Group By, Sum, Avg, Min, Max, Count, StDev, Var, First, Last, Expression, Where |
+| Total | When *Totals* is on | Group By, Sum, Avg, Min, Max, Count, StDev, Var, Expression, Where |
 | Sort | Always | Not sorted, Ascending, Descending |
 | Show | Always | Checkbox; Spacebar toggles it |
 | Criteria | Always | Standard SQL condition; the column may be left out |

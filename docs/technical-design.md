@@ -155,7 +155,7 @@ The design mapper (`qs-design`) is the one place that knows both the UI concept 
 | Unique Values | `SELECT DISTINCT` | Over the shown columns |
 | Unique Records | No portable equivalent of `DISTINCTROW` | See decisions |
 | Top Values `n` | `FETCH NEXT n ROWS ONLY` | Exactly n rows in sort order; ties are not added |
-| Parameter prompt `[Enter start date:]` | Named dynamic parameter, typed from the Parameters dialog | Prompted when the query runs |
+| Parameter `:name` in a criteria cell or expression | Named dynamic parameter, typed by the validator from where it is used | Prompted when the query runs; the same name used twice is one prompt |
 
 **Join graph to join tree.** The canvas holds a graph; SQL needs a tree, which the mapper builds from the join lines and their arrows. As in Access, the graph is ambiguous when an outer join points toward an inner join, or two outer joins point toward each other. The mapper then refuses it with Access's message and Access's fix: build the first joins in a separate saved query and add that query to the canvas. Calcite does not derive outer-join meaning from a graph, so this rule is ours to implement.
 
@@ -171,7 +171,7 @@ Anything else (subqueries, `UNION`, window functions, non-equality joins) opens 
 
 How `SqlToDesign` (in `qs-design`) maps SQL back:
 
-- **Select items** become grid columns in order. A field keeps its alias only when it differs from the field name; an aggregate keeps it only when it differs from Access's `SumOftotal` style name; other expressions become calculated fields in Access text (`[Table].[Field]`, `"text"`, `#date#`, `&`, `Len`, `UCase`, `LCase`, `Date()`, `Now()`), with `Name:` unless the name is the default `Expr1`, `Expr2`…
+- **Select items** become grid columns in order. A field keeps its alias only when it differs from the field name; an aggregate keeps it only when it differs from Access's `SumOftotal` style name; other expressions become calculated fields written in standard SQL by Calcite's own writer (`CellSql.text`), with an alias unless the name is the default `Expr1`, `Expr2`…; in a totals query an expression that contains an aggregate gets Total: Expression.
 - **Criteria.** OR splits WHERE and HAVING into criteria rows; AND splits a row into predicates. Each predicate goes into the first matching column to the right of the previous predicate's column, or into a new hidden column. Placing predicates left to right is what keeps the written-back WHERE clause in the user's order. In a totals query, WHERE predicates go to Where columns and HAVING predicates to Group By or aggregate columns.
 - **GROUP BY and ORDER BY** items not on the grid become hidden columns, as Access shows them. Sorts go onto existing columns when their priority matches the grid order; otherwise onto hidden sorted columns.
 - **Joins.** Each equality in an ON condition becomes a join line; LEFT and RIGHT are read from which side of the condition the joined table is on.
@@ -199,7 +199,7 @@ Criteria cells and calculated fields hold **standard SQL**, parsed into Calcite 
 
 **Text comparisons** follow the target database's collation: SQLite's `=` and `LIKE` behave as SQLite defines them.
 
-**Parameters** (not built yet): a named parameter, typed through a Parameters dialog, prompted at Run and bound like any other value.
+**Parameters** are written `:name` in a criteria cell, an expression or SQL view, typed by the validator from where they are used, prompted at Run and bound like any other value. A bare `?` is refused. See phase 3, item 7, for how names are carried through Calcite.
 
 **Subqueries** are allowed in criteria (`> (SELECT AVG("price") FROM "Products")`) and validated against the same schema. Statements other than queries are refused.
 
@@ -218,7 +218,7 @@ Compilation takes the canonical `SqlSelect` to target SQL plus bind values using
 5. **Write target SQL.** `RelToSqlConverter` with the target `SqlDialect` turns the relational form into a `SqlNode`, which is unparsed with a fixed `SqlWriterConfig`. `SqlString.getDynamicParameters()` gives the order of the `?` markers, which orders the bind values.
 6. **Normalise.** Line endings are forced to `\n` (Calcite writes the platform separator) so output is identical on every OS and golden tests are stable.
 
-**Two SQL texts, two purposes.** The SQL view shows the canonical Calcite SQL, which keeps the user's structure and is what they edit. A secondary "sent to database" view shows the target SQL, which `RelToSql` may restructure for the dialect: Calcite rewrote RIGHT JOIN as LEFT JOIN for SQLite, and writes DISTINCT as GROUP BY. Export offers both.
+**Two SQL texts, two purposes.** The canonical Calcite SQL keeps the user's structure; it is what is saved, what `sql:parse` reads and what the user edits. The target SQL is what Query Studio hands on, and `RelToSql` may restructure it for the dialect: Calcite rewrote RIGHT JOIN as LEFT JOIN for SQLite, and writes DISTINCT as GROUP BY. The SQL tab shows the target SQL; clicking it opens the editor on the canonical SQL (decided 2026-11-29, replacing a separate "sent to database" view). *Copy SQL* and *Export* give the target SQL.
 
 **The output is complete SQL.** The target SQL that `design:compile` returns is complete: every value is written in as a literal by the dialect, which escapes it, so the string runs as it is anywhere (`CompiledQuery.sql`). Query Studio's own preview runs use the same SQL with criteria values as bind parameters (`CompiledQuery.targetSql`).
 
@@ -288,11 +288,10 @@ The API exchanges two things: the design view (UI-shaped, derived) and canonical
 | `DELETE /api/runs/{runId}` | | Cancels a running statement: 204 for the user who started it, 404 for anyone else |
 | `/api/queries`, `/api/queries/{id}/versions` | Name, description, canonical SQL, layout, base version | Saved query CRUD with optimistic locking; opening a query also returns its drift |
 
-**Design view, sketch.** Join types use Calcite's `JoinType` names, and a LEFT join preserves its `left` source, so the meaning is explicit. Total uses the Access options, with aggregates named by `SqlKind`. Criteria are rows of cells keyed by grid column, any number of rows.
+**Design view, as built (`DesignJson`).** Join types use Calcite's `JoinType` names (`INNER`, `LEFT`, `RIGHT`), and a LEFT join preserves its `left` source, so the meaning is explicit. Columns are sent as `{id, table, field}` for a field (`"*"` for all fields) or `{id, expression}` for a calculated field in standard SQL, with optional `alias`, `total`, `sort` (`ASC`/`DESC`) and `show`. `total` is one of `GROUP_BY` (the default), `WHERE`, `EXPRESSION`, `SUM`, `AVG`, `MIN`, `MAX`, `COUNT`, `STDEV` or `VAR`. Criteria are rows of cells keyed by column ID, any number of rows, each cell standard SQL with the column optionally left out. Parameters are not sent: `design:compile` finds them in the cells and returns them with their types. Description is stored with the saved query, not in the design.
 
 ```json
 {
-  "version": 1,
   "sources": [
     {"alias": "Customers", "table": ["Customers"]},
     {"alias": "Orders", "table": ["Orders"]}
@@ -303,21 +302,22 @@ The API exchanges two things: the design view (UI-shaped, derived) and canonical
      "right": {"source": "Orders", "column": "customer_id"}}
   ],
   "columns": [
-    {"id": "k1", "field": "[Customers].[country]", "show": true, "total": "GROUP_BY"},
-    {"id": "k2", "field": "revenue: [Orders].[total]", "show": true, "total": "SUM", "sort": "DESC"},
-    {"id": "k3", "field": "[Orders].[order_date]", "show": false, "total": "WHERE"}
+    {"id": "c1", "table": "Customers", "field": "country"},
+    {"id": "c2", "table": "Orders", "field": "total", "alias": "revenue", "total": "SUM", "sort": "DESC"},
+    {"id": "c3", "table": "Orders", "field": "order_date", "total": "WHERE", "show": false}
   ],
   "criteria": [
-    {"k1": "<> \"Italy\"", "k3": ">= #2026-10-01#"},
-    {"k1": "\"Italy\"", "k2": "> 400", "k3": ">= #2026-10-01#"}
+    {"c1": "<> 'Italy'", "c3": ">= :StartDate"},
+    {"c1": "'Italy'", "c2": "> 400", "c3": ">= :StartDate"}
   ],
+  "totals": true,
   "uniqueValues": false,
   "topValues": null,
-  "parameters": []
+  "outputAllFields": false
 }
 ```
 
-**As built (phase 3).** Columns are sent as `{id, table, field}` for a field (`"*"` for all fields), `{id, expression}` for a calculated field, with optional `alias`, `total`, `sort` (`ASC`/`DESC`) and `show`; criteria rows are maps from column ID to cell text, as above. Run IDs are chosen by the client, so a run can be cancelled while its request is still waiting. Every call needs a bearer token from the identity provider. Connections are granted to groups by `use-roles` (see, design) and `run-roles` (execute); with none configured nobody has access, and a connection a user may not use answers 404, the same as one that does not exist. A run names either `sql` or a saved `queryId` with an optional `version` (the latest when omitted), never both; a saved query that is not the user's, is saved for another connection, or has no such version answers 404. The saved SQL is compiled again on every run, and the audit event records the query ID and version.
+**Calls.** Run IDs are chosen by the client, so a run can be cancelled while its request is still waiting. The designer page calls the API with its session cookie; every other client sends a bearer token from the identity provider (see *Authentication and authorisation*). Connections are granted to groups by `use-roles` (see, design) and `run-roles` (execute); with none configured nobody has access, and a connection a user may not use answers 404, the same as one that does not exist. A run names either `sql` or a saved `queryId` with an optional `version` (the latest when omitted), never both; a saved query that is not the user's, is saved for another connection, or has no such version answers 404. The saved SQL is compiled again on every run, and the audit event records the query ID and version.
 
 **Diagnostics.** Each diagnostic names its design element (`source` with its alias, `join` with its position, `column` or `cell` with column ID and row, `design` for the design as a whole, or `sql`), a severity and a message; `sql` diagnostics carry a range in the canonical SQL. A validation error in compiled design SQL is traced to its element by compiling smaller probes taken from the design (each source, the joins one by one, each column, each criteria cell); only an error no single element causes is reported as `sql`. Character ranges within a cell are not reported yet. The same structure serves design errors, validation errors and schema drift.
 
@@ -421,7 +421,7 @@ The UI is built after the API exists, and the second database comes last because
 
 **Phase 1 status (2026-11-28): complete.** Four spikes ran: bind parameters, Access criteria parsing (added after the Access research), join graph to join tree, and SQLite semantics. All four answered yes; findings and the design changes they caused are in [spike results](spike-results.md). The spike code is deleted and 27 learning tests remain. Phase 2 builds the core on SQLite, test-first.
 
-**Phase 2 status (2026-11-28): core pipeline, SQL → design, Top Values and mixed criteria rows complete, 185 tests green.** Built test-first: `qs-testkit` (Northstar SQLite), `qs-dialects` (SQLite type resolver, corrected dialect, parameter binder, `DialectSupport`), `qs-catalog` (Calcite schema with keys and foreign keys), `qs-compiler` (canonical SQL → parameterised SQLite SQL), `qs-design` (Access criteria, join tree, design view → canonical SQL) and `qs-execution` (typed results, row limit, timeout, cancellation). All three starter queries run end to end from a design. Edited SQL maps back to a design, or stays SQL only with a reason. Top Values `n` returns rows tied with the n-th, as Access does. Criteria rows that mix Where and grouped columns split into WHERE and HAVING independently, as Access does. First and Last are left out of the Total row (decisions table). Top Values `n%` was dropped (2026-11-29): it waited on Access's rounding rule, and Access semantics were later removed; Calcite does not write `FETCH … PERCENT`, so it would need a rule of our own.
+**Phase 2 status (2026-11-28): core pipeline, SQL → design, Top Values and mixed criteria rows complete, 185 tests green.** Built test-first: `qs-testkit` (Northstar SQLite), `qs-dialects` (SQLite type resolver, corrected dialect, parameter binder, `DialectSupport`), `qs-catalog` (Calcite schema with keys and foreign keys), `qs-compiler` (canonical SQL → parameterised SQLite SQL), `qs-design` (Access criteria, join tree, design view → canonical SQL) and `qs-execution` (typed results, row limit, timeout, cancellation). All three starter queries run end to end from a design. Edited SQL maps back to a design, or stays SQL only with a reason. Top Values `n` returned rows tied with the n-th, as Access does (removed later on 2026-11-28 with Access's SQL semantics; Top Values is now exactly n rows, and the criteria parser now reads standard SQL). Criteria rows that mix Where and grouped columns split into WHERE and HAVING independently, as Access does. First and Last are left out of the Total row (decisions table). Top Values `n%` was dropped (2026-11-29): it waited on Access's rounding rule, and Access semantics were later removed; Calcite does not write `FETCH … PERCENT`, so it would need a rule of our own.
 
 **Phase 3 status (2026-11-28): designer backend complete, 291 tests green.** `qs-server` runs on Quarkus 4.0.1 and Java 25. Built test-first: sign-in (OIDC bearer tokens), the connection list, the catalog, `design:compile`, `sql:parse`, runs with row limits, timeouts and cancellation, read-only target connections, per-connection permissions, saved queries with versions and conflict detection (PostgreSQL 18, plain JDBC with `SELECT … FOR UPDATE`, Flyway), and the audit log (every run attempt, including refused, invalid, cancelled and failed ones, each in its own transaction). Phase 3 also fixed two compiler gaps found through the API: StDev and Var now run on SQLite, and Avg, StDev and Var of whole numbers come back as fractions. Access SQL syntax and semantics were then removed (case folding, Top Values ties, Access criteria syntax): cells hold standard SQL. Saved queries then ran by ID and version, and `design:compile` returns complete target SQL with its values written in.
 
