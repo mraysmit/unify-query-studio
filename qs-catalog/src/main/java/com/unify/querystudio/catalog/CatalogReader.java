@@ -3,13 +3,9 @@ package com.unify.querystudio.catalog;
 import com.unify.querystudio.dialects.DialectSupport;
 import com.unify.querystudio.dialects.JdbcColumn;
 import org.apache.calcite.rel.RelReferentialConstraint;
-import org.apache.calcite.rel.RelReferentialConstraintImpl;
 import org.apache.calcite.schema.Schema;
 import org.apache.calcite.schema.SchemaPlus;
-import org.apache.calcite.schema.Statistics;
 import org.apache.calcite.tools.Frameworks;
-import org.apache.calcite.util.ImmutableBitSet;
-import org.apache.calcite.util.mapping.IntPair;
 
 import java.sql.Connection;
 import java.sql.DatabaseMetaData;
@@ -26,48 +22,99 @@ import java.util.TreeMap;
  * {@link CatalogTable} per table or view, with primary keys as {@code Statistic} keys and foreign
  * keys as {@link RelReferentialConstraint}s. Database-specific behaviour comes from the
  * {@link DialectSupport}: column types and which system tables to hide.
+ *
+ * <p>Read from a {@link ConnectionSource}, the catalog loads lazily (requirement F2): the table names
+ * now, each table's details when Calcite first asks for them, each read on a connection of its own.
+ * Read from an open connection, everything is read at once.
  */
 public final class CatalogReader {
+
+    /** Opens a connection to the database for one read; the reader closes it. */
+    @FunctionalInterface
+    public interface ConnectionSource {
+        Connection open() throws SQLException;
+    }
+
+    /** One metadata read. */
+    @FunctionalInterface
+    private interface Query<T> {
+        T read(DatabaseMetaData meta) throws SQLException;
+    }
+
+    /** Where metadata reads run: on a connection opened for each, or on one already open. */
+    @FunctionalInterface
+    private interface Metadata {
+        <T> T read(Query<T> query) throws SQLException;
+    }
 
     private CatalogReader() {
     }
 
+    /** The table names now; each table's details on first use, on a connection opened for that read. */
+    public static SchemaPlus read(ConnectionSource source, DialectSupport dialect) throws SQLException {
+        return build(new Metadata() {
+            @Override
+            public <T> T read(Query<T> query) throws SQLException {
+                try (Connection connection = source.open()) {
+                    return query.read(connection.getMetaData());
+                }
+            }
+        }, dialect);
+    }
+
+    /** The whole catalog, read now on this connection, as a list of every table needs it. */
     public static SchemaPlus read(Connection connection, DialectSupport dialect) throws SQLException {
-        DatabaseMetaData meta = connection.getMetaData();
-
-        Map<String, Schema.TableType> kinds = new LinkedHashMap<>();
-        try (ResultSet rs = meta.getTables(null, null, "%", new String[] {"TABLE", "VIEW"})) {
-            while (rs.next()) {
-                String name = rs.getString("TABLE_NAME");
-                if (!dialect.isSystemTable(name)) {
-                    kinds.put(name, "VIEW".equalsIgnoreCase(rs.getString("TABLE_TYPE"))
-                            ? Schema.TableType.VIEW : Schema.TableType.TABLE);
-                }
+        SchemaPlus root = build(new Metadata() {
+            @Override
+            public <T> T read(Query<T> query) throws SQLException {
+                return query.read(connection.getMetaData());
             }
-        }
-
-        Map<String, List<JdbcColumn>> columns = new LinkedHashMap<>();
-        for (String table : kinds.keySet()) {
-            columns.put(table, columns(meta, table));
-        }
-
-        SchemaPlus root = Frameworks.createRootSchema(false);
-        for (var entry : kinds.entrySet()) {
-            String table = entry.getKey();
-            List<JdbcColumn> cols = columns.get(table);
-            List<ImmutableBitSet> keys = new ArrayList<>();
-            List<RelReferentialConstraint> foreignKeys = new ArrayList<>();
-            if (entry.getValue() == Schema.TableType.TABLE) {
-                List<String> primaryKey = primaryKey(meta, table);
-                if (!primaryKey.isEmpty()) {
-                    keys.add(ImmutableBitSet.of(primaryKey.stream().map(c -> indexOf(cols, c)).toList()));
-                }
-                foreignKeys.addAll(foreignKeys(meta, table, columns));
-            }
-            root.add(table, new CatalogTable(table, entry.getValue(), cols, dialect.columnTypes(),
-                    Statistics.of(null, keys, foreignKeys, List.of())));
+        }, dialect);
+        for (String name : root.tables().getNames(org.apache.calcite.schema.lookup.LikePattern.any())) {
+            root.tables().get(name).getStatistic();
         }
         return root;
+    }
+
+    private static SchemaPlus build(Metadata metadata, DialectSupport dialect) throws SQLException {
+        Map<String, Schema.TableType> kinds = metadata.read(meta -> {
+            Map<String, Schema.TableType> found = new LinkedHashMap<>();
+            try (ResultSet rs = meta.getTables(null, null, "%", new String[] {"TABLE", "VIEW"})) {
+                while (rs.next()) {
+                    String name = rs.getString("TABLE_NAME");
+                    if (!dialect.isSystemTable(name)) {
+                        found.put(name, "VIEW".equalsIgnoreCase(rs.getString("TABLE_TYPE"))
+                                ? Schema.TableType.VIEW : Schema.TableType.TABLE);
+                    }
+                }
+            }
+            return found;
+        });
+        Map<String, CatalogTable> tables = new LinkedHashMap<>();
+        CatalogTable.Loader loader = (table, kind) -> {
+            try {
+                return metadata.read(meta -> details(meta, table, kind));
+            } catch (SQLException e) {
+                throw new IllegalStateException("The catalog could not read " + table + ": " + e.getMessage(), e);
+            }
+        };
+        SchemaPlus root = Frameworks.createRootSchema(false);
+        kinds.forEach((name, kind) -> {
+            CatalogTable table = new CatalogTable(name, kind, dialect.columnTypes(), loader, tables::get);
+            tables.put(name, table);
+            root.add(name, table);
+        });
+        return root;
+    }
+
+    /** A table's columns, and for a table (not a view) its primary key and foreign keys. */
+    private static CatalogTable.Details details(DatabaseMetaData meta, String table, Schema.TableType kind)
+            throws SQLException {
+        List<JdbcColumn> columns = columns(meta, table);
+        if (kind != Schema.TableType.TABLE) {
+            return new CatalogTable.Details(columns, List.of(), List.of());
+        }
+        return new CatalogTable.Details(columns, primaryKey(meta, table), foreignKeys(meta, table));
     }
 
     private static List<JdbcColumn> columns(DatabaseMetaData meta, String table) throws SQLException {
@@ -96,46 +143,28 @@ public final class CatalogReader {
         return List.copyOf(bySequence.values());
     }
 
-    /** One constraint per foreign key; a compound key's columns arrive as KEY_SEQ 1, 2, … */
-    private static List<RelReferentialConstraint> foreignKeys(DatabaseMetaData meta, String table,
-                                                              Map<String, List<JdbcColumn>> columns) throws SQLException {
-        List<RelReferentialConstraint> result = new ArrayList<>();
+    /** One per foreign key; a compound key's columns arrive as KEY_SEQ 1, 2, … */
+    private static List<CatalogTable.ForeignKey> foreignKeys(DatabaseMetaData meta, String table) throws SQLException {
+        List<CatalogTable.ForeignKey> result = new ArrayList<>();
         String target = null;
-        List<IntPair> pairs = new ArrayList<>();
+        List<String> from = new ArrayList<>();
+        List<String> to = new ArrayList<>();
         try (ResultSet rs = meta.getImportedKeys(null, null, table)) {
             while (rs.next()) {
-                int sequence = rs.getInt("KEY_SEQ");
-                String referenced = rs.getString("PKTABLE_NAME");
-                if (sequence == 1 && target != null) {
-                    result.add(RelReferentialConstraintImpl.of(List.of(table), List.of(target), pairs));
-                    pairs = new ArrayList<>();
+                if (rs.getInt("KEY_SEQ") == 1 && target != null) {
+                    result.add(new CatalogTable.ForeignKey(target, from, to));
+                    from = new ArrayList<>();
+                    to = new ArrayList<>();
                 }
-                target = referenced;
-                List<JdbcColumn> targetColumns = columns.get(referenced);
-                if (targetColumns == null) {
-                    continue; // references a table the catalog does not show
-                }
-                String referencedColumn = rs.getString("PKCOLUMN_NAME");
-                if (referencedColumn == null || referencedColumn.isEmpty()) {
-                    // "REFERENCES parent" without a column list means the parent's primary key.
-                    referencedColumn = primaryKey(meta, referenced).get(sequence - 1);
-                }
-                pairs.add(IntPair.of(indexOf(columns.get(table), rs.getString("FKCOLUMN_NAME")),
-                        indexOf(targetColumns, referencedColumn)));
+                target = rs.getString("PKTABLE_NAME");
+                String referenced = rs.getString("PKCOLUMN_NAME");
+                from.add(rs.getString("FKCOLUMN_NAME"));
+                to.add(referenced == null || referenced.isEmpty() ? null : referenced);
             }
         }
-        if (target != null && columns.containsKey(target)) {
-            result.add(RelReferentialConstraintImpl.of(List.of(table), List.of(target), pairs));
+        if (target != null) {
+            result.add(new CatalogTable.ForeignKey(target, from, to));
         }
         return result;
-    }
-
-    private static int indexOf(List<JdbcColumn> columns, String name) {
-        for (int i = 0; i < columns.size(); i++) {
-            if (columns.get(i).name().equals(name)) {
-                return i;
-            }
-        }
-        throw new IllegalStateException("Column " + name + " is not in the table");
     }
 }

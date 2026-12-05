@@ -7,13 +7,12 @@ import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.apache.calcite.schema.SchemaPlus;
 
-import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
-/** Reads a target's catalog into a Calcite schema. Read on every request for now; no cache yet. */
+/** Reads a target's catalog into a Calcite schema, lazily, on every request; there is no cache (see N5). */
 @ApplicationScoped
 public class Catalogs {
 
@@ -26,11 +25,13 @@ public class Catalogs {
     @Inject
     SecurityIdentity identity;
 
-    /** The database's tables and views only, as the table list shows them. */
+    /**
+     * The database's tables and views only, as the table list shows them. Read lazily (requirement
+     * F2): the table names now, and a table's columns and keys only when a query uses it, each on a
+     * connection of its own, so a request reads only the tables its query names.
+     */
     public SchemaPlus schema(TargetDatabases.Target target) throws SQLException {
-        try (Connection connection = databases.open(target)) {
-            return CatalogReader.read(connection, target.dialect());
-        }
+        return CatalogReader.read(() -> databases.open(target), target.dialect());
     }
 
     /**
