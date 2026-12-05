@@ -450,3 +450,5 @@ Three findings from building it:
 - **A saved query whose fields have changed must still open.** `sql:parse` validated first and returned nothing on failure, so a drifted query could not be shown; it now returns the design with the diagnostics.
 
 Not built yet, from the specification: the Zoom box (Shift+F2), F6 between panes, dragging grid columns (‹ and › move them), dragging a card header's selection onto the grid (double-clicking a header adds all its fields), and a WCAG 2.1 AA audit. The prototype's light-grey text was darkened where it failed contrast, but the audit has not been done.
+
+**Phase 4 gate passed (2026-12-05).** Every behaviour in the UI checklist, all 53 from C1 to Q7 with V13 and G16 added since, has a browser test, and all pass end to end in Chromium in a clean build (399 tests green). The features above that are not built are outside the checklist; each goes into it with a browser test first. Phase 5 is current. The diagram is drawn from `docs/images/delivery-plan.html` (screenshot of its `#plan` element).
