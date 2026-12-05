@@ -2,13 +2,14 @@ package com.unify.querystudio.compiler;
 
 import org.apache.calcite.sql.SqlDynamicParam;
 import org.apache.calcite.sql.SqlNode;
+import org.apache.calcite.sql.SqlWriter;
+import org.apache.calcite.sql.parser.SqlParserPos;
 import org.apache.calcite.sql.util.SqlShuttle;
 import org.apache.calcite.sql.util.SqlString;
+import org.apache.calcite.util.Litmus;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.IntFunction;
 
 /**
@@ -18,8 +19,9 @@ import java.util.function.IntFunction;
  * Calcite reports in {@link SqlString#getDynamicParameters()}. Text inside quotes and comments is
  * never touched.
  *
- * <p>SQL assembled from several separately parsed pieces (the design grid's cells) gives each
- * parameter a stable index per name ({@link #index}), so its markers map back to the right names.
+ * <p>SQL assembled from several separately parsed pieces (the design grid's cells) cannot tell its
+ * markers apart by number, since each parse numbers its own from 0, so a parsed piece keeps each
+ * parameter's name in the node ({@link Marked#named}, {@link Param}).
  */
 public final class NamedParameters {
 
@@ -47,19 +49,51 @@ public final class NamedParameters {
             return offset + shift;
         }
 
-        /** The parsed node with each marker renumbered to its name's stable {@link #index}. */
-        public SqlNode stable(SqlNode node) {
+        /** The node parsed from {@link #sql()}, with each marker a {@link Param} that keeps its name. */
+        public SqlNode named(SqlNode node) {
             return node.accept(new SqlShuttle() {
                 @Override
                 public SqlNode visit(SqlDynamicParam param) {
-                    return new SqlDynamicParam(index(names.get(param.getIndex())), param.getParserPosition());
+                    return new Param(names.get(param.getIndex()), param.getIndex(), param.getParserPosition());
                 }
             });
         }
     }
 
-    private static final Map<String, Integer> INDEXES = new ConcurrentHashMap<>();
-    private static final List<String> NAMES = new ArrayList<>();
+    /**
+     * A parameter marker that keeps its name: Calcite writes it as {@code :name}, and two with the same
+     * name are the same parameter wherever each was parsed. The validator types it like any marker.
+     */
+    public static final class Param extends SqlDynamicParam {
+
+        private final String name;
+
+        Param(String name, int index, SqlParserPos pos) {
+            super(index, pos);
+            this.name = name;
+        }
+
+        public String name() {
+            return name;
+        }
+
+        @Override
+        public void unparse(SqlWriter writer, int leftPrec, int rightPrec) {
+            writer.print(":" + name);
+            writer.setNeedWhitespace(true);
+        }
+
+        @Override
+        public SqlNode clone(SqlParserPos pos) {
+            return new Param(name, getIndex(), pos);
+        }
+
+        @Override
+        public boolean equalsDeep(SqlNode node, Litmus litmus) {
+            return node instanceof Param that && that.name.equals(name) ? litmus.succeed()
+                    : litmus.fail("{} != {}", this, node);
+        }
+    }
 
     private NamedParameters() {
     }
@@ -123,23 +157,6 @@ public final class NamedParameters {
             i++;
         }
         return out.toString();
-    }
-
-    /** A stable index for a parameter name, the same wherever the name is used. */
-    public static int index(String name) {
-        synchronized (NAMES) {
-            return INDEXES.computeIfAbsent(name, n -> {
-                NAMES.add(n);
-                return NAMES.size() - 1;
-            });
-        }
-    }
-
-    /** The name with this stable index. */
-    public static String name(int index) {
-        synchronized (NAMES) {
-            return NAMES.get(index);
-        }
     }
 
     private static boolean isNameStart(char c) {

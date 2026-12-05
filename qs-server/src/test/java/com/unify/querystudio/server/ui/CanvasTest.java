@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-/** UI concept specification, "Relationships canvas" and the Add Tables pane (checklist V1–V12). */
+/** UI concept specification, "Relationships canvas" and the Add Tables pane (checklist V1–V13). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -191,6 +191,29 @@ class CanvasTest extends BrowserTest {
         addField(name, "total");
         // The saved query is written out in full, so the SQL handed on stands alone.
         assertThat(sql()).containsText("FROM \"Orders\"");
+    }
+
+    @Test
+    void v13_aSavedQueryThatAsksForParametersIsASource_andRunAsksForThem() {
+        emptyDesign();
+        addTable("Orders");
+        addField("Orders", "order_id");
+        addField("Orders", "total");
+        cell(1, "c0").locator("input").fill(">= :MinTotal");
+        assertThat(sql()).containsText(":MinTotal");
+        String name = unique("Orders over");
+        SavingTest.saveAs(page, name);
+        page.locator("#newQuery").click();
+        page.keyboard().press("Escape");
+        page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).locator(".add-source").click();
+        addField(name, "total");
+        assertThat(sql()).containsText(">= :MinTotal");
+        page.locator("#runQuery").click();
+        Locator value = page.locator("#dialog [data-param='MinTotal']");
+        assertThat(value).isVisible();
+        value.fill("300");
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Run")).last().click();
+        assertThat(page.locator("#resultsView .result-table")).isVisible();
     }
 
     @Test

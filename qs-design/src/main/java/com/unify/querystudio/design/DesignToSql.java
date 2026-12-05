@@ -1,7 +1,5 @@
 package com.unify.querystudio.design;
 
-import com.unify.querystudio.compiler.NamedParameters;
-
 import org.apache.calcite.rel.RelFieldCollation.Direction;
 import org.apache.calcite.sql.SqlCall;
 import org.apache.calcite.sql.SqlIdentifier;
@@ -136,8 +134,7 @@ public final class DesignToSql {
 
     /** The canonical SQL text, in Calcite's own dialect. */
     public static String toSql(DesignView design) {
-        return NamedParameters.unmark(toSelect(design).toSqlString(
-                        c -> c.withDialect(CalciteSqlDialect.DEFAULT).withClauseStartsLine(true)), NamedParameters::name)
+        return toSelect(design).toSqlString(c -> c.withDialect(CalciteSqlDialect.DEFAULT).withClauseStartsLine(true)).getSql()
                 .replace("\r\n", "\n").strip();
     }
 

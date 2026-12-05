@@ -5,13 +5,19 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.oidc.server.OidcWiremockTestResource;
 import org.junit.jupiter.api.Test;
 
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
+
 import static com.unify.querystudio.server.SavedQueriesTest.as;
 import static com.unify.querystudio.server.SavedQueriesTest.save;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.hasItem;
+import static org.hamcrest.Matchers.hasSize;
 import static org.hamcrest.Matchers.not;
 
 /** A saved query is a source on the canvas, as in Access: added by its ID, shown under its name. */
@@ -71,6 +77,39 @@ class SavedQuerySourcesTest {
                 SELECT "Customers"."name" FROM "Customers" INNER JOIN "queries"."%s" AS "Big orders"
                 ON "Customers"."customer_id" = "Big orders"."customer_id\"""".formatted(id));
         SavedQueryRunsTest.runSaved("alice", onTop, null).statusCode(200).body("columns.name", contains("name"));
+    }
+
+    static final String ORDERS_OVER =
+            "SELECT \"Orders\".\"customer_id\", \"Orders\".\"total\" FROM \"Orders\" WHERE \"Orders\".\"total\" >= :MinTotal";
+
+    @Test
+    void aSavedQueryWithParametersIsASource_andTheDesignAsksForThemToo() {
+        String id = save("alice", "Orders over", ORDERS_OVER);
+        assertThat(addQuery("alice", id, 200)).contains("customer_id", "total");
+        as("alice").urlEncodingEnabled(false).body(designOn(id)).post("/api/connections/northstar/design:compile").then()
+                .log().ifValidationFails()
+                .statusCode(200)
+                .body("parameters.name", contains("MinTotal"))
+                .body("parameters.type", contains("BIGINT"))
+                .body("targetSql", containsString(">= :MinTotal"));
+    }
+
+    @Test
+    void aQueryOnASavedQueryWithParametersRunsWithTheirValues() throws Exception {
+        String id = save("alice", "Orders over", ORDERS_OVER);
+        Map<String, Object> body = new HashMap<>();
+        body.put("sql", "SELECT \"o\".\"total\" FROM \"queries\".\"%s\" AS \"o\"".formatted(id));
+        body.put("maxRows", 100);
+        body.put("runId", UUID.randomUUID().toString());
+        body.put("parameterValues", Map.of("MinTotal", 300));
+        as("alice").body(body).post("/api/connections/northstar/runs").then().log().ifValidationFails()
+                .statusCode(200)
+                .body("rows", hasSize(RunsResourceTest.count("SELECT COUNT(*) FROM Orders WHERE total >= 300")));
+        body.put("runId", UUID.randomUUID().toString());
+        body.put("parameterValues", Map.of());
+        as("alice").body(body).post("/api/connections/northstar/runs").then()
+                .statusCode(422)
+                .body("message", containsString(":MinTotal"));
     }
 
     @Test

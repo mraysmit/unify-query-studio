@@ -82,33 +82,38 @@ public final class QueryCompiler {
             .withCaseSensitive(true);
 
     private final FrameworkConfig config;
+    private final CalciteConnectionConfigImpl connection;
     private final DialectSupport dialect;
 
     public QueryCompiler(SchemaPlus schema, DialectSupport dialect) {
         this.dialect = dialect;
-        Properties connection = new Properties();
+        Properties properties = new Properties();
         // The Planner takes NULL ordering from here, not from the validator config (phase 1 finding).
-        connection.setProperty(CalciteConnectionProperty.DEFAULT_NULL_COLLATION.camelName(), dialect.nullCollation().name());
+        properties.setProperty(CalciteConnectionProperty.DEFAULT_NULL_COLLATION.camelName(), dialect.nullCollation().name());
+        this.connection = new CalciteConnectionConfigImpl(properties);
         this.config = Frameworks.newConfigBuilder()
                 .parserConfig(CANONICAL)
                 .defaultSchema(schema)
                 .typeSystem(AverageTypeSystem.INSTANCE)
                 // Otherwise IN lists of 20+ values become a join against VALUES.
                 .sqlToRelConverterConfig(SqlToRelConverter.config().withInSubQueryThreshold(Integer.MAX_VALUE))
-                .context(Contexts.of(new CalciteConnectionConfigImpl(connection)))
+                .context(Contexts.of(connection))
                 .build();
     }
 
     public CompiledQuery compile(String canonicalSql) {
-        Planner planner = Frameworks.getPlanner(config);
         try {
             NamedParameters.Marked marked = NamedParameters.mark(canonicalSql);
-            List<String> names = marked.names();
+            // Saved queries the query uses add their parameters' names as they are expanded (SavedQuerySchema).
+            ParameterNames register = new ParameterNames(marked.names());
+            Planner planner = Frameworks.getPlanner(Frameworks.newConfigBuilder(config)
+                    .context(Contexts.of(connection, register)).build());
             SqlNode parsed = planner.parse(marked.sql());
             if (!parsed.isA(SqlKind.QUERY)) {
                 throw new CompilationException(List.of(Diagnostic.whole("Only SELECT queries can be designed and run.")), null);
             }
             RelRoot root = planner.rel(planner.validate(parsed));
+            List<String> names = register.names();
             RelNode complete = reduceUnsupportedAggregates(root.project());
             List<QueryParameter> prompts = prompts(complete, names);
             Parameters parameters = new Parameters(complete.getCluster().getRexBuilder(), names.size());
@@ -180,8 +185,10 @@ public final class QueryCompiler {
     }
 
     /**
-     * The named parameters, typed by the validator from where each is used, once each in the order
-     * they first appear. A name used with two kinds of type is refused: one value cannot be both.
+     * The named parameters, typed by the validator from where each is used, once each: the query's own
+     * in the order they first appear, then those of the saved queries it uses, outer before inner. A
+     * name used in the query and in a saved query it uses is one parameter, as in Access. A name used
+     * with two kinds of type is refused: one value cannot be both.
      */
     private static List<QueryParameter> prompts(RelNode rel, List<String> names) {
         Map<Integer, RelDataType> types = new HashMap<>();

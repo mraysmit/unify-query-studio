@@ -145,7 +145,7 @@ public final class CellSql {
 
     /** SQL as cell text: Calcite's own SQL, on one line. */
     public static String text(SqlNode node) {
-        return NamedParameters.unmark(node.toSqlString(c -> c.withDialect(CalciteSqlDialect.DEFAULT)), NamedParameters::name)
+        return node.toSqlString(c -> c.withDialect(CalciteSqlDialect.DEFAULT)).getSql()
                 .replaceAll("\\s*\\R\\s*", " ").strip();
     }
 
@@ -190,7 +190,7 @@ public final class CellSql {
             throw new CriteriaException(e.getMessage(), e);
         }
         try {
-            return marked.stable(SqlParser.create("\n".repeat(line - 1) + marked.sql(), CANONICAL).parseExpression());
+            return marked.named(SqlParser.create("\n".repeat(line - 1) + marked.sql(), CANONICAL).parseExpression());
         } catch (SqlParseException e) {
             throw new CriteriaException(message(e), sql.range(marked, line, e.getPos(), encountered(e)), e);
         }

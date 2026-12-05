@@ -4,6 +4,7 @@ import com.unify.querystudio.catalog.CatalogReader;
 import com.unify.querystudio.dialects.DialectSupport;
 import com.unify.querystudio.testkit.NorthstarDatabase;
 import org.apache.calcite.schema.SchemaPlus;
+import org.apache.calcite.sql.type.SqlTypeName;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -11,6 +12,7 @@ import org.junit.jupiter.api.io.TempDir;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.PreparedStatement;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -36,7 +38,8 @@ class SavedQuerySchemaTest {
             "big", "SELECT \"Orders\".\"customer_id\", \"Orders\".\"total\" FROM \"Orders\" WHERE \"Orders\".\"total\" >= 100",
             "bigger", "SELECT \"b\".\"customer_id\", \"b\".\"total\" FROM \"queries\".\"big\" AS \"b\" WHERE \"b\".\"total\" >= 300",
             "loop", "SELECT \"l\".\"total\" FROM \"queries\".\"loop\" AS \"l\"",
-            "prompt", "SELECT \"Orders\".\"total\" FROM \"Orders\" WHERE \"Orders\".\"total\" >= :MinTotal");
+            "prompt", "SELECT \"Orders\".\"total\" FROM \"Orders\" WHERE \"Orders\".\"total\" >= :MinTotal",
+            "promptAbove", "SELECT \"p\".\"total\" FROM \"queries\".\"prompt\" AS \"p\" WHERE \"p\".\"total\" < :MaxTotal");
 
     @BeforeAll
     static void setUp() throws Exception {
@@ -100,8 +103,42 @@ class SavedQuerySchemaTest {
     }
 
     @Test
-    void aSavedQueryWithParametersCannotBeUsedAsASourceYet() {
-        assertThatThrownBy(() -> compiler.compile("SELECT \"x\".\"total\" FROM \"queries\".\"prompt\" AS \"x\""))
-                .isInstanceOf(CompilationException.class).hasMessageContaining("parameters");
+    void aSavedQueryWithParametersIsASource_itsParametersAreAskedForAfterTheQuerysOwn() throws Exception {
+        CompiledQuery q = compiler.compile("SELECT \"x\".\"total\" FROM \"queries\".\"prompt\" AS \"x\" WHERE \"x\".\"total\" < :MaxTotal");
+        assertThat(q.queryParameters()).extracting(QueryParameter::name).containsExactly("MaxTotal", "MinTotal");
+        assertThat(q.queryParameters()).extracting(p -> p.type().getSqlTypeName())
+                .containsExactly(SqlTypeName.BIGINT, SqlTypeName.BIGINT);
+        assertThat(q.sql()).contains(">= :MinTotal").contains("< :MaxTotal").doesNotContain("?");
+        assertThat(run(q.bind(Map.of("MinTotal", 100, "MaxTotal", 300)))).isNotEmpty()
+                .containsExactlyInAnyOrderElementsOf(runSql("SELECT total FROM Orders WHERE total >= 100 AND total < 300"));
+    }
+
+    @Test
+    void aNameUsedByTheQueryAndBySavedQueryItUsesIsOneParameter() throws Exception {
+        CompiledQuery q = compiler.compile("SELECT \"x\".\"total\" FROM \"queries\".\"prompt\" AS \"x\" WHERE \"x\".\"total\" <> :MinTotal");
+        assertThat(q.queryParameters()).extracting(QueryParameter::name).containsExactly("MinTotal");
+        assertThat(run(q.bind(Map.of("MinTotal", 179)))).isNotEmpty()
+                .containsExactlyInAnyOrderElementsOf(runSql("SELECT total FROM Orders WHERE total >= 179 AND total <> 179"));
+    }
+
+    @Test
+    void aSavedQueryWithParametersCanBeUsedByAnotherSavedQuery_eachMarkerKeepsItsName() throws Exception {
+        CompiledQuery q = compiler.compile("SELECT \"y\".\"total\" FROM \"queries\".\"promptAbove\" AS \"y\" WHERE \"y\".\"total\" <> :Not");
+        // The order the queries are read in: the query, then the saved queries it uses, outer before inner.
+        assertThat(q.queryParameters()).extracting(QueryParameter::name).containsExactly("Not", "MaxTotal", "MinTotal");
+        assertThat(run(q.bind(Map.of("Not", 248, "MinTotal", 100, "MaxTotal", 300)))).isNotEmpty()
+                .containsExactlyInAnyOrderElementsOf(runSql("SELECT total FROM Orders WHERE total >= 100 AND total < 300 AND total <> 248"));
+    }
+
+    /** Runs the SQL for preview runs, with its bind values. */
+    static List<List<Object>> run(CompiledQuery q) throws Exception {
+        try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + db);
+             PreparedStatement ps = c.prepareStatement(q.targetSql())) {
+            for (int i = 0; i < q.parameters().size(); i++) {
+                BoundValue p = q.parameters().get(i);
+                SQLITE.binder().bind(ps, i + 1, p.value(), p.type());
+            }
+            return QueryCompilerTest.rows(ps.executeQuery());
+        }
     }
 }

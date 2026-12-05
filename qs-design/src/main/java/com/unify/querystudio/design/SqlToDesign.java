@@ -77,7 +77,7 @@ public final class SqlToDesign {
         SqlNode node;
         try {
             NamedParameters.Marked marked = NamedParameters.mark(sql);
-            node = marked.stable(SqlParser.create(marked.sql(), CANONICAL).parseQuery());
+            node = marked.named(SqlParser.create(marked.sql(), CANONICAL).parseQuery());
         } catch (SqlParseException e) {
             return new SqlOnly(e.getMessage().lines().findFirst().orElse("The SQL cannot be read."));
         } catch (ParameterException e) {
@@ -593,7 +593,7 @@ public final class SqlToDesign {
         }
 
         private static String text(SqlNode node) {
-            return NamedParameters.unmark(node.toSqlString(c -> c.withDialect(CalciteSqlDialect.DEFAULT)), NamedParameters::name)
+            return node.toSqlString(c -> c.withDialect(CalciteSqlDialect.DEFAULT)).getSql()
                     .replaceAll("\\s+", " ");
         }
     }

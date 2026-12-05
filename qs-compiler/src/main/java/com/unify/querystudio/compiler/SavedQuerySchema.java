@@ -1,7 +1,14 @@
 package com.unify.querystudio.compiler;
 
 import com.unify.querystudio.dialects.DialectSupport;
+import org.apache.calcite.plan.RelOptTable;
+import org.apache.calcite.rel.RelHomogeneousShuttle;
+import org.apache.calcite.rel.RelNode;
 import org.apache.calcite.rel.type.RelDataTypeFactory;
+import org.apache.calcite.rel.type.RelProtoDataType;
+import org.apache.calcite.rex.RexDynamicParam;
+import org.apache.calcite.rex.RexNode;
+import org.apache.calcite.rex.RexShuttle;
 import org.apache.calcite.schema.SchemaPlus;
 import org.apache.calcite.schema.Table;
 import org.apache.calcite.schema.impl.AbstractSchema;
@@ -96,11 +103,11 @@ public final class SavedQuerySchema extends AbstractSchema {
         if (sql.isEmpty()) {
             return null;
         }
-        Table view = new ViewTable(Object[].class, types -> {
+        Table view = new SavedQueryView(id, NamedParameters.mark(sql.get()), types -> {
             RelDataTypeFactory.Builder row = types.builder();
             columns(id, sql.get()).forEach(c -> row.add(c.name(), types.copyType(c.type())));
             return row.build();
-        }, sql.get(), List.of(), List.of(NAME, id));
+        });
         loaded.put(id, view);
         return view;
     }
@@ -108,11 +115,6 @@ public final class SavedQuerySchema extends AbstractSchema {
     private synchronized List<ResultColumn> columns(String id, String sql) {
         if (columns.containsKey(id)) {
             return columns.get(id);
-        }
-        if (!NamedParameters.mark(sql).names().isEmpty()) {
-            // Calcite expands a view's SQL with its own parser, which has no named parameters.
-            throw new InvalidSavedQueryException("The saved query " + id + " asks for parameters, so it can't be "
-                    + "used as a source yet.");
         }
         if (!loading.add(id)) {
             throw new InvalidSavedQueryException("The saved query " + id + " uses itself, directly or through another query.");
@@ -127,6 +129,49 @@ public final class SavedQuerySchema extends AbstractSchema {
                     : new InvalidSavedQueryException("The saved query " + id + " is no longer valid: " + e.getMessage());
         } finally {
             loading.remove(id);
+        }
+    }
+
+    /**
+     * A saved query as a view. Calcite expands a view by parsing its SQL with its own parser, which has
+     * no named parameters, so the view's SQL is written with {@code ?} markers. Calcite numbers those
+     * from 0, as it numbers the query's own, so the expansion reserves indexes for them in the compile's
+     * {@link ParameterNames} and renumbers them. A saved query this one uses is expanded during its
+     * expansion (learning test CalciteViewParametersLearningTest), so reserves its indexes after these:
+     * they are all at least the number of this view's markers, and are left alone.
+     */
+    private static final class SavedQueryView extends ViewTable {
+
+        private final List<String> names;
+
+        SavedQueryView(String id, NamedParameters.Marked marked, RelProtoDataType rowType) {
+            super(Object[].class, rowType, marked.sql(), List.of(), List.of(NAME, id));
+            this.names = marked.names();
+        }
+
+        @Override
+        public RelNode toRel(RelOptTable.ToRelContext context, RelOptTable table) {
+            if (names.isEmpty()) {
+                return super.toRel(context, table);
+            }
+            ParameterNames register = context.getCluster().getPlanner().getContext().unwrap(ParameterNames.class);
+            if (register == null) {
+                throw new IllegalStateException("A saved query with parameters is expanded only by QueryCompiler.compile");
+            }
+            int first = register.reserve(names);
+            int own = names.size();
+            RexShuttle renumber = new RexShuttle() {
+                @Override
+                public RexNode visitDynamicParam(RexDynamicParam param) {
+                    return param.getIndex() < own ? new RexDynamicParam(param.getType(), first + param.getIndex()) : param;
+                }
+            };
+            return super.toRel(context, table).accept(new RelHomogeneousShuttle() {
+                @Override
+                public RelNode visit(RelNode other) {
+                    return super.visit(other).accept(renumber);
+                }
+            });
         }
     }
 

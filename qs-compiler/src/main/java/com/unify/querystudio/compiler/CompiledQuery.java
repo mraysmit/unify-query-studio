@@ -16,7 +16,8 @@ import java.util.Map;
  *                        parameter's value is supplied by {@link #bind}
  * @param columns         result columns, from the validated row type
  * @param references      the fields of database tables the query uses, with their types (its catalog fingerprint)
- * @param queryParameters the named parameters the query asks for, each once, in the order they first appear
+ * @param queryParameters the named parameters the query asks for, each once, in the order they first appear,
+ *                        then those of the saved queries it uses
  */
 public record CompiledQuery(String sql, String targetSql, List<BoundValue> parameters, List<ResultColumn> columns,
                             List<FieldReference> references, List<QueryParameter> queryParameters) {

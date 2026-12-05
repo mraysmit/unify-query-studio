@@ -3,7 +3,14 @@ package com.unify.querystudio.compiler;
 import com.unify.querystudio.catalog.CatalogReader;
 import com.unify.querystudio.dialects.DialectSupport;
 import com.unify.querystudio.testkit.NorthstarDatabase;
+import org.apache.calcite.sql.SqlNode;
+import org.apache.calcite.sql.SqlSelect;
+import org.apache.calcite.sql.dialect.CalciteSqlDialect;
+import org.apache.calcite.sql.fun.SqlStdOperatorTable;
+import org.apache.calcite.sql.parser.SqlParser;
+import org.apache.calcite.sql.parser.SqlParserPos;
 import org.apache.calcite.sql.type.SqlTypeName;
+import org.apache.calcite.util.Litmus;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -79,6 +86,34 @@ class NamedParametersTest {
     void aBareQuestionMarkIsRefused_parametersHaveNames() {
         assertThatThrownBy(() -> NamedParameters.mark("SELECT a FROM t WHERE a = ?"))
                 .isInstanceOf(ParameterException.class).hasMessageContaining(":name");
+    }
+
+    /** An expression parsed on its own, as a grid cell is, with its parameters named. */
+    static SqlNode named(String expression) throws Exception {
+        NamedParameters.Marked m = NamedParameters.mark(expression);
+        return m.named(SqlParser.create(m.sql(), QueryCompiler.CANONICAL).parseExpression());
+    }
+
+    @Test
+    void aParsedNodeKeepsItsParametersNames_soPiecesParsedApartAreWrittenWithThem() throws Exception {
+        // Each marker is number 0 in its own parse; only its name tells them apart.
+        SqlNode both = SqlStdOperatorTable.AND.createCall(SqlParserPos.ZERO,
+                named("\"total\" >= :Min"), named("\"status\" = :Status"));
+        assertThat(both.toSqlString(CalciteSqlDialect.DEFAULT).getSql()).isEqualTo("\"total\" >= :Min AND \"status\" = :Status");
+        assertThat(named("1 + :Min").clone(SqlParserPos.ZERO).toString()).isEqualTo("1 + :Min");
+    }
+
+    @Test
+    void theSameNameIsTheSameParameter_whereverItWasParsed() throws Exception {
+        assertThat(named(":A").equalsDeep(named(":A"), Litmus.IGNORE)).isTrue();
+        assertThat(named(":A").equalsDeep(named(":B"), Litmus.IGNORE)).isFalse();
+    }
+
+    @Test
+    void aQueryAssembledFromNamedPiecesIsValidated_theirTypesFromWhereTheyAreUsed() throws Exception {
+        SqlSelect select = (SqlSelect) SqlParser.create("SELECT * FROM \"Orders\"", QueryCompiler.CANONICAL).parseQuery();
+        select.setWhere(named("\"Orders\".\"total\" >= :Min"));
+        compiler.validate(select);
     }
 
     @Test

@@ -149,7 +149,7 @@ Query-wide settings live in the toolbar for the common ones and in a property sh
 
 **Parameters**
 
-- A named parameter is written `:name` in a criteria cell or expression, for example `>= :MinTotal` (decided 2026-11-28), and is prompted for at Run. The same parameter used twice asks once. The SQL Query Studio hands on keeps `:MinTotal`.
+- A named parameter is written `:name` in a criteria cell or expression, for example `>= :MinTotal` (decided 2026-11-28), and is prompted for at Run. The same parameter used twice asks once. The SQL Query Studio hands on keeps `:MinTotal`. A saved query used as a source brings its parameters with it: Run asks for them after the query's own, and a name used in both asks once.
 - *Parameters* in the toolbar opens a dialog listing each prompt with its data type, as Access's Query Parameters dialog does. Declaring a type lets Run reject an invalid value with a clear message.
 - On Run, a dialog asks for each parameter in turn. The values are remembered for the session and offered again next time.
 
@@ -273,6 +273,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V10. The Add Tables pane has Tables, Queries and All tabs, and adds several sources at once.
 - V11. A saved query is added to the canvas as a source.
 - V12. Shift-clicking a field and then a field of another source joins them.
+- V13. A saved query that asks for parameters is added as a source; Run asks for its parameters.
 
 **Query design grid and properties** (`GridTest`)
 
