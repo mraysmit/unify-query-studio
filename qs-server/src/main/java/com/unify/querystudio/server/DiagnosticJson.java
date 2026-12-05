@@ -1,20 +1,24 @@
 package com.unify.querystudio.server;
 
 import com.unify.querystudio.compiler.Diagnostic;
+import com.unify.querystudio.design.CellRange;
 
 /**
  * A problem located on a design element (technical design, diagnostics): {@code element} is
  * {@code cell} or {@code column} (with the grid column ID and, for a cell, the criteria row),
  * {@code source} (with the source alias), {@code join} (with the join line's position in the design),
  * {@code sql} (with a 1-based range in the canonical SQL; 0 for the whole statement), or
- * {@code design} for the design as a whole.
+ * {@code design} for the design as a whole. A {@code cell} or {@code column} whose text cannot be read
+ * also carries the characters at fault, as a range in that text on line 1, in the same form.
  */
 public record DiagnosticJson(String element, String column, Integer row, String source, Integer join, Integer line,
                              Integer startColumn, Integer endLine, Integer endColumn, String severity, String message) {
 
-    static DiagnosticJson grid(String columnId, Integer row, String message) {
-        return new DiagnosticJson(row == null ? "column" : "cell", columnId, row, null, null, null, null, null, null,
-                "error", message);
+    /** @param range the characters at fault in the cell's text (0-based, end exclusive), or null */
+    static DiagnosticJson grid(String columnId, Integer row, CellRange range, String message) {
+        return new DiagnosticJson(row == null ? "column" : "cell", columnId, row, null, null,
+                range == null ? null : 1, range == null ? null : range.start() + 1,
+                range == null ? null : 1, range == null ? null : range.end(), "error", message);
     }
 
     static DiagnosticJson source(String alias, String message) {

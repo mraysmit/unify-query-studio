@@ -291,6 +291,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G13. F4 opens and closes the property sheet; Output All Fields changes the SQL; Unique Records is shown disabled.
 - G14. Delete removes the selected grid column.
 - G15. *+ Add field* picks a source and field in a dialog.
+- G16. A criteria or Field cell that cannot be read, or that names something the database does not have, underlines the characters at fault; correcting the cell clears it.
 
 **Output panel** (`OutputTest`)
 

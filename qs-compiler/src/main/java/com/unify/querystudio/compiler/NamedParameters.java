@@ -23,11 +23,28 @@ import java.util.function.IntFunction;
  */
 public final class NamedParameters {
 
-    /** SQL with {@code ?} markers, and the name of each marker in order. */
-    public record Marked(String sql, List<String> names) {
+    /**
+     * SQL with {@code ?} markers, and the name of each marker in order.
+     *
+     * @param markers where each marker is in {@code sql}, in order
+     */
+    public record Marked(String sql, List<String> names, List<Integer> markers) {
 
         public Marked {
             names = List.copyOf(names);
+            markers = List.copyOf(markers);
+        }
+
+        /**
+         * The position in the text as written of a position in {@link #sql()}: a parser's error
+         * position maps back to what the user typed. A marker maps to its name's colon.
+         */
+        public int original(int offset) {
+            int shift = 0;
+            for (int i = 0; i < markers.size() && markers.get(i) < offset; i++) {
+                shift += names.get(i).length();
+            }
+            return offset + shift;
         }
 
         /** The parsed node with each marker renumbered to its name's stable {@link #index}. */
@@ -51,6 +68,7 @@ public final class NamedParameters {
     public static Marked mark(String sql) {
         StringBuilder out = new StringBuilder();
         List<String> names = new ArrayList<>();
+        List<Integer> markers = new ArrayList<>();
         int i = 0;
         while (i < sql.length()) {
             int skipped = skipQuotedOrComment(sql, i);
@@ -68,6 +86,7 @@ public final class NamedParameters {
                 int end = i + 1;
                 while (end < sql.length() && isNamePart(sql.charAt(end))) end++;
                 names.add(sql.substring(i + 1, end));
+                markers.add(out.length());
                 out.append('?');
                 i = end;
                 continue;
@@ -75,7 +94,7 @@ public final class NamedParameters {
             out.append(c);
             i++;
         }
-        return new Marked(out.toString(), names);
+        return new Marked(out.toString(), names, markers);
     }
 
     /** Calcite's SQL with each marker written back as {@code :name}. */

@@ -64,6 +64,18 @@ class NamedParametersTest {
     }
 
     @Test
+    void aPositionInTheMarkedSqlMapsBackToTheTextAsWritten() {
+        // "a = :Min AND b > :b_2 OR 0" marks as "a = ? AND b > ? OR 0".
+        NamedParameters.Marked m = NamedParameters.mark("a = :Min AND b > :b_2 OR 0");
+        assertThat(m.original(0)).isZero();
+        assertThat(m.original(4)).isEqualTo(4);   // the first marker is where :Min starts
+        assertThat(m.original(5)).isEqualTo(8);   // the text after it moves by "Min".length()
+        assertThat(m.original(14)).isEqualTo(17); // the second marker is where :b_2 starts
+        assertThat(m.original(19)).isEqualTo(25); // the 0, after both
+        assertThat(m.original(m.sql().length())).isEqualTo(26); // the end maps to the end
+    }
+
+    @Test
     void aBareQuestionMarkIsRefused_parametersHaveNames() {
         assertThatThrownBy(() -> NamedParameters.mark("SELECT a FROM t WHERE a = ?"))
                 .isInstanceOf(ParameterException.class).hasMessageContaining(":name");

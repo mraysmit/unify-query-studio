@@ -154,6 +154,32 @@ public final class QueryCompiler {
     }
 
     /**
+     * Validates a query assembled from separately parsed parts, as the designer assembles one from its
+     * cells, without writing it as text first: a validation error keeps the position of the part at
+     * fault. Calcite's Planner validates only after a parse (learning test CalcitePositionsLearningTest),
+     * so it parses a constant query first; the assembled query is what it validates.
+     *
+     * @throws CompilationException with the validator's message and position
+     */
+    public void validate(SqlNode query) {
+        Planner planner = Frameworks.getPlanner(config);
+        try {
+            planner.parse("VALUES 1");
+            planner.validate(query);
+        } catch (SqlParseException e) {
+            throw new IllegalStateException("A constant query must parse", e);
+        } catch (ValidationException e) {
+            throw new CompilationException(List.of(diagnostic(e)), e);
+        } catch (RuntimeException e) {
+            SavedQuerySchema.InvalidSavedQueryException invalid = SavedQuerySchema.find(e);
+            if (invalid != null) {
+                throw new CompilationException(List.of(Diagnostic.whole(invalid.getMessage())), e);
+            }
+            throw e;
+        }
+    }
+
+    /**
      * The named parameters, typed by the validator from where each is used, once each in the order
      * they first appear. A name used with two kinds of type is refused: one value cannot be both.
      */

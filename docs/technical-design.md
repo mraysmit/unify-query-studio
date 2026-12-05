@@ -177,7 +177,7 @@ How `SqlToDesign` (in `qs-design`) maps SQL back:
 - **Joins.** Each equality in an ON condition becomes a join line; LEFT and RIGHT are read from which side of the condition the joined table is on.
 - **SQL only, with a reason:** set operations (`UNION`, `INTERSECT`, `EXCEPT`), subqueries in FROM, window functions, non-equality or expression joins (Access's wording: "can't represent the join expression … in Design view"), `NULLS FIRST`/`NULLS LAST`, unqualified fields over more than one table, nested joins on the right, and `OFFSET`. `FETCH NEXT n ROWS ONLY` becomes Top Values `n`. SQL that does not parse is reported with the parser's message.
 
-**Tracing back to the design.** While building the tree, the mapper gives each node a `SqlParserPos` whose line number identifies its design element (a table, a line, a grid cell) and whose columns are offsets within that element's text. Validator errors therefore point at the exact cell, and at the exact characters inside it.
+**Tracing back to the design.** `DesignToSql` parses each grid cell (each Field cell and criteria cell) on a line of its own (`DesignToSql.line`), by putting newlines before its text, so every `SqlParserPos` in the assembled query says which cell a node came from, and its columns are offsets in that cell's parsed text. When `DesignCompiler` has found the element at fault (see *Diagnostics*), it validates that element's probe again as the assembled tree, without writing it as text (`QueryCompiler.validate`; Calcite's Planner validates only after a parse, so it parses a constant query first, as `CalcitePositionsLearningTest` pins). The validator's position is then in the cell, and `CellSql.range` maps it back through the implied operand and `:name` markers to the characters the user typed.
 
 ## Criteria and expressions
 
@@ -203,7 +203,7 @@ Criteria cells and calculated fields hold **standard SQL**, parsed into Calcite 
 
 **Subqueries** are allowed in criteria (`> (SELECT AVG("price") FROM "Products")`) and validated against the same schema. Statements other than queries are refused.
 
-**Errors carry positions.** Parse errors in a cell are reported against that cell (grid column and criteria row); validation errors carry their position in the canonical SQL.
+**Errors carry positions.** Parse errors in a cell are reported against that cell (grid column and criteria row) with the characters at fault: `CellSql` builds the SQL it parses with a map back to the cell's text (the implied operand and `:name` markers shift positions), so the parser's position, extended over the tokens its message names, becomes a range in what the user typed. Validation errors carry their position in the canonical SQL.
 
 ## Compilation pipeline
 
@@ -319,7 +319,7 @@ The API exchanges two things: the design view (UI-shaped, derived) and canonical
 
 **Calls.** Run IDs are chosen by the client, so a run can be cancelled while its request is still waiting. The designer page calls the API with its session cookie; every other client sends a bearer token from the identity provider (see *Authentication and authorisation*). Connections are granted to groups by `use-roles` (see, design) and `run-roles` (execute); with none configured nobody has access, and a connection a user may not use answers 404, the same as one that does not exist. A run names either `sql` or a saved `queryId` with an optional `version` (the latest when omitted), never both; a saved query that is not the user's, is saved for another connection, or has no such version answers 404. The saved SQL is compiled again on every run, and the audit event records the query ID and version.
 
-**Diagnostics.** Each diagnostic names its design element (`source` with its alias, `join` with its position, `column` or `cell` with column ID and row, `design` for the design as a whole, or `sql`), a severity and a message; `sql` diagnostics carry a range in the canonical SQL. A validation error in compiled design SQL is traced to its element by compiling smaller probes taken from the design (each source, the joins one by one, each column, each criteria cell); only an error no single element causes is reported as `sql`. Character ranges within a cell are not reported yet. The same structure serves design errors, validation errors and schema drift.
+**Diagnostics.** Each diagnostic names its design element (`source` with its alias, `join` with its position, `column` or `cell` with column ID and row, `design` for the design as a whole, or `sql`), a severity and a message; `sql` diagnostics carry a range in the canonical SQL. A validation error in compiled design SQL is traced to its element by compiling smaller probes taken from the design (each source, the joins one by one, each column, each criteria cell); only an error no single element causes is reported as `sql`. A `cell` or `column` diagnostic for a cell that cannot be parsed carries the characters at fault as `line` 1, `startColumn` and `endColumn` (1-based, end inclusive, as for `sql`), and the page underlines them. A validation error traced to a typed cell carries its range the same way (see *Tracing back to the design*); a field chosen from a card is not typed SQL and has none. The same structure serves design errors, validation errors and schema drift.
 
 ## Database dialects
 

@@ -103,7 +103,7 @@ public class DesignResource {
             return DiagnosticJson.join(e.join(), e.getMessage());
         }
         if (e.column() != null) {
-            return DiagnosticJson.grid(design.columnId(e.column()), e.criteriaRow(), e.getMessage());
+            return DiagnosticJson.grid(design.columnId(e.column()), e.criteriaRow(), e.range(), e.getMessage());
         }
         return DiagnosticJson.design(e.getMessage());
     }

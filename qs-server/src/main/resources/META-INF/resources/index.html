@@ -22,6 +22,7 @@
 .connections circle{fill:#a49bcf}.join-arrow{fill:#7d6fc0}.join.selected .join-path{stroke:#6354c7;stroke-width:3}.join.selected .join-label rect{stroke:#6354c7}.join.error .join-path{stroke:#cf6371;stroke-dasharray:5 4}.join.error .join-label rect{stroke:#cf6371}.join.error .join-label text{fill:#a63d4f}
 .grid-column.selected .grid-cell.head{background:#efeafd}.grid-column.drift{background:#fff8ec}.grid-column.blank .grid-cell.head{background:#fdfdff}.grid-column.blank input::placeholder{color:#8a93a6}.grid-cell input:disabled,.grid-cell select:disabled{opacity:.5;cursor:not-allowed}
 .sql-notice{margin:12px 15px 0;padding:10px 12px;border-radius:6px;background:#fff3f4;color:#9c3446;font-size:13px;line-height:1.6;display:flex;gap:8px;align-items:flex-start}.sql-notice[hidden]{display:none}.sql-code{cursor:text;flex:1;min-height:150px}.sql-code:hover{background:#fbfaff}.sql-comment{color:#6f7a8e;font-style:italic}.sql-param{color:#b2367a;font-weight:600}
+.cell-fault-layer{position:absolute;pointer-events:none;white-space:pre;overflow:hidden;color:transparent;box-sizing:border-box;z-index:1}.cell-fault{text-decoration:underline wavy #b3263a;text-decoration-thickness:1.5px;text-decoration-skip-ink:none;text-underline-offset:3px}
 #sqlEditor{flex:1;margin:0 16px 0 0;min-height:180px;font:14px/1.75 Consolas,"Courier New",monospace;color:#2f3a52;border:1px solid #b8a7ec;border-radius:6px;padding:8px 10px;resize:vertical;outline:none}
 .property-sheet{position:fixed;top:0;right:0;bottom:0;width:320px;background:#fff;border-left:1px solid var(--line);box-shadow:-12px 0 40px #1a213a1a;padding:22px;z-index:40;display:flex;flex-direction:column;gap:16px;overflow:auto}.sheet-head{display:flex;justify-content:space-between;align-items:center}.sheet-head h2{font-size:17px;margin:0}
 .prop{display:flex;flex-direction:column;gap:6px;font-size:13px;color:#3f4c64;font-weight:600}.prop textarea,.prop input:not([type=checkbox]){font:inherit;font-weight:400;border:1px solid #d5dae5;border-radius:6px;padding:8px 9px;color:#2f3a52}.prop.check{display:grid;grid-template-columns:auto 1fr;column-gap:8px;align-items:start}.prop.check small{grid-column:2;font-weight:400;color:#5f6b80;font-size:12px}.prop.check input{margin-top:3px;accent-color:var(--accent)}.prop input:disabled{opacity:.6}
@@ -267,19 +268,39 @@ function colorSql(sql) {
 /** Puts each diagnostic on the element at fault: a cell, a column, a source card or a join line; the rest in the SQL tab. */
 function mark() {
   document.querySelectorAll('.criteria-error').forEach(el => { el.classList.remove('criteria-error'); el.removeAttribute('aria-invalid'); el.title = ''; });
+  document.querySelectorAll('.cell-fault-layer').forEach(el => el.remove());
   document.querySelectorAll('.table-card.error, .grid-column.error, #connections .join.error').forEach(el => { el.classList.remove('error'); if (!el.classList.contains('drift')) el.removeAttribute('title'); });
   const notes = [];
   for (const d of diagnostics) {
     let el = null;
     if (d.element === 'cell') el = document.querySelector(`.grid-column[data-column="${CSS.escape(d.column)}"] [data-row="c${d.row}"] input`);
     if (d.element === 'column') el = document.querySelector(`.grid-column[data-column="${CSS.escape(d.column)}"] [data-row="field"] input`);
-    if (el) { el.classList.add('criteria-error'); el.setAttribute('aria-invalid', 'true'); el.title = d.message; }
+    if (el) { el.classList.add('criteria-error'); el.setAttribute('aria-invalid', 'true'); el.title = d.message; if (d.startColumn) underline(el, d.startColumn - 1, d.endColumn); }
     if (d.element === 'source') { const card = cardFor(d.source); if (card) { card.classList.add('error'); card.title = d.message; } }
     if (d.element === 'join') { const line = document.querySelector(`#connections .join[data-join="${d.join}"]`); if (line) line.classList.add('error'); }
     if (!el) notes.push(d.message);
   }
   $('sqlNotice').hidden = !notes.length && !diagnostics.length;
   $('sqlNotice').innerHTML = diagnostics.length ? ico('info') + ' ' + [...new Set(diagnostics.map(d => d.message))].map(esc).join('<br>') : '';
+}
+/**
+ * Underlines the characters at fault in a cell (0-based, end exclusive). An input cannot style part of
+ * its text, so a layer laid out like the input, with transparent text, sits over it and follows its scroll.
+ */
+function underline(input, start, end) {
+  const text = input.value;
+  if (start < 0 || end > text.length || start >= end) return;
+  const cs = getComputedStyle(input), layer = document.createElement('span');
+  layer.className = 'cell-fault-layer';
+  layer.setAttribute('aria-hidden', 'true');
+  for (const p of ['font', 'letterSpacing', 'paddingLeft', 'paddingRight', 'textIndent']) layer.style[p] = cs[p];
+  Object.assign(layer.style, {left: input.offsetLeft + 'px', top: input.offsetTop + 'px', width: input.offsetWidth + 'px',
+    height: input.offsetHeight + 'px', lineHeight: input.offsetHeight + 'px'});
+  layer.innerHTML = esc(text.slice(0, start)) + `<span class="cell-fault">${esc(text.slice(start, end))}</span>` + esc(text.slice(end));
+  input.after(layer);
+  const follow = () => { layer.scrollLeft = input.scrollLeft; };
+  follow();
+  input.addEventListener('scroll', follow);
 }
 
 // ---- Sources and the canvas ----
@@ -774,6 +795,7 @@ $('designGrid').addEventListener('click', e => {
 });
 $('designGrid').addEventListener('focusin', e => { const el = e.target.closest('[data-criteria]'); if (el) criteriaRow = Number(el.dataset.criteria); });
 $('designGrid').addEventListener('input', e => {
+  e.target.parentElement?.querySelector('.cell-fault-layer')?.remove(); // its range is for the text before this edit
   const el = e.target; const col = el.closest('[data-column]'); if (!col) return;
   const c = q.columns.find(x => x.id === col.dataset.column);
   if (el.dataset.criteria != null) { const row = q.criteria[Number(el.dataset.criteria)]; if (el.value) row[c.id] = el.value; else delete row[c.id]; changed(false); }
@@ -781,7 +803,7 @@ $('designGrid').addEventListener('input', e => {
 });
 $('designGrid').addEventListener('change', e => {
   const el = e.target;
-  if (el.dataset.blank != null) { addTyped(el.value); return; }
+  if (el.dataset.blank != null) { addTyped(el); return; }
   const col = el.closest('[data-column]'); if (!col) return;
   const c = q.columns.find(x => x.id === col.dataset.column);
   if (el.dataset.prop === 'field') { if (el.value.trim()) { const f = readField(el.value, c); Object.assign(c, {table: f.table, field: f.field, expression: f.expression}); if (f.alias) c.alias = f.alias; } changed(); }
@@ -792,8 +814,14 @@ $('designGrid').addEventListener('change', e => {
     c.show = el.checked; changed(false);
   }
 });
-$('designGrid').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.blank != null) { e.preventDefault(); addTyped(e.target.value); } });
-function addTyped(text) {
+$('designGrid').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.blank != null) { e.preventDefault(); addTyped(e.target); } });
+/**
+ * Adds the column typed into the blank column. The input is emptied first: redrawing the grid removes
+ * it while focused, which fires its change event, and that must not add the column a second time.
+ */
+function addTyped(input) {
+  const text = input.value;
+  input.value = '';
   if (!text.trim()) return;
   const f = readField(text);
   q.columns.push({id: columnId(), table: f.table, field: f.field, expression: f.expression, alias: f.alias || '', total: 'GROUP_BY', sort: '', show: true});

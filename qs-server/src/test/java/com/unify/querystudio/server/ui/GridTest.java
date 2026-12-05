@@ -124,6 +124,39 @@ class GridTest extends BrowserTest {
     }
 
     @Test
+    void g16_theCharactersAtFaultAreUnderlined_untilTheCellIsEdited() {
+        emptyDesign();
+        addTable("Orders");
+        addField("Orders", "total");
+        Locator input = cell(0, "c0").locator("input");
+        input.fill(">= 1 0");
+        assertThat(cell(0, "c0").locator(".cell-fault")).hasText("0");
+        assertThat(cell(0, "c0").locator(".cell-fault-layer")).hasAttribute("aria-hidden", "true");
+        input.fill(">= 10");
+        assertThat(cell(0, "c0").locator(".cell-fault")).hasCount(0);
+
+        Locator blank = page.locator(".grid-column.blank [data-row='field'] input");
+        blank.fill("\"total\" * * 2");
+        blank.press("Enter");
+        assertThat(cell(1, "field").locator(".cell-fault")).hasText("* *");
+    }
+
+    @Test
+    void g16_aNameTheDatabaseDoesNotHaveIsUnderlinedToo() {
+        emptyDesign();
+        addTable("Orders");
+        addField("Orders", "total");
+        cell(0, "c0").locator("input").fill("> 10 OR = nope");
+        assertThat(cell(0, "c0").locator(".cell-fault")).hasText("nope");
+        cell(0, "c0").locator("input").fill("> 10");
+
+        Locator blank = page.locator(".grid-column.blank [data-row='field'] input");
+        blank.fill("UPPER(\"Orders\".\"nope\")");
+        blank.press("Enter");
+        assertThat(cell(1, "field").locator(".cell-fault")).hasText("\"nope\"");
+    }
+
+    @Test
     void g9_typingAnAliasAndExpressionIntoTheBlankColumnAddsIt() {
         emptyDesign();
         addTable("Orders");
@@ -134,6 +167,9 @@ class GridTest extends BrowserTest {
         assertThat(columns()).hasCount(2);
         assertThat(cell(1, "alias").locator("input")).hasValue("Doubled");
         assertThat(sql()).containsText("\"total\" * 2 AS \"Doubled\"");
+        // Enter adds it once: the change event that follows must not add it again.
+        assertThat(page.locator("#fieldCount")).hasText("2 fields");
+        assertThat(sql()).not().containsText("AS \"Doubled\", \"total\" * 2");
     }
 
     @Test

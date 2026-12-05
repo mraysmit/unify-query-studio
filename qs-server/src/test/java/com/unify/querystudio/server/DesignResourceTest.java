@@ -68,6 +68,31 @@ class DesignResourceTest {
     }
 
     @Test
+    void aBadCriteriaCellNamesTheCharactersAtFault_asInTheSqlDiagnostics() {
+        // ">= 1 0": the stray 0 is the sixth character; columns are 1-based and the end is inclusive.
+        alice().body(completedOrders(">= 1 0", "total")).when().post("/api/connections/northstar/design:compile").then().log().ifValidationFails()
+                .statusCode(422)
+                .body("diagnostics[0].element", equalTo("cell"))
+                .body("diagnostics[0].line", equalTo(1))
+                .body("diagnostics[0].startColumn", equalTo(6))
+                .body("diagnostics[0].endLine", equalTo(1))
+                .body("diagnostics[0].endColumn", equalTo(6))
+                .body("diagnostics[0].message", not(containsString("column")));
+    }
+
+    @Test
+    void aCriteriaCellTheValidatorRejectsNamesTheCharactersAtFault() {
+        // "= nope": the unknown name is characters 3 to 6.
+        alice().body(completedOrders("= nope", "total")).when().post("/api/connections/northstar/design:compile").then().log().ifValidationFails()
+                .statusCode(422)
+                .body("diagnostics[0].element", equalTo("cell"))
+                .body("diagnostics[0].column", equalTo("c4"))
+                .body("diagnostics[0].message", containsString("nope"))
+                .body("diagnostics[0].startColumn", equalTo(3))
+                .body("diagnostics[0].endColumn", equalTo(6));
+    }
+
+    @Test
     void anUnknownFieldIsReportedOnItsColumn() {
         alice().body(completedOrders(">= 100", "nope")).when().post("/api/connections/northstar/design:compile").then().log().ifValidationFails()
                 .statusCode(422)

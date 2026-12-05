@@ -238,6 +238,20 @@ class DesignToSqlTest {
                     assertThat(e.column()).isEqualTo(1);
                     assertThat(e.criteriaRow()).isEqualTo(1);
                     assertThat(e).hasMessageContaining("quote");
+                    assertThat(e.range()).isEqualTo(new CellRange(0, "'unclosed".length()));
+                });
+    }
+
+    @Test
+    void aBadFieldCellIsReportedAgainstItsColumn_withTheCharactersAtFault() {
+        DesignView design = DesignView.of(List.of(ORDERS), List.of(), List.of(
+                field("Orders", "order_id"),
+                GridColumn.expression("\"Orders\".\"total\" * * 2")));
+        assertThatThrownBy(() -> DesignToSql.toSql(design))
+                .isInstanceOfSatisfying(DesignException.class, e -> {
+                    assertThat(e.column()).isEqualTo(1);
+                    assertThat(e.criteriaRow()).isNull();
+                    assertThat(e.range()).isEqualTo(new CellRange(17, 20));
                 });
     }
 

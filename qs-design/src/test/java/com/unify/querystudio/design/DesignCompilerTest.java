@@ -72,6 +72,7 @@ class DesignCompilerTest {
         DesignException e = error(design(GridColumn.field("Customers", "name"), GridColumn.expression("NO_SUCH_FUNCTION(\"Orders\".\"total\")")));
         assertThat(e.column()).isEqualTo(1);
         assertThat(e.getMessage()).containsIgnoringCase("NO_SUCH_FUNCTION");
+        assertThat(e.range()).isEqualTo(new CellRange(0, "NO_SUCH_FUNCTION(\"Orders\".\"total\")".length()));
     }
 
     @Test
@@ -81,6 +82,24 @@ class DesignCompilerTest {
         assertThat(e.column()).isEqualTo(1);
         assertThat(e.criteriaRow()).isEqualTo(1);
         assertThat(e.getMessage()).contains("nope");
+        assertThat(e.range()).as("the unknown name, past the implied column").isEqualTo(new CellRange(11, 17));
+    }
+
+    @Test
+    void aBadCellInATotalsQueryNamesItsCharacters_whereverItIsInTheGrid() {
+        DesignException e = error(design(GridColumn.field("Customers", "country"),
+                GridColumn.expression("UPPER(\"Customers\".\"city\")").total(Total.GROUP_BY),
+                GridColumn.field("Orders", "total").total(Total.aggregate(SqlStdOperatorTable.SUM))
+                        .criteria("", "", "> 10 AND < \"Orders\".\"nope\"")).withTotals(true));
+        assertThat(e.column()).isEqualTo(2);
+        assertThat(e.criteriaRow()).isEqualTo(2);
+        assertThat(e.range()).isEqualTo(new CellRange(20, 26));
+    }
+
+    @Test
+    void aFieldThatIsNotTypedSqlHasNoRange_itsWholeCellIsAtFault() {
+        DesignException e = error(design(GridColumn.field("Customers", "name"), GridColumn.field("Orders", "nope")));
+        assertThat(e.range()).isNull();
     }
 
     @Test

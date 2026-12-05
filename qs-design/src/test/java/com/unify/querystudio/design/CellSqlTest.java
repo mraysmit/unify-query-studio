@@ -105,4 +105,100 @@ class CellSqlTest {
         assertThat(CellSql.text(CellSql.expression("\"Orders\".\"total\"   *  2"))).isEqualTo("\"Orders\".\"total\" * 2");
         assertThat(CellSql.text(CellSql.expression("DATE '2026-11-01'"))).isEqualTo("DATE '2026-11-01'");
     }
+    // ---------------- where in the cell the problem is ----------------
+
+    static CriteriaException error(Runnable parse) {
+        try {
+            parse.run();
+        } catch (CriteriaException e) {
+            return e;
+        }
+        throw new AssertionError("expected the cell to be refused");
+    }
+
+    static String underlined(String cell, CriteriaException e) {
+        assertThat(e.range()).as("a range for: %s", e.getMessage()).isNotNull();
+        return cell.substring(e.range().start(), e.range().end());
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '~', quoteCharacter = '`', value = {
+            "`>= 1 0`          ~ `0`",
+            "`>= :Min 0`       ~ `0`",       // a parameter does not shift the position
+            "`   >= 1 0`       ~ `0`",       // nor do leading spaces
+            "`'abc`            ~ `'abc`",    // an unclosed quote, to the end of the cell
+            "`> 1 AND`         ~ `AND`",     // nothing after AND
+            "`OR > 1`          ~ `OR`",      // nothing before OR
+            "`IN (1, 2`        ~ `2`",       // the end of the cell, where something is missing
+            "`= 1 2`           ~ `2`",
+            "`IN (1,, 2)`      ~ `,`",
+            "`>= )`            ~ `>= )`",    // every token the parser names
+    })
+    void aCriteriaCellThatCannotBeReadNamesTheCharactersAtFault(String cell, String atFault) {
+        CriteriaException e = error(() -> CellSql.predicate(cell, TOTAL));
+        assertThat(underlined(cell, e)).isEqualTo(atFault);
+    }
+
+    @Test
+    void aFieldCellThatCannotBeReadNamesTheCharactersAtFault() {
+        String cell = "\"Orders\".\"total\" * * 2";
+        assertThat(underlined(cell, error(() -> CellSql.expression(cell)))).isEqualTo("* *");
+        assertThat(error(() -> CellSql.expression(cell)).range().start()).isEqualTo(17);
+    }
+
+    @Test
+    void theMessageLeavesOutPositionsInSqlTheUserNeverTyped() {
+        assertThat(error(() -> CellSql.predicate(">= 1 0", TOTAL)).getMessage())
+                .doesNotContain("line 1").doesNotContain("column").doesNotContain("$operand$");
+    }
+    // ---------------- positions the validator reports ----------------
+
+    /** Where the identifier {@code name} was parsed. */
+    static SqlParserPos positionOf(SqlNode node, String name) {
+        SqlParserPos[] found = {null};
+        node.accept(new org.apache.calcite.sql.util.SqlBasicVisitor<Void>() {
+            @Override
+            public Void visit(SqlIdentifier id) {
+                if (id.names.getLast().equals(name)) found[0] = id.getParserPosition();
+                return null;
+            }
+        });
+        assertThat(found[0]).as("an identifier %s", name).isNotNull();
+        return found[0];
+    }
+
+    @Test
+    void aCellParsedOnALineOfItsOwnHasEveryPositionOnThatLine() {
+        assertThat(positionOf(CellSql.predicate("= \"nope\"", TOTAL, 4), "nope").getLineNum()).isEqualTo(4);
+        assertThat(positionOf(CellSql.expression("UPPER(\"nope\")", 7), "nope").getLineNum()).isEqualTo(7);
+    }
+
+    @Test
+    void aPositionInACriteriaCellMapsBackToItsCharacters_pastTheImpliedColumnAndParameters() {
+        String cell = "<> :Min OR \"nope\"";
+        SqlParserPos pos = positionOf(CellSql.predicate(cell, TOTAL, 3), "nope");
+        CellRange range = CellSql.range(cell, true, 3, pos);
+        assertThat(cell.substring(range.start(), range.end())).isEqualTo("\"nope\"");
+    }
+
+    @Test
+    void aPositionInAFieldCellMapsBackToItsCharacters() {
+        String cell = "UPPER(\"Orders\".\"nope\")";
+        SqlParserPos pos = positionOf(CellSql.expression(cell, 2), "nope");
+        CellRange range = CellSql.range(cell, false, 2, pos);
+        assertThat(cell.substring(range.start(), range.end())).isEqualTo("\"Orders\".\"nope\"");
+    }
+
+    @Test
+    void aPositionOnAnotherLineOrNoneIsNotInTheCell() {
+        String cell = "= \"nope\"";
+        SqlParserPos pos = positionOf(CellSql.predicate(cell, TOTAL, 3), "nope");
+        assertThat(CellSql.range(cell, true, 2, pos)).isNull();
+        assertThat(CellSql.range(cell, true, 3, SqlParserPos.ZERO)).isNull();
+    }
+
+    @Test
+    void aCellParsedOnALineOfItsOwnStillNamesTheCharactersOfASyntaxError() {
+        assertThat(underlined(">= 1 0", error(() -> CellSql.predicate(">= 1 0", TOTAL, 5)))).isEqualTo("0");
+    }
 }

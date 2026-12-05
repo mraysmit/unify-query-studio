@@ -52,9 +52,9 @@ public final class DesignToSql {
             String name = c.alias();
             if (c.expression() != null) {
                 try {
-                    expression = CellSql.expression(c.expression());
+                    expression = CellSql.expression(c.expression(), line(design, i, null));
                 } catch (CriteriaException e) {
-                    throw new DesignException(e.getMessage(), i, null, e);
+                    throw DesignException.inCell(e, i, null);
                 }
                 if (name == null && c.show()) {
                     // Only output names appear in the SQL, so only shown expressions are numbered.
@@ -122,6 +122,18 @@ public final class DesignToSql {
                 design.topValues() == null ? null : SqlLiteral.createExactNumeric(design.topValues().toString(), POS), null);
     }
 
+    /**
+     * The line a cell is parsed on in {@link #toSelect}: each Field cell and criteria cell has a line
+     * of its own, so a validation error in the assembled query says which cell it is in, and its
+     * column says where in that cell ({@link CellSql#range}).
+     *
+     * @param row the criteria row, or null for the Field cell
+     */
+    public static int line(DesignView design, int column, Integer row) {
+        int rows = design.columns().stream().mapToInt(c -> c.criteria().size()).max().orElse(0);
+        return 1 + column * (rows + 1) + (row == null ? 0 : row + 1);
+    }
+
     /** The canonical SQL text, in Calcite's own dialect. */
     public static String toSql(DesignView design) {
         return NamedParameters.unmark(toSelect(design).toSqlString(
@@ -169,9 +181,9 @@ public final class DesignToSql {
                 String cell = r < c.criteria().size() ? c.criteria().get(r) : null;
                 SqlNode predicate;
                 try {
-                    predicate = CellSql.predicate(cell, values.get(i));
+                    predicate = CellSql.predicate(cell, values.get(i), line(design, i, r));
                 } catch (CriteriaException e) {
-                    throw new DesignException(e.getMessage(), i, r, e);
+                    throw DesignException.inCell(e, i, r);
                 }
                 if (predicate == null) {
                     continue;

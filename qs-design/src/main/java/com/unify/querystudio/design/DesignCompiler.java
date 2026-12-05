@@ -2,9 +2,11 @@ package com.unify.querystudio.design;
 
 import com.unify.querystudio.compiler.CompilationException;
 import com.unify.querystudio.compiler.CompiledQuery;
+import com.unify.querystudio.compiler.Diagnostic;
 import com.unify.querystudio.compiler.QueryCompiler;
 import com.unify.querystudio.compiler.ResultColumn;
 import org.apache.calcite.rel.type.RelDataType;
+import org.apache.calcite.sql.parser.SqlParserPos;
 import org.apache.calcite.sql.type.SqlTypeName;
 import org.apache.calcite.sql.type.SqlTypeUtil;
 
@@ -133,9 +135,11 @@ public final class DesignCompiler {
         }
         List<GridColumn> columns = design.columns();
         for (int i = 0; i < columns.size(); i++) {
-            Optional<String> failure = failure(compiler, probe(design, i, null));
+            DesignView probe = probe(design, i, null);
+            Optional<String> failure = failure(compiler, probe);
             if (failure.isPresent()) {
-                return Optional.of(new DesignException(failure.get(), i, null, e));
+                return Optional.of(DesignException.inCell(failure.get(), i, null,
+                        range(compiler, probe, columns.get(i).expression(), null), e));
             }
         }
         for (int i = 0; i < columns.size(); i++) {
@@ -144,13 +148,44 @@ public final class DesignCompiler {
                 if (cells.get(r).isBlank()) {
                     continue;
                 }
-                Optional<String> failure = failure(compiler, probe(design, i, r));
+                DesignView probe = probe(design, i, r);
+                Optional<String> failure = failure(compiler, probe);
                 if (failure.isPresent()) {
-                    return Optional.of(new DesignException(failure.get(), i, r, e));
+                    return Optional.of(DesignException.inCell(failure.get(), i, r, range(compiler, probe, cells.get(r), r), e));
                 }
             }
         }
         return Optional.empty();
+    }
+
+    /**
+     * The characters at fault in the probed cell: the probe is validated as the query assembled from
+     * its parsed cells, without writing it as text, so the validator's position is still in the cell
+     * (each cell is parsed on a line of its own, {@link DesignToSql#line}). The probed column is the
+     * probe's first.
+     *
+     * @param text the cell's text: a Field cell's expression, or a criteria cell; null for a field
+     *             chosen from a card, which is not typed SQL
+     * @param row  the criteria row, or null for the Field cell
+     * @return the range, or null when the validator gives no position in the cell
+     */
+    private static CellRange range(QueryCompiler compiler, DesignView probe, String text, Integer row) {
+        if (text == null) {
+            return null;
+        }
+        try {
+            compiler.validate(DesignToSql.toSelect(probe));
+            return null; // the probe fails later than validation, with no position
+        } catch (CompilationException e) {
+            if (e.diagnostics().isEmpty()) {
+                return null;
+            }
+            Diagnostic d = e.diagnostics().getFirst();
+            return CellSql.range(text, row != null, DesignToSql.line(probe, 0, row),
+                    new SqlParserPos(d.line(), d.column(), d.endLine(), d.endColumn()));
+        } catch (DesignException | AmbiguousJoinException e) {
+            return null;
+        }
     }
 
     /**

@@ -4,6 +4,11 @@ import com.unify.querystudio.catalog.CatalogReader;
 import com.unify.querystudio.dialects.DialectSupport;
 import com.unify.querystudio.testkit.NorthstarDatabase;
 import org.apache.calcite.schema.SchemaPlus;
+import org.apache.calcite.sql.SqlIdentifier;
+import org.apache.calcite.sql.SqlNodeList;
+import org.apache.calcite.sql.SqlSelect;
+import org.apache.calcite.sql.parser.SqlParser;
+import org.apache.calcite.sql.parser.SqlParserPos;
 import org.apache.calcite.sql.type.SqlTypeName;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -234,6 +239,31 @@ class QueryCompilerTest {
                     assertThat(d.line()).isEqualTo(1);
                     assertThat(d.column()).isEqualTo(8);
                 });
+    }
+
+    /** SELECT * FROM "Orders" WHERE condition, assembled as the designer assembles a query from its cells. */
+    static SqlSelect assembled(String condition) throws Exception {
+        return new SqlSelect(SqlParserPos.ZERO, null, SqlNodeList.of(SqlIdentifier.star(SqlParserPos.ZERO)),
+                new SqlIdentifier("Orders", SqlParserPos.ZERO),
+                SqlParser.create(condition, QueryCompiler.CANONICAL).parseExpression(),
+                null, null, null, null, null, null, null, null);
+    }
+
+    @Test
+    void anAssembledQueryIsValidated_withThePositionOfThePartAtFault() throws Exception {
+        // Each cell is parsed on its own line, so the position says which cell and where in it.
+        SqlSelect select = assembled("\n\n\"total\" > \"nope\"");
+        assertThatThrownBy(() -> compiler.validate(select))
+                .isInstanceOfSatisfying(CompilationException.class, e -> {
+                    Diagnostic d = e.diagnostics().getFirst();
+                    assertThat(d.message()).contains("nope");
+                    assertThat(List.of(d.line(), d.column(), d.endLine(), d.endColumn())).containsExactly(3, 11, 3, 16);
+                });
+    }
+
+    @Test
+    void anAssembledQueryThatIsValidPassesValidation() throws Exception {
+        compiler.validate(assembled("\"total\" > 1"));
     }
 
     @Test

@@ -15,10 +15,13 @@ import org.apache.calcite.sql.parser.SqlParserPos;
 import org.apache.calcite.sql.util.SqlShuttle;
 
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 /**
  * Grid cells hold standard SQL, parsed by Calcite with the canonical configuration
@@ -26,6 +29,10 @@ import java.util.Set;
  * the implied left operand in a criteria cell: a segment that starts with an operator ({@code >= 100},
  * {@code IN (…)}, {@code LIKE '…'}, {@code IS NULL}) applies to the cell's column, and a bare value
  * means equality. Each top-level AND/OR segment gets the operand; BETWEEN's own AND is kept.
+ *
+ * <p>A cell that cannot be read is refused with the characters at fault ({@link CriteriaException#range()}):
+ * the SQL handed to Calcite's parser is built with a map back to the cell's text, so the parser's
+ * error position becomes a position in what the user typed.
  */
 public final class CellSql {
     // Named parameters (:name) may appear wherever a value may; see NamedParameters.
@@ -37,6 +44,7 @@ public final class CellSql {
             .withCaseSensitive(true);
 
     private static final String OPERAND = "$operand$";
+    private static final Pattern ENCOUNTERED = Pattern.compile("Encountered \"(.*?)\"( at|$)");
     private static final Set<String> COMPARISONS = Set.of(">=", "<=", "<>", "!=", "=", ">", "<");
     private static final Set<String> OPERATOR_WORDS = Set.of("LIKE", "IN", "BETWEEN", "IS", "NOT");
     private static final Set<SqlKind> PREDICATES = EnumSet.of(SqlKind.LIKE, SqlKind.IN, SqlKind.NOT_IN, SqlKind.BETWEEN,
@@ -47,10 +55,18 @@ public final class CellSql {
 
     /** A Field cell's expression. */
     public static SqlNode expression(String text) {
+        return expression(text, 1);
+    }
+
+    /**
+     * A Field cell's expression, parsed on {@code line}: every position in it is on that line, so a
+     * query assembled from several cells shows which cell a validation error is in ({@link #range}).
+     */
+    public static SqlNode expression(String text, int line) {
         if (text == null || text.isBlank()) {
             throw new CriteriaException("The Field cell is empty.");
         }
-        return parse(text);
+        return parse(field(text), line);
     }
 
     /**
@@ -59,12 +75,49 @@ public final class CellSql {
      * @return the predicate, or {@code null} when the cell is empty
      */
     public static SqlNode predicate(String cell, SqlNode column) {
+        return predicate(cell, column, 1);
+    }
+
+    /** A criteria cell's predicate, parsed on {@code line}, as {@link #expression(String, int)}. */
+    public static SqlNode predicate(String cell, SqlNode column, int line) {
         if (cell == null || cell.isBlank()) {
             return null;
         }
-        List<Token> tokens = tokenize(cell.strip());
-        StringBuilder sql = new StringBuilder();
+        return substitute(parse(criteria(cell), line), column);
+    }
+
+    /**
+     * The characters of a cell under a position the validator reported in it.
+     *
+     * @param criteria a criteria cell, else a Field cell
+     * @param line     the line the cell was parsed on
+     * @return the range, or null when the position is not in this cell
+     */
+    public static CellRange range(String cell, boolean criteria, int line, SqlParserPos pos) {
+        if (cell == null || cell.isBlank() || pos == null || pos.getLineNum() < line
+                || pos.getLineNum() > line + cell.chars().filter(c -> c == '\n').count()) {
+            return null;
+        }
+        Mapped sql = criteria ? criteria(cell) : field(cell);
+        try {
+            return sql.range(NamedParameters.mark(sql.text.toString()), line, pos, List.of());
+        } catch (ParameterException e) {
+            return null;
+        }
+    }
+
+    private static Mapped field(String text) {
+        Mapped sql = new Mapped(text);
+        sql.copy(0, text.length());
+        return sql;
+    }
+
+    /** The SQL a criteria cell stands for, with the implied operand put in. */
+    private static Mapped criteria(String cell) {
+        List<Token> tokens = tokenize(cell);
+        Mapped sql = new Mapped(cell);
         List<Token> segment = new ArrayList<>();
+        Token joiner = null;
         int depth = 0;
         boolean betweenPending = false;
         for (Token t : tokens) {
@@ -75,15 +128,19 @@ public final class CellSql {
                 if (betweenPending && t.isWord("AND")) {
                     betweenPending = false;
                 } else {
-                    sql.append(segment(segment)).append(' ').append(t.text().toUpperCase(Locale.ROOT)).append(' ');
+                    segment(segment, sql, t);
+                    sql.insert(" ");
+                    sql.add(t.text().toUpperCase(Locale.ROOT), t.start());
+                    sql.insert(" ");
                     segment = new ArrayList<>();
+                    joiner = t;
                     continue;
                 }
             }
             segment.add(t);
         }
-        sql.append(segment(segment));
-        return substitute(parse(sql.toString()), column);
+        segment(segment, sql, joiner);
+        return sql;
     }
 
     /** SQL as cell text: Calcite's own SQL, on one line. */
@@ -92,19 +149,27 @@ public final class CellSql {
                 .replaceAll("\\s*\\R\\s*", " ").strip();
     }
 
-    /** One segment, with the column's placeholder where the cell leaves it out. */
-    private static String segment(List<Token> tokens) {
+    /**
+     * One segment, with the column's placeholder where the cell leaves it out.
+     *
+     * @param near the AND or OR beside the segment, blamed when the segment is empty
+     */
+    private static void segment(List<Token> tokens, Mapped sql, Token near) {
         List<Token> body = tokens.stream().filter(t -> !t.isSpace()).toList();
         if (body.isEmpty()) {
-            throw new CriteriaException("Something is missing around AND or OR.");
+            throw new CriteriaException("Something is missing around AND or OR.",
+                    near == null ? null : new CellRange(near.start(), near.end()), null);
         }
-        String text = join(tokens);
-        String operand = "\"" + OPERAND + "\"";
         Token first = body.getFirst();
+        int from = first.start();
+        int to = body.getLast().end();
+        String operand = "\"" + OPERAND + "\"";
         if (!first.quoted() && (COMPARISONS.contains(first.text()) || first.isWordIn(OPERATOR_WORDS))) {
-            return operand + " " + text;
+            sql.insert(operand + " ");
+        } else if (!isPredicate(sql.cell.substring(from, to))) {
+            sql.insert(operand + " = ");
         }
-        return isPredicate(text) ? text : operand + " = " + text;
+        sql.copy(from, to);
     }
 
     private static boolean isPredicate(String sql) {
@@ -116,15 +181,38 @@ public final class CellSql {
         }
     }
 
-    private static SqlNode parse(String sql) {
+    /** Parses on {@code line}: the text is preceded by newlines, so the parser counts from there. */
+    private static SqlNode parse(Mapped sql, int line) {
+        NamedParameters.Marked marked;
         try {
-            NamedParameters.Marked marked = NamedParameters.mark(sql);
-            return marked.stable(SqlParser.create(marked.sql(), CANONICAL).parseExpression());
+            marked = NamedParameters.mark(sql.text.toString());
         } catch (ParameterException e) {
             throw new CriteriaException(e.getMessage(), e);
-        } catch (SqlParseException e) {
-            throw new CriteriaException(e.getMessage().lines().findFirst().orElse("The cell cannot be read."), e);
         }
+        try {
+            return marked.stable(SqlParser.create("\n".repeat(line - 1) + marked.sql(), CANONICAL).parseExpression());
+        } catch (SqlParseException e) {
+            throw new CriteriaException(message(e), sql.range(marked, line, e.getPos(), encountered(e)), e);
+        }
+    }
+
+    /** The parser's first line, without its position in SQL the user never typed. */
+    private static String message(SqlParseException e) {
+        String first = e.getMessage() == null ? "" : e.getMessage().lines().findFirst().orElse("");
+        String message = first.replaceAll("\\s*at line \\d+, column \\d+\\.?", "").replaceAll("\\s{2,}", " ").strip();
+        return message.isEmpty() ? "The cell cannot be read." : message;
+    }
+
+    /**
+     * The tokens the parser names in "Encountered "* )"": its position covers only the first, but the
+     * fault is in the sequence, so all of them are underlined. Empty when it names none.
+     */
+    private static List<String> encountered(SqlParseException e) {
+        Matcher m = ENCOUNTERED.matcher(e.getMessage() == null ? "" : e.getMessage().lines().findFirst().orElse(""));
+        if (!m.find()) {
+            return List.of();
+        }
+        return Arrays.stream(m.group(1).split(" ")).filter(t -> !t.isEmpty() && !t.equals("<EOF>")).toList();
     }
 
     private static SqlNode substitute(SqlNode node, SqlNode column) {
@@ -136,10 +224,120 @@ public final class CellSql {
         });
     }
 
+    // ------------------------------------------------------------------ positions
+
+    /**
+     * The SQL built from a cell, with each character's position in the cell; text the designer adds
+     * (the implied operand, spaces) has none.
+     */
+    private static final class Mapped {
+        private final String cell;
+        private final StringBuilder text = new StringBuilder();
+        private final List<Integer> origin = new ArrayList<>();
+
+        Mapped(String cell) {
+            this.cell = cell;
+        }
+
+        void copy(int from, int to) {
+            add(cell.substring(from, to), from);
+        }
+
+        void add(String s, int at) {
+            for (int i = 0; i < s.length(); i++) {
+                text.append(s.charAt(i));
+                origin.add(at + i);
+            }
+        }
+
+        void insert(String s) {
+            for (int i = 0; i < s.length(); i++) {
+                text.append(s.charAt(i));
+                origin.add(-1);
+            }
+        }
+
+        /**
+         * The cell's characters under a parser position in the marked SQL, extended over the tokens the
+         * parser names; at least one character.
+         */
+        CellRange range(NamedParameters.Marked marked, int line, SqlParserPos pos, List<String> tokens) {
+            if (pos == null || pos.getLineNum() < line) {
+                return null;
+            }
+            String sql = marked.sql();
+            int start = offset(sql, pos.getLineNum() - line + 1, pos.getColumnNum());
+            int end = offset(sql, pos.getEndLineNum() - line + 1, pos.getEndColumnNum()); // inclusive
+            int at = start;
+            for (String token : tokens) {
+                while (at < sql.length() && Character.isWhitespace(sql.charAt(at))) at++;
+                if (!sql.startsWith(token, at)) {
+                    break;
+                }
+                at += token.length();
+                end = Math.max(end, at - 1);
+            }
+            int from = cellPosition(marked.original(start), +1);
+            int to = cellPosition(marked.original(end + 1) - 1, -1);
+            if (from < 0 || from >= cell.length()) {
+                from = lastCharacter(); // past the end: something is missing there
+            }
+            if (to < from) {
+                to = from;
+            }
+            return new CellRange(from, Math.min(to, cell.length() - 1) + 1);
+        }
+
+        /** The cell position of a position in the built SQL; inserted text moves to the nearest copied character. */
+        private int cellPosition(int at, int direction) {
+            if (at >= origin.size()) {
+                return -1;
+            }
+            for (int i = Math.max(at, 0); i >= 0 && i < origin.size(); i += direction) {
+                if (origin.get(i) >= 0) {
+                    return origin.get(i);
+                }
+            }
+            for (int i = Math.max(at, 0); i >= 0 && i < origin.size(); i -= direction) {
+                if (origin.get(i) >= 0) {
+                    return origin.get(i);
+                }
+            }
+            return -1;
+        }
+
+        private int lastCharacter() {
+            int last = cell.length() - 1;
+            while (last > 0 && Character.isWhitespace(cell.charAt(last))) last--;
+            return last;
+        }
+
+        /** A 1-based line and column as a 0-based offset. */
+        private static int offset(String s, int line, int column) {
+            int at = 0;
+            for (int l = 1; l < line; l++) {
+                int next = s.indexOf('\n', at);
+                if (next < 0) {
+                    return s.length();
+                }
+                at = next + 1;
+            }
+            return at + column - 1;
+        }
+    }
+
     // ------------------------------------------------------------------ tokens
 
-    /** Just enough lexing to find top-level AND/OR and the first word: quotes and brackets are respected. */
-    private record Token(String text, boolean quoted) {
+    /**
+     * Just enough lexing to find top-level AND/OR and the first word: quotes and brackets are respected.
+     *
+     * @param start where the token starts in the cell
+     */
+    private record Token(String text, boolean quoted, int start) {
+        int end() {
+            return start + text.length();
+        }
+
         boolean isSpace() {
             return !quoted && text.isBlank();
         }
@@ -153,12 +351,6 @@ public final class CellSql {
         }
     }
 
-    private static String join(List<Token> tokens) {
-        StringBuilder out = new StringBuilder();
-        tokens.forEach(t -> out.append(t.text()));
-        return out.toString().strip();
-    }
-
     private static List<Token> tokenize(String s) {
         List<Token> tokens = new ArrayList<>();
         int i = 0;
@@ -167,20 +359,20 @@ public final class CellSql {
             int start = i;
             if (Character.isWhitespace(c)) {
                 while (i < s.length() && Character.isWhitespace(s.charAt(i))) i++;
-                tokens.add(new Token(s.substring(start, i), false));
+                tokens.add(new Token(s.substring(start, i), false, start));
             } else if (c == '\'' || c == '"') {
                 i = closingQuote(s, i, c);
-                tokens.add(new Token(s.substring(start, i), true));
+                tokens.add(new Token(s.substring(start, i), true, start));
             } else if (Character.isLetterOrDigit(c) || c == '_' || c == '$' || c == '.') {
                 while (i < s.length() && (Character.isLetterOrDigit(s.charAt(i)) || "_$.".indexOf(s.charAt(i)) >= 0)) i++;
-                tokens.add(new Token(s.substring(start, i), false));
+                tokens.add(new Token(s.substring(start, i), false, start));
             } else if (s.startsWith(">=", i) || s.startsWith("<=", i) || s.startsWith("<>", i) || s.startsWith("!=", i)
                     || s.startsWith("||", i)) {
                 i += 2;
-                tokens.add(new Token(s.substring(start, i), false));
+                tokens.add(new Token(s.substring(start, i), false, start));
             } else {
                 i++;
-                tokens.add(new Token(s.substring(start, i), false));
+                tokens.add(new Token(s.substring(start, i), false, start));
             }
         }
         return tokens;
@@ -199,6 +391,9 @@ public final class CellSql {
             }
             i++;
         }
-        throw new CriteriaException(quote == '\'' ? "Close the quote around the text." : "Close the quote around the name.");
+        int end = s.length();
+        while (end > open + 1 && Character.isWhitespace(s.charAt(end - 1))) end--;
+        throw new CriteriaException(quote == '\'' ? "Close the quote around the text." : "Close the quote around the name.",
+                new CellRange(open, end), null);
     }
 }
