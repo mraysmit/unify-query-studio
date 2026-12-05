@@ -21,6 +21,7 @@ import jakarta.ws.rs.core.Response;
 
 import java.sql.SQLException;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 
 @Path("/api/connections/{id}")
@@ -79,19 +80,32 @@ public class DesignResource {
         } catch (IllegalArgumentException | NullPointerException e) {
             throw new BadRequestException("Malformed design: " + e.getMessage());
         }
+        long start = System.nanoTime();
+        SchemaPlus schema = catalogs.withSavedQueries(target);
+        long read = System.nanoTime();
+        Response.ResponseBuilder response;
         try {
-            DesignCompiler.Result r = DesignCompiler.compile(view, new QueryCompiler(catalogs.withSavedQueries(target), target.dialect()));
+            DesignCompiler.Result r = DesignCompiler.compile(view, new QueryCompiler(schema, target.dialect()));
             List<ColumnInfo> columns = r.query().columns().stream()
                     .map(c -> new ColumnInfo(c.name(), c.type().getSqlTypeName().getName())).toList();
             List<ColumnInfo> parameters = r.query().queryParameters().stream()
                     .map(p -> new ColumnInfo(p.name(), p.type().getSqlTypeName().getName())).toList();
-            return Response.ok(new Compiled(r.canonicalSql(), r.query().sql(), columns, parameters, List.of())).build();
+            response = Response.ok(new Compiled(r.canonicalSql(), r.query().sql(), columns, parameters, List.of()));
         } catch (DesignException e) {
-            return unprocessable(new Compiled(null, null, List.of(), List.of(diagnostic(design, e))));
+            response = Response.status(422).entity(new Compiled(null, null, List.of(), List.of(diagnostic(design, e))));
         } catch (CompilationException e) {
-            return unprocessable(new Compiled(DesignToSql.toSql(view), null, List.of(),
+            response = Response.status(422).entity(new Compiled(DesignToSql.toSql(view), null, List.of(),
                     e.diagnostics().stream().map(DiagnosticJson::sql).toList()));
         }
+        return response.header("Server-Timing", serverTiming(start, read, System.nanoTime())).build();
+    }
+
+    /**
+     * Where a compile's time went, in the standard Server-Timing header (shown in the browser's
+     * developer tools): reading the catalog, and compiling. Requirement N5 is measured with it.
+     */
+    static String serverTiming(long start, long read, long end) {
+        return String.format(Locale.ROOT, "catalog;dur=%.1f, compile;dur=%.1f", (read - start) / 1e6, (end - read) / 1e6);
     }
 
     /** The design element at fault, as the designer names it. */

@@ -12,6 +12,7 @@ import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
 
 @QuarkusTest
@@ -55,6 +56,17 @@ class DesignResourceTest {
                 .body("columns.name", contains("customer", "city", "order_date", "total", "status"))
                 .body("columns.find { it.name == 'order_date' }.type", equalTo("DATE"))
                 .body("diagnostics", empty());
+    }
+
+    @Test
+    void compilingSaysWhereTheTimeWent_readingTheCatalogAndCompiling() {
+        String duration = "\\d+(\\.\\d+)?";
+        alice().body(completedOrders(">= 100", "total")).when().post("/api/connections/northstar/design:compile").then()
+                .statusCode(200)
+                .header("Server-Timing", matchesPattern("catalog;dur=" + duration + ", compile;dur=" + duration));
+        alice().body(completedOrders("Between 1", "total")).when().post("/api/connections/northstar/design:compile").then()
+                .statusCode(422)
+                .header("Server-Timing", matchesPattern("catalog;dur=" + duration + ", compile;dur=" + duration));
     }
 
     @Test

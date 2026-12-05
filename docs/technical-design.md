@@ -106,6 +106,8 @@ So `qs-catalog` implements Calcite's schema SPI directly: `ConnectionSchema exte
 
 *As built (2026-12-05):* neither is built yet. Each request reads the whole catalog again (`Catalogs.schema`, `CatalogReader.read`): every table's columns and foreign keys. Decided: lazy loading is phase 5 work, through the schema's `tables()` lookup (`Lookup<Table>`, Calcite 1.42's replacement for `getTableMap()`), as `SavedQuerySchema` already loads saved queries only when a query names them. Caching waits for a measurement: phase 5 adds a timing test in `qs-server` for N5 and a `Server-Timing` header on `design:compile`, and caching is built only if reading the catalog is what breaks the 200 ms target.
 
+*Measured (2026-12-05):* `design:compile` answers with a `Server-Timing` header (`catalog;dur=…, compile;dur=…`), and `ResponsivenessTest` checks N5 on Northstar: a median of about 20 ms. Reading the catalog grows with its size, about 1 ms a table on SQLite (generated schemas of 12 columns a table, warm: 100 tables about 80 ms, 1,000 tables about 950 ms), so from about 150 tables the read alone breaks N5. Lazy loading comes first; whether a cache is still needed is decided by measuring again after it.
+
 **Visibility.** System tables are hidden per dialect (for example `sqlite_*`). Per-connection permissions can hide further schemas, tables or columns; hidden objects are absent from the Calcite schema, so the validator rejects any query that names them.
 
 ## Canonical query representation
