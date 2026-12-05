@@ -98,7 +98,62 @@ class SqlToDesignTest {
                 DesignView.of(List.of(ORDERS), List.of(), List.of(
                         field("Orders", "order_id"),
                         field("Orders", "order_date").criteria(">= DATE '2026-11-01'"),
-                        field("Orders", "total").criteria("> 100 AND < 300"))));
+                        field("Orders", "total").criteria("> 100 AND < 300"))),
+                // Found by DesignRoundTripProperties: a cell with OR is one bracketed condition in the row.
+                DesignView.of(List.of(ORDERS), List.of(), List.of(
+                        field("Orders", "order_id").criteria("< 0 OR > 7.25"),
+                        field("Orders", "total").criteria("> 1 AND < 5 OR > 10", "'x' OR 'y'"))),
+                // ...and stays its own cell beside another cell on the same field in that row.
+                DesignView.of(List.of(ORDERS), List.of(), List.of(
+                        field("Orders", "order_id").criteria("< 0 OR > 5"),
+                        field("Orders", "order_id").show(false).criteria("<> 3"),
+                        field("Orders", "total").criteria("> 1"),
+                        field("Orders", "total").show(false).criteria("< 2 OR > 9"))),
+                // Found by DesignRoundTripProperties: a hidden Group By column keeps its place in GROUP BY.
+                DesignView.of(List.of(CUSTOMERS), List.of(), List.of(
+                        field("Customers", "name").show(false),
+                        field("Customers", "customer_id"),
+                        field("Customers", "city").show(false),
+                        field("Customers", "country"))).withTotals(true),
+                // Found by DesignRoundTripProperties: two cells on one field in a row read back as one cell.
+                DesignView.of(List.of(CUSTOMERS), List.of(), List.of(
+                        field("Customers", "name").criteria("'A'"),
+                        field("Customers", "customer_id").criteria("> 0"),
+                        field("Customers", "customer_id").criteria("> 0"))),
+                // Found by DesignRoundTripProperties: a GROUP BY item that is not output goes where its
+                // grid column was, so ORDER BY keeps its order too.
+                DesignView.of(List.of(CUSTOMERS), List.of(), List.of(
+                        field("Customers", "customer_id").total(Total.aggregate(SqlStdOperatorTable.COUNT))
+                                .sort(Direction.ASCENDING),
+                        field("Customers", "city").show(false).sort(Direction.ASCENDING))).withTotals(true),
+                // Found by DesignRoundTripProperties: COUNT(*) is not a field of any one source.
+                DesignView.of(List.of(CUSTOMERS), List.of(), List.of(
+                        GridColumn.expression("COUNT(*)").total(Total.EXPRESSION))).withTotals(true),
+                DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(CUSTOMER_ORDERS), List.of(
+                        field("Customers", "country"),
+                        GridColumn.expression("COUNT(*)").total(Total.EXPRESSION).criteria("> 1"))).withTotals(true),
+                // Found by DesignRoundTripProperties: ExprN counts only the expressions output unnamed.
+                DesignView.of(List.of(CUSTOMERS), List.of(), List.of(
+                        GridColumn.expression("CHAR_LENGTH(\"Customers\".\"city\")").show(false).criteria("> 1"),
+                        GridColumn.expression("\"Customers\".\"customer_id\" * 2").alias("Doubled"),
+                        GridColumn.expression("UPPER(\"Customers\".\"name\")"))),
+                // Found by DesignRoundTripProperties: a hidden Group By copy of a field shown later
+                // groups first.
+                DesignView.of(List.of(CUSTOMERS, new Source("Customers_1", List.of("Customers"))), List.of(), List.of(
+                        field("Customers_1", "customer_id").show(false),
+                        field("Customers", "customer_id"),
+                        field("Customers_1", "customer_id"))).withTotals(true));
+    }
+
+    @Test
+    void sortingOnAnAggregateOutOfGridOrderKeepsTheAggregate() {
+        DesignView d = design("""
+                SELECT "Customers"."city", COUNT("Customers"."customer_id") FROM "Customers"
+                GROUP BY "Customers"."city"
+                ORDER BY COUNT("Customers"."customer_id"), "Customers"."city\"""");
+        String sql = DesignToSql.toSql(d);
+        assertThat(sql).contains("GROUP BY \"Customers\".\"city\"\n")
+                .endsWith("ORDER BY COUNT(\"Customers\".\"customer_id\"), \"Customers\".\"city\"");
     }
 
     @ParameterizedTest

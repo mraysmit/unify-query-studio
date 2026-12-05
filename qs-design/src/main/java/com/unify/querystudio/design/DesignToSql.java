@@ -3,7 +3,9 @@ package com.unify.querystudio.design;
 import com.unify.querystudio.compiler.NamedParameters;
 
 import org.apache.calcite.rel.RelFieldCollation.Direction;
+import org.apache.calcite.sql.SqlCall;
 import org.apache.calcite.sql.SqlIdentifier;
+import org.apache.calcite.sql.SqlKind;
 import org.apache.calcite.sql.SqlNode;
 import org.apache.calcite.sql.SqlLiteral;
 import org.apache.calcite.sql.SqlNodeList;
@@ -54,7 +56,8 @@ public final class DesignToSql {
                 } catch (CriteriaException e) {
                     throw new DesignException(e.getMessage(), i, null, e);
                 }
-                if (name == null) {
+                if (name == null && c.show()) {
+                    // Only output names appear in the SQL, so only shown expressions are numbered.
                     name = "Expr" + (++unnamedExpressions);
                 }
             } else if (c.allFields()) {
@@ -174,12 +177,24 @@ public final class DesignToSql {
                     continue;
                 }
                 boolean toWhere = !design.totals() || c.total() instanceof Total.Where;
-                (toWhere ? where : having).add(predicate);
+                conjuncts(predicate, toWhere ? where : having);
             }
             if (!where.isEmpty()) whereRows.add(and(where));
             if (!having.isEmpty()) havingRows.add(and(having));
         }
         return new Criteria(or(whereRows), or(havingRows));
+    }
+
+    /**
+     * A cell's AND joins the row's chain directly ({@code a AND b AND c}, not {@code a AND (b AND c)}),
+     * so the SQL is the same however the conditions were split into cells; a cell's OR stays bracketed.
+     */
+    private static void conjuncts(SqlNode predicate, List<SqlNode> row) {
+        if (predicate.getKind() == SqlKind.AND) {
+            ((SqlCall) predicate).getOperandList().forEach(operand -> conjuncts(operand, row));
+        } else {
+            row.add(predicate);
+        }
     }
 
     private static SqlNode and(List<SqlNode> nodes) {

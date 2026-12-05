@@ -286,12 +286,17 @@ public final class QueryCompiler {
             this.named = named;
         }
 
+        /**
+         * A SEARCH (Calcite's folded range, such as {@code x > 0 OR x IS NULL}) is expanded so its
+         * values can be bound. The expansion can nest an OR inside an OR, which a Filter refuses, so
+         * every rebuilt call is flattened.
+         */
         @Override
         public RexNode visitCall(RexCall call) {
-            if (call.getKind() == SqlKind.SEARCH) {
-                return RexUtil.expandSearch(rex, null, call).accept(this);
-            }
-            return super.visitCall(call);
+            RexNode visited = call.getKind() == SqlKind.SEARCH
+                    ? RexUtil.expandSearch(rex, null, call).accept(this)
+                    : super.visitCall(call);
+            return RexUtil.flatten(rex, visited);
         }
 
         @Override

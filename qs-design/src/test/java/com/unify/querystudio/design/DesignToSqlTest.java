@@ -143,6 +143,17 @@ class DesignToSqlTest {
     }
 
     @Test
+    void aCellsAndConditionsJoinTheRowWithoutBrackets_butItsOrIsBracketed() {
+        DesignView design = DesignView.of(List.of(ORDERS), List.of(), List.of(
+                field("Orders", "status").criteria("'Completed'"),
+                field("Orders", "total").criteria("> 100 AND < 300"),
+                field("Orders", "order_id").criteria("< 3 OR > 10")));
+        assertThat(oneLine(DesignToSql.toSql(design))).endsWith("WHERE \"Orders\".\"status\" = 'Completed'"
+                + " AND \"Orders\".\"total\" > 100 AND \"Orders\".\"total\" < 300"
+                + " AND (\"Orders\".\"order_id\" < 3 OR \"Orders\".\"order_id\" > 10)");
+    }
+
+    @Test
     void criteriaUnderAGroupByColumnGoToHaving_asInAccess() {
         DesignView design = DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(CUSTOMER_ORDERS), List.of(
                         field("Customers", "country").criteria("<> 'Italy'"),

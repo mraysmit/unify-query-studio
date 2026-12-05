@@ -30,6 +30,7 @@
     <jackson.version>2.21.9</jackson.version>
     <junit.version>6.1.3</junit.version>
     <assertj.version>3.27.7</assertj.version>
+    <jqwik.version>1.10.2</jqwik.version>
     <quarkus.version>4.0.1</quarkus.version>
     <playwright.version>1.65.1</playwright.version>
   </properties>
@@ -63,6 +64,12 @@
         <groupId>org.assertj</groupId>
         <artifactId>assertj-core</artifactId>
         <version>${assertj.version}</version>
+      </dependency>
+      <!-- Property tests: generated inputs, shrunk to the smallest failing case. -->
+      <dependency>
+        <groupId>net.jqwik</groupId>
+        <artifactId>jqwik</artifactId>
+        <version>${jqwik.version}</version>
       </dependency>
       <!-- Drives a real browser in the designer's end-to-end tests. -->
       <dependency>

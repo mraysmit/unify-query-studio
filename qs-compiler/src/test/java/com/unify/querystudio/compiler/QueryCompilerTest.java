@@ -192,6 +192,17 @@ class QueryCompilerTest {
     }
 
     @Test
+    void aRangeCalciteFoldsIntoSearchBecomesFlatConditionsAgain() throws Exception {
+        // Calcite folds "x > 0 OR x IS NULL" into SEARCH; binding its values expands it again, and
+        // a Filter must hold a flat OR. Found by DesignRoundTripProperties.
+        CompiledQuery q = compiler.compile("""
+                SELECT "order_id" FROM "Orders" GROUP BY "order_id"
+                HAVING "order_id" > 0 OR "order_id" IS NULL OR AVG("total") IS NULL""");
+        assertThat(q.parameters()).extracting(p -> p.value().toString()).containsExactly("0");
+        assertThat(run(q)).hasSize(20);
+    }
+
+    @Test
     void writesNoNullOrderingTheUserDidNotAskFor() {
         assertThat(compiler.compile("SELECT \"order_id\" FROM \"Orders\" ORDER BY \"total\" DESC").targetSql())
                 .doesNotContain("NULLS");

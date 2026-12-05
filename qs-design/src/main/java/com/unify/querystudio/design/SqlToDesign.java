@@ -152,12 +152,7 @@ public final class SqlToDesign {
                 selectItem(item);
             }
             if (select.getGroup() != null) {
-                for (SqlNode group : select.getGroup()) {
-                    SqlNode g = qualify(group);
-                    if (indexOf(text(g), c -> !(c.total() instanceof Total.Aggregate)) < 0) {
-                        addHidden(g, Total.GROUP_BY);
-                    }
-                }
+                groupBy(select.getGroup());
             }
             List<List<SqlNode>> whereRows = rows(select.getWhere());
             List<List<SqlNode>> havingRows = rows(select.getHaving());
@@ -261,9 +256,11 @@ public final class SqlToDesign {
                 GridColumn c = GridColumn.field(field.names.get(0), field.names.get(1)).total(total);
                 return name == null || name.equals(total.accessName() + "Of" + field.names.get(1)) ? c : c.alias(name);
             }
-            String defaultName = "Expr" + (++expressionNames);
+            // ExprN numbers the expressions output without a name of their own, as DesignToSql does.
             GridColumn c = GridColumn.expression(CellSql.text(expression));
-            if (name != null && !name.equals(defaultName)) {
+            if (name == null || name.equals("Expr" + (expressionNames + 1))) {
+                expressionNames++;
+            } else {
                 c = c.alias(name);
             }
             return totals && containsAggregate(expression) ? c.total(Total.EXPRESSION) : c;
@@ -280,7 +277,8 @@ public final class SqlToDesign {
             if (node instanceof SqlCall call) {
                 List<SqlNode> operands = call.getOperandList();
                 for (int i = 0; i < operands.size(); i++) {
-                    if (operands.get(i) != null) {
+                    // COUNT(*) counts rows; its * belongs to no source.
+                    if (operands.get(i) != null && !(operands.get(i) instanceof SqlIdentifier id && id.isStar())) {
                         call.setOperand(i, qualify(operands.get(i)));
                     }
                 }
@@ -335,45 +333,116 @@ public final class SqlToDesign {
         private static List<List<SqlNode>> rows(SqlNode condition) {
             List<List<SqlNode>> rows = new ArrayList<>();
             if (condition != null) {
-                for (SqlNode row : disjuncts(condition)) {
+                for (SqlNode row : rowDisjuncts(condition)) {
                     rows.add(conjuncts(row));
                 }
             }
             return rows;
         }
 
+        /**
+         * The rows of an OR. The designer chains rows to the left ({@code (r1 OR r2) OR r3}, written
+         * without brackets), so a bracketed OR on the right is one row holding a cell with OR, when
+         * its conditions share one target; otherwise its disjuncts are rows too.
+         */
+        private static List<SqlNode> rowDisjuncts(SqlNode node) {
+            List<SqlNode> out = new ArrayList<>();
+            if (node.getKind() != SqlKind.OR) {
+                out.add(node);
+                return out;
+            }
+            List<SqlNode> operands = ((SqlCall) node).getOperandList();
+            out.addAll(rowDisjuncts(operands.getFirst()));
+            for (SqlNode right : operands.subList(1, operands.size())) {
+                if (right.getKind() == SqlKind.OR && !oneTarget(right)) {
+                    out.addAll(disjuncts(right));
+                } else {
+                    out.add(right);
+                }
+            }
+            return out;
+        }
+
+        private static boolean oneTarget(SqlNode or) {
+            try {
+                criterion(or);
+                return true;
+            } catch (NotRepresentable e) {
+                return false;
+            }
+        }
+
         private void criteria(List<List<SqlNode>> rows, boolean where) {
             for (int r = 0; r < rows.size(); r++) {
                 int last = -1;
+                boolean lastHasOr = false;
                 for (SqlNode predicate : rows.get(r)) {
                     Criterion c = criterion(qualify(predicate));
-                    int index = place(c.target(), where, r, last);
+                    // Cells on one column in a row are joined with AND; a cell with OR would then mean
+                    // something else, so it keeps a column of its own.
+                    int index = place(c.target(), where, r, last, !c.hasOr() && !lastHasOr);
                     TreeMap<Integer, String> rowsOfColumn = cells.computeIfAbsent(index, k -> new TreeMap<>());
                     rowsOfColumn.merge(r, c.cell(), (a, b) -> a + " AND " + b);
                     last = index;
+                    lastHasOr = c.hasOr();
                 }
             }
         }
 
         /** The column a predicate's target belongs to: an existing one to the right, else a new hidden one. */
-        private int place(SqlNode target, boolean where, int row, int last) {
+        private int place(SqlNode target, boolean where, int row, int last, boolean joinLast) {
             String value = text(target);
             for (int i = Math.max(last, 0); i < columns.size(); i++) {
                 GridColumn c = columns.get(i);
-                boolean free = !cells.containsKey(i) || !cells.get(i).containsKey(row) || i == last;
+                boolean free = !cells.containsKey(i) || !cells.get(i).containsKey(row) || (i == last && joinLast);
                 boolean kind = !totals || (where == c.total() instanceof Total.Where);
                 if (free && kind && values.get(i).equals(value) && !c.allFields()) {
                     return i;
                 }
             }
-            Total total = !totals ? Total.GROUP_BY
+            return addHidden(target, hiddenTotal(target, where));
+        }
+
+        /** The Total row of a hidden column for {@code target}: Where, its aggregate, Expression or Group By. */
+        private Total hiddenTotal(SqlNode target, boolean where) {
+            return !totals ? Total.GROUP_BY
                     : where ? Total.WHERE
                     : aggregateOfField(target) != null ? Total.aggregate(aggregateOfField(target))
                     : containsAggregate(target) ? Total.EXPRESSION : Total.GROUP_BY;
-            return addHidden(target, total);
+        }
+
+        /**
+         * GROUP BY items become hidden Group By columns where the grid would not write them in the same
+         * order: the grid groups by each Group By column's first copy, left to right, so each item's
+         * first column must come before the next item's. Working from the last item, an item that is
+         * missing or comes too late gets a hidden copy just before the next item's column (last if
+         * there is none). Nothing has criteria or a sort yet, so inserting a column moves nothing else.
+         */
+        private void groupBy(SqlNodeList group) {
+            List<SqlNode> items = group.stream().map(this::qualify).toList();
+            int limit = columns.size();
+            for (SqlNode item : items.reversed()) {
+                int first = groupColumn(item);
+                if (first >= 0 && first < limit) {
+                    limit = first;
+                    continue;
+                }
+                columns.add(limit, hidden(item, Total.GROUP_BY));
+                values.add(limit, text(item));
+            }
+        }
+
+        private int groupColumn(SqlNode item) {
+            return indexOf(text(item), c -> !(c.total() instanceof Total.Aggregate));
         }
 
         private int addHidden(SqlNode target, Total total) {
+            columns.add(hidden(target, total));
+            values.add(text(target));
+            return columns.size() - 1;
+        }
+
+        private static GridColumn hidden(SqlNode target, Total total) {
             GridColumn c;
             if (target instanceof SqlIdentifier id && id.names.size() == 2) {
                 c = GridColumn.field(id.names.get(0), id.names.get(1));
@@ -383,16 +452,41 @@ public final class SqlToDesign {
             } else {
                 c = GridColumn.expression(CellSql.text(target));
             }
-            columns.add(c.total(total).show(false));
-            values.add(text(target));
-            return columns.size() - 1;
+            return c.total(total).show(false);
         }
 
-        private record Criterion(SqlNode target, String cell) {
+        /** @param hasOr the cell joins conditions with OR at its top level */
+        private record Criterion(SqlNode target, String cell, boolean hasOr) {
+
+            Criterion(SqlNode target, String cell) {
+                this(target, cell, false);
+            }
         }
 
-        /** A predicate as its target and the criteria cell for it, with the target left out. */
+        /**
+         * A predicate as its target and the criteria cell for it, with the target left out. A bracketed
+         * OR of conditions on one target is one cell, as Access shows it ({@code < 0 OR > 100}); its
+         * disjuncts may be ANDs, which bind tighter in the cell as in SQL. An OR inside an AND cannot be
+         * written in a cell, which has no brackets.
+         */
         private static Criterion criterion(SqlNode predicate) {
+            if (predicate.getKind() == SqlKind.OR || predicate.getKind() == SqlKind.AND) {
+                boolean or = predicate.getKind() == SqlKind.OR;
+                SqlNode target = null;
+                List<String> parts = new ArrayList<>();
+                for (SqlNode part : or ? disjuncts(predicate) : conjuncts(predicate)) {
+                    if (!or && part.getKind() == SqlKind.OR) {
+                        throw new NotRepresentable("The criteria " + text(predicate) + " cannot be shown in Design view.");
+                    }
+                    Criterion c = criterion(part);
+                    if (target != null && !text(target).equals(text(c.target()))) {
+                        throw new NotRepresentable("The criteria " + text(predicate) + " cannot be shown in Design view.");
+                    }
+                    target = c.target();
+                    parts.add(c.cell());
+                }
+                return new Criterion(target, String.join(or ? " OR " : " AND ", parts), or);
+            }
             if (!(predicate instanceof SqlCall call)) {
                 throw new NotRepresentable("The criteria " + text(predicate) + " cannot be shown in Design view.");
             }
@@ -451,7 +545,7 @@ public final class SqlToDesign {
             for (int k = 0; k < keys.size(); k++) {
                 int index = inOrder ? placed.get(k) : -1;
                 if (index < 0) {
-                    index = addHidden(keys.get(k), Total.GROUP_BY);
+                    index = addHidden(keys.get(k), hiddenTotal(keys.get(k), false));
                 }
                 columns.set(index, columns.get(index).sort(directions.get(k)));
             }
