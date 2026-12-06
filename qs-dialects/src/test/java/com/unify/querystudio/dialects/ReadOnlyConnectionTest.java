@@ -37,6 +37,20 @@ class ReadOnlyConnectionTest {
     }
 
     @Test
+    void postgresqlConnectionsCanReadButNotWrite() throws Exception {
+        String url = com.unify.querystudio.testkit.NorthstarPostgres.create();
+        try (Connection c = DialectSupport.forId("postgresql").openReadOnly(url)) {
+            try (ResultSet rs = c.createStatement().executeQuery("SELECT count(*) FROM \"Orders\"")) {
+                assertThat(rs.next()).isTrue();
+            }
+            assertThatThrownBy(() -> c.createStatement().execute("DELETE FROM \"OrderItems\""))
+                    .isInstanceOf(SQLException.class).hasMessageContaining("read-only");
+            assertThatThrownBy(() -> c.createStatement().execute("CREATE TABLE u (y integer)"))
+                    .isInstanceOf(SQLException.class).hasMessageContaining("read-only");
+        }
+    }
+
+    @Test
     void aMissingSqliteFileIsAnErrorAndIsNotCreated(@TempDir Path dir) {
         Path missing = dir.resolve("missing.db");
         assertThatThrownBy(() -> SQLITE.openReadOnly("jdbc:sqlite:" + missing)).isInstanceOf(SQLException.class);
