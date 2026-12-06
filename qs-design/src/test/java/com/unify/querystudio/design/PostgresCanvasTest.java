@@ -34,6 +34,8 @@ class PostgresCanvasTest {
             c.createStatement().execute("CREATE SCHEMA sales");
             c.createStatement().execute("CREATE TABLE sales.\"Orders\" (ref text PRIMARY KEY)");
             c.createStatement().execute("CREATE TABLE sales.\"Targets\" (customer_id integer REFERENCES \"Customers\", target integer)");
+            c.createStatement().execute("CREATE SCHEMA queries");
+            c.createStatement().execute("CREATE TABLE queries.\"Reports\" (id integer)");
             northstar = CatalogReader.read(c, POSTGRESQL);
         }
     }
@@ -76,6 +78,13 @@ class PostgresCanvasTest {
                 .isInstanceOf(DesignException.class).hasMessageContaining("public.Nope");
         assertThatThrownBy(() -> add(EMPTY, "Orders"))
                 .isInstanceOf(DesignException.class).hasMessageContaining("Orders");
+    }
+
+    @Test
+    void aTableInASchemaNamedQueriesIsRefused_becauseThatNameMeansSavedQueries() {
+        assertThatThrownBy(() -> add(EMPTY, "queries", "Reports"))
+                .isInstanceOf(DesignException.class)
+                .hasMessageContaining("saved queries");
     }
 
     @Test
