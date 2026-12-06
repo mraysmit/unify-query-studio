@@ -126,7 +126,9 @@ class DesignResourceTest {
                 .body("joins[0].left.source", equalTo("Customers"))
                 .body("joins[0].left.column", equalTo("customer_id"))
                 .body("joins[0].right.source", equalTo("Orders"))
-                .body("joins[0].right.column", equalTo("customer_id"));
+                .body("joins[0].right.column", equalTo("customer_id"))
+                .body("fields.find { it.name == 'order_id' }.key", equalTo(true))
+                .body("fields.find { it.name == 'status' }.key", equalTo(false));
         alice().body(onCanvas.formatted("Customers")).when().post("/api/connections/northstar/design:add-source").then()
                 .statusCode(200)
                 .body("source.alias", equalTo("Customers_1"))
