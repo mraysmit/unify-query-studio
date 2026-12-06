@@ -33,7 +33,7 @@ class GridTest extends BrowserTest {
         assertThat(cell(0, "table")).hasText("Customers");
         assertThat(field("Customers", "name").locator(".selected-dot")).isVisible();
         assertThat(sql()).containsText("SELECT \"name\"");
-        assertThat(sql()).containsText("FROM \"Customers\"");
+        assertThat(sql()).containsText("FROM " + table("Customers"));
     }
 
     @Test
@@ -192,7 +192,7 @@ class GridTest extends BrowserTest {
         // Calcite writes Unique Values over one field as a GROUP BY.
         assertThat(sql()).containsText("GROUP BY \"country\"");
         page.locator("#topValues").selectOption("5");
-        assertThat(sql()).containsText("LIMIT 5");
+        assertThat(sql()).containsText(onEach("LIMIT 5", "FETCH NEXT 5 ROWS ONLY"));
     }
 
     @Test
@@ -204,7 +204,8 @@ class GridTest extends BrowserTest {
         assertThat(sql()).containsText(":MinTotal");
         page.locator("#parametersButton").click();
         assertThat(page.locator("#dialog")).containsText("MinTotal");
-        assertThat(page.locator("#dialog")).containsText("BIGINT");
+        // A whole number is BIGINT on SQLite, whose INTEGER affinity holds 64 bits.
+        assertThat(page.locator("#dialog")).containsText(onEach("BIGINT", "INTEGER"));
     }
 
     @Test
