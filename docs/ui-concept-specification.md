@@ -248,7 +248,7 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 
 ## Behaviour checklist
 
-Each behaviour below has an end-to-end test that drives the page in a real browser (Chromium, through Playwright), signed in as a user would. The checklist is phase 4's gate; with PostgreSQL added, it is part of the definition of done. Test names start with the item's code, in the classes named in each heading (`qs-server/src/test/java/com/unify/querystudio/server/ui/`).
+Each behaviour below has an end-to-end test that drives the page in a real browser (Chromium, through Playwright), signed in as a user would. The checklist is phase 4's gate; with PostgreSQL added, it is part of the definition of done. Test names start with the item's code, in the classes named in each heading (`qs-server/src/test/java/com/unify/querystudio/server/ui/`). Every item runs twice: on SQLite, and on PostgreSQL in the class of the same name ending `OnPostgresqlTest` (the `OnPostgresql` test profile points the same connection at PostgreSQL). Where the two databases write different SQL or report different types, the test states what each writes; the exact SQL is the shared suite's golden files' concern.
 
 **Connecting and the table list** (`ConnectingTest`)
 
@@ -258,6 +258,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - C4. *Change connection* returns to the start card.
 - C5. *Find a table* filters the table list as the user types.
 - C6. A table on the canvas shows ✓ in the list; one that is not shows +.
+- C7. On a database with schemas, the table list shows each table's schema before its name, *Find a table* matches schema and name, and a table is added by schema and name, so its SQL names both (`ConnectingOnPostgresqlTest` only).
 
 **Relationships canvas** (`CanvasTest`)
 
