@@ -9,27 +9,26 @@ import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.equalTo;
+import static org.hamcrest.Matchers.hasKey;
+import static org.hamcrest.Matchers.not;
 
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
 class CatalogResourceTest {
 
+    /**
+     * The table list holds what the sidebar shows: each table's name, qualified name and kind. A
+     * table's fields, key and foreign keys are read when it is added (requirement F2).
+     */
     @Test
-    void theCatalogListsTablesColumnsKeysAndForeignKeys_asTheDesignerLoadsThem() {
+    void theCatalogListsTablesAndViews_byNameAndKind_withoutReadingTheirColumns() {
         given().auth().oauth2(Users.token("alice")).when().get("/api/connections/northstar/catalog").then()
                 .statusCode(200)
                 .body("tables.name", containsInAnyOrder("Customers", "Orders", "OrderItems", "Products"))
-                .body("tables.find { it.name == 'Orders' }.type", equalTo("TABLE"))
-                .body("tables.find { it.name == 'Orders' }.columns.name",
-                        contains("order_id", "customer_id", "order_date", "status", "total"))
-                .body("tables.find { it.name == 'Orders' }.columns.find { it.name == 'order_date' }.type", equalTo("DATE"))
-                .body("tables.find { it.name == 'Orders' }.columns.find { it.name == 'status' }.type", equalTo("VARCHAR"))
-                .body("tables.find { it.name == 'Orders' }.primaryKey", contains("order_id"))
-                .body("tables.find { it.name == 'Orders' }.foreignKeys[0].columns", contains("customer_id"))
                 .body("tables.find { it.name == 'Orders' }.qualifiedName", contains("Orders"))
-                .body("tables.find { it.name == 'Orders' }.foreignKeys[0].referencedTable", contains("Customers"))
-                .body("tables.find { it.name == 'Orders' }.foreignKeys[0].referencedColumns", contains("customer_id"))
+                .body("tables.find { it.name == 'Orders' }.type", equalTo("TABLE"))
+                .body("tables.find { it.name == 'Orders' }", not(hasKey("columns")))
                 .body("notices", org.hamcrest.Matchers.empty());
     }
 
