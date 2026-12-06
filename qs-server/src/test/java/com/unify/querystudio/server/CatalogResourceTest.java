@@ -29,7 +29,8 @@ class CatalogResourceTest {
                 .body("tables.find { it.name == 'Orders' }.foreignKeys[0].columns", contains("customer_id"))
                 .body("tables.find { it.name == 'Orders' }.qualifiedName", contains("Orders"))
                 .body("tables.find { it.name == 'Orders' }.foreignKeys[0].referencedTable", contains("Customers"))
-                .body("tables.find { it.name == 'Orders' }.foreignKeys[0].referencedColumns", contains("customer_id"));
+                .body("tables.find { it.name == 'Orders' }.foreignKeys[0].referencedColumns", contains("customer_id"))
+                .body("notices", org.hamcrest.Matchers.empty());
     }
 
     @Test
