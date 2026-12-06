@@ -329,12 +329,12 @@ function sourceOf(source, fields, position) {
   const i = q.sources.length, meta = catalogTable(source);
   return {alias: source.alias, table: source.table, x: Math.round(position?.x ?? 40 + (i % 3) * 300), y: Math.round(position?.y ?? 30 + Math.floor(i / 3) * 250),
     kind: source.table[0] === 'queries' && source.table.length === 2 ? 'query' : meta?.type === 'VIEW' ? 'view' : 'table',
-    pk: meta?.primaryKey || [], fields: fields.map(f => ({name: f.name, type: f.type, nullable: meta?.columns.find(c => c.name === f.name)?.nullable}))};
+    pk: fields.filter(f => f.key).map(f => f.name), fields: fields.map(f => ({name: f.name, type: f.type, nullable: f.nullable}))};
 }
-/** The fields of a source that came from SQL: from the catalog, or for a saved query from the server. */
+/** The fields of a source that came from SQL, from the server: the table list holds no fields (F2). */
 async function fieldsOf(table) {
-  if (table.length !== 2 || table[0] !== 'queries') return catalogTable({table})?.columns.map(c => ({name: c.name, type: c.type})) || [];
-  const r = await api('POST', connectionPath('design:add-source'), {design: null, query: table[1]});
+  const request = table.length === 2 && table[0] === 'queries' ? {query: table[1]} : {table};
+  const r = await api('POST', connectionPath('design:add-source'), {design: null, ...request});
   return r.ok ? r.data.fields : [];
 }
 function removeSource(alias) {
