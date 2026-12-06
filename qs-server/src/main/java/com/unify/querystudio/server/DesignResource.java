@@ -45,10 +45,11 @@ public class DesignResource {
     }
 
     /**
-     * A table, or a saved query by ID, to add to the canvas, and the design it is added to (its
+     * A table by its qualified name (schema and name, or the name alone in a database without
+     * schemas), or a saved query by ID, to add to the canvas, and the design it is added to (its
      * sources and joins are read).
      */
-    public record AddSource(DesignJson design, String table, String query) {
+    public record AddSource(DesignJson design, List<String> table, String query) {
     }
 
     /**
@@ -126,7 +127,8 @@ public class DesignResource {
     @Path("design:add-source")
     public Response addSource(@PathParam("id") String id, AddSource request) throws SQLException {
         TargetDatabases.Target target = databases.target(id);
-        if (request == null || (request.table() == null) == (request.query() == null)) {
+        if (request == null || (request.table() == null) == (request.query() == null)
+                || request.table() != null && (request.table().isEmpty() || request.table().contains(null))) {
             throw new BadRequestException("Name a table or a saved query to add, not both.");
         }
         DesignView before;
