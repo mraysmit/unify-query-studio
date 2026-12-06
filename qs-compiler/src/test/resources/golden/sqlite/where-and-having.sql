@@ -1,0 +1,7 @@
+SELECT "Customers"."country", SUM("Orders"."total") AS "revenue"
+FROM "Customers"
+INNER JOIN "Orders" ON "Customers"."customer_id" = "Orders"."customer_id"
+WHERE "Customers"."country" <> 'Italy'
+GROUP BY "Customers"."country"
+HAVING SUM("Orders"."total") > 400
+ORDER BY SUM("Orders"."total") DESC
