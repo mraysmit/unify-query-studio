@@ -38,6 +38,13 @@ public final class SavedQuerySchema extends AbstractSchema {
 
     public static final String NAME = "queries";
 
+    /**
+     * Why a database schema named {@value #NAME} is not shown or used: in SQL that name means the
+     * user's saved queries, so the database's schema of that name cannot be reached.
+     */
+    public static final String RESERVED = "The database's schema " + NAME + " is not shown: Query Studio uses the name "
+            + NAME + " for saved queries.";
+
     /** A saved query used as a source cannot be used: it is invalid now, or uses itself. */
     public static final class InvalidSavedQueryException extends RuntimeException {
         InvalidSavedQueryException(String message) {
