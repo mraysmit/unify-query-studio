@@ -49,6 +49,8 @@ class OutputTest extends BrowserTest {
         assertThat(card("Customers")).isVisible();
         assertThat(card("Orders")).isVisible();
         assertThat(page.locator("#connections .join")).hasCount(1);
+        // The cards' fields come from the server, keys included.
+        assertThat(field("Customers", "customer_id").locator(".field-key .icon")).isVisible();
         assertThat(cell(0, "field").locator("input")).hasValue("status");
         assertThat(cell(1, "field").locator("input")).hasValue("name");
         assertThat(page.locator(".grid-column:not(.blank) [data-row='c0'] input").last()).hasValue("> 100");
