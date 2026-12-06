@@ -32,6 +32,14 @@ class ResponsivenessTest {
     }
 
     @Test
+    void aTypicalDesignOnPostgresqlCompilesWithin200Milliseconds() {
+        String design = DesignResourceTest.completedOrders(">= 100", "total")
+                .replace("\"table\": [\"Customers\"]", "\"table\": [\"public\", \"Customers\"]")
+                .replace("\"table\": [\"Orders\"]", "\"table\": [\"public\", \"Orders\"]");
+        assertThat(median("northstar-pg", design, "pg")).as("median milliseconds").isLessThan(200);
+    }
+
+    @Test
     void aTypicalDesignOnALargeCatalogCompilesWithin200Milliseconds_onlyItsTablesAreRead() {
         String design = """
                 {
