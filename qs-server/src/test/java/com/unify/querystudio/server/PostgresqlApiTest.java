@@ -5,7 +5,12 @@ import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.oidc.server.OidcWiremockTestResource;
 import io.restassured.http.ContentType;
 import io.restassured.specification.RequestSpecification;
+import org.eclipse.microprofile.config.ConfigProvider;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
 
 import java.util.List;
 import java.util.Map;
@@ -19,6 +24,7 @@ import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.everyItem;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.isOneOf;
+import static org.hamcrest.Matchers.not;
 
 /**
  * The API on a PostgreSQL connection: tables are named by schema and table, everywhere a table is
@@ -43,6 +49,33 @@ class PostgresqlApiTest {
                 .body("tables.find { it.name == 'Orders' }.columns.find { it.name == 'order_id' }.type", equalTo("INTEGER"))
                 .body("tables.find { it.name == 'Orders' }.primaryKey", contains("order_id"))
                 .body("tables.find { it.name == 'Orders' }.foreignKeys[0].referencedTable", contains("public", "Customers"));
+    }
+
+    /** A schema named queries: in SQL that name means the user's saved queries. */
+    @BeforeAll
+    static void createASchemaNamedQueries() throws Exception {
+        String url = ConfigProvider.getConfig().getValue("qs.connections.northstar-pg.jdbc-url", String.class);
+        try (Connection c = DriverManager.getConnection(url)) {
+            c.createStatement().execute("CREATE SCHEMA IF NOT EXISTS queries");
+            c.createStatement().execute("CREATE TABLE IF NOT EXISTS queries.\"Reports\" (id integer)");
+        }
+    }
+
+    @Test
+    void aSchemaNamedQueriesIsNotListed_andTheCatalogSaysWhy() {
+        pg().when().get(PATH + "catalog").then().log().ifValidationFails()
+                .statusCode(200)
+                .body("tables.qualifiedName", not(hasItem(List.of("queries", "Reports"))))
+                .body("notices", contains(containsString("saved queries")));
+    }
+
+    @Test
+    void aTableInASchemaNamedQueriesCannotBeAdded() {
+        pg().body("""
+                {"design": {"sources": []}, "table": ["queries", "Reports"]}""")
+                .when().post(PATH + "design:add-source").then().log().ifValidationFails()
+                .statusCode(422)
+                .body("diagnostics[0].message", containsString("saved queries"));
     }
 
     @Test
