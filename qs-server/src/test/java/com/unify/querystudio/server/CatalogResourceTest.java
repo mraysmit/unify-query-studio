@@ -27,7 +27,8 @@ class CatalogResourceTest {
                 .body("tables.find { it.name == 'Orders' }.columns.find { it.name == 'status' }.type", equalTo("VARCHAR"))
                 .body("tables.find { it.name == 'Orders' }.primaryKey", contains("order_id"))
                 .body("tables.find { it.name == 'Orders' }.foreignKeys[0].columns", contains("customer_id"))
-                .body("tables.find { it.name == 'Orders' }.foreignKeys[0].referencedTable", equalTo("Customers"))
+                .body("tables.find { it.name == 'Orders' }.qualifiedName", contains("Orders"))
+                .body("tables.find { it.name == 'Orders' }.foreignKeys[0].referencedTable", contains("Customers"))
                 .body("tables.find { it.name == 'Orders' }.foreignKeys[0].referencedColumns", contains("customer_id"));
     }
 
