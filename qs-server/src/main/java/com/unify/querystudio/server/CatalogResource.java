@@ -2,6 +2,7 @@ package com.unify.querystudio.server;
 
 import com.unify.querystudio.catalog.CatalogReader;
 import com.unify.querystudio.catalog.CatalogTable;
+import com.unify.querystudio.compiler.SavedQuerySchema;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.Path;
@@ -26,7 +27,8 @@ import java.util.List;
 @Path("/api/connections/{id}/catalog")
 public class CatalogResource {
 
-    public record Catalog(List<Table> tables) {
+    /** @param notices what the designer should know about the catalog, such as a schema it does not show */
+    public record Catalog(List<Table> tables, List<String> notices) {
     }
 
     /**
@@ -59,12 +61,16 @@ public class CatalogResource {
             schema = CatalogReader.read(connection, target.dialect());
         }
         RelDataTypeFactory types = new JavaTypeFactoryImpl();
+        List<String> notices = new ArrayList<>();
+        if (schema.subSchemas().get(SavedQuerySchema.NAME) != null) {
+            notices.add(SavedQuerySchema.RESERVED);
+        }
         List<Table> tables = new ArrayList<>();
         for (CatalogTable table : tables(schema)) {
             tables.add(table(schema, table, types));
         }
         tables.sort(Comparator.comparing((Table t) -> t.name()).thenComparing(t -> String.join(".", t.qualifiedName())));
-        return new Catalog(tables);
+        return new Catalog(tables, notices);
     }
 
     /** The catalog's tables: those in the root, and those in each schema's sub-schema. */
@@ -74,6 +80,9 @@ public class CatalogResource {
             tables.add((CatalogTable) schema.tables().get(name));
         }
         for (String sub : schema.subSchemas().getNames(LikePattern.any())) {
+            if (schema.getParentSchema() == null && sub.equals(SavedQuerySchema.NAME)) {
+                continue; // that name means the saved queries
+            }
             tables.addAll(tables(schema.subSchemas().get(sub)));
         }
         return tables;
