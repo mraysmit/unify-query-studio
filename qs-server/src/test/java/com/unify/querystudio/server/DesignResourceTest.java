@@ -116,7 +116,7 @@ class DesignResourceTest {
     @Test
     void addingATableNamesItsCopyAndDrawsItsJoins() {
         String onCanvas = """
-                {"design": {"sources": [{"alias": "Customers", "table": ["Customers"]}]}, "table": "%s"}""";
+                {"design": {"sources": [{"alias": "Customers", "table": ["Customers"]}]}, "table": ["%s"]}""";
         alice().body(onCanvas.formatted("Orders")).when().post("/api/connections/northstar/design:add-source").then()
                 .log().ifValidationFails()
                 .statusCode(200)
@@ -136,7 +136,7 @@ class DesignResourceTest {
     @Test
     void addingAnUnknownTableIsRefused() {
         alice().body("""
-                {"design": {"sources": []}, "table": "Nope"}""").when().post("/api/connections/northstar/design:add-source")
+                {"design": {"sources": []}, "table": ["Nope"]}""").when().post("/api/connections/northstar/design:add-source")
                 .then().statusCode(422)
                 .body("diagnostics[0].message", containsString("Nope"));
     }
