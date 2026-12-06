@@ -108,7 +108,9 @@ So `qs-catalog` implements Calcite's schema SPI directly: `ConnectionSchema exte
 
 *Measured (2026-12-05):* `design:compile` answers with a `Server-Timing` header (`catalog;dur=…, compile;dur=…`), and `ResponsivenessTest` checks N5 with the median of 21 requests after warming up, on Northstar and on a generated catalog of 1,000 tables (`LargeCatalog`: 12 columns and a foreign key a table). Reading a whole catalog takes about 1 ms a table on SQLite, so read eagerly the large catalog's median was 1,081 ms; read lazily it is 43 ms (Northstar about 25 ms). Decided: no catalog cache, since N5 holds without one; it is reconsidered only if a measurement on a real database says otherwise.
 
-**Visibility.** System tables are hidden per dialect (for example `sqlite_*`). Per-connection permissions can hide further schemas, tables or columns; hidden objects are absent from the Calcite schema, so the validator rejects any query that names them.
+**Schemas (decided 2026-12-05).** A database with schemas gets one Calcite sub-schema per schema, and every table is named by schema and table: saved SQL says `"public"."Orders"`, never `"Orders"`, so a name means the same table whatever the connection's default schema, and two schemas may each have an `Orders`. A database without schemas (SQLite) reports none, and its tables stay in the root, named alone. A table's identity is its qualified name everywhere: `CatalogTable.qualifiedName()`, foreign keys (`RelReferentialConstraint` names), the catalog API (`qualifiedName`, `referencedTable`), `design:add-source` (`table` is a qualified name) and the page. The cost: the same design saved on SQLite and on PostgreSQL gives different SQL.
+
+**Visibility.** System schemas and tables are hidden per dialect (for example `sqlite_*`; PostgreSQL's `pg_*` schemas and `information_schema`). Per-connection permissions can hide further schemas, tables or columns; hidden objects are absent from the Calcite schema, so the validator rejects any query that names them.
 
 ## Canonical query representation
 
@@ -341,6 +343,8 @@ A database is supported by one `DialectSupport` bundle in `qs-dialects`; the cat
 
 **SQLite first.** Calcite 1.42 ships `SqliteSqlDialect`. SQLite has no strict column types, so the type resolver applies SQLite's affinity rules and recognises conventional names for booleans and dates.
 
+**PostgreSQL (phase 5).** Calcite's `PostgresqlSqlDialect`, corrected in `QueryStudioPostgresqlDialect`; `PostgresqlColumnTypeResolver` maps pgjdbc's standard type codes; `PostgresqlParameterBinder` binds each value with its own type, dates and times as `java.time` values; the `pg_*` schemas and `information_schema` are hidden; connections open with `readOnly=true` and `readOnlyMode=always`, so every transaction is read-only. Tested against PostgreSQL 18 (`postgres:18-alpine`) through Testcontainers, with pgjdbc 42.7.14. What Calcite and the driver do is pinned in `CalcitePostgresqlLearningTest` and `PostgresDriverLearningTest`.
+
 **Pitfalls already found** with Quarkus 4.0.1, Calcite 1.42.0, sqlite-jdbc 3.54.1.0 and Java 25, all of which build and run together:
 
 | Pitfall | Effect | Handling |
@@ -363,6 +367,14 @@ A database is supported by one `DialectSupport` bundle in `qs-dialects`; the cat
 | A Quarkus restart (another test profile) uses a new class loader | `DriverManager` finds no SQLite driver | The test resource initialises the driver class in its own loader |
 | Dev Services start a Keycloak container in tests | 30 s per test run | Disabled in the test profile; tests use the WireMock identity provider |
 | `quarkus-flyway-postgresql` 4.0.1 no longer brings `quarkus-flyway` | No migration runs | Depend on `quarkus-flyway` explicitly |
+| `PostgresqlSqlDialect` sorts an aggregate by ordinal (`ORDER BY 2`) | Sorting on an aggregate that is not selected pushes the query into a subquery | Dialect subclass with `isSortByOrdinal() = false`, as for SQLite |
+| `PostgresqlSqlDialect` declares only COUNT, SUM, MIN and MAX supported | AVG, StDev and Var would be rewritten into SUM and COUNT arithmetic, though PostgreSQL has them | Dialect subclass declares AVG, STDDEV and VAR supported |
+| pgjdbc reports `boolean` as `BIT`, `timestamptz` as `TIMESTAMP`, and unbounded `text` and `numeric` with sizes 2147483647 and 131089 | Booleans typed as bits; a DECIMAL precision Calcite refuses | Type resolver: `bool` is BOOLEAN, `timestamptz` TIMESTAMP WITH LOCAL TIME ZONE, the "no limit" sizes are dropped |
+| A text parameter does not compare with a `date` column in PostgreSQL ("operator does not exist") | A date criterion fails at the database | PostgreSQL binder binds dates and times as `java.time` values |
+| PostgreSQL reports primary-key columns NOT NULL | Calcite writes `COUNT(*)` for the count of a column that cannot be null | Correct as is: the same rows; the canonical SQL keeps `COUNT("order_id")` |
+| In `getColumns` the table name is a pattern, and `_` matches any character | `line_items` would also read the columns of `lineXitems` | The reader keeps only rows whose schema and table are the ones asked for |
+| SQLite allows a foreign key to a table created later; PostgreSQL does not | The Northstar loader failed on PostgreSQL | The test kit creates each referenced table first |
+| Playwright runs a test's regular expression in the browser | `Pattern.quote` (`\Q…\E`) matches nothing in JavaScript | Escape by hand |
 | Class files from a newer JDK left in `target/` | Tests fail with "class file version 71.0" after moving to Java 25 | `mvn clean` once; the enforcer plugin now requires Java 25 |
 
 ## Testing strategy
@@ -375,7 +387,7 @@ Every compiled query is tested by running it on a real database and comparing th
 | Criteria | Implied operands, normalisation, rejected syntax, error positions | Table-driven unit tests |
 | Compiler golden SQL | Target SQL per dialect is stable and readable | Golden files per dialect; a change is a reviewed diff |
 | Semantic equivalence | Compiled query returns the same rows as a hand-written reference | Both run against the sample database; results compared |
-| Dialect conformance | The shared suite passes on each supported database | Testcontainers for server databases; a generated file for SQLite |
+| Dialect conformance | The shared suite passes on each supported database | Testcontainers for server databases; a generated file for SQLite. `SharedSuiteTest` (qs-compiler): 14 queries, each run on SQLite and PostgreSQL as parameterised and as complete SQL, against a hand-written reference query on the same database, with golden SQL per database in `src/test/resources/golden/<dialect>/`. A missing or changed golden file fails and writes the SQL produced to `target/golden/` for review |
 | Security | Injection attempts, non-SELECT statements, hidden objects, oversized inputs | Negative tests at the API |
 | API | Contracts, diagnostics, limits, cancellation | Quarkus tests with REST Assured |
 | UI | The UI concept's behaviours end to end | Browser tests driven through the real API |
@@ -399,6 +411,7 @@ All decisions are made. On 2026-11-28 Microsoft Access SQL syntax and semantics 
 | First and Last totals | Access returns an arbitrary row of the group (stored order); its own docs call the result arbitrary, and the query's sort does not control it, because in a totals query the sort orders groups, not the rows inside one | Decided 2026-11-28: left out. The earlier "explicit order required" had no order to use, because the query's sort cannot supply it. Min and Max cover the reliable uses, as Access experts advise |
 | Unique Records (`DISTINCTROW`) | Jet-only. Options: leave it out with the property shown disabled and explained, or emulate with a semi-join where the shown fields come from one source | Decided: left out at first |
 | Case of text comparisons | Follow the target database (changed 2026-11-28 from "emulate Access") | Decided |
+| Tables in a database with schemas | Named by schema and table, `"public"."Orders"`, one Calcite sub-schema per schema; not bare names in a default schema, whose meaning would change with the default | Decided 2026-12-05 |
 
 **Top Values** is `FETCH NEXT n ROWS ONLY`: exactly n rows in sort order. Access's "including ties" and the saved-query property that carried it were removed on 2026-11-28 with the rest of Access's SQL semantics.
 
@@ -454,3 +467,21 @@ Three findings from building it:
 Not built yet, from the specification: the Zoom box (Shift+F2), F6 between panes, dragging grid columns (‹ and › move them), dragging a card header's selection onto the grid (double-clicking a header adds all its fields), and a WCAG 2.1 AA audit. The prototype's light-grey text was darkened where it failed contrast, but the audit has not been done.
 
 **Phase 4 gate passed (2026-12-05).** Every behaviour in the UI checklist, all 53 from C1 to Q7 with V13 and G16 added since, has a browser test, and all pass end to end in Chromium in a clean build (399 tests green). The features above that are not built are outside the checklist; each goes into it with a browser test first. Phase 5 is current. The diagram is drawn from `docs/images/delivery-plan.html` (screenshot of its `#plan` element).
+
+**Phase 5 status (2026-12-05): PostgreSQL added; the shared suite and the whole UI checklist pass on SQLite and on PostgreSQL; the core had to change.** Built test-first: Northstar on PostgreSQL in the test kit (`NorthstarPostgres`, one container per JVM, a database per call); learning tests for Calcite's PostgreSQL dialect and pgjdbc; the PostgreSQL bundle in `qs-dialects` (see *Database dialects*); the shared suite (`SharedSuiteTest`, 56 tests); a PostgreSQL connection in the server tests (`PostgresqlApiTest`); and the checklist under the `OnPostgresql` profile, 113 browser tests in all with C7 added. N5 holds on PostgreSQL: median 130 ms against 27 ms on SQLite.
+
+The gate asks for no changes to the core, and that did not hold. The core was written for a database without schemas, and named tables by their bare name. These changed, each test-first, each a finding:
+
+1. `qs-catalog`: a schema becomes a Calcite sub-schema; a table knows its qualified name; foreign keys name their tables with their schemas; column reads match names exactly (the `_` wildcard above, which SQLite had too).
+2. `qs-design`: `Canvas.addSource` takes a qualified name, finds the table by its path and matches foreign keys on the whole name.
+3. `qs-server`: the catalog API gives `qualifiedName` and a qualified `referencedTable`; `design:add-source` takes `table` as a qualified name (a contract change; the bare string is no longer accepted).
+4. The page: tables are known by qualified name; the list and the Add Tables pane show the schema before the name.
+
+Unchanged for PostgreSQL: the compiler, design-to-SQL and SQL-to-design mapping (qualified names already round-trip), execution, saved queries, drift and runs. Whether the gate counts as passed, given these changes, is the owner's decision.
+
+*Known limits found in phase 5:*
+
+- A PostgreSQL schema named `queries` collides with the saved-query schema (`SavedQuerySchema.NAME`): its tables would be read as saved queries.
+- Each lazy catalog read opens its own connection; on PostgreSQL that is most of the 130 ms. A connection pool per target would cut it.
+- The catalog lists tables and views only, not materialized views, partitioned tables or foreign tables.
+- Column types without a Calcite equivalent (uuid, json, arrays, bit strings) are ANY: they can be selected and shown but not compared or joined.
