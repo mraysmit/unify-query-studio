@@ -47,6 +47,9 @@ public final class Canvas {
      * @throws DesignException if the connection has no such table
      */
     public static DesignView addSource(DesignView design, SchemaPlus schema, List<String> table) {
+        if (table.size() == 2 && table.getFirst().equals(SavedQuerySchema.NAME)) {
+            throw new DesignException(SavedQuerySchema.RESERVED, null);
+        }
         Table added = table(schema, table);
         if (added == null) {
             throw new DesignException("There is no table or view named " + String.join(".", table) + ".", null);
