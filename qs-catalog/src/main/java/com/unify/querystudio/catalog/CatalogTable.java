@@ -35,37 +35,48 @@ public final class CatalogTable extends AbstractTable {
     /**
      * One foreign key by column names, in key order.
      *
+     * @param referencedTable   the referenced table's qualified name, schema first where there is one
      * @param referencedColumns a null entry means the referenced table's primary key column in that
      *                          position ("REFERENCES parent" without a column list)
      */
-    record ForeignKey(String referencedTable, List<String> columns, List<String> referencedColumns) {
+    record ForeignKey(List<String> referencedTable, List<String> columns, List<String> referencedColumns) {
     }
 
     /** Reads a table's details. */
     interface Loader {
-        Details load(String table, Schema.TableType kind);
+        Details load(List<String> qualifiedName, Schema.TableType kind);
     }
 
-    private final String name;
+    private final List<String> qualifiedName;
     private final Schema.TableType kind;
     private final ColumnTypeResolver columnTypes;
     private final Loader loader;
-    private final Function<String, CatalogTable> catalog;
+    private final Function<List<String>, CatalogTable> catalog;
     private Details details;
     private Statistic statistic;
 
-    /** @param catalog the other tables of the catalog, by name; null for one the catalog does not show */
-    CatalogTable(String name, Schema.TableType kind, ColumnTypeResolver columnTypes, Loader loader,
-                 Function<String, CatalogTable> catalog) {
-        this.name = name;
+    /**
+     * @param qualifiedName the table's name, with its schema first in a database that has schemas
+     * @param catalog       the other tables of the catalog, by qualified name; null for one the catalog
+     *                      does not show
+     */
+    CatalogTable(List<String> qualifiedName, Schema.TableType kind, ColumnTypeResolver columnTypes, Loader loader,
+                 Function<List<String>, CatalogTable> catalog) {
+        this.qualifiedName = List.copyOf(qualifiedName);
         this.kind = kind;
         this.columnTypes = columnTypes;
         this.loader = loader;
         this.catalog = catalog;
     }
 
+    /** The table's own name, without its schema. */
     public String name() {
-        return name;
+        return qualifiedName.getLast();
+    }
+
+    /** The name the table is found by: schema and name, or the name alone in a database without schemas. */
+    public List<String> qualifiedName() {
+        return qualifiedName;
     }
 
     /** The columns as the database reported them, in database order. */
@@ -75,7 +86,7 @@ public final class CatalogTable extends AbstractTable {
 
     synchronized Details details() {
         if (details == null) {
-            details = loader.load(name, kind);
+            details = loader.load(qualifiedName, kind);
         }
         return details;
     }
@@ -107,7 +118,7 @@ public final class CatalogTable extends AbstractTable {
                             : target.details().primaryKey().get(i);
                     pairs.add(IntPair.of(indexOf(d.columns(), fk.columns().get(i)), indexOf(target.columns(), referenced)));
                 }
-                foreignKeys.add(RelReferentialConstraintImpl.of(List.of(name), List.of(fk.referencedTable()), pairs));
+                foreignKeys.add(RelReferentialConstraintImpl.of(qualifiedName, fk.referencedTable(), pairs));
             }
             statistic = Statistics.of(null, keys, foreignKeys, List.of());
         }
