@@ -102,7 +102,7 @@ class SavingTest extends BrowserTest {
         Map<String, Object> body = new HashMap<>();
         body.put("name", name);
         body.put("connectionId", "northstar");
-        body.put("sql", "SELECT \"Orders\".\"order_id\" FROM \"Orders\"");
+        body.put("sql", "SELECT \"Orders\".\"order_id\" FROM " + table("Orders"));
         body.put("baseVersion", 1);
         given().auth().oauth2(io.quarkus.test.oidc.server.OidcWiremockTestResource.getAccessToken("alice", Set.of("user")))
                 .contentType(ContentType.JSON).body(body).put(root + "api/queries/" + id).then().statusCode(200);
