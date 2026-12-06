@@ -115,6 +115,22 @@ abstract class BrowserTest {
         return page.locator("#sqlCode");
     }
 
+    /** The Northstar connection's database: sqlite, or postgresql under {@link OnPostgresql}. */
+    static String dialect() {
+        return org.eclipse.microprofile.config.ConfigProvider.getConfig()
+                .getValue("qs.connections.northstar.dialect", String.class);
+    }
+
+    /** A table as the connection's SQL names it: {@code "Orders"}, or {@code "public"."Orders"} on PostgreSQL. */
+    static String table(String name) {
+        return (dialect().equals("postgresql") ? "\"public\"." : "") + "\"" + name + "\"";
+    }
+
+    /** What the database under test writes or reports, where SQLite and PostgreSQL differ. */
+    static String onEach(String sqlite, String postgresql) {
+        return dialect().equals("postgresql") ? postgresql : sqlite;
+    }
+
     static String unique(String name) {
         return name + " " + UUID.randomUUID().toString().substring(0, 8);
     }
