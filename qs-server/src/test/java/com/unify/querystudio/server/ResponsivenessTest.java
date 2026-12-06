@@ -53,6 +53,23 @@ class ResponsivenessTest {
                 .isLessThan(200);
     }
 
+    @Test
+    void theTableListOfALargeCatalogLoadsWithin200Milliseconds_onlyItsNamesAreRead() {
+        List<Long> times = new ArrayList<>();
+        for (int i = 0; i < WARM_UP + MEASURED; i++) {
+            long time = given().auth().oauth2(Users.token("alice", "perf"))
+                    .when().get("/api/connections/large/catalog")
+                    .then().statusCode(200).extract().time();
+            if (i >= WARM_UP) {
+                times.add(time);
+            }
+        }
+        times.sort(null);
+        long median = times.get(MEASURED / 2);
+        System.out.println("F2 on large: catalog median " + median + " ms, slowest " + times.getLast() + " ms");
+        assertThat(median).as("median milliseconds for " + LargeCatalog.TABLES + " tables").isLessThan(200);
+    }
+
     /** The median time of design:compile, after warming up. */
     static long median(String connection, String design, String group) {
         List<Long> times = new ArrayList<>();
