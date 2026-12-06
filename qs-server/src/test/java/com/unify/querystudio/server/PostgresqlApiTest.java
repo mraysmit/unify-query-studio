@@ -42,13 +42,11 @@ class PostgresqlApiTest {
     }
 
     @Test
-    void theCatalogNamesEachTableAndEachForeignKeysTableWithItsSchema() {
+    void theCatalogNamesEachTableWithItsSchema() {
         pg().when().get(PATH + "catalog").then().log().ifValidationFails()
                 .statusCode(200)
                 .body("tables.qualifiedName", hasItem(List.of("public", "Orders")))
-                .body("tables.find { it.name == 'Orders' }.columns.find { it.name == 'order_id' }.type", equalTo("INTEGER"))
-                .body("tables.find { it.name == 'Orders' }.primaryKey", contains("order_id"))
-                .body("tables.find { it.name == 'Orders' }.foreignKeys[0].referencedTable", contains("public", "Customers"));
+                .body("tables.find { it.name == 'Orders' }.type", equalTo("TABLE"));
     }
 
     /** A schema named queries: in SQL that name means the user's saved queries. */
@@ -88,7 +86,12 @@ class PostgresqlApiTest {
                 .body("source.table", contains("public", "Orders"))
                 .body("joins[0].left.source", equalTo("Customers"))
                 .body("joins[0].right.source", equalTo("Orders"))
-                .body("fields.name", contains("order_id", "customer_id", "order_date", "status", "total"));
+                .body("fields.name", contains("order_id", "customer_id", "order_date", "status", "total"))
+                .body("fields.find { it.name == 'order_id' }.type", equalTo("INTEGER"))
+                .body("fields.find { it.name == 'order_id' }.key", equalTo(true))
+                .body("fields.find { it.name == 'order_id' }.nullable", equalTo(false))
+                .body("fields.find { it.name == 'customer_id' }.key", equalTo(false))
+                .body("fields.find { it.name == 'customer_id' }.nullable", equalTo(true));
     }
 
     @Test
