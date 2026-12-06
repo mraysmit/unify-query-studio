@@ -27,7 +27,7 @@ The user picks a database first; its tables, views and saved queries then fill t
 
 **Choosing a connection**
 
-- On first visit a start card lists the connections the user may use, each with its name, database type and description. Users never type connection details.
+- On first visit a start card lists the connections the user may use, each with its name and database type. Users never type connection details.
 - The last connection used opens automatically on the next visit.
 - *Change connection* in the sidebar returns to the list. Unsaved changes trigger the unsaved-changes prompt first.
 - The sidebar's connection card shows the connection name and database type, with a refresh button that re-reads the catalog.
@@ -186,7 +186,7 @@ Queries are saved on the server with every version kept, and reopen in the view 
 - **Someone else saved first.** If another user saved a newer version since this one was opened, Save offers to open the newer version or save this one as a copy. Nothing is overwritten silently.
 - **Schema changes.** If a table or field the query uses no longer exists or has changed type, the query opens with the affected cards, lines and cells marked and the reason shown. Nothing is dropped silently.
 - **Versions.** A query's history lists its versions with author and time; any version can be opened or restored.
-- **Sharing.** The owner can share a query with named users or groups, as viewers or editors.
+- **Sharing.** The owner can share a query with named users or groups, as viewers or editors. Deferred until there are other users: not built, and not in the checklist.
 
 ## Keyboard and accessibility
 
