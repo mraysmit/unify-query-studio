@@ -28,6 +28,33 @@ class DialectSupportTest {
     }
 
     @Test
+    void postgresqlBundlesItsDialectTypesAndBinder() {
+        DialectSupport postgresql = DialectSupport.forId("postgresql");
+        assertThat(postgresql.id()).isEqualTo("postgresql");
+        assertThat(postgresql.displayName()).isEqualTo("PostgreSQL");
+        assertThat(postgresql.sqlDialect()).isSameAs(QueryStudioPostgresqlDialect.INSTANCE);
+        assertThat(postgresql.columnTypes()).isInstanceOf(PostgresqlColumnTypeResolver.class);
+        assertThat(postgresql.binder()).isInstanceOf(PostgresqlParameterBinder.class);
+        assertThat(postgresql.nullCollation()).isEqualTo(NullCollation.HIGH);
+    }
+
+    @Test
+    void postgresqlHidesItsSystemSchemas() {
+        DialectSupport postgresql = DialectSupport.forId("postgresql");
+        for (String system : new String[] {"pg_catalog", "information_schema", "pg_toast", "pg_temp_3", "pg_toast_temp_3"}) {
+            assertThat(postgresql.isSystemSchema(system)).as(system).isTrue();
+        }
+        assertThat(postgresql.isSystemSchema("public")).isFalse();
+        assertThat(postgresql.isSystemSchema("sales")).isFalse();
+        assertThat(postgresql.isSystemTable("Orders")).isFalse();
+    }
+
+    @Test
+    void sqliteHasNoSchemasToHide() {
+        assertThat(DialectSupport.forId("sqlite").isSystemSchema(null)).isFalse();
+    }
+
+    @Test
     void unknownDialectsAreRefused() {
         assertThatThrownBy(() -> DialectSupport.forId("oracle"))
                 .isInstanceOf(IllegalArgumentException.class)
