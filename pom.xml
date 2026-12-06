@@ -33,6 +33,9 @@
     <jqwik.version>1.10.2</jqwik.version>
     <quarkus.version>4.0.1</quarkus.version>
     <playwright.version>1.65.1</playwright.version>
+    <!-- The versions the Quarkus BOM pins, so qs-server and the other modules agree. -->
+    <postgresql.version>42.7.14</postgresql.version>
+    <testcontainers.version>2.0.5</testcontainers.version>
   </properties>
 
   <dependencyManagement>
@@ -76,6 +79,16 @@
         <groupId>com.microsoft.playwright</groupId>
         <artifactId>playwright</artifactId>
         <version>${playwright.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.postgresql</groupId>
+        <artifactId>postgresql</artifactId>
+        <version>${postgresql.version}</version>
+      </dependency>
+      <dependency>
+        <groupId>org.testcontainers</groupId>
+        <artifactId>testcontainers-postgresql</artifactId>
+        <version>${testcontainers.version}</version>
       </dependency>
       <dependency>
         <groupId>com.unify.querystudio</groupId>
