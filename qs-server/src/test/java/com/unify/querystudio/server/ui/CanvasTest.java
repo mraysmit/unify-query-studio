@@ -43,7 +43,9 @@ class CanvasTest extends BrowserTest {
         page.locator("#catalog [data-table='Customers']").click();
         assertThat(card("Customers_1")).isVisible();
         // Calcite writes the output from the relational plan and names the second copy itself.
-        assertThat(sqlAfterAddingAField("Customers_1", "name")).containsText(Pattern.compile("FROM \"Customers\",\\s*\"Customers\" AS \"\\w+\""));
+        assertThat(sqlAfterAddingAField("Customers_1", "name")).containsText(Pattern.compile(
+                // The browser runs the pattern, and JavaScript has no \Q…\E: escape the dot by hand.
+                "FROM " + table("Customers").replace(".", "\\.") + ",\\s*" + table("Customers").replace(".", "\\.") + " AS \"\\w+\""));
     }
 
     private Locator sqlAfterAddingAField(String alias, String field) {
@@ -83,7 +85,7 @@ class CanvasTest extends BrowserTest {
         field("Customers", "name").dragTo(field("Products", "name"));
         assertThat(joins()).hasCount(1);
         addField("Customers", "name");
-        assertThat(sql()).containsText("INNER JOIN \"Products\" ON \"Customers\".\"name\" = \"Products\".\"name\"");
+        assertThat(sql()).containsText("INNER JOIN " + table("Products") + " ON \"Customers\".\"name\" = \"Products\".\"name\"");
     }
 
     @Test
@@ -101,7 +103,7 @@ class CanvasTest extends BrowserTest {
         dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("OK")).click();
         assertThat(joins().first().locator(".join-label")).hasText("LEFT");
         assertThat(joins().first().locator(".join-arrow")).hasCount(1);
-        assertThat(sql()).containsText("LEFT JOIN \"Orders\"");
+        assertThat(sql()).containsText("LEFT JOIN " + table("Orders"));
     }
 
     @Test
@@ -190,7 +192,7 @@ class CanvasTest extends BrowserTest {
         assertThat(card.locator(".table-field[data-field='total']")).isVisible();
         addField(name, "total");
         // The saved query is written out in full, so the SQL handed on stands alone.
-        assertThat(sql()).containsText("FROM \"Orders\"");
+        assertThat(sql()).containsText("FROM " + table("Orders"));
     }
 
     @Test
