@@ -21,6 +21,9 @@ public interface QueryStudioConfig {
     /** Bounds on every run. */
     Run run();
 
+    /** The pool of connections kept for each target database. */
+    Pool pool();
+
     interface Connection {
         /** Name shown to users. */
         String name();
@@ -35,6 +38,16 @@ public interface QueryStudioConfig {
 
         /** Groups that may also run queries on it. None configured: nobody. */
         Optional<Set<String>> runRoles();
+    }
+
+    interface Pool {
+        /** The most connections kept open to one target database. */
+        @WithDefault("8")
+        int maxSize();
+
+        /** How long a request waits for a free connection before it fails. */
+        @WithDefault("PT5S")
+        Duration acquisitionTimeout();
     }
 
     interface Run {
