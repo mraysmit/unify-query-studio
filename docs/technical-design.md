@@ -411,6 +411,7 @@ All decisions are made. On 2026-11-28 Microsoft Access SQL syntax and semantics 
 | First and Last totals | Access returns an arbitrary row of the group (stored order); its own docs call the result arbitrary, and the query's sort does not control it, because in a totals query the sort orders groups, not the rows inside one | Decided 2026-11-28: left out. The earlier "explicit order required" had no order to use, because the query's sort cannot supply it. Min and Max cover the reliable uses, as Access experts advise |
 | Unique Records (`DISTINCTROW`) | Jet-only. Options: leave it out with the property shown disabled and explained, or emulate with a semi-join where the shown fields come from one source | Decided: left out at first |
 | Case of text comparisons | Follow the target database (changed 2026-11-28 from "emulate Access") | Decided |
+| A database schema named `queries` | Not shown and not usable, with a notice saying why; in SQL `queries` means the user's saved queries | Decided 2026-12-06 |
 | Tables in a database with schemas | Named by schema and table, `"public"."Orders"`, one Calcite sub-schema per schema; not bare names in a default schema, whose meaning would change with the default | Decided 2026-12-05 |
 
 **Top Values** is `FETCH NEXT n ROWS ONLY`: exactly n rows in sort order. Access's "including ties" and the saved-query property that carried it were removed on 2026-11-28 with the rest of Access's SQL semantics.
@@ -481,7 +482,7 @@ Unchanged for PostgreSQL: the compiler, design-to-SQL and SQL-to-design mapping 
 
 *Known limits found in phase 5:*
 
-- A PostgreSQL schema named `queries` collides with the saved-query schema (`SavedQuerySchema.NAME`): its tables would be read as saved queries.
+- A PostgreSQL schema named `queries` collided with the saved-query schema (`SavedQuerySchema.NAME`): its tables were listed, and adding one was read as a saved query. Fixed 2026-12-06: such a schema is not listed, its tables cannot be added, and the catalog API's `notices` and the sidebar say why (C8). The saved-query schema was not renamed: no name is free in every database, and renaming would change every saved query's SQL.
 - Each lazy catalog read opens its own connection; on PostgreSQL that is most of the 130 ms. A connection pool per target would cut it.
 - The catalog lists tables and views only, not materialized views, partitioned tables or foreign tables.
 - Column types without a Calcite equivalent (uuid, json, arrays, bit strings) are ANY: they can be selected and shown but not compared or joined.
