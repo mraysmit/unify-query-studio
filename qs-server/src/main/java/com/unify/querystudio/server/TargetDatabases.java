@@ -1,6 +1,9 @@
 package com.unify.querystudio.server;
 
 import com.unify.querystudio.dialects.DialectSupport;
+import io.agroal.api.AgroalDataSource;
+import io.agroal.api.configuration.supplier.AgroalDataSourceConfigurationSupplier;
+import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import io.quarkus.security.identity.SecurityIdentity;
@@ -9,11 +12,16 @@ import jakarta.ws.rs.NotFoundException;
 
 import java.sql.Connection;
 import java.sql.SQLException;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
+import java.util.concurrent.ConcurrentHashMap;
 
-/** The configured target databases: a connection ID resolves to its dialect and a JDBC connection. */
+/**
+ * The configured target databases: a connection ID resolves to its dialect, and connections come
+ * from a pool per target.
+ */
 @ApplicationScoped
 public class TargetDatabases {
 
@@ -23,6 +31,9 @@ public class TargetDatabases {
 
     @Inject
     QueryStudioConfig config;
+
+    /** One pool per configured connection, made when the connection is first used. */
+    private final Map<String, AgroalDataSource> pools = new ConcurrentHashMap<>();
 
     @Inject
     SecurityIdentity identity;
@@ -65,8 +76,36 @@ public class TargetDatabases {
         return roles.orElse(Set.of()).stream().anyMatch(identity::hasRole);
     }
 
-    /** Always read-only, through the dialect (for SQLite: no writes, and no file is ever created). */
+    /**
+     * A connection from the target's pool; closing it returns it to the pool. Always read-only: the
+     * pool opens its connections with the dialect's read-only properties (for SQLite: no writes, and
+     * no file is ever created; for PostgreSQL: every transaction read-only).
+     */
     public Connection open(Target target) throws SQLException {
-        return target.dialect().openReadOnly(target.config().jdbcUrl());
+        return pools.computeIfAbsent(target.id(), id -> pool(target)).getConnection();
+    }
+
+    private AgroalDataSource pool(Target target) {
+        AgroalDataSourceConfigurationSupplier supplier = new AgroalDataSourceConfigurationSupplier()
+                .connectionPoolConfiguration(pool -> pool
+                        .maxSize(config.pool().maxSize())
+                        .acquisitionTimeout(config.pool().acquisitionTimeout())
+                        .connectionFactoryConfiguration(factory -> {
+                            factory.jdbcUrl(target.config().jdbcUrl());
+                            target.dialect().readOnly().forEach((key, value) ->
+                                    factory.jdbcProperty(key.toString(), value.toString()));
+                            return factory;
+                        }));
+        try {
+            return AgroalDataSource.from(supplier);
+        } catch (SQLException e) {
+            throw new IllegalStateException("Could not create the connection pool for " + target.id(), e);
+        }
+    }
+
+    @PreDestroy
+    void closePools() {
+        pools.values().forEach(AgroalDataSource::close);
+        pools.clear();
     }
 }
