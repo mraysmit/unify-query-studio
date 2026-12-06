@@ -13,6 +13,7 @@ import jakarta.inject.Inject;
 import org.apache.calcite.jdbc.JavaTypeFactoryImpl;
 import org.apache.calcite.schema.SchemaPlus;
 import org.apache.calcite.schema.Table;
+import org.apache.calcite.util.ImmutableBitSet;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -54,9 +55,18 @@ public class DesignResource {
 
     /**
      * What adding a source added: the source with its alias, the joins drawn automatically, and the
-     * source's fields with their types, for its card.
+     * source's fields for its card.
      */
-    public record Added(DesignJson.SourceJson source, List<DesignJson.JoinJson> joins, List<ColumnInfo> fields) {
+    public record Added(DesignJson.SourceJson source, List<DesignJson.JoinJson> joins, List<FieldInfo> fields) {
+    }
+
+    /**
+     * A field of a source, for its card.
+     *
+     * @param key      the field alone is the table's primary key
+     * @param nullable the field may be empty; false for a required field
+     */
+    public record FieldInfo(String name, String type, boolean key, boolean nullable) {
     }
 
     @Inject
@@ -140,7 +150,7 @@ public class DesignResource {
         }
         SchemaPlus schema = catalogs.withSavedQueries(target);
         DesignView after;
-        List<ColumnInfo> fields;
+        List<FieldInfo> fields;
         try {
             after = request.table() != null ? Canvas.addSource(before, schema, request.table())
                     : Canvas.addSavedQuery(before, schema, request.query(), savedQueryName(request.query()));
@@ -170,15 +180,18 @@ public class DesignResource {
         }
     }
 
-    /** A source's fields and types, as Calcite's validator sees them. */
-    private static List<ColumnInfo> fields(SchemaPlus schema, List<String> qualifiedName) {
+    /** A source's fields, typed as Calcite's validator sees them, with the table's key from its statistic. */
+    private static List<FieldInfo> fields(SchemaPlus schema, List<String> qualifiedName) {
         SchemaPlus s = schema;
         for (String part : qualifiedName.subList(0, qualifiedName.size() - 1)) {
             s = s.subSchemas().get(part);
         }
         Table table = s.tables().get(qualifiedName.getLast());
+        List<ImmutableBitSet> keys = table.getStatistic().getKeys();
         return table.getRowType(new JavaTypeFactoryImpl()).getFieldList().stream()
-                .map(f -> new ColumnInfo(f.getName(), f.getType().getSqlTypeName().getName())).toList();
+                .map(f -> new FieldInfo(f.getName(), f.getType().getSqlTypeName().getName(),
+                        keys != null && keys.contains(ImmutableBitSet.of(f.getIndex())), f.getType().isNullable()))
+                .toList();
     }
 
     private static Response unprocessable(Object entity) {
