@@ -69,7 +69,7 @@ The browser talks only to `qs-server`; only `qs-execution` talks to the target d
 
 | Module | Responsibility | Main Calcite types |
 | --- | --- | --- |
-| `qs-catalog` | Builds a Calcite schema per connection, loading each table's columns, keys and foreign keys on first use | `JdbcSchema`, `Statistic`, `RelReferentialConstraint`, `RelDataType` |
+| `qs-catalog` | Builds a Calcite schema per connection, loading each table's columns, keys and foreign keys on first use | `AbstractSchema`, `AbstractTable`, `Statistic`, `RelReferentialConstraint`, `RelDataType` |
 | `qs-design` | Maps the design view to the canonical `SqlSelect` and back | `SqlSelect`, `SqlJoin`, `SqlIdentifier`, `SqlCall` |
 | `qs-compiler` | Parameterisation, validation, `SqlToRel`, `RelToSql`, diagnostics | `Planner`, `SqlValidator`, `RelRoot`, `RelToSqlConverter`, `SqlDialect` |
 | `qs-dialects` | Per-database extensions: dialect, type and binding rules, catalog quirks | `SqlDialect` subclasses, `RelDataTypeSystem` |
@@ -77,7 +77,7 @@ The browser talks only to `qs-server`; only `qs-execution` talks to the target d
 | `qs-server` | REST API, authentication, authorisation, persistence, audit | none |
 | `qs-testkit` | Sample databases and golden-SQL test harness | none |
 
-The browser application is a separate project with its own design, built against the API contract in this document.
+The browser application is one HTML page served by `qs-server`, with its own script and no framework or build step (phase 4), built against the API contract in this document.
 
 ## Catalog
 
@@ -88,7 +88,7 @@ Each connection's catalog is a Calcite `Schema`: tables carry `RelDataType` row 
 - `JdbcTable` does not override `getStatistic()`, so keys and foreign keys are reported as unknown.
 - Its JDBC-to-Calcite type mapping (`sqlType`) is private, so per-database corrections cannot be applied.
 
-So `qs-catalog` implements Calcite's schema SPI directly: `ConnectionSchema extends AbstractSchema` with one `CatalogTable extends AbstractTable` per table or view. It is built from `DatabaseMetaData` (`getTables`, `getColumns`, `getPrimaryKeys`, `getImportedKeys`), following `JdbcSchema`'s conventions. Tables implement neither `ScannableTable` nor `TranslatableTable`: Calcite plans against them but cannot execute against them.
+So `qs-catalog` implements Calcite's schema SPI directly: `CatalogReader` builds a root schema, with an `AbstractSchema` for each database schema, holding one `CatalogTable extends AbstractTable` per table or view. It is built from `DatabaseMetaData` (`getTables`, `getColumns`, `getPrimaryKeys`, `getImportedKeys`), following `JdbcSchema`'s conventions. Tables implement neither `ScannableTable` nor `TranslatableTable`: Calcite plans against them but cannot execute against them.
 
 | Catalog fact | Calcite representation |
 | --- | --- |
@@ -96,13 +96,13 @@ So `qs-catalog` implements Calcite's schema SPI directly: `ConnectionSchema exte
 | Column and type | `RelDataTypeField` with `RelDataType`: `SqlTypeName`, precision, scale, nullability |
 | Primary key, unique keys | `Statistic.getKeys()` as `ImmutableBitSet`s |
 | Foreign key, including compound | `Statistic.getReferentialConstraints()` as `RelReferentialConstraint` |
-| UI display category (number, text, date…) | Derived at the API boundary from `SqlTypeFamily`; never stored |
+| UI display category (number, text, date…) | Derived in the page from the column's `SqlTypeName` (its type badge); never stored |
 
 **Type mapping is a dialect concern.** JDBC drivers report types inconsistently, so each dialect supplies a `ColumnTypeResolver` that turns (JDBC type code, declared type name, size, scale) into a `RelDataType`. For SQLite it applies the affinity rules and recognises conventional names for booleans, dates and timestamps, which SQLite stores as integers or ISO-8601 text.
 
 **Identifiers keep the database's exact names.** The parser is configured case-sensitive with unquoted casing unchanged (`Lex.JAVA` style), so `Orders` and `orders` stay distinct and nothing is silently upper-cased.
 
-**Caching and refresh.** The schema is built once per connection and cached. It is rebuilt on an explicit refresh, on a configurable interval, or when validation reports an object the cache does not know. Large catalogs load table names first and columns on first use, through `AbstractSchema.getTableMap()` returning lazily-populated tables.
+**Caching and refresh (planned 2026-11-28; superseded by the notes below).** The plan was to build the schema once per connection and cache it, rebuilding it on an explicit refresh, on an interval, or when validation reports an object the cache does not know, with large catalogs loading columns on first use through `AbstractSchema.getTableMap()`. What was built instead, and why, follows.
 
 *As built (2026-12-05):* the catalog loads lazily and is not cached. `CatalogReader.read(ConnectionSource, dialect)` reads the table names; each `CatalogTable` reads its columns, primary key and foreign keys the first time Calcite asks for its row type or statistic, on a connection opened for that read, and a foreign key is resolved against the table it references only then. Every request builds such a schema (`Catalogs.schema`), so it reads only the tables its query names. The table list (`GET …/catalog`) still reads every table at once, through `CatalogReader.read(Connection, dialect)`, because it shows them all; it is read when a connection is picked, not on each edit. Rather than `Lookup<Table>`, as first planned, the schema holds one table object per name and each object loads itself: the names are one metadata query, and nothing else changes for Calcite.
 
@@ -124,7 +124,7 @@ A query is a Calcite `SqlSelect` tree, saved as SQL text in Calcite's own dialec
 | Layout | JSON keyed by FROM-item alias | `{"c": {"x": 48, "y": 48}}` |
 | Metadata | Owner, connection, name, version, timestamps, catalog fingerprint | Used for sharing and drift checks |
 
-The text is dialect-neutral: the same saved query compiles to SQLite today and to another database later. Calcite SQL is a stable, readable, diffable serialisation of `SqlNode`; Calcite has no stable JSON form for it.
+The text is Calcite SQL, not any database's dialect: it compiles for whichever database the connection uses. Its table names are the database's own, though, schema included where the database has schemas (see *Catalog*), so a saved query moves only between connections whose tables have the same qualified names: SQL saved on PostgreSQL names `"public"."Orders"` and does not open on SQLite. Calcite SQL is a stable, readable, diffable serialisation of `SqlNode`; Calcite has no stable JSON form for it.
 
 **The design view is a projection, not a second model.** The browser needs data shaped like the canvas and grid. The server derives that design view from the `SqlSelect` and turns an edited design view back into one. The design view is an API document, versioned with the API, never stored and never compiled directly. Its vocabulary is Calcite's: join types are `org.apache.calcite.sql.JoinType` names, aggregates are `SqlKind` names, types are `SqlTypeName`s, and criteria are expression text parsed by Calcite. There are no parallel Java enums.
 
@@ -215,7 +215,7 @@ Criteria cells and calculated fields hold **standard SQL**, parsed into Calcite 
 
 Compilation takes the canonical `SqlSelect` to target SQL plus bind values using Calcite end to end: `Planner.validate`, `Planner.rel`, then `RelToSqlConverter` with the connection's `SqlDialect`.
 
-1. **Configure.** One `FrameworkConfig` per connection: the connection's `Schema` as default schema, a parser config with exact-case identifiers, the dialect's conformance, and an operator table of `SqlStdOperatorTable` plus the dialect's library functions. Two settings found in the spikes:
+1. **Configure.** One `FrameworkConfig` per compile: the connection's `Schema` as default schema and a parser config with exact-case identifiers. The validator uses Calcite's default conformance and standard operator table for every database; the dialect's conformance is used only when SQL is written (sorting by expression, for example). Offering only the functions a database has is planned, not built (see *Database dialects*). Two settings found in the spikes:
     - `SqlToRelConverter.config().withInSubQueryThreshold(Integer.MAX_VALUE)`: otherwise an IN list of 20 or more values becomes a join against `VALUES`.
     - NULL ordering comes from a `CalciteConnectionConfig` context with `defaultNullCollation` set to the dialect's collation. The `Planner` ignores the validator config's setting, and without this it writes `NULLS FIRST` the user never asked for.
 2. **Validate.** `Planner.validate` resolves every name against the schema, derives every type, and enforces SQL rules: GROUP BY consistency, aggregate placement, DISTINCT with ORDER BY, operand types. Errors map to design elements through `SqlParserPos`.
@@ -235,7 +235,7 @@ Compilation takes the canonical `SqlSelect` to target SQL plus bind values using
 | A. Replace literals with `SqlDynamicParam` before validation | Validator infers each parameter's type from its context | A parameter with no typed context (`? = ?`) cannot be inferred |
 | B. Validate with literals, then replace `RexLiteral`s after `SqlToRel` | Best error messages; types come straight from the literals | `SqlToRel` folds literal IN lists and ranges into `SEARCH` with a `Sarg`, which must be expanded first |
 
-Decided: B, confirmed by spike 1 on IN, NOT IN, BETWEEN, NOT BETWEEN, LIKE, HAVING, booleans and dates, with identical rows in every case. Through the `Planner`, IN and BETWEEN arrive as `OR` and `AND` rather than `SEARCH`; `RexUtil.expandSearch` is kept as a safeguard for any `SEARCH` that `RelBuilder` simplification creates. Bind values are taken from the literal as text, long, double, boolean or ISO date text, never `BigDecimal`.
+Decided: B, confirmed by spike 1 on IN, NOT IN, BETWEEN, NOT BETWEEN, LIKE, HAVING, booleans and dates, with identical rows in every case. Through the `Planner`, IN and BETWEEN arrive as `OR` and `AND` rather than `SEARCH`; `RexUtil.expandSearch` is kept as a safeguard for any `SEARCH` that `RelBuilder` simplification creates. Bind values are the literals' own values (`NlsString`, `BigDecimal`, `DateString`…), and each dialect's `ParameterBinder` binds them as its database needs: SQLite's as text, long, double, 0/1 or ISO date text, never `BigDecimal` (which its driver binds as TEXT); PostgreSQL's with their own types, dates as `java.time` values.
 
 **Caching.** Dropped (decided 2026-12-05): compiled results are not cached. Unify runs saved queries; Query Studio compiles to give the designer feedback and for preview runs, where the canonical SQL changes with nearly every edit, so a cache would rarely be hit. It would also have to be cleared whenever the catalog or a saved query the query uses changes.
 
@@ -243,7 +243,7 @@ Decided: B, confirmed by spike 1 on IN, NOT IN, BETWEEN, NOT BETWEEN, LIKE, HAVI
 
 The target database executes the generated SQL over plain JDBC on a read-only connection; Calcite plays no part at run time beyond supplying the parameter and result types it already derived.
 
-- **Connections.** A pooled, read-only `DataSource` per configured connection, with credentials from the secret store. For SQLite the file is opened with `SQLITE_OPEN_READONLY`, so no statement can write and no missing file is created.
+- **Connections.** Read-only connections opened through the dialect (`DialectSupport.openReadOnly`). *As built:* there is no pool; a connection is opened for each run and for each catalog read, and credentials can be given only in the JDBC URL. A pooled `DataSource` per configured connection, with credentials from the secret store, is planned. For SQLite the file is opened with `SQLITE_OPEN_READONLY`, so no statement can write and no missing file is created.
 - **Typed binding.** Each bind value is bound according to its parameter's `RelDataType` through the dialect's `ParameterBinder`. The SQLite binder exists because the xerial driver binds `BigDecimal` as TEXT, and an untyped expression such as `SUM(x)` compared with TEXT never matches.
 - **Preview vs the query.** The SQL view shows the query without a row limit. A preview run applies `Statement.setMaxRows(n + 1)` to detect truncation, so the SQL that runs is the SQL that is shown.
 - **Bounds.** A statement timeout per connection, a maximum preview size, and a request body limit on the API.
@@ -265,19 +265,19 @@ The server is the only party with database access, so everything that arrives fr
 | Runaway cost | Statement timeout, preview row limit, request size limit, cancellation; per-user rate limits are deferred until there are other users (2026-12-05) |
 | Untraceable use | Audit log of user, connection, canonical SQL hash, target SQL, row count, duration and outcome |
 
-**Authentication and authorisation.** Users sign in through the organisation's identity provider using OpenID Connect (Quarkus OIDC). The designer page signs in through the browser with the authorization code flow and then calls the API with its session cookie; every other API client sends a bearer token, and an API call with neither gets 401, never a redirect to a login page. `SignInTenants` picks between the two: the page's own tenant (`web`) for the page and for API calls carrying its session cookie, the bearer-token tenant otherwise. The session cookie is `SameSite=Strict`, so a cross-site request never carries it; that closes the cross-site request forgery route that cookie sign-in would otherwise open. Permissions are granted per connection (use, run, export) and optionally narrowed to schemas, tables or columns. Saved queries carry an owner and sharing rules.
+**Authentication and authorisation.** Users sign in through the organisation's identity provider using OpenID Connect (Quarkus OIDC). The designer page signs in through the browser with the authorization code flow and then calls the API with its session cookie; every other API client sends a bearer token, and an API call with neither gets 401, never a redirect to a login page. `SignInTenants` picks between the two: the page's own tenant (`web`) for the page and for API calls carrying its session cookie, the bearer-token tenant otherwise. The session cookie is `SameSite=Strict`, so a cross-site request never carries it; that closes the cross-site request forgery route that cookie sign-in would otherwise open. Permissions are granted per connection to groups: `use-roles` may see and design, `run-roles` may run. Narrowing them to schemas, tables or columns, and sharing saved queries, are deferred until there are other users; a saved query has an owner, and only its owner can open or run it.
 
-**Credentials.** Database credentials live in the secret store, never in the code repository, and are injected into the connection pool at start-up.
+**Credentials.** Database credentials are to live in the secret store, never in the code repository, and be injected into the connection pool at start-up. *As built:* there is no pool yet, and a connection's credentials are part of its configured JDBC URL.
 
 ## Saved queries and schema drift
 
 Saved queries live in the server's own database as canonical Calcite SQL plus layout, versioned on every save, and are re-validated against the live catalog whenever they are opened.
 
-- **Store.** A table per entity (query, version, share) in a small application database (PostgreSQL), written in plain SQL through a pooled JDBC data source: no ORM (decided 2026-11-28). Flyway migrations own the schema. The application database is separate from the databases users query.
+- **Store.** A table per entity (query, version; sharing is deferred) in a small application database (PostgreSQL), written in plain SQL through a pooled JDBC data source: no ORM (decided 2026-11-28). Flyway migrations own the schema. The application database is separate from the databases users query.
 - **Versions.** Each save writes a new version with author and timestamp. Saves use optimistic locking: saving over a version someone else saved since you opened it is refused, and the newer version is offered instead.
 - **Catalog fingerprint.** Each version records the fields it uses, with their types: Calcite's `RelFieldTrimmer` leaves a projection of just the used fields above each table scan, including fields used only in joins, criteria and sorts, and through saved queries. Opening a query (`GET /api/queries/{id}`) compares them with the current catalog and returns `drift`: a missing table, a missing field, or a changed type with the saved and current types. Added tables and fields are not drift.
 - **Drift.** If a referenced table or column has gone or changed type, the query opens with the affected design elements marked and the validator's message attached; nothing is dropped silently. The user fixes it or opens it in SQL view.
-- **Portability.** Because the saved text is dialect-neutral, a query can be opened against another connection with a compatible schema.
+- **Portability.** The saved text is Calcite SQL, so a query can be opened against another connection whose tables have the same qualified names, on any supported database. Between a database with schemas and one without, the names differ, so it does not open (see *Canonical query representation*).
 
 ## API contract sketch
 
@@ -286,9 +286,9 @@ The API exchanges two things: the design view (UI-shaped, derived) and canonical
 | Method and path | Body | Returns |
 | --- | --- | --- |
 | `GET /api/connections` | | Connections the user may use: ID, name, dialect |
-| `GET /api/connections/{id}/catalog` | | Schemas, tables, columns with `SqlTypeName`, precision, scale, nullability, keys, foreign keys, display category |
+| `GET /api/connections/{id}/catalog` | | Tables and views, each with its name and qualified name; columns with `SqlTypeName`, precision, scale and nullability; primary key; foreign keys with the referenced table's qualified name; and `notices`, such as a schema it does not show |
 | `POST /api/connections/{id}/design:compile` | Design view + layout | Canonical SQL, complete target SQL (values written in, parameters kept as `:name`), result row type, parameters with types, diagnostics on the element at fault |
-| `POST /api/connections/{id}/design:add-source` | The design's sources and joins, and a `table` or a saved `query` ID | The new source with its alias (`Customers_1` for a copy, the name for a saved query), the joins drawn automatically, and the source's fields with types |
+| `POST /api/connections/{id}/design:add-source` | The design's sources and joins, and a `table` by qualified name (`["public", "Orders"]`, or `["Orders"]` where there are no schemas) or a saved `query` ID | The new source with its alias (`Customers_1` for a copy, the name for a saved query), the joins drawn automatically, and the source's fields with types |
 | `POST /api/connections/{id}/sql:parse` | Canonical SQL | Design view, or `representable: false` with the reason; diagnostics. SQL that does not validate answers 422 with its diagnostics and, when it reads as a design, with that design too, so a saved query whose fields have since changed still opens in the designer |
 | `POST /api/connections/{id}/runs` | Run ID (a client-chosen UUID), canonical SQL or saved query ID and version, preview size, parameter values by name | Columns with types, rows, truncated flag, duration. 409 if cancelled, 504 if stopped at the timeout, 502 if the database fails or cannot be reached |
 | `DELETE /api/runs/{runId}` | | Cancels a running statement: 204 for the user who started it, 404 for anyone else |
@@ -329,17 +329,17 @@ The API exchanges two things: the design view (UI-shaped, derived) and canonical
 
 ## Database dialects
 
-A database is supported by one `DialectSupport` bundle in `qs-dialects`; the catalog, design mapper and compiler do not change when a database is added.
+A database is supported by one `DialectSupport` bundle in `qs-dialects`; the compiler and the design-to-SQL mapping do not change when a database is added. Adding PostgreSQL did change the catalog, the canvas, the API and the page, because they assumed a database without schemas (see *Phase 5 status*).
 
 | Part | What it provides |
 | --- | --- |
 | `SqlDialect` | Calcite's built-in dialect for the database, subclassed only to correct behaviour (below) |
-| Conformance and operator table | Which SQL forms and library functions the database accepts, so the grid offers only those |
+| Conformance and operator table | Which SQL forms and library functions the database accepts, so the grid offers only those. Planned, not built: every database is validated with Calcite's standard operator table, and a function the database lacks fails when it runs |
 | `ColumnTypeResolver` | JDBC metadata to `RelDataType`, correcting what the driver reports |
 | `ParameterBinder` | `RelDataType` and value to the driver's `setXxx` call |
 | Catalog rules | System objects to hide; how schemas map to Calcite sub-schemas |
 | Connection opener | Read-only connection set-up for the driver |
-| Golden tests | The shared design suite compiled and executed against a real instance |
+| Golden tests | The shared suite of canonical SQL queries compiled and run against a real instance, with golden SQL per database |
 
 **SQLite first.** Calcite 1.42 ships `SqliteSqlDialect`. SQLite has no strict column types, so the type resolver applies SQLite's affinity rules and recognises conventional names for booleans and dates.
 
@@ -435,7 +435,7 @@ No code is written until this document and the UI concept specification are sign
 
 ![Delivery plan: six phases, each closed by a gate](images/delivery-plan.png)
 
-The UI is built after the API exists, and the second database comes last because its purpose is to prove that adding a database changes nothing in the core. Durations are not estimated here; they follow from the spikes.
+The UI is built after the API exists, and the second database comes last because its purpose is to prove that adding a database changes nothing in the core. (It did change the core where tables are named, because the core assumed a database without schemas; see phase 5.) Durations are not estimated here; they follow from the spikes.
 
 **Phase 1 status (2026-11-28): complete.** Four spikes ran: bind parameters, Access criteria parsing (added after the Access research), join graph to join tree, and SQLite semantics. All four answered yes; findings and the design changes they caused are in [spike results](spike-results.md). The spike code is deleted and 27 learning tests remain. Phase 2 builds the core on SQLite, test-first.
 
@@ -455,7 +455,7 @@ The UI is built after the API exists, and the second database comes last because
 
 Dropped: result exports, and compiled-result caching (2026-12-05, see *Compilation pipeline*). Deferred until there are other users: sharing, table and column permissions, per-user rate limits (2026-12-05), and the security review. Catalog caching is not needed: with lazy loading N5 holds on 1,000 tables (2026-12-05, see *Catalog*). The security review was phase 3's gate; deferring it was a decision (2026-11-29), recorded on the diagram as a gate deferred rather than passed, and it must pass before Query Studio is offered to other users.
 
-**Definition of done (2026-11-29).** Query Studio is complete when a user can open the designer page and, against SQLite and PostgreSQL, pick a connection; add tables, views and saved queries; join them; fill the grid with criteria, totals, sort and parameters; switch to SQL view and back; save and reopen a query with its layout, versions and drift shown; preview it; and copy or export the complete SQL. Each of these is a behaviour in the UI concept specification's checklist with an automated end-to-end test in a real browser, and adding PostgreSQL changes nothing in the core. That is phase 5's gate.
+**Definition of done (2026-11-29).** Query Studio is complete when a user can open the designer page and, against SQLite and PostgreSQL, pick a connection; add tables, views and saved queries; join them; fill the grid with criteria, totals, sort and parameters; switch to SQL view and back; save and reopen a query with its layout, versions and drift shown; preview it; and copy or export the complete SQL. Each of these is a behaviour in the UI concept specification's checklist with an automated end-to-end test in a real browser, and adding PostgreSQL changes nothing in the core. That is phase 5's gate. (The last condition did not hold; on 2026-12-06 the gate was passed by decision, with the changes recorded as findings. See phase 5.)
 
 **Phase 4 status (2026-11-29): designer page built, checklist C, V, G, S, R and Q passing end to end, 346 tests green.** The page is one HTML file, `qs-server/src/main/resources/META-INF/resources/index.html`, served by Quarkus: the prototype's layout and styles, with a new script (no framework, no build step) that edits a design and shows what the API answers. Every SQL string, diagnostic and type comes from the server. The end-to-end tests drive Chromium through Playwright for Java 1.65 from the Maven build (`qs-server/src/test/java/…/ui`), signing in on the test identity provider's login page as a user would; each test has a fresh browser context.
 
@@ -483,6 +483,6 @@ Unchanged for PostgreSQL: the compiler, design-to-SQL and SQL-to-design mapping 
 *Known limits found in phase 5:*
 
 - A PostgreSQL schema named `queries` collided with the saved-query schema (`SavedQuerySchema.NAME`): its tables were listed, and adding one was read as a saved query. Fixed 2026-12-06: such a schema is not listed, its tables cannot be added, and the catalog API's `notices` and the sidebar say why (C8). The saved-query schema was not renamed: no name is free in every database, and renaming would change every saved query's SQL.
-- Each lazy catalog read opens its own connection; on PostgreSQL that is most of the 130 ms. A connection pool per target would cut it.
+- Each lazy catalog read opens its own connection. On PostgreSQL a compile takes about 130 ms against 27 ms on SQLite; opening connections is the likely cause but has not been measured. A connection pool per target is the planned remedy, after measuring.
 - The catalog lists tables and views only, not materialized views, partitioned tables or foreign tables.
 - Column types without a Calcite equivalent (uuid, json, arrays, bit strings) are ANY: they can be selected and shown but not compared or joined.
