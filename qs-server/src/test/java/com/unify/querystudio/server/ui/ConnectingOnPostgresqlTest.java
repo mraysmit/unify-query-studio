@@ -3,7 +3,11 @@ package com.unify.querystudio.server.ui;
 import com.microsoft.playwright.Locator;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
+import org.eclipse.microprofile.config.ConfigProvider;
 import org.junit.jupiter.api.Test;
+
+import java.sql.Connection;
+import java.sql.DriverManager;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
@@ -26,5 +30,17 @@ class ConnectingOnPostgresqlTest extends ConnectingTest {
         assertThat(page.locator("#connections .join")).hasCount(1);
         addField("Customers", "name");
         assertThat(sql()).containsText("FROM \"public\".\"Customers\"");
+    }
+
+    @Test
+    void c8_aSchemaNamedQueriesIsLeftOutOfTheTableList_andTheSidebarSaysWhy() throws Exception {
+        String url = ConfigProvider.getConfig().getValue("qs.connections.northstar.jdbc-url", String.class);
+        try (Connection c = DriverManager.getConnection(url)) {
+            c.createStatement().execute("CREATE SCHEMA IF NOT EXISTS queries");
+            c.createStatement().execute("CREATE TABLE IF NOT EXISTS queries.\"Reports\" (id integer)");
+        }
+        emptyDesign();
+        assertThat(page.locator("#catalog [data-schema='queries']")).hasCount(0);
+        assertThat(page.locator("#catalogNotices")).containsText("saved queries");
     }
 }
