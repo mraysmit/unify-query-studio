@@ -21,7 +21,7 @@ class ConnectingTest extends BrowserTest {
         signIn();
         assertThat(page.locator("#startCard .connection")).hasCount(1);
         assertThat(page.locator("#startCard")).containsText("Northstar sample");
-        assertThat(page.locator("#startCard")).containsText("sqlite");
+        assertThat(page.locator("#startCard")).containsText(dialect());
         assertThat(page.locator("#startCard")).not().containsText("Finance");
     }
 
@@ -29,7 +29,7 @@ class ConnectingTest extends BrowserTest {
     void c2_pickingAConnectionFillsTheSidebarAndOpensAddTables() {
         openNorthstar();
         assertThat(page.locator("#databaseName")).hasText("Northstar sample");
-        assertThat(page.locator("#databaseMeta")).containsText("sqlite");
+        assertThat(page.locator("#databaseMeta")).containsText(dialect());
         assertThat(page.locator("#catalog [data-table='Customers']")).isVisible();
         assertThat(page.locator("#tableCount")).not().hasText("0");
     }
