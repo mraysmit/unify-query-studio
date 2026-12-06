@@ -42,33 +42,57 @@ public final class Canvas {
      *       user joins by hand.</li>
      * </ul>
      *
+     * @param table the table's qualified name: schema and name, or the name alone in a database
+     *              without schemas
      * @throws DesignException if the connection has no such table
      */
-    public static DesignView addSource(DesignView design, SchemaPlus schema, String table) {
-        Table added = schema.tables().get(table);
+    public static DesignView addSource(DesignView design, SchemaPlus schema, List<String> table) {
+        Table added = table(schema, table);
         if (added == null) {
-            throw new DesignException("There is no table or view named " + table + ".", null);
+            throw new DesignException("There is no table or view named " + String.join(".", table) + ".", null);
         }
-        String alias = freeAlias(design, table);
+        String name = table.getLast();
+        String alias = freeAlias(design, name);
         List<Source> sources = new ArrayList<>(design.sources());
-        sources.add(new Source(alias, List.of(table)));
+        sources.add(new Source(alias, table));
         List<JoinLine> joins = new ArrayList<>(design.joins());
-        if (alias.equals(table)) {
+        if (alias.equals(name)) {
             for (Source existing : design.sources()) {
-                String other = existing.table().getLast();
-                if (existing.savedQuery() || existing.aliased() || other.equals(table)) {
+                if (existing.savedQuery() || existing.aliased() || existing.table().equals(table)) {
                     continue;
                 }
-                Table otherTable = schema.tables().get(other);
+                Table otherTable = table(schema, existing.table());
                 if (otherTable == null) {
                     continue;
                 }
-                List<JoinLine> keyed = foreignKeyJoins(table, added, other, otherTable);
-                joins.addAll(keyed.isEmpty() ? autoJoins(table, added, other, otherTable) : keyed);
+                List<JoinLine> keyed = foreignKeyJoins(new Named(name, table, added),
+                        new Named(existing.alias(), existing.table(), otherTable));
+                joins.addAll(keyed.isEmpty() ? autoJoins(name, added, existing.alias(), otherTable) : keyed);
             }
         }
         return new DesignView(sources, joins, design.columns(), design.totals(), design.uniqueValues(),
                 design.topValues(), design.outputAllFields());
+    }
+
+    /** Adds a table of a database without schemas, by its name. */
+    public static DesignView addSource(DesignView design, SchemaPlus schema, String table) {
+        return addSource(design, schema, List.of(table));
+    }
+
+    /** A source on the canvas: its alias, its table's qualified name, and the table. */
+    private record Named(String alias, List<String> qualifiedName, Table table) {
+    }
+
+    /** The table at this path of sub-schemas, or null. */
+    private static Table table(SchemaPlus schema, List<String> qualifiedName) {
+        SchemaPlus s = schema;
+        for (String part : qualifiedName.subList(0, qualifiedName.size() - 1)) {
+            s = s.subSchemas().get(part);
+            if (s == null) {
+                return null;
+            }
+        }
+        return s.tables().get(qualifiedName.getLast());
     }
 
     /**
@@ -102,29 +126,29 @@ public final class Canvas {
     }
 
     /** Foreign keys in either direction, one line per column pair, from the referenced table. */
-    private static List<JoinLine> foreignKeyJoins(String a, Table aTable, String b, Table bTable) {
+    private static List<JoinLine> foreignKeyJoins(Named a, Named b) {
         List<JoinLine> joins = new ArrayList<>();
-        joins.addAll(referencing(a, aTable, b, bTable));
-        joins.addAll(referencing(b, bTable, a, aTable));
+        joins.addAll(referencing(a, b));
+        joins.addAll(referencing(b, a));
         return joins;
     }
 
-    /** Joins for {@code from}'s foreign keys that reference {@code to}. */
-    private static List<JoinLine> referencing(String from, Table fromTable, String to, Table toTable) {
+    /** Joins for {@code from}'s foreign keys that reference {@code to}, matched by qualified name. */
+    private static List<JoinLine> referencing(Named from, Named to) {
         List<JoinLine> joins = new ArrayList<>();
-        List<RelReferentialConstraint> constraints = fromTable.getStatistic().getReferentialConstraints();
+        List<RelReferentialConstraint> constraints = from.table().getStatistic().getReferentialConstraints();
         if (constraints == null) {
             return joins;
         }
-        List<RelDataTypeField> fromFields = fields(fromTable);
-        List<RelDataTypeField> toFields = fields(toTable);
+        List<RelDataTypeField> fromFields = fields(from.table());
+        List<RelDataTypeField> toFields = fields(to.table());
         for (RelReferentialConstraint fk : constraints) {
-            if (!fk.getTargetQualifiedName().getLast().equals(to)) {
+            if (!fk.getTargetQualifiedName().equals(to.qualifiedName())) {
                 continue;
             }
             for (IntPair pair : fk.getColumnPairs()) {
-                joins.add(new JoinLine(to, toFields.get(pair.target).getName(),
-                        from, fromFields.get(pair.source).getName(), JoinType.INNER));
+                joins.add(new JoinLine(to.alias(), toFields.get(pair.target).getName(),
+                        from.alias(), fromFields.get(pair.source).getName(), JoinType.INNER));
             }
         }
         return joins;
