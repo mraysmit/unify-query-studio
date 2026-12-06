@@ -43,8 +43,8 @@ class OutputTest extends BrowserTest {
     @Test
     void s2_editedSqlRebuildsTheCanvasAndGrid() {
         emptyDesign();
-        editSql("SELECT \"Orders\".\"status\", \"Customers\".\"name\" FROM \"Customers\" "
-                + "INNER JOIN \"Orders\" ON \"Customers\".\"customer_id\" = \"Orders\".\"customer_id\" "
+        editSql("SELECT \"Orders\".\"status\", \"Customers\".\"name\" FROM " + table("Customers") + " "
+                + "INNER JOIN " + table("Orders") + " ON \"Customers\".\"customer_id\" = \"Orders\".\"customer_id\" "
                 + "WHERE \"Orders\".\"total\" > 100");
         assertThat(card("Customers")).isVisible();
         assertThat(card("Orders")).isVisible();
@@ -57,7 +57,7 @@ class OutputTest extends BrowserTest {
     @Test
     void s3_sqlTheDesignerCannotShowSwitchesToSqlOnly() {
         emptyDesign();
-        editSql("SELECT \"name\" FROM \"Customers\" UNION SELECT \"name\" FROM \"Products\"");
+        editSql("SELECT \"name\" FROM " + table("Customers") + " UNION SELECT \"name\" FROM " + table("Products"));
         assertThat(page.locator("#sqlOnlyNotice")).isVisible();
         assertThat(page.locator("#canvasViewport")).isHidden();
         page.locator("#runQuery").click();
@@ -69,11 +69,11 @@ class OutputTest extends BrowserTest {
         emptyDesign();
         addTable("Customers");
         addField("Customers", "name");
-        assertThat(sql()).containsText("FROM \"Customers\"");
+        assertThat(sql()).containsText("FROM " + table("Customers"));
         page.locator("#copySql").click();
         assertThat(page.locator("#toast")).containsText("copied");
         String clipboard = (String) page.evaluate("navigator.clipboard.readText()");
-        assertThat(clipboard).contains("FROM \"Customers\"");
+        assertThat(clipboard).contains("FROM " + table("Customers"));
     }
 
     @Test
@@ -81,10 +81,10 @@ class OutputTest extends BrowserTest {
         emptyDesign();
         addTable("Customers");
         addField("Customers", "name");
-        assertThat(sql()).containsText("FROM \"Customers\"");
+        assertThat(sql()).containsText("FROM " + table("Customers"));
         Download download = page.waitForDownload(() -> page.locator("#exportSql").click());
         assertThat(download.suggestedFilename()).endsWith(".sql");
-        assertThat(Files.readString(download.path())).contains("FROM \"Customers\"");
+        assertThat(Files.readString(download.path())).contains("FROM " + table("Customers"));
     }
 
     @Test
@@ -164,7 +164,7 @@ class OutputTest extends BrowserTest {
         emptyDesign();
         addTable("Customers");
         addField("Customers", "name");
-        assertThat(sql()).containsText("FROM \"Customers\"");
+        assertThat(sql()).containsText("FROM " + table("Customers"));
         page.locator("body").press("Control+Enter");
         assertThat(page.locator("#resultsView .result-table")).isVisible();
     }
