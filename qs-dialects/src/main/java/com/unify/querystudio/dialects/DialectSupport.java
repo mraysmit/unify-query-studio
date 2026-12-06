@@ -14,12 +14,13 @@ import java.util.function.Predicate;
  * Everything database-specific in one place. Supporting another database means adding a bundle
  * here; the catalog, design mapper and compiler do not change.
  *
- * @param id          stable identifier used in connection configuration, e.g. {@code sqlite}
- * @param sqlDialect  the Calcite dialect target SQL is written in
- * @param columnTypes JDBC column metadata to Calcite types
- * @param binder      parameter values to the driver
- * @param systemTable tables the catalog never shows
- * @param readOnly    driver properties that open a connection read-only
+ * @param id           stable identifier used in connection configuration, e.g. {@code sqlite}
+ * @param sqlDialect   the Calcite dialect target SQL is written in
+ * @param columnTypes  JDBC column metadata to Calcite types
+ * @param binder       parameter values to the driver
+ * @param systemSchema schemas the catalog never shows (a database without schemas reports none)
+ * @param systemTable  tables the catalog never shows
+ * @param readOnly     driver properties that open a connection read-only
  */
 public record DialectSupport(
         String id,
@@ -27,14 +28,26 @@ public record DialectSupport(
         SqlDialect sqlDialect,
         ColumnTypeResolver columnTypes,
         ParameterBinder binder,
+        Predicate<String> systemSchema,
         Predicate<String> systemTable,
         Properties readOnly) {
 
     private static final Map<String, DialectSupport> SUPPORTED = Map.of(
             "sqlite", new DialectSupport("sqlite", "SQLite", QueryStudioSqliteDialect.INSTANCE,
-                    new SqliteColumnTypeResolver(), new SqliteParameterBinder(), name -> name.startsWith("sqlite_"),
+                    new SqliteColumnTypeResolver(), new SqliteParameterBinder(),
+                    schema -> false, name -> name.startsWith("sqlite_"),
                     // SQLITE_OPEN_READONLY (0x01) without SQLITE_OPEN_CREATE: no writes, and a missing file is an error.
-                    properties("open_mode", "1")));
+                    properties("open_mode", "1")),
+            "postgresql", new DialectSupport("postgresql", "PostgreSQL", QueryStudioPostgresqlDialect.INSTANCE,
+                    new PostgresqlColumnTypeResolver(), new PostgresqlParameterBinder(),
+                    DialectSupport::isPostgresqlSystemSchema, name -> false,
+                    // Every transaction on the connection is READ ONLY, autocommit included.
+                    properties("readOnly", "true", "readOnlyMode", "always")));
+
+    /** PostgreSQL's catalog, the standard information schema, TOAST storage and temporary schemas. */
+    private static boolean isPostgresqlSystemSchema(String schema) {
+        return schema != null && (schema.equals("information_schema") || schema.startsWith("pg_"));
+    }
 
     public static DialectSupport forId(String id) {
         DialectSupport support = SUPPORTED.get(id);
@@ -57,10 +70,16 @@ public record DialectSupport(
         return DriverManager.getConnection(jdbcUrl, readOnly);
     }
 
-    private static Properties properties(String key, String value) {
+    private static Properties properties(String... keysAndValues) {
         Properties p = new Properties();
-        p.setProperty(key, value);
+        for (int i = 0; i < keysAndValues.length; i += 2) {
+            p.setProperty(keysAndValues[i], keysAndValues[i + 1]);
+        }
         return p;
+    }
+
+    public boolean isSystemSchema(String schema) {
+        return systemSchema.test(schema);
     }
 
     public boolean isSystemTable(String name) {
