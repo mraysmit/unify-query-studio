@@ -29,15 +29,23 @@ public class CatalogResource {
     public record Catalog(List<Table> tables) {
     }
 
-    public record Table(String name, String type, List<Column> columns, List<String> primaryKey,
-                        List<ForeignKey> foreignKeys) {
+    /**
+     * A table or view.
+     *
+     * @param name          its own name
+     * @param qualifiedName the name it is found by: schema and name, or the name alone in a database
+     *                      without schemas
+     */
+    public record Table(String name, List<String> qualifiedName, String type, List<Column> columns,
+                        List<String> primaryKey, List<ForeignKey> foreignKeys) {
     }
 
     /** A column typed as the validator sees it: Calcite {@code SqlTypeName}, precision and scale. */
     public record Column(String name, String type, Integer precision, Integer scale, boolean nullable) {
     }
 
-    public record ForeignKey(List<String> columns, String referencedTable, List<String> referencedColumns) {
+    /** @param referencedTable the referenced table's qualified name */
+    public record ForeignKey(List<String> columns, List<String> referencedTable, List<String> referencedColumns) {
     }
 
     @Inject
@@ -52,12 +60,31 @@ public class CatalogResource {
         }
         RelDataTypeFactory types = new JavaTypeFactoryImpl();
         List<Table> tables = new ArrayList<>();
-        for (String name : schema.tables().getNames(LikePattern.any())) {
-            CatalogTable table = (CatalogTable) schema.tables().get(name);
+        for (CatalogTable table : tables(schema)) {
             tables.add(table(schema, table, types));
         }
-        tables.sort(Comparator.comparing(Table::name));
+        tables.sort(Comparator.comparing((Table t) -> t.name()).thenComparing(t -> String.join(".", t.qualifiedName())));
         return new Catalog(tables);
+    }
+
+    /** The catalog's tables: those in the root, and those in each schema's sub-schema. */
+    private static List<CatalogTable> tables(SchemaPlus schema) {
+        List<CatalogTable> tables = new ArrayList<>();
+        for (String name : schema.tables().getNames(LikePattern.any())) {
+            tables.add((CatalogTable) schema.tables().get(name));
+        }
+        for (String sub : schema.subSchemas().getNames(LikePattern.any())) {
+            tables.addAll(tables(schema.subSchemas().get(sub)));
+        }
+        return tables;
+    }
+
+    private static org.apache.calcite.schema.Table find(SchemaPlus schema, List<String> qualifiedName) {
+        SchemaPlus s = schema;
+        for (String part : qualifiedName.subList(0, qualifiedName.size() - 1)) {
+            s = s.subSchemas().get(part);
+        }
+        return s.tables().get(qualifiedName.getLast());
     }
 
     private static Table table(SchemaPlus schema, CatalogTable table, RelDataTypeFactory types) {
@@ -78,8 +105,8 @@ public class CatalogResource {
         List<ForeignKey> foreignKeys = new ArrayList<>();
         List<RelReferentialConstraint> constraints = table.getStatistic().getReferentialConstraints();
         for (RelReferentialConstraint fk : constraints == null ? List.<RelReferentialConstraint>of() : constraints) {
-            String referenced = fk.getTargetQualifiedName().getLast();
-            List<RelDataTypeField> targetFields = schema.tables().get(referenced).getRowType(types).getFieldList();
+            List<String> referenced = fk.getTargetQualifiedName();
+            List<RelDataTypeField> targetFields = find(schema, referenced).getRowType(types).getFieldList();
             List<String> from = new ArrayList<>();
             List<String> to = new ArrayList<>();
             for (IntPair pair : fk.getColumnPairs()) {
@@ -88,6 +115,7 @@ public class CatalogResource {
             }
             foreignKeys.add(new ForeignKey(from, referenced, to));
         }
-        return new Table(table.name(), table.getJdbcTableType().jdbcName, columns, primaryKey, foreignKeys);
+        return new Table(table.name(), table.qualifiedName(), table.getJdbcTableType().jdbcName, columns, primaryKey,
+                foreignKeys);
     }
 }
