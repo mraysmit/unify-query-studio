@@ -477,7 +477,7 @@ The gate asks for no changes to the core, and that did not hold. The core was wr
 3. `qs-server`: the catalog API gives `qualifiedName` and a qualified `referencedTable`; `design:add-source` takes `table` as a qualified name (a contract change; the bare string is no longer accepted).
 4. The page: tables are known by qualified name; the list and the Add Tables pane show the schema before the name.
 
-Unchanged for PostgreSQL: the compiler, design-to-SQL and SQL-to-design mapping (qualified names already round-trip), execution, saved queries, drift and runs. Whether the gate counts as passed, given these changes, is the owner's decision.
+Unchanged for PostgreSQL: the compiler, design-to-SQL and SQL-to-design mapping (qualified names already round-trip), execution, saved queries, drift and runs. **Phase 5 gate passed (2026-12-06), by decision.** The owner counted the gate as passed with the changes above recorded as findings: the condition "no changes to the core" turned out to mean no changes to compilation, and the schema support is general, not PostgreSQL's. All six phases are done; the diagram shows it.
 
 *Known limits found in phase 5:*
 
