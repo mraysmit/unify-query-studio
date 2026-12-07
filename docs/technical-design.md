@@ -467,6 +467,18 @@ Three findings from building it:
 
 Built since, test-first, each with a checklist item (2026-12-07): selecting a card's fields by double-clicking its header and dragging the selection onto the grid (V14; double-clicking a header used to add every field at once), dragging grid columns by the header (G17), the Zoom box on Shift+F2 (G18), and F6 between the panes (K1). Each runs on SQLite and PostgreSQL; the clean build has 617 tests green. Not built yet: a WCAG 2.1 AA audit. The prototype's light-grey text was darkened where it failed contrast, but the audit has not been done.
 
+**Page modules (2026-12-07).** The page's script was split so that most of it can be unit-tested without a browser. `index.html` holds the markup and styles and loads `js/main.js` as an ES module; there is still no framework and no build step. Beside `main.js`:
+
+| Module | Holds | Tested by |
+| --- | --- | --- |
+| `design.js` | The query model: every edit the designer makes (columns, Field cells read as Access reads them, totals, criteria rows, sources, joins, card places, field selection) and the design to and from the API | Unit tests |
+| `view.js` | The markup for each part of the page, from the data it shows | Unit tests |
+| `api.js` | One function per API endpoint, over a `fetch` passed in | Unit tests with a fake `fetch` |
+| `text.js` | Escaping, type badges, SQL colouring, drift messages | Unit tests |
+| `main.js` | The open query and selection, and the wiring: events, dialogs, dragging, focus | The browser checklist |
+
+The unit tests are in `qs-server/src/test/js` and run on Node's built-in test runner (Node 22 or later, no packages); Maven runs them in `qs-server`'s test phase (`exec-maven-plugin`), and `-DskipTests` skips them. `npm run coverage` reports their coverage of the modules: 100% of lines and 98.5% of branches when they were written. The browser tests' coverage of the script is measured by running them with `-Dui.js-coverage=target/js-coverage` and then `npm run browser-coverage`; they ran 96.6% of `main.js`'s lines. Behaviour the browser tests do not reach yet: the toolbar's Join dialog, applying SQL that does not parse, opening an older version, dragging a card with the mouse, and the Quick guide.
+
 **Phase 4 gate passed (2026-12-05).** Every behaviour in the UI checklist, all 53 from C1 to Q7 with V13 and G16 added since, has a browser test, and all pass end to end in Chromium in a clean build (399 tests green). The features above that are not built are outside the checklist; each goes into it with a browser test first. Phase 5 is current. The diagram is drawn from `docs/images/delivery-plan.html` (screenshot of its `#plan` element).
 
 **Phase 5 status (2026-12-05): PostgreSQL added; the shared suite and the whole UI checklist pass on SQLite and on PostgreSQL; the core had to change.** Built test-first: Northstar on PostgreSQL in the test kit (`NorthstarPostgres`, one container per JVM, a database per call); learning tests for Calcite's PostgreSQL dialect and pgjdbc; the PostgreSQL bundle in `qs-dialects` (see *Database dialects*); the shared suite (`SharedSuiteTest`, 56 tests); a PostgreSQL connection in the server tests (`PostgresqlApiTest`); and the checklist under the `OnPostgresql` profile, 113 browser tests in all with C7 added. N5 holds on PostgreSQL: median 130 ms against 27 ms on SQLite.
