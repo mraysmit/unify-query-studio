@@ -1,10 +1,9 @@
 // Query Studio designer. The server owns the catalog, the design-to-SQL mapping, validation and
 // running; this page only edits a design and shows what the server answers. No framework, no build.
+import {esc, NUMERIC, badge, colorSql, driftMessage} from './text.js';
 const $ = id => document.getElementById(id);
-const esc = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const ico = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const uuid = () => globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
-const NUMERIC = new Set(['TINYINT','SMALLINT','INTEGER','BIGINT','DECIMAL','NUMERIC','FLOAT','REAL','DOUBLE']);
 const TOTALS = [['GROUP_BY','Group By'],['SUM','Sum'],['AVG','Avg'],['MIN','Min'],['MAX','Max'],['COUNT','Count'],['STDEV','StDev'],['VAR','Var'],['EXPRESSION','Expression'],['WHERE','Where']];
 const NUMBERS_ONLY = new Set(['SUM','AVG','STDEV','VAR']);
 const WHERE_SHOWN = "Query Studio can't display the field for which you entered Where in the Total row. To show the field, add it to the grid a second time.";
@@ -20,15 +19,6 @@ function blank() {
 }
 function columnId() { return 'k' + (nextId++); }
 function toast(message) { $('toast').textContent = message; $('toast').classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('visible'), 4000); }
-function badge(type) {
-  if (NUMERIC.has(type)) return '123';
-  if (/CHAR/.test(type)) return 'abc';
-  if (type === 'DATE' || /TIMESTAMP/.test(type)) return 'date';
-  if (/^TIME/.test(type)) return 'time';
-  if (type === 'BOOLEAN') return 'bool';
-  if (/BINARY|BLOB/.test(type)) return 'bin';
-  return (type || '?').toLowerCase();
-}
 
 // ---- Talking to the server ----
 async function api(method, path, body) {
@@ -168,19 +158,6 @@ async function compile() {
 function showSql(sql) {
   $('sqlCode').innerHTML = colorSql(sql);
   $('sqlLines').textContent = sql.split('\n').map((_, i) => i + 1).join('\n');
-}
-const KEYWORDS = 'SELECT|DISTINCT|AS|FROM|INNER|LEFT|RIGHT|FULL|OUTER|CROSS|JOIN|ON|WHERE|AND|OR|NOT|IS|NULL|LIKE|BETWEEN|ASYMMETRIC|SYMMETRIC|IN|EXISTS|GROUP|BY|HAVING|ORDER|ASC|DESC|NULLS|FIRST|LAST|LIMIT|OFFSET|FETCH|NEXT|ROWS|ROW|ONLY|UNION|ALL|EXCEPT|INTERSECT|CASE|WHEN|THEN|ELSE|END|CAST|DATE|TIME|TIMESTAMP|INTERVAL|SUM|COUNT|AVG|MIN|MAX|STDDEV_SAMP|VAR_SAMP|TRUE|FALSE';
-const TOKENS = new RegExp(`('(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\\n]*|:[A-Za-z_][A-Za-z0-9_]*|\\b(?:${KEYWORDS})\\b|\\b\\d+(?:\\.\\d+)?\\b)`, 'gi');
-function colorSql(sql) {
-  return sql.split(TOKENS).map((t, i) => {
-    if (i % 2 === 0 || !t) return esc(t);
-    if (t.startsWith("'")) return `<span class="sql-string">${esc(t)}</span>`;
-    if (t.startsWith('"')) return esc(t);
-    if (t.startsWith('--')) return `<span class="sql-comment">${esc(t)}</span>`;
-    if (t.startsWith(':')) return `<span class="sql-param">${esc(t)}</span>`;
-    if (/^\d/.test(t)) return `<span class="sql-number">${esc(t)}</span>`;
-    return `<span class="sql-keyword">${esc(t)}</span>`;
-  }).join('');
 }
 /** Puts each diagnostic on the element at fault: a cell, a column, a source card or a join line; the rest in the SQL tab. */
 function mark() {
@@ -395,12 +372,6 @@ function showAddField() {
 }
 
 // ---- Drift: what changed in the database since the query was saved ----
-function driftMessage(d) {
-  const table = d.table.join('.');
-  if (d.problem === 'TABLE_MISSING') return `The table ${table} no longer exists.`;
-  if (d.problem === 'FIELD_MISSING') return `The field ${table}.${d.column} no longer exists.`;
-  return `The field ${table}.${d.column} was ${d.savedType} when the query was saved and is now ${d.currentType}.`;
-}
 function renderDrift() {
   $('driftNotice').hidden = !q.drift.length;
   $('driftNotice').innerHTML = q.drift.length ? `${ico('info')} <span><strong>The database has changed since this query was saved.</strong> ${q.drift.map(d => esc(driftMessage(d))).join(' ')}</span>` : '';
