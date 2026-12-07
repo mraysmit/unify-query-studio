@@ -1,0 +1,205 @@
+// The query model: a design (sources, joins, grid columns, criteria and query options) and every edit
+// the designer makes to it. Each function changes the query it is given and nothing else: no DOM and no
+// server, so all of it is unit-tested in src/test/js. main.js keeps the open query and draws it.
+import {NUMERIC} from './text.js';
+
+export const TOTALS = [['GROUP_BY', 'Group By'], ['SUM', 'Sum'], ['AVG', 'Avg'], ['MIN', 'Min'], ['MAX', 'Max'], ['COUNT', 'Count'],
+  ['STDEV', 'StDev'], ['VAR', 'Var'], ['EXPRESSION', 'Expression'], ['WHERE', 'Where']];
+const NUMBERS_ONLY = new Set(['SUM', 'AVG', 'STDEV', 'VAR']);
+export const WHERE_SHOWN = "Query Studio can't display the field for which you entered Where in the Total row. To show the field, add it to the grid a second time.";
+
+let nextId = 1;
+/** A column id unique on this page; the server's ids are replaced by these when a design comes back. */
+function columnId() { return 'k' + (nextId++); }
+
+export function blank() {
+  return {id: null, version: null, name: 'Untitled query', description: '', sources: [], joins: [], columns: [], criteria: [{}, {}],
+    totals: false, uniqueValues: false, topValues: null, outputAllFields: false, sqlOnly: null, drift: []};
+}
+
+// ---- Names
+
+/** A table is known by its qualified name: schema and name, or the name alone in a database without schemas. */
+export function sameName(a, b) { return a.length === b.length && a.every((part, i) => part === b[i]); }
+/** A table's qualified name from its name and schema (the schema may be missing). */
+export function tableName(name, schema) { return schema ? [schema, name] : [name]; }
+/** Whether a catalog table has a card on the canvas. */
+export function onCanvas(q, table) { return q.sources.some(s => sameName(s.table, table.qualifiedName)); }
+
+// ---- Grid columns
+
+function newColumn(props) {
+  return {id: columnId(), table: null, field: null, expression: null, alias: '', total: 'GROUP_BY', sort: '', show: true, ...props};
+}
+/** Adds a column for each of a source's fields, at the end of the grid; returns the new columns. */
+export function addColumns(q, alias, fields) {
+  const added = fields.map(field => newColumn({table: alias, field}));
+  q.columns.push(...added);
+  return added;
+}
+export function removeColumn(q, id) { q.columns = q.columns.filter(c => c.id !== id); }
+/** Swaps a column with its neighbour (‹ and ›); false at either end. */
+export function moveColumnBy(q, id, step) {
+  const i = q.columns.findIndex(c => c.id === id), j = i + step;
+  if (i < 0 || j < 0 || j >= q.columns.length) return false;
+  [q.columns[i], q.columns[j]] = [q.columns[j], q.columns[i]];
+  return true;
+}
+/** Puts a column in the place of the one it is dropped on, or at the end if none; false if nothing moves. */
+export function moveColumn(q, id, targetId) {
+  const from = q.columns.findIndex(c => c.id === id); if (from < 0) return false;
+  const to = targetId ? q.columns.findIndex(c => c.id === targetId) : q.columns.length - 1;
+  if (to < 0 || to === from) return false;
+  q.columns.splice(to, 0, ...q.columns.splice(from, 1));
+  return true;
+}
+/** The Field cell's text: the field's name, Table.* or the expression. */
+export function fieldText(c) { return c.expression != null ? c.expression : c.field === '*' ? c.table + '.*' : c.field; }
+export function fieldType(q, c) { return q.sources.find(s => s.alias === c.table)?.fields.find(f => f.name === c.field)?.type; }
+
+/**
+ * Field-cell text as Access reads it: an optional "Name:" before a field name or an expression. A bare
+ * name is a field of the one source that has it, or of `current`'s source if that has it too.
+ */
+export function readField(q, text, current) {
+  const m = text.match(/^\s*([A-Za-z_][A-Za-z0-9_ ]*?)\s*:(?!:)\s*(.+)$/s);
+  const alias = m ? m[1] : null, body = (m ? m[2] : text).trim();
+  const star = body.match(/^(.+)\.\*$/);
+  if (star && q.sources.some(s => s.alias === star[1])) return {alias, table: star[1], field: '*', expression: null};
+  const qualified = body.match(/^"?([^".]+)"?\."?([^".]+)"?$/);
+  if (qualified && q.sources.find(s => s.alias === qualified[1])?.fields.some(f => f.name === qualified[2])) return {alias, table: qualified[1], field: qualified[2], expression: null};
+  const preferred = current?.table && q.sources.find(s => s.alias === current.table)?.fields.some(f => f.name === body) ? current.table : null;
+  const owners = q.sources.filter(s => s.fields.some(f => f.name === body));
+  if (preferred || owners.length === 1) return {alias, table: preferred || owners[0].alias, field: body, expression: null};
+  return {alias, table: null, field: null, expression: body};
+}
+/** A column's Field cell was edited: it becomes what the text says; an emptied cell changes nothing. */
+export function setField(q, c, text) {
+  if (!text.trim()) return;
+  const f = readField(q, text, c);
+  Object.assign(c, {table: f.table, field: f.field, expression: f.expression});
+  if (f.alias) c.alias = f.alias;
+}
+/** Adds the column typed into the empty column; null for blank text. */
+export function addTypedColumn(q, text) {
+  if (!text.trim()) return null;
+  const f = readField(q, text);
+  const c = newColumn({table: f.table, field: f.field, expression: f.expression, alias: f.alias || ''});
+  q.columns.push(c);
+  return c;
+}
+
+// ---- Totals and Show
+
+/** The Total options for a column: Sum, Avg, StDev and Var only for numbers and expressions. */
+export function totalsFor(q, c) {
+  const numeric = c.expression != null || NUMERIC.has(fieldType(q, c));
+  return TOTALS.filter(([v]) => numeric || !NUMBERS_ONLY.has(v));
+}
+/** Turns the Total row on, with every column at Group By as in Access, or off. */
+export function toggleTotals(q) {
+  q.totals = !q.totals;
+  if (q.totals) q.columns.forEach(c => { c.total = 'GROUP_BY'; });
+}
+/** Where clears Show, as in Access. */
+export function setTotal(c, total) {
+  c.total = total;
+  if (total === 'WHERE') c.show = false;
+}
+/** A Where column cannot be shown while totals are on ({@link WHERE_SHOWN} says why). */
+export function canShow(q, c) { return !(q.totals && c.total === 'WHERE'); }
+export function rowLabels(q) {
+  return ['', 'Field', 'Table', 'Alias', ...(q.totals ? ['Total'] : []), 'Sort', 'Show', ...q.criteria.map((_, r) => r === 0 ? 'Criteria' : 'or')];
+}
+
+// ---- Criteria rows
+
+export function setCriteria(q, row, id, text) {
+  if (text) q.criteria[row][id] = text; else delete q.criteria[row][id];
+}
+export function insertCriteriaRow(q, at) { q.criteria.splice(at, 0, {}); }
+/** Removes a row, or empties it when only two are left; returns the row selected next. */
+export function deleteCriteriaRow(q, at) {
+  if (q.criteria.length > 2) q.criteria.splice(at, 1); else q.criteria[at] = {};
+  return Math.min(at, q.criteria.length - 1);
+}
+
+// ---- Sources, joins and card places
+
+function defaultPlace(i) { return {x: 40 + (i % 3) * 300, y: 30 + Math.floor(i / 3) * 250}; }
+/**
+ * A card for a source the server added: `index` places it in rows of three unless `position` (where it
+ * was dropped) says otherwise; `type` is the catalog's (VIEW for a view).
+ */
+export function sourceOf(source, fields, index, position, type) {
+  const place = defaultPlace(index);
+  return {alias: source.alias, table: source.table, x: Math.round(position?.x ?? place.x), y: Math.round(position?.y ?? place.y),
+    kind: source.table[0] === 'queries' && source.table.length === 2 ? 'query' : type === 'VIEW' ? 'view' : 'table',
+    pk: fields.filter(f => f.key).map(f => f.name), fields: fields.map(f => ({name: f.name, type: f.type, nullable: f.nullable}))};
+}
+/** Adds a source the server added, with the joins it found (foreign keys, AutoJoin). */
+export function addSource(q, source, fields, joins, position, type) {
+  q.sources.push(sourceOf(source, fields, q.sources.length, position, type));
+  q.joins.push(...joins);
+}
+/** Removes a source with its grid columns and joins. */
+export function removeSource(q, alias) {
+  q.sources = q.sources.filter(s => s.alias !== alias);
+  q.columns = q.columns.filter(c => c.table !== alias);
+  q.joins = q.joins.filter(j => j.left.source !== alias && j.right.source !== alias);
+}
+/** Joins two fields; returns why not when both are of the same source, otherwise null. */
+export function addJoin(q, left, right, type = 'INNER') {
+  if (left.source === right.source) return 'Join two different sources. Add a second copy of a table to join it to itself.';
+  q.joins.push({type, left, right});
+  return null;
+}
+export function removeJoin(q, index) { q.joins.splice(index, 1); }
+/** Lays the cards out in rows of three. */
+export function arrange(q) { q.sources.forEach((s, i) => Object.assign(s, defaultPlace(i))); }
+/** Each card's place, by alias, as saved with the query. */
+export function layout(q) { return {sources: Object.fromEntries(q.sources.map(s => [s.alias, {x: s.x, y: s.y}]))}; }
+/** Puts cards back where a saved layout has them. */
+export function placeCards(q, saved) {
+  for (const s of q.sources) { const p = saved?.sources?.[s.alias]; if (p) { s.x = p.x; s.y = p.y; } }
+}
+
+// ---- Selecting fields on a card
+
+/** Every field of a source, as double-clicking its header selects them. */
+export function selectAll(q, alias) { return {source: alias, fields: q.sources.find(s => s.alias === alias).fields.map(f => f.name)}; }
+export function isPicked(picked, alias, field) { return picked?.source === alias && picked.fields.includes(field); }
+/** What a field brings to the grid: the whole selection if it is part of it, otherwise the field alone. */
+export function pickedWith(picked, alias, field) { return isPicked(picked, alias, field) ? picked.fields : [field]; }
+
+// ---- To and from the server
+
+/** The design as the API takes it: no card places, Total only in a totals query, empty aliases as null. */
+export function designJson(q) {
+  return {
+    sources: q.sources.map(s => ({alias: s.alias, table: s.table})),
+    joins: q.joins.map(j => ({type: j.type, left: j.left, right: j.right})),
+    columns: q.columns.map(c => ({id: c.id, table: c.table ?? null, field: c.field ?? null, expression: c.expression ?? null,
+      alias: c.alias || null, total: q.totals ? (c.total || 'GROUP_BY') : null, sort: c.sort || null, show: c.show})),
+    criteria: q.criteria, totals: q.totals, uniqueValues: q.uniqueValues, topValues: q.topValues, outputAllFields: q.outputAllFields
+  };
+}
+/**
+ * Replaces the query's design with one from the server, its sources already made into cards. Columns get
+ * new ids and the criteria follow them; there are always at least two criteria rows.
+ */
+export function applyDesign(q, view, sources) {
+  q.sources = sources;
+  q.joins = view.joins.map(j => ({type: j.type, left: j.left, right: j.right}));
+  const ids = new Map();
+  q.columns = view.columns.map(c => {
+    const column = newColumn({table: c.table, field: c.field, expression: c.expression ?? null, alias: c.alias || '', total: c.total || 'GROUP_BY',
+      sort: c.sort || '', show: c.show !== false});
+    ids.set(c.id, column.id);
+    return column;
+  });
+  q.criteria = (view.criteria || []).map(row => Object.fromEntries(Object.entries(row).map(([k, v]) => [ids.get(k), v])));
+  while (q.criteria.length < 2) q.criteria.push({});
+  q.totals = !!view.totals; q.uniqueValues = !!view.uniqueValues; q.topValues = view.topValues ?? null; q.outputAllFields = !!view.outputAllFields;
+  q.sqlOnly = null;
+}
