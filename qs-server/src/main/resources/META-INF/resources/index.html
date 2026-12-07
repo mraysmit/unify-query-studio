@@ -30,6 +30,7 @@
 .pick-list{display:flex;flex-direction:column;gap:6px;max-height:340px;overflow:auto}.pick{display:flex;align-items:center;gap:10px;border:1px solid #e1e5ee;border-radius:6px;padding:10px 12px;color:#2f3a52;cursor:pointer}.pick:has(input:checked){background:#f7f4ff;border-color:#b6a9df}.pick small{margin-left:auto;color:#6b7590}.pick .icon{color:#8473c2}.pick input{accent-color:var(--accent)}
 .form-row b{font-weight:600;color:#2f3a52;font-size:14px}.param-row{display:flex;flex-direction:column;gap:5px;margin-bottom:12px;color:#2f3a52;font-weight:600}.param-row small{font-weight:400;color:#5f6b80}.param-row input{font:inherit;font-weight:400;border:1px solid #d5dae5;border-radius:6px;padding:8px 9px}
 .splitter{height:10px;margin:-14px 0;display:flex;align-items:center;justify-content:center;cursor:row-resize;touch-action:none;position:relative;z-index:2;border-radius:4px}.splitter::before{content:"";width:56px;height:4px;border-radius:2px;background:#8f98ab}.splitter:hover::before,.splitter:focus-visible::before,.splitter.dragging::before{background:var(--accent)}.splitter:focus-visible{outline:2px solid #8474ef}[hidden]+.splitter{display:none}
+.result-table .col-resize{position:absolute;top:0;right:0;width:9px;height:100%;cursor:col-resize;touch-action:none;z-index:2}.result-table .col-resize::after{content:"";position:absolute;left:8px;top:25%;height:50%;width:1px;background:var(--grid-line)}.result-table .col-resize:hover::after,.result-table .col-resize:focus-visible::after,.result-table .col-resize.dragging::after{left:6px;width:3px;background:var(--accent)}.result-table .col-resize:focus-visible{outline:2px solid #8474ef}.result-table.sized{table-layout:fixed}.result-table.sized th,.result-table.sized td{overflow:hidden;text-overflow:ellipsis}
 .version{width:100%}.dialog-body .result-table th,.dialog-body .result-table td{padding:7px 10px}
 .grid-label{color:#5f6b80}.canvas-footer,.section-label small,.statusbar,.output-bottom,.panel-footnote{color:#5f6b80}.sidebar-heading{color:#a7b1c6}.table-field .datatype{color:#6f7a8e}
 </style>
@@ -625,12 +626,53 @@ async function execute(sql, values) {
   const numeric = result.columns.map(c => NUMERIC.has(c.type));
   $('resultCount').textContent = result.rows.length + (result.truncated ? '+' : '');
   $('resultsView').innerHTML = result.rows.length
-    ? `<table class="result-table"><thead><tr><th class="row-index" scope="col">#</th>${result.columns.map((c, i) => `<th class="${numeric[i] ? 'num' : ''}" scope="col">${esc(c.name)}</th>`).join('')}</tr></thead><tbody>${result.rows.map((row, n) => `<tr><td class="row-index">${n + 1}</td>${row.map((v, i) => `<td class="${numeric[i] ? 'num' : ''}">${v == null ? '<span class="null-value">NULL</span>' : esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+    ? `<table class="result-table"><thead><tr><th class="row-index" scope="col">#</th>${result.columns.map((c, i) => `<th class="${numeric[i] ? 'num' : ''}" scope="col" data-name="${esc(c.name)}">${esc(c.name)}<span class="col-resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the column ${esc(c.name)}" aria-valuemin="40" aria-valuemax="2000"></span></th>`).join('')}</tr></thead><tbody>${result.rows.map((row, n) => `<tr><td class="row-index">${n + 1}</td>${row.map((v, i) => `<td class="${numeric[i] ? 'num' : ''}">${v == null ? '<span class="null-value">NULL</span>' : esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
     : `<div class="empty-state">${ico('search')}<strong>No matching rows</strong><span>Try changing the criteria or a join.</span></div>`;
+  keepColumnWidths();
   $('queryStatus').innerHTML = ico('check') + ` ${result.rows.length}${result.truncated ? '+' : ''} row${result.rows.length === 1 ? '' : 's'} · ${result.durationMs} ms`;
   $('resultLimit').textContent = result.truncated ? 'Showing the first 100 rows; there are more.' : 'Preview limit: 100 rows';
   setTab('results');
 }
+
+/**
+ * Result columns are resized at their header's right edge, by dragging or with the arrow keys (10 px a
+ * step). The first resize fixes every column at its current width, so the others stay where they are.
+ * Widths are kept by column name until the page is reloaded, so running again keeps them.
+ */
+const resultWidths = new Map();
+function resultTable() { return $('resultsView').querySelector('.result-table'); }
+function fixColumns(table) {
+  if (table.classList.contains('sized')) return;
+  const ths = [...table.querySelectorAll('thead th')], widths = ths.map(th => th.offsetWidth);
+  ths.forEach((th, i) => { th.style.width = widths[i] + 'px'; });
+  table.classList.add('sized'); table.style.width = widths.reduce((a, b) => a + b, 0) + 'px';
+}
+function setColumnWidth(th, width) {
+  const table = th.closest('table'); fixColumns(table);
+  const w = Math.round(Math.min(2000, Math.max(40, width)));
+  th.style.width = w + 'px';
+  table.style.width = [...table.querySelectorAll('thead th')].reduce((sum, h) => sum + parseFloat(h.style.width), 0) + 'px';
+  th.querySelector('.col-resize').setAttribute('aria-valuenow', String(w));
+  resultWidths.set(th.dataset.name, w);
+}
+function keepColumnWidths() {
+  const table = resultTable(); if (!table) return;
+  const kept = [...table.querySelectorAll('thead th[data-name]')].filter(th => resultWidths.has(th.dataset.name));
+  if (kept.length) { fixColumns(table); kept.forEach(th => setColumnWidth(th, resultWidths.get(th.dataset.name))); }
+}
+let columnDrag = null;
+$('resultsView').addEventListener('pointerdown', e => {
+  const handle = e.target.closest('.col-resize'); if (!handle || e.button !== 0) return;
+  e.preventDefault(); handle.setPointerCapture(e.pointerId); handle.classList.add('dragging');
+  columnDrag = {handle, th: handle.parentElement, x: e.clientX, w: handle.parentElement.offsetWidth};
+});
+$('resultsView').addEventListener('pointermove', e => { if (columnDrag) setColumnWidth(columnDrag.th, columnDrag.w + e.clientX - columnDrag.x); });
+function endColumnDrag() { if (!columnDrag) return; columnDrag.handle.classList.remove('dragging'); columnDrag = null; }
+$('resultsView').addEventListener('pointerup', endColumnDrag); $('resultsView').addEventListener('pointercancel', endColumnDrag);
+$('resultsView').addEventListener('keydown', e => {
+  const handle = e.target.closest('.col-resize'); if (!handle || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  e.preventDefault(); setColumnWidth(handle.parentElement, handle.parentElement.offsetWidth + (e.key === 'ArrowRight' ? 10 : -10));
+});
 
 // ---- Saving and opening ----
 function layout() { return {sources: Object.fromEntries(q.sources.map(s => [s.alias, {x: s.x, y: s.y}]))}; }
