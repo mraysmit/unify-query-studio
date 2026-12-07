@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-/** UI concept specification, "Keyboard and accessibility" (checklist K1). */
+/** UI concept specification, "Keyboard and accessibility" (checklist K1–K2). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -47,5 +47,27 @@ class KeyboardTest extends BrowserTest {
         assertThat(card("Customers").locator(".table-head")).isFocused();
         page.keyboard().press("F6");
         assertThat(criteria).isFocused();
+    }
+
+    /** WCAG 2.1 contrast ratio of each panel's border against the page and against the panel's own background. */
+    static final String BORDER_CONTRAST = """
+            () => {
+              const rgb = c => c.match(/[\\d.]+/g).slice(0, 3).map(Number);
+              const lum = c => { const [r, g, b] = rgb(c).map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+              const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+              const page = getComputedStyle(document.documentElement).backgroundColor;
+              return ['#canvasViewport', '#gridSection', '#outputPanel'].map(id => {
+                const s = getComputedStyle(document.querySelector(id));
+                return Math.min(ratio(s.borderTopColor, page), ratio(s.borderTopColor, s.backgroundColor));
+              });
+            }""";
+
+    @Test
+    void k2_panelBordersHaveThreeToOneContrast() {
+        emptyDesign();
+        @SuppressWarnings("unchecked")
+        java.util.List<Number> ratios = (java.util.List<Number>) page.evaluate(BORDER_CONTRAST);
+        org.assertj.core.api.Assertions.assertThat(ratios).hasSize(3)
+                .allSatisfy(r -> org.assertj.core.api.Assertions.assertThat(r.doubleValue()).isGreaterThanOrEqualTo(3.0));
     }
 }
