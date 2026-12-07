@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** UI concept specification, "Output panel" (checklist S1–S5, R1–R7). */
+/** UI concept specification, "Output panel" (checklist S1–S6, R1–R7). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -54,6 +54,48 @@ class OutputTest extends BrowserTest {
         assertThat(cell(0, "field").locator("input")).hasValue("status");
         assertThat(cell(1, "field").locator("input")).hasValue("name");
         assertThat(page.locator(".grid-column:not(.blank) [data-row='c0'] input").last()).hasValue("> 100");
+    }
+
+    /** Opens the SQL editor on an empty design and types into it, key by key, without applying. */
+    Locator typeSql(String text) {
+        assertThat(sql()).containsText("type SQL");
+        sql().click();
+        Locator editor = page.locator("#sqlEditor");
+        editor.pressSequentially(text);
+        return editor;
+    }
+
+    @Test
+    void s6_typedSqlFillsTheDesignWithoutCtrlEnter_andTheEditorKeepsTheFocus() {
+        emptyDesign();
+        Locator editor = typeSql("SELECT \"name\", \"city\" FROM " + table("Customers") + " WHERE \"city\" = 'Seattle'");
+        assertThat(card("Customers")).isVisible();
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(2);
+        assertThat(cell(0, "field").locator("input")).hasValue("name");
+        assertThat(cell(1, "field").locator("input")).hasValue("city");
+        assertThat(editor).isVisible();
+        assertThat(editor).isFocused();
+    }
+
+    @Test
+    void s6_unfinishedSqlLeavesTheDesign_andSaysWhatIsWrong() {
+        emptyDesign();
+        Locator editor = typeSql("SELECT \"name\" FROM " + table("Customers"));
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(1);
+        editor.pressSequentially(" WHERE");
+        assertThat(page.locator("#sqlNotice")).isVisible();
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(1);
+        assertThat(editor).isFocused();
+    }
+
+    @Test
+    void s6_sqlTheDesignerCannotShowIsKeptAsSqlOnlyOnlyWhenApplied() {
+        emptyDesign();
+        Locator editor = typeSql("SELECT \"name\" FROM " + table("Customers") + " UNION SELECT \"name\" FROM " + table("Products"));
+        assertThat(page.locator("#sqlNotice")).containsText("Ctrl+Enter");
+        assertThat(page.locator("#sqlOnlyNotice")).isHidden();
+        editor.press("Control+Enter");
+        assertThat(page.locator("#sqlOnlyNotice")).isVisible();
     }
 
     @Test
