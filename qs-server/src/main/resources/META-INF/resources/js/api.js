@@ -1,0 +1,45 @@
+// The page's calls to the Query Studio API, one function per endpoint. The fetch function is passed in,
+// so the unit tests in src/test/js use a fake one. Every call answers {ok, status, data} and never throws.
+
+/**
+ * The server, reached through `fetch` with the page's session cookie. `unreachable` is told when a call
+ * cannot reach it at all (the network is down, or the session has ended and the sign-in page answered).
+ */
+export function createServer(fetch, {unreachable = () => {}} = {}) {
+  async function request(method, path, body) {
+    let response;
+    try {
+      response = await fetch(path, {method, credentials: 'same-origin', headers: body === undefined ? {} : {'Content-Type': 'application/json'},
+        body: body === undefined ? undefined : JSON.stringify(body)});
+    } catch {
+      unreachable();
+      return {ok: false, status: 0, data: null};
+    }
+    const text = await response.text();
+    let data = null;
+    if (text) { try { data = JSON.parse(text); } catch { data = {message: text}; } }
+    return {ok: response.ok, status: response.status, data};
+  }
+  const connection = (id, path) => `api/connections/${encodeURIComponent(id)}/${path}`;
+  const savedQuery = (id, path = '') => `api/queries/${encodeURIComponent(id)}${path}`;
+  return {
+    connections: () => request('GET', 'api/connections'),
+    catalog: connectionId => request('GET', connection(connectionId, 'catalog')),
+    compile: (connectionId, design) => request('POST', connection(connectionId, 'design:compile'), design),
+    /** Adds a table ({table: qualified name}) or a saved query ({query: id}) to `design` (null for its fields alone). */
+    addSource: (connectionId, design, source) => request('POST', connection(connectionId, 'design:add-source'), {design, ...source}),
+    parse: (connectionId, sql) => request('POST', connection(connectionId, 'sql:parse'), {sql}),
+    run: (connectionId, run) => request('POST', connection(connectionId, 'runs'), run),
+    cancel: runId => request('DELETE', `api/runs/${encodeURIComponent(runId)}`),
+    queries: () => request('GET', 'api/queries'),
+    query: id => request('GET', savedQuery(id)),
+    versions: id => request('GET', savedQuery(id, '/versions')),
+    createQuery: body => request('POST', 'api/queries', body),
+    saveQuery: (id, body) => request('PUT', savedQuery(id), body),
+  };
+}
+
+/** What went wrong, from a failed call: the server's message, else its diagnostics, else the status. */
+export function messageOf(r) {
+  return r.data?.message || r.data?.diagnostics?.map(d => d.message).join(' ') || `The server answered ${r.status}.`;
+}
