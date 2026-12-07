@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-/** UI concept specification, "Query design grid" and "Query properties and parameters" (checklist G1–G13). */
+/** UI concept specification, "Query design grid" and "Query properties and parameters" (checklist G1–G17). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -245,5 +245,22 @@ class GridTest extends BrowserTest {
         page.locator("#fieldName").selectOption("email");
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Add field").setExact(true)).last().click();
         assertThat(cell(0, "field").locator("input")).hasValue("email");
+    }
+
+    @Test
+    void g17_aColumnDraggedOntoAnotherTakesItsPlace() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        addField("Customers", "city");
+        addField("Customers", "country");
+        cell(0, "head").dragTo(cell(2, "head"));
+        assertThat(cell(0, "field").locator("input")).hasValue("city");
+        assertThat(cell(1, "field").locator("input")).hasValue("country");
+        assertThat(cell(2, "field").locator("input")).hasValue("name");
+        assertThat(sql()).containsText("SELECT \"city\", \"country\", \"name\"");
+        cell(2, "head").dragTo(cell(0, "head"));
+        assertThat(cell(0, "field").locator("input")).hasValue("name");
+        assertThat(cell(1, "field").locator("input")).hasValue("city");
     }
 }
