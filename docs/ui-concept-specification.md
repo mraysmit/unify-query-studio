@@ -212,6 +212,9 @@ Everything the mouse can do has a keyboard route, using Access's keys where Acce
 - Errors are announced to screen readers as well as outlined.
 - Text meets AA contrast. Several of the prototype's light-grey labels do not, so they change colour.
 - The borders of the canvas, the grid and the output panel have at least 4.5:1 contrast against the page and against the panel, above the 3:1 AA asks of the edges of interface components; the prototype's were 1.2:1 and hard to see, and 3:1 still read as pale.
+- The grid's lines, between rows and between columns, have at least 4:1 contrast against the cells; the prototype's were 1.1:1.
+
+**Panel sizes.** A bar beneath the canvas, the grid and the output panel changes the panel's height: drag it, or focus it and use the arrow keys (10 px a step). Sizes are kept in the browser for the next visit; they are a preference, not part of a query.
 
 **Desktop only.** Query Studio is a desktop application for desktop browsers. There is no phone or tablet layout; the prototype's narrow-screen rules are dropped.
 
@@ -328,5 +331,10 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 
 - K1. F6 moves the focus from the canvas to the grid to the output panel and round again, Shift+F6 the other way; each pane gets back the element that last had focus in it.
 - K2. The borders of the canvas, the grid and the output panel have at least 4.5:1 contrast against the page and against the panel.
+- K3. The grid's lines have at least 4:1 contrast against the cells.
+
+**Layout** (`LayoutTest`)
+
+- L1. A bar beneath each of the canvas, the grid and the output panel resizes it, by dragging or with the arrow keys; the sizes are kept for the next visit.
 
 **Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
