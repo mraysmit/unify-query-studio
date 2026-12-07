@@ -61,7 +61,7 @@ The canvas shows each source as a card with its field list, and each join as a l
 **Adding fields to the grid**
 
 - Double-click a field, press Enter on a focused field, or drag it onto the grid. Dragging `*` adds `Table.*`.
-- Double-clicking a card's header selects all its fields; dragging that selection adds them all, as in Access.
+- Double-clicking a card's header selects all its fields; dragging that selection adds them all, as in Access. Clicking a field selects it alone. From the keyboard, Enter on the header selects all the fields and Enter on a selected field adds them all.
 
 **Creating joins**
 
@@ -276,6 +276,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V11. A saved query is added to the canvas as a source.
 - V12. Shift-clicking a field and then a field of another source joins them.
 - V13. A saved query that asks for parameters is added as a source; Run asks for its parameters.
+- V14. Double-clicking a card's header selects all its fields, and dragging the selection onto the grid adds them all; Enter on the header and Enter on a selected field do the same.
 
 **Query design grid and properties** (`GridTest`)
 
@@ -320,4 +321,4 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - Q6. The Description property is saved with the query.
 - Q7. Ctrl+S saves a new version of an open query; *History* lists the versions.
 
-**Not yet in the checklist:** the Zoom box (Shift+F2), F6 between panes, dragging grid columns, dragging a card header's selection onto the grid, sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
+**Not yet in the checklist:** the Zoom box (Shift+F2), F6 between panes, dragging grid columns, sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
