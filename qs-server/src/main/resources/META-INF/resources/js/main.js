@@ -2,6 +2,7 @@
 // running; this page only edits a design and shows what the server answers. No framework, no build.
 import {esc, NUMERIC, badge, colorSql, driftMessage} from './text.js';
 import * as Design from './design.js';
+import {createServer, messageOf} from './api.js';
 const $ = id => document.getElementById(id);
 const ico = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const uuid = () => globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
@@ -14,26 +15,12 @@ const parameterValues = JSON.parse(sessionStorage.getItem('qs.parameters') || '{
 function toast(message) { $('toast').textContent = message; $('toast').classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('visible'), 4000); }
 
 // ---- Talking to the server ----
-async function api(method, path, body) {
-  let response;
-  try {
-    response = await fetch(path, {method, credentials: 'same-origin', headers: body === undefined ? {} : {'Content-Type': 'application/json'},
-      body: body === undefined ? undefined : JSON.stringify(body)});
-  } catch {
-    toast('The server could not be reached, or your session has ended. Reload the page to sign in again.');
-    return {ok: false, status: 0, data: null};
-  }
-  const text = await response.text();
-  let data = null;
-  if (text) { try { data = JSON.parse(text); } catch { data = {message: text}; } }
-  return {ok: response.ok, status: response.status, data};
-}
-const connectionPath = path => `api/connections/${encodeURIComponent(conn.id)}/${path}`;
-function messageOf(r) { return r.data?.message || r.data?.diagnostics?.map(d => d.message).join(' ') || `The server answered ${r.status}.`; }
+const server = createServer((path, options) => fetch(path, options),
+  {unreachable: () => toast('The server could not be reached, or your session has ended. Reload the page to sign in again.')});
 
 // ---- Connections ----
 async function bootstrap() {
-  const r = await api('GET', 'api/connections');
+  const r = await server.connections();
   connections = r.ok ? r.data : [];
   const last = localStorage.getItem('qs.connection');
   if (last && connections.some(c => c.id === last)) await useConnection(last, false); else showStart();
@@ -55,14 +42,14 @@ async function useConnection(id, addTables = true) {
   if (addTables) showAddTables();
 }
 async function loadCatalog() {
-  const r = await api('GET', connectionPath('catalog'));
+  const r = await server.catalog(conn.id);
   catalog = r.ok ? r.data : {tables: []};
   $('catalogNotices').innerHTML = (catalog.notices || []).map(n => `<p>${esc(n)}</p>`).join('');
   $('databaseMeta').textContent = `${conn.dialect} · ${catalog.tables.length} tables`;
   renderSidebar();
 }
 async function loadSaved() {
-  const r = await api('GET', 'api/queries');
+  const r = await server.queries();
   saved = r.ok ? r.data.filter(s => s.connectionId === conn.id) : [];
   renderSidebar();
 }
@@ -128,7 +115,7 @@ async function compile() {
     showSql(q.sources.length ? '-- Add fields to the grid: double-click a field on a card.' : '-- Add a table to begin your query, or click here and type SQL.');
     mark(); return;
   }
-  const r = await api('POST', connectionPath('design:compile'), Design.designJson(q));
+  const r = await server.compile(conn.id, Design.designJson(q));
   if (seq !== compileSeq) return;
   compiled = r.ok ? r.data : null;
   diagnostics = r.ok ? [] : (r.data?.diagnostics || [{element: 'design', message: messageOf(r)}]);
@@ -182,7 +169,7 @@ let queue = Promise.resolve();
 function serial(task) { queue = queue.then(task, task); return queue; }
 function addSource(request, position) {
   return serial(async () => {
-    const r = await api('POST', connectionPath('design:add-source'), {design: Design.designJson(q), ...request});
+    const r = await server.addSource(conn.id, Design.designJson(q), request);
     if (!r.ok) { toast(messageOf(r)); return; }
     const {source, joins, fields} = r.data;
     Design.addSource(q, source, fields, joins, position, catalogTable(source)?.type);
@@ -192,7 +179,7 @@ function addSource(request, position) {
 /** The fields of a source that came from SQL, from the server: the table list holds no fields (F2). */
 async function fieldsOf(table) {
   const request = table.length === 2 && table[0] === 'queries' ? {query: table[1]} : {table};
-  const r = await api('POST', connectionPath('design:add-source'), {design: null, ...request});
+  const r = await server.addSource(conn.id, null, request);
   return r.ok ? r.data.fields : [];
 }
 function removeSource(alias) {
@@ -359,7 +346,7 @@ async function applySql() {
   if (sql === $('sqlEditor').dataset.original) { closeSqlEditor(); return; }
   applyingSql = true;
   try {
-    const r = await api('POST', connectionPath('sql:parse'), {sql});
+    const r = await server.parse(conn.id, sql);
     if (!r.ok && !r.data?.design) {
       diagnostics = r.data?.diagnostics || [{element: 'sql', message: messageOf(r)}]; mark(); return;
     }
@@ -377,7 +364,7 @@ let liveTimer = null, liveSeq = 0;
 async function liveSql() {
   const sql = $('sqlEditor').value, seq = ++liveSeq;
   if (!editingSql || applyingSql || !sql.trim()) return;
-  const r = await api('POST', connectionPath('sql:parse'), {sql});
+  const r = await server.parse(conn.id, sql);
   const current = () => seq === liveSeq && editingSql && !applyingSql && $('sqlEditor').value === sql;
   if (!current()) return;
   if (r.ok && r.data.representable) {
@@ -432,7 +419,7 @@ function showRunError(message) {
   $('queryStatus').innerHTML = ico('info') + ' Query needs attention'; setTab('results');
 }
 async function run() {
-  if (running) { await api('DELETE', `api/runs/${running}`); return; }
+  if (running) { await server.cancel(running); return; }
   if (editingSql) await applySql();
   await compileNow();
   const sql = q.sqlOnly ? q.sqlOnly.sql : compiled?.canonicalSql;
@@ -461,7 +448,7 @@ function askParameters(params) {
 async function execute(sql, values) {
   const runId = uuid();
   running = runId; $('runLabel').textContent = 'Cancel'; $('queryStatus').innerHTML = ico('info') + ' Running…';
-  const r = await api('POST', connectionPath('runs'), {runId, sql, maxRows: 100, parameterValues: values});
+  const r = await server.run(conn.id, {runId, sql, maxRows: 100, parameterValues: values});
   running = null; $('runLabel').textContent = 'Run query';
   if (!r.ok) { showRunError(messageOf(r)); return; }
   result = r.data;
@@ -527,7 +514,7 @@ async function savableSql() {
 async function save(then) {
   const sql = await savableSql(); if (sql == null) return false;
   if (!q.id) return askName(sql, then);
-  const r = await api('PUT', `api/queries/${q.id}`, {name: q.name, connectionId: conn.id, sql, layout: Design.layout(q), baseVersion: q.version, description: q.description});
+  const r = await server.saveQuery(q.id, {name: q.name, connectionId: conn.id, sql, layout: Design.layout(q), baseVersion: q.version, description: q.description});
   if (r.status === 409) { conflict(sql, r.data.current, then); return false; }
   if (!r.ok) { toast(messageOf(r)); return false; }
   q.version = r.data.version; dirty = false; await loadSaved(); toast(`Saved version ${q.version}.`); then?.(); return true;
@@ -543,7 +530,7 @@ function askName(sql, then) {
   return false;
 }
 async function create(sql, name, then) {
-  const r = await api('POST', 'api/queries', {name, connectionId: conn.id, sql, layout: Design.layout(q), description: q.description});
+  const r = await server.createQuery({name, connectionId: conn.id, sql, layout: Design.layout(q), description: q.description});
   if (!r.ok) { toast(messageOf(r)); return; }
   q.id = r.data.id; q.version = r.data.version; q.name = name; dirty = false;
   await loadSaved(); render(); toast(`Saved ${name}.`); then?.();
@@ -555,15 +542,15 @@ function conflict(sql, current, then) {
   $('saveCopy').onclick = async () => { closeDialog(); q.id = null; await create(sql, q.name + ' (copy)', then); };
 }
 async function open(id, version) {
-  const r = await api('GET', `api/queries/${id}`);
+  const r = await server.query(id);
   if (!r.ok) { toast('The saved query could not be opened.'); return; }
   let view = r.data;
   if (version != null && version !== view.version) {
-    const all = await api('GET', `api/queries/${id}/versions`);
+    const all = await server.versions(id);
     view = {...all.data.find(v => v.version === version), version: r.data.version, drift: r.data.drift};
   }
   const query = {...Design.blank(), id: view.id, version: view.version, name: view.name, description: view.description || '', drift: view.drift || []};
-  const parsed = await api('POST', connectionPath('sql:parse'), {sql: view.sql});
+  const parsed = await server.parse(conn.id, view.sql);
   q = query;
   if (parsed.data?.design) await fromDesign(parsed.data.design); else q.sqlOnly = {sql: view.sql, reason: parsed.data?.reason || messageOf(parsed)};
   Design.placeCards(q, view.layout);
@@ -572,7 +559,7 @@ async function open(id, version) {
 }
 async function history() {
   if (!q.id) return;
-  const r = await api('GET', `api/queries/${q.id}/versions`);
+  const r = await server.versions(q.id);
   if (!r.ok) { toast(messageOf(r)); return; }
   dialog('History', `<div class="add-list">${r.data.map(v => `<button class="version" data-version="${v.version}"><span><strong>Version ${v.version}</strong><small>${esc(v.author)} · ${esc(new Date(v.savedAt).toLocaleString())}</small></span></button>`).join('')}</div>`, '<button class="btn" data-close>Close</button>');
   $('dialogBody').onclick = e => { const b = e.target.closest('[data-version]'); if (b) { closeDialog(); confirmUnsaved(() => open(q.id, Number(b.dataset.version))); } };
