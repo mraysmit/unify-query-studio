@@ -2,6 +2,7 @@ package com.unify.querystudio.server.ui;
 
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
+import com.microsoft.playwright.CDPSession;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
@@ -11,8 +12,14 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.TestInfo;
 
+import com.google.gson.JsonObject;
+
+import java.io.IOException;
 import java.net.URL;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.UUID;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
@@ -33,6 +40,13 @@ abstract class BrowserTest {
     BrowserContext context;
     Page page;
 
+    /**
+     * Where to write which parts of the page's script each test ran, when asked for with
+     * {@code -Dui.js-coverage=<directory>}: Chromium's precise coverage, one JSON file per test.
+     */
+    static final String JS_COVERAGE = System.getProperty("ui.js-coverage");
+    CDPSession coverage;
+
     @BeforeAll
     static void launch() {
         playwright = Playwright.create();
@@ -52,10 +66,23 @@ abstract class BrowserTest {
                 .setPermissions(java.util.List.of("clipboard-read", "clipboard-write")));
         context.setDefaultTimeout(10_000);
         page = context.newPage();
+        if (JS_COVERAGE != null) {
+            coverage = context.newCDPSession(page);
+            coverage.send("Profiler.enable");
+            JsonObject options = new JsonObject();
+            options.addProperty("callCount", true);
+            options.addProperty("detailed", true);
+            coverage.send("Profiler.startPreciseCoverage", options);
+        }
     }
 
     @AfterEach
-    void closeContext() {
+    void closeContext(TestInfo test) throws IOException {
+        if (coverage != null) {
+            Path dir = Files.createDirectories(Path.of(JS_COVERAGE));
+            Files.writeString(dir.resolve(getClass().getSimpleName() + "-" + test.getTestMethod().orElseThrow().getName() + ".json"),
+                    coverage.send("Profiler.takePreciseCoverage").toString());
+        }
         context.close();
     }
 
