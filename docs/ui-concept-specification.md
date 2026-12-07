@@ -107,7 +107,7 @@ The grid sits below the canvas with one column per query field and one row per p
 
 **Columns**
 
-- The column header shows the field name with ‹ and › to move the column and × to remove it, as in the prototype. Columns can also be dragged to a new position.
+- The column header shows the field name with ‹ and › to move the column and × to remove it, as in the prototype. Columns can also be dragged by the header: a column dropped on another takes its place, and one dropped on the empty column goes to the end.
 - *+ Add field* at the right end opens a dialog to pick a source and field. Typing a name or expression into the empty column's Field cell also adds a field, as in Access.
 - Removing a source from the canvas removes its columns.
 
@@ -296,6 +296,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G14. Delete removes the selected grid column.
 - G15. *+ Add field* picks a source and field in a dialog.
 - G16. A criteria or Field cell that cannot be read, or that names something the database does not have, underlines the characters at fault; correcting the cell clears it.
+- G17. A column dragged by its header onto another column takes that column's place.
 
 **Output panel** (`OutputTest`)
 
@@ -321,4 +322,4 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - Q6. The Description property is saved with the query.
 - Q7. Ctrl+S saves a new version of an open query; *History* lists the versions.
 
-**Not yet in the checklist:** the Zoom box (Shift+F2), F6 between panes, dragging grid columns, sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
+**Not yet in the checklist:** the Zoom box (Shift+F2), F6 between panes, sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
