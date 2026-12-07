@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-/** UI concept specification, "Keyboard and accessibility" (checklist K1–K2). */
+/** UI concept specification, "Keyboard and accessibility" (checklist K1–K3). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -69,5 +69,31 @@ class KeyboardTest extends BrowserTest {
         java.util.List<Number> ratios = (java.util.List<Number>) page.evaluate(BORDER_CONTRAST);
         org.assertj.core.api.Assertions.assertThat(ratios).hasSize(3)
                 .allSatisfy(r -> org.assertj.core.api.Assertions.assertThat(r.doubleValue()).isGreaterThanOrEqualTo(4.5));
+    }
+
+    /**
+     * Contrast of the grid's lines against the background they are drawn on (the first ancestor with a
+     * colour): rows in the label column and in a field column, and the lines between columns.
+     */
+    static final String GRID_LINE_CONTRAST = """
+            () => {
+              const rgb = c => c.match(/[\\d.]+/g).map(Number);
+              const lum = c => { const [r, g, b] = rgb(c).slice(0, 3).map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+              const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+              const background = el => { for (; el; el = el.parentElement) { const c = getComputedStyle(el).backgroundColor; if (rgb(c)[3] !== 0) return c; } return 'rgb(255, 255, 255)'; };
+              return [['.grid-labels .grid-label', 'borderBottomColor'], ['.grid-labels', 'borderRightColor'],
+                      ['.grid-column[data-column] [data-row="field"]', 'borderBottomColor'], ['.grid-column[data-column]', 'borderRightColor']]
+                .map(([selector, side]) => { const el = document.querySelector(selector); return ratio(getComputedStyle(el)[side], background(el)); });
+            }""";
+
+    @Test
+    void k3_gridLinesHaveFourToOneContrast() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        @SuppressWarnings("unchecked")
+        java.util.List<Number> ratios = (java.util.List<Number>) page.evaluate(GRID_LINE_CONTRAST);
+        org.assertj.core.api.Assertions.assertThat(ratios).hasSize(4)
+                .allSatisfy(r -> org.assertj.core.api.Assertions.assertThat(r.doubleValue()).isGreaterThanOrEqualTo(4.0));
     }
 }
