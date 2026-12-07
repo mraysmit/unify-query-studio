@@ -312,14 +312,15 @@ class DesignToSqlTest {
     }
 
     @Test
-    void outputAllFieldsSelectsEveryFieldOfEverySource_thenTheShownGridFields() throws Exception {
+    void outputAllFieldsSelectsEachSourcesStar_thenTheShownGridFields() throws Exception {
         DesignView design = DesignView.of(List.of(CUSTOMERS, ORDERS),
                 List.of(new JoinLine("Customers", "customer_id", "Orders", "customer_id", JoinType.INNER)),
                 List.of(field("Orders", "total").show(false).criteria(">= 100").sort(Direction.DESCENDING),
                         GridColumn.expression("\"Orders\".\"total\" * 2").alias("doubled")))
                 .withOutputAllFields(true);
         String sql = DesignToSql.toSql(design);
-        assertThat(oneLine(sql)).startsWith("SELECT *, \"Orders\".\"total\" * 2 AS \"doubled\" FROM");
+        // Each source's star rather than a bare *, which reads back as these same grid columns.
+        assertThat(oneLine(sql)).startsWith("SELECT \"Customers\".*, \"Orders\".*, \"Orders\".\"total\" * 2 AS \"doubled\" FROM");
         assertThat(run(sql).getFirst()).hasSize(5 + 5 + 1);
     }
 
