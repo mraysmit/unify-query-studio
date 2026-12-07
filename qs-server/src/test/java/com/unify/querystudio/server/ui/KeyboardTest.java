@@ -63,11 +63,11 @@ class KeyboardTest extends BrowserTest {
             }""";
 
     @Test
-    void k2_panelBordersHaveThreeToOneContrast() {
+    void k2_panelBordersHaveFourAndAHalfToOneContrast() {
         emptyDesign();
         @SuppressWarnings("unchecked")
         java.util.List<Number> ratios = (java.util.List<Number>) page.evaluate(BORDER_CONTRAST);
         org.assertj.core.api.Assertions.assertThat(ratios).hasSize(3)
-                .allSatisfy(r -> org.assertj.core.api.Assertions.assertThat(r.doubleValue()).isGreaterThanOrEqualTo(3.0));
+                .allSatisfy(r -> org.assertj.core.api.Assertions.assertThat(r.doubleValue()).isGreaterThanOrEqualTo(4.5));
     }
 }
