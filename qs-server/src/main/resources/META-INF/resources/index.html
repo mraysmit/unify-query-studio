@@ -20,7 +20,7 @@
 .notice{display:flex;gap:9px;align-items:flex-start;border:1px solid #d9d3f2;background:#f7f5ff;color:#3f365e;border-radius:8px;padding:12px 15px;font-size:14px;line-height:1.5}.notice.warn{border-color:#efd9b3;background:#fff8ec;color:#6b4a12}.notice .icon{width:17px;height:17px;margin-top:2px}
 .table-card.error{border-color:#cf6371;box-shadow:0 0 0 2px #f6cdd3}.table-card.error .table-head{background:#fff0f2;color:#a63d4f}.table-card.drift{border-color:#e2b25e;box-shadow:0 0 0 2px #f8e3bd}.table-head .kind{font-size:11px;color:#6b7590}
 .connections circle{fill:#a49bcf}.join-arrow{fill:#7d6fc0}.join.selected .join-path{stroke:#6354c7;stroke-width:3}.join.selected .join-label rect{stroke:#6354c7}.join.error .join-path{stroke:#cf6371;stroke-dasharray:5 4}.join.error .join-label rect{stroke:#cf6371}.join.error .join-label text{fill:#a63d4f}
-.grid-column.selected .grid-cell.head{background:#efeafd}.grid-column.drift{background:#fff8ec}.grid-column.blank .grid-cell.head{background:#fdfdff}.grid-column.blank input::placeholder{color:#8a93a6}.grid-cell input:disabled,.grid-cell select:disabled{opacity:.5;cursor:not-allowed}
+.grid-cell.head[draggable]{cursor:grab}.grid-column.drop-target{box-shadow:inset 3px 0 0 #8474ef}.grid-column.selected .grid-cell.head{background:#efeafd}.grid-column.drift{background:#fff8ec}.grid-column.blank .grid-cell.head{background:#fdfdff}.grid-column.blank input::placeholder{color:#8a93a6}.grid-cell input:disabled,.grid-cell select:disabled{opacity:.5;cursor:not-allowed}
 .sql-notice{margin:12px 15px 0;padding:10px 12px;border-radius:6px;background:#fff3f4;color:#9c3446;font-size:13px;line-height:1.6;display:flex;gap:8px;align-items:flex-start}.sql-notice[hidden]{display:none}.sql-code{cursor:text;flex:1;min-height:150px}.sql-code:hover{background:#fbfaff}.sql-comment{color:#6f7a8e;font-style:italic}.sql-param{color:#b2367a;font-weight:600}
 .cell-fault-layer{position:absolute;pointer-events:none;white-space:pre;overflow:hidden;color:transparent;box-sizing:border-box;z-index:1}.cell-fault{text-decoration:underline wavy #b3263a;text-decoration-thickness:1.5px;text-decoration-skip-ink:none;text-underline-offset:3px}
 #sqlEditor{flex:1;margin:0 16px 0 0;min-height:180px;font:14px/1.75 Consolas,"Courier New",monospace;color:#2f3a52;border:1px solid #b8a7ec;border-radius:6px;padding:8px 10px;resize:vertical;outline:none}
@@ -450,7 +450,7 @@ function renderGrid() {
     const all = c.field === '*', numeric = c.expression != null || NUMERIC.has(fieldType(c));
     const totals = TOTALS.filter(([v]) => numeric || !NUMBERS_ONLY.has(v));
     return `<div class="grid-column ${selectedColumn === c.id ? 'selected' : ''}" data-column="${esc(c.id)}">
-      <div class="grid-cell head" data-row="head"><span class="column-name" tabindex="0" title="Select the column; Delete removes it">${esc(c.alias || fieldText(c))}</span><div class="column-controls"><button data-move="-1" aria-label="Move ${esc(fieldText(c))} left" ${i === 0 ? 'disabled' : ''}>‹</button><button data-move="1" aria-label="Move ${esc(fieldText(c))} right" ${i === q.columns.length - 1 ? 'disabled' : ''}>›</button><button data-remove aria-label="Remove ${esc(fieldText(c))}">×</button></div></div>
+      <div class="grid-cell head" data-row="head" draggable="true" title="Drag to move the column"><span class="column-name" tabindex="0" title="Select the column; Delete removes it">${esc(c.alias || fieldText(c))}</span><div class="column-controls"><button data-move="-1" aria-label="Move ${esc(fieldText(c))} left" ${i === 0 ? 'disabled' : ''}>‹</button><button data-move="1" aria-label="Move ${esc(fieldText(c))} right" ${i === q.columns.length - 1 ? 'disabled' : ''}>›</button><button data-remove aria-label="Remove ${esc(fieldText(c))}">×</button></div></div>
       <div class="grid-cell" data-row="field"><input data-prop="field" value="${esc(fieldText(c))}" aria-label="Field" autocomplete="off" spellcheck="false"></div>
       <div class="grid-cell" data-row="table"><span class="table-value">${esc(c.expression != null ? '' : c.table)}</span></div>
       <div class="grid-cell" data-row="alias"><input data-prop="alias" value="${esc(c.alias)}" aria-label="Alias of ${esc(fieldText(c))}" placeholder="Optional name" autocomplete="off" ${all ? 'disabled' : ''}></div>
@@ -804,9 +804,32 @@ $('canvasViewport').addEventListener('drop', e => {
   const data = e.dataTransfer.getData('application/x-qs-field'), row = e.target.closest('.table-field');
   if (data && row) { const from = JSON.parse(data); if (from.column !== '*' && row.dataset.field !== '*') addJoin(from, {source: row.closest('[data-alias]').dataset.alias, column: row.dataset.field}); }
 });
-$('designGrid').addEventListener('dragover', e => { if ([...e.dataTransfer.types].some(t => t === 'application/x-qs-field' || t === 'application/x-qs-fields')) e.preventDefault(); });
-$('designGrid').addEventListener('drop', e => {
+// A column is moved by dragging its header onto another column; it takes that column's place, as in Access.
+$('designGrid').addEventListener('dragstart', e => {
+  const head = e.target.closest('.grid-cell.head[draggable]'); if (!head) return;
+  e.dataTransfer.setData('application/x-qs-column', head.closest('[data-column]').dataset.column);
+  e.dataTransfer.effectAllowed = 'move';
+});
+const GRID_DROPS = ['application/x-qs-field', 'application/x-qs-fields', 'application/x-qs-column'];
+/** Marks where a dragged column would go. */
+function dropTarget(target) { document.querySelectorAll('.grid-column.drop-target').forEach(el => el.classList.remove('drop-target')); target?.classList.add('drop-target'); }
+$('designGrid').addEventListener('dragover', e => {
+  const types = [...e.dataTransfer.types]; if (!types.some(t => GRID_DROPS.includes(t))) return;
   e.preventDefault();
+  dropTarget(types.includes('application/x-qs-column') ? e.target.closest('.grid-column') : null);
+});
+$('designGrid').addEventListener('dragleave', e => { if (!$('designGrid').contains(e.relatedTarget)) dropTarget(null); });
+function moveColumn(id, target) {
+  const from = q.columns.findIndex(c => c.id === id); if (from < 0) return;
+  const to = target?.dataset.column ? q.columns.findIndex(c => c.id === target.dataset.column) : q.columns.length - 1;
+  if (to < 0 || to === from) return;
+  q.columns.splice(to, 0, ...q.columns.splice(from, 1));
+  changed();
+}
+$('designGrid').addEventListener('drop', e => {
+  e.preventDefault(); dropTarget(null);
+  const moved = e.dataTransfer.getData('application/x-qs-column');
+  if (moved) { moveColumn(moved, e.target.closest('.grid-column')); return; }
   const one = e.dataTransfer.getData('application/x-qs-field'), several = e.dataTransfer.getData('application/x-qs-fields');
   if (one) { const f = JSON.parse(one); addColumn(f.source, f.column); }
   else if (several) { const f = JSON.parse(several); addColumns(f.source, f.columns); }
