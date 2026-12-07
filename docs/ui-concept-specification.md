@@ -162,6 +162,7 @@ The panel below the grid has the prototype's two tabs, *SQL* and *Results*; unli
 - Shows the complete SQL for the connected database, the SQL Query Studio hands on, with line numbers and syntax colouring, updated as the design changes. It is written from Calcite's plan, so it may differ in form from the design while meaning the same (for example Unique Values written as `GROUP BY`, or a saved query used as a source written out in full).
 - The user can edit it. Clicking the SQL opens the editor on the standard SQL the design is saved as (decided 2026-11-29). Leaving the editor or pressing Ctrl+Enter applies the edit: the canvas and grid are rebuilt from the SQL.
 - Typing fills the design as well. After a short pause, SQL the designer can show rebuilds the canvas and grid while the editor keeps the focus; SQL it cannot read yet is reported above the editor and the design is left as it was. SQL it cannot show becomes SQL only when applied, never while typing. An empty query's SQL tab says that SQL can be typed there.
+- A bare `*` in the SQL comes into the grid as a `Table.*` column for each source, in the order the sources are named, where the `*` stands (decided 2026-12-07). Output All Fields is written the same way, so a saved query with it set reopens with those columns in the grid; the query is the same.
 - SQL the designer cannot show (a UNION, a non-equality join, a subquery in FROM it cannot place) switches the query to SQL-only. The canvas and grid are replaced by a notice in Access's words, for example "Query Studio can't represent the join expression … in Design view". The query still runs and saves.
 - Actions: *Copy SQL* and *Export* (downloads a `.sql` file).
 
@@ -314,6 +315,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - S4. *Copy SQL* puts the complete SQL on the clipboard.
 - S5. *Export* downloads the SQL as a `.sql` file.
 - S6. Typed SQL fills the canvas and grid without Ctrl+Enter, and the editor keeps the focus; unfinished SQL leaves the design and says what is wrong; SQL the designer cannot show becomes SQL only only when applied.
+- S7. `SELECT *` comes into the grid as the table's `Table.*` column.
 - R1. *Run query* shows a results table with a row-number column and numbers right-aligned, and the status line gives the row count.
 - R2. More than 100 rows shows `100+` and says the preview holds the first 100.
 - R3. Parameters are asked for on Run; a wrong value is refused with the parameter named; values are offered again in the same session.
