@@ -105,7 +105,6 @@ public final class SqlToDesign {
         private final List<String> values = new ArrayList<>();
         private final Map<Integer, TreeMap<Integer, String>> cells = new HashMap<>();
         private boolean totals;
-        private boolean outputAllFields;
         private int expressionNames;
 
         DesignView build(SqlNode node) {
@@ -176,7 +175,7 @@ public final class SqlToDesign {
                 }
                 withCriteria.add(columns.get(i).criteria(cellsInOrder));
             }
-            return new DesignView(sources, joins, withCriteria, totals, select.isDistinct(), topValues, outputAllFields);
+            return new DesignView(sources, joins, withCriteria, totals, select.isDistinct(), topValues, false);
         }
 
         // ---------------------------------------------------------------- FROM
@@ -224,8 +223,12 @@ public final class SqlToDesign {
 
         private void selectItem(SqlNode item) {
             if (item instanceof SqlIdentifier star && star.isStar() && star.names.size() == 1) {
-                // A bare * is Access's Output All Fields; Table.* is a grid column.
-                outputAllFields = true;
+                // A bare * is every field of every source, in FROM order: a Table.* column for each.
+                for (Source source : sources) {
+                    columns.add(GridColumn.allFields(source.alias()));
+                    values.add(text(SqlIdentifier.star(List.of(source.alias(), ""), SqlParserPos.ZERO,
+                            List.of(SqlParserPos.ZERO, SqlParserPos.ZERO))));
+                }
                 return;
             }
             SqlNode expression = item;
