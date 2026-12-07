@@ -13,6 +13,11 @@
   <name>Query Studio :: Server</name>
   <description>Quarkus REST API: connections, catalog, design and SQL mapping, runs, sign-in, saved queries, audit.</description>
 
+  <properties>
+    <!-- Lets -DskipTests skip the page's unit tests (exec-maven-plugin below) as well as the Java tests. -->
+    <skipTests>false</skipTests>
+  </properties>
+
   <dependencyManagement>
     <dependencies>
       <dependency>
@@ -127,6 +132,30 @@
               <goal>generate-code</goal>
               <goal>generate-code-tests</goal>
             </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <plugin>
+        <!-- The designer page's script modules have unit tests run by Node's built-in test runner (Node 22 or later). -->
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.6.2</version>
+        <executions>
+          <execution>
+            <id>page-unit-tests</id>
+            <phase>test</phase>
+            <goals>
+              <goal>exec</goal>
+            </goals>
+            <configuration>
+              <skip>${skipTests}</skip>
+              <executable>node</executable>
+              <workingDirectory>${project.basedir}</workingDirectory>
+              <arguments>
+                <argument>--test</argument>
+                <argument>src/test/js/**/*.test.js</argument>
+              </arguments>
+            </configuration>
           </execution>
         </executions>
       </plugin>
