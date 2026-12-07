@@ -1,10 +1,10 @@
 // Query Studio designer. The server owns the catalog, the design-to-SQL mapping, validation and
 // running; this page only edits a design and shows what the server answers. No framework, no build.
-import {esc, NUMERIC, badge, colorSql, driftMessage} from './text.js';
+import {esc, colorSql, driftMessage} from './text.js';
 import * as Design from './design.js';
 import {createServer, messageOf} from './api.js';
+import {ico, connectionsHtml, catalogHtml, savedQueriesHtml, cardsHtml, gridHtml, resultsHtml, picksHtml} from './view.js';
 const $ = id => document.getElementById(id);
-const ico = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
 const uuid = () => globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
 
 let connections = [], conn = null, catalog = {tables: []}, saved = [];
@@ -26,8 +26,7 @@ async function bootstrap() {
   if (last && connections.some(c => c.id === last)) await useConnection(last, false); else showStart();
 }
 function showStart() {
-  $('connectionList').innerHTML = connections.map(c => `<button class="connection" data-connection="${esc(c.id)}">${ico('database')}<span><strong>${esc(c.name)}</strong><small>${esc(c.dialect)}</small></span></button>`).join('')
-    || '<p>You may not use any connection yet. Ask an administrator for access.</p>';
+  $('connectionList').innerHTML = connectionsHtml(connections);
   $('startCard').hidden = false;
 }
 async function useConnection(id, addTables = true) {
@@ -54,22 +53,14 @@ async function loadSaved() {
   renderSidebar();
 }
 function catalogTable(source) { return catalog.tables.find(t => Design.sameName(t.qualifiedName, source.table)) || null; }
-/** The schema as a muted prefix, then the name; the list is searched on the same text. */
-function tableLabel(t) { return (t.qualifiedName.length > 1 ? `<span class="schema">${esc(t.qualifiedName.slice(0, -1).join('.'))}.</span>` : '') + esc(t.name); }
-function tableMatches(t, search) { return t.qualifiedName.join('.').toLowerCase().includes(search); }
-function schemaAttribute(t, attribute) { return t.qualifiedName.length > 1 ? ` ${attribute}="${esc(t.qualifiedName.slice(0, -1).join('.'))}"` : ''; }
 
 // ---- Sidebar ----
-function onCanvas(t) { return Design.onCanvas(q, t); }
 function renderSidebar() {
   const search = $('tableSearch').value.toLowerCase();
   $('tableCount').textContent = catalog.tables.length;
-  $('catalog').innerHTML = catalog.tables.filter(t => tableMatches(t, search)).map(t =>
-    `<button class="catalog-table ${onCanvas(t) ? 'added' : ''}" data-table="${esc(t.name)}"${schemaAttribute(t, 'data-schema')} draggable="true" title="Add ${esc(t.qualifiedName.join('.'))} to the canvas">${ico('table')}<span>${tableLabel(t)}</span>${t.type === 'VIEW' ? '<small>view</small>' : '<small></small>'}<span class="plus">${onCanvas(t) ? '✓' : '+'}</span></button>`).join('')
-    || '<p class="sidebar-empty">No tables found</p>';
+  $('catalog').innerHTML = catalogHtml(catalog.tables, q, search);
   $('queryCount').textContent = saved.length;
-  $('savedQueries').innerHTML = saved.map(s => `<div class="saved-query ${s.id === q.id ? 'active' : ''}" data-query="${esc(s.id)}" title="${esc(s.description || '')}"><button class="open-query">${ico('query')}<span>${esc(s.name)}</span></button><button class="icon-button add-source" title="Add ${esc(s.name)} to the canvas as a source" aria-label="Add ${esc(s.name)} as a source">${ico('plus')}</button></div>`).join('')
-    || '<div class="sidebar-empty">Saved queries appear here.</div>';
+  $('savedQueries').innerHTML = savedQueriesHtml(saved, q.id);
 }
 
 // ---- The open query ----
@@ -187,18 +178,9 @@ function removeSource(alias) {
   if (picked?.source === alias) picked = null;
   selectedJoin = null; changed();
 }
-const COLORS = ['violet', 'blue', 'teal', 'amber'];
 function renderCards() {
   $('canvasHint').hidden = q.sources.length > 0;
-  $('cards').innerHTML = q.sources.map((s, i) => {
-    const used = new Set(q.columns.filter(c => c.table === s.alias).map(c => c.field));
-    const rows = [{name: '*', type: null}, ...s.fields].map(f => {
-      const title = f.name === '*' ? 'All fields' : `${f.type}${f.nullable === false ? ' · required' : ''}`;
-      const on = isPicked(s.alias, f.name);
-      return `<div class="table-field ${used.has(f.name) ? 'selected' : ''} ${on ? 'picked' : ''} ${joinStart?.source === s.alias && joinStart.column === f.name ? 'join-source' : ''}" draggable="true" tabindex="0" role="button" aria-pressed="${on}" data-field="${esc(f.name)}" title="${esc(title)}" aria-label="${esc(s.alias + '.' + f.name)}"><span class="field-key">${s.pk.includes(f.name) ? ico('key') : '·'}</span><span>${esc(f.name)}</span>${f.type ? `<span class="datatype">${esc(badge(f.type))}</span>` : ''}${used.has(f.name) ? '<span class="selected-dot"></span>' : ''}</div>`;
-    }).join('');
-    return `<article class="table-card" data-alias="${esc(s.alias)}" style="left: ${s.x}px; top: ${s.y}px;"><div class="table-head ${s.kind === 'query' ? 'amber' : COLORS[i % 4]}" tabindex="0" role="button" title="Drag to move; arrow keys move it 10 px" aria-label="Move ${esc(s.alias)}">${ico(s.kind === 'query' ? 'query' : 'table')}<strong>${esc(s.alias)}</strong>${s.kind === 'view' ? '<small class="kind">view</small>' : ''}<button class="icon-button remove-table" title="Remove ${esc(s.alias)} with its grid columns and joins" aria-label="Remove ${esc(s.alias)}">${ico('close')}</button></div>${rows}</article>`;
-  }).join('');
+  $('cards').innerHTML = cardsHtml(q, {picked, joinStart});
   markDrift(); updateCanvasSize(); drawJoins(); mark();
 }
 function cardFor(alias) { return [...$('cards').children].find(el => el.dataset.alias === alias); }
@@ -281,24 +263,9 @@ function addColumns(alias, fields) {
   requestAnimationFrame(() => { $('gridScroll').scrollLeft = $('gridScroll').scrollWidth; });
 }
 function renderGrid() {
-  const labels = Design.rowLabels(q);
-  $('designGrid').style.gridTemplateColumns = `102px repeat(${q.columns.length + 1}, var(--column-width)) 106px`;
-  const select = (row, c, options, disabled) => `<select data-prop="${row}" aria-label="${esc(Design.fieldText(c))} ${row}" ${disabled ? 'disabled' : ''}>${options.map(([v, l]) => `<option value="${v}" ${(c[row] || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
-  const columns = q.columns.map((c, i) => {
-    const all = c.field === '*', totals = Design.totalsFor(q, c);
-    return `<div class="grid-column ${selectedColumn === c.id ? 'selected' : ''}" data-column="${esc(c.id)}">
-      <div class="grid-cell head" data-row="head" draggable="true" title="Drag to move the column"><span class="column-name" tabindex="0" title="Select the column; Delete removes it">${esc(c.alias || Design.fieldText(c))}</span><div class="column-controls"><button data-move="-1" aria-label="Move ${esc(Design.fieldText(c))} left" ${i === 0 ? 'disabled' : ''}>‹</button><button data-move="1" aria-label="Move ${esc(Design.fieldText(c))} right" ${i === q.columns.length - 1 ? 'disabled' : ''}>›</button><button data-remove aria-label="Remove ${esc(Design.fieldText(c))}">×</button></div></div>
-      <div class="grid-cell" data-row="field"><input data-prop="field" value="${esc(Design.fieldText(c))}" aria-label="Field" autocomplete="off" spellcheck="false"></div>
-      <div class="grid-cell" data-row="table"><span class="table-value">${esc(c.expression != null ? '' : c.table)}</span></div>
-      <div class="grid-cell" data-row="alias"><input data-prop="alias" value="${esc(c.alias)}" aria-label="Alias of ${esc(Design.fieldText(c))}" placeholder="Optional name" autocomplete="off" ${all ? 'disabled' : ''}></div>
-      ${q.totals ? `<div class="grid-cell" data-row="total">${select('total', c, totals, all)}</div>` : ''}
-      <div class="grid-cell" data-row="sort">${select('sort', c, [['', 'Not sorted'], ['ASC', 'Ascending'], ['DESC', 'Descending']], all)}</div>
-      <div class="grid-cell" data-row="show"><input type="checkbox" data-prop="show" aria-label="Show ${esc(Design.fieldText(c))}" ${c.show ? 'checked' : ''}></div>
-      ${q.criteria.map((row, r) => `<div class="grid-cell criteria-cell" data-row="c${r}"><input data-criteria="${r}" value="${esc(row[c.id] || '')}" aria-label="${r === 0 ? 'Criteria' : 'or'} for ${esc(Design.fieldText(c))}" placeholder="${all ? 'Add the field separately' : r === 0 ? 'Add a condition…' : 'Or condition…'}" autocomplete="off" spellcheck="false" ${all ? 'disabled' : ''}></div>`).join('')}
-    </div>`;
-  }).join('');
-  const blankColumn = `<div class="grid-column blank"><div class="grid-cell head" data-row="head"></div><div class="grid-cell" data-row="field"><input data-blank aria-label="New field or expression" placeholder="Field or expression" autocomplete="off" spellcheck="false"></div>${labels.slice(3).map(() => '<div class="grid-cell"></div>').join('')}</div>`;
-  $('designGrid').innerHTML = `<div class="grid-labels">${labels.map(l => `<div class="grid-label">${l}</div>`).join('')}</div>${columns}${blankColumn}<div class="grid-add"><button id="addFieldButton" title="Pick a source and field">+ Add field</button></div>`;
+  const {html, template} = gridHtml(q, selectedColumn);
+  $('designGrid').style.gridTemplateColumns = template;
+  $('designGrid').innerHTML = html;
   markDrift(); mark();
 }
 function showAddField() {
@@ -452,11 +419,8 @@ async function execute(sql, values) {
   running = null; $('runLabel').textContent = 'Run query';
   if (!r.ok) { showRunError(messageOf(r)); return; }
   result = r.data;
-  const numeric = result.columns.map(c => NUMERIC.has(c.type));
   $('resultCount').textContent = result.rows.length + (result.truncated ? '+' : '');
-  $('resultsView').innerHTML = result.rows.length
-    ? `<table class="result-table"><thead><tr><th class="row-index" scope="col">#</th>${result.columns.map((c, i) => `<th class="${numeric[i] ? 'num' : ''}" scope="col" data-name="${esc(c.name)}">${esc(c.name)}<span class="col-resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the column ${esc(c.name)}" aria-valuemin="40" aria-valuemax="2000"></span></th>`).join('')}</tr></thead><tbody>${result.rows.map((row, n) => `<tr><td class="row-index">${n + 1}</td>${row.map((v, i) => `<td class="${numeric[i] ? 'num' : ''}">${v == null ? '<span class="null-value">NULL</span>' : esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
-    : `<div class="empty-state">${ico('search')}<strong>No matching rows</strong><span>Try changing the criteria or a join.</span></div>`;
+  $('resultsView').innerHTML = resultsHtml(result);
   keepColumnWidths();
   $('queryStatus').innerHTML = ico('check') + ` ${result.rows.length}${result.truncated ? '+' : ''} row${result.rows.length === 1 ? '' : 's'} · ${result.durationMs} ms`;
   $('resultLimit').textContent = result.truncated ? 'Showing the first 100 rows; there are more.' : 'Preview limit: 100 rows';
@@ -586,11 +550,7 @@ function showAddTables() { $('pickSearch').value = ''; renderPicks(); if (!$('ad
 function renderPicks() {
   document.querySelectorAll('[data-pick-tab]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.pickTab === pickTab)));
   const search = $('pickSearch').value.toLowerCase();
-  const tables = pickTab === 'queries' ? [] : catalog.tables.filter(t => tableMatches(t, search));
-  const queries = pickTab === 'tables' ? [] : saved.filter(s => s.name.toLowerCase().includes(search) && s.id !== q.id);
-  $('pickList').innerHTML = tables.map(t => `<label class="pick">${ico('table')}<input type="checkbox" data-pick="${esc(t.name)}"${schemaAttribute(t, 'data-pick-schema')}><span>${tableLabel(t)}</span><small>${t.type === 'VIEW' ? 'view' : ''}</small></label>`).join('')
-    + queries.map(s => `<label class="pick">${ico('query')}<input type="checkbox" data-pick-query="${esc(s.id)}"><span>${esc(s.name)}</span><small>query</small></label>`).join('')
-    || '<p>Nothing to add here.</p>';
+  $('pickList').innerHTML = picksHtml(catalog.tables, saved, q.id, pickTab, search);
 }
 async function addPicked() {
   const picks = [...$('pickList').querySelectorAll('input:checked')];
