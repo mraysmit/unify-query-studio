@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-/** UI concept specification, "Relationships canvas" and the Add Tables pane (checklist V1–V14). */
+/** UI concept specification, "Relationships canvas" and the Add Tables pane (checklist V1–V15). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -262,5 +262,16 @@ class CanvasTest extends BrowserTest {
         field("Customers", "name").click();
         assertThat(picked("Customers")).hasCount(1);
         assertThat(field("Customers", "name")).hasClass(Pattern.compile("picked"));
+    }
+
+    @Test
+    void v15_pointingAtACardShowsTheArrowOverItsFields_andTheGrabHandOverItsHeader() {
+        emptyDesign();
+        addTable("Customers");
+        String cursor = "el => getComputedStyle(el).cursor";
+        org.assertj.core.api.Assertions.assertThat((String) field("Customers", "*").evaluate(cursor)).isEqualTo("default");
+        org.assertj.core.api.Assertions.assertThat((String) field("Customers", "name").evaluate(cursor)).isEqualTo("default");
+        org.assertj.core.api.Assertions.assertThat((String) card("Customers").evaluate(cursor)).isEqualTo("default");
+        org.assertj.core.api.Assertions.assertThat((String) card("Customers").locator(".table-head").evaluate(cursor)).isEqualTo("grab");
     }
 }
