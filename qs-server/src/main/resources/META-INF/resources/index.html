@@ -887,6 +887,29 @@ function addTyped(input) {
   changed();
   requestAnimationFrame(() => document.querySelector('.grid-column.blank input')?.focus());
 }
+/**
+ * Access's Zoom box (Shift+F2): the cell's text in a large box for long expressions. OK puts it back as
+ * if typed, so the cell updates the design as usual; Cancel leaves the cell. Either way the cell has focus again.
+ */
+function zoomable(el) { return !!el.matches?.('#designGrid input:not([type=checkbox]):not(:disabled)'); }
+function zoom(input) {
+  const column = input.closest('[data-column]')?.dataset.column, row = input.closest('[data-row]').dataset.row;
+  const cell = () => column ? document.querySelector(`.grid-column[data-column="${CSS.escape(column)}"] [data-row="${row}"] input`) : document.querySelector('.grid-column.blank input');
+  dialog('Zoom', `<label class="prop">${esc(input.getAttribute('aria-label'))}<textarea id="zoomText" rows="6" spellcheck="false"></textarea></label>`,
+    '<button class="btn" data-close>Cancel</button><button class="btn primary" id="zoomOk">OK</button>');
+  $('zoomText').value = input.value; $('zoomText').focus();
+  $('dialog').addEventListener('close', () => cell()?.focus(), {once: true});
+  const ok = () => {
+    const text = $('zoomText').value.replace(/\s*\n\s*/g, ' '); // a cell holds one line
+    closeDialog();
+    const el = cell(); if (!el || el.value === text) return;
+    el.value = text;
+    el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true}));
+    cell()?.focus();
+  };
+  $('zoomOk').onclick = ok;
+  $('zoomText').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
+}
 $('insertRow').onclick = () => { q.criteria.splice(criteriaRow, 0, {}); changed(); };
 $('deleteRow').onclick = () => { if (q.criteria.length > 2) q.criteria.splice(criteriaRow, 1); else q.criteria[criteriaRow] = {}; criteriaRow = Math.min(criteriaRow, q.criteria.length - 1); changed(); };
 $('toggleTotals').onclick = () => { q.totals = !q.totals; if (q.totals) q.columns.forEach(c => { c.total = 'GROUP_BY'; }); changed(); };
@@ -928,6 +951,7 @@ document.addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !modal) { e.preventDefault(); run(); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !modal) { e.preventDefault(); save(); }
   else if (e.key === 'F4') { e.preventDefault(); toggleSheet(); }
+  else if (e.key === 'F2' && e.shiftKey && !modal && zoomable(e.target)) { e.preventDefault(); zoom(e.target); }
   else if (e.key === 'Escape' && joinStart) { joinStart = null; $('cancelJoin').hidden = true; renderCards(); }
   else if (e.key === 'Escape' && picked && !modal) pick(null, []);
   else if (e.key === 'Delete' && !typing && !modal) {
