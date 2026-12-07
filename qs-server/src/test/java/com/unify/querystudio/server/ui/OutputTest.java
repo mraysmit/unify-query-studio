@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** UI concept specification, "Output panel" (checklist S1–S6, R1–R7). */
+/** UI concept specification, "Output panel" (checklist S1–S7, R1–R7). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -96,6 +96,15 @@ class OutputTest extends BrowserTest {
         assertThat(page.locator("#sqlOnlyNotice")).isHidden();
         editor.press("Control+Enter");
         assertThat(page.locator("#sqlOnlyNotice")).isVisible();
+    }
+
+    @Test
+    void s7_selectStarBecomesTheTablesStarColumn() {
+        emptyDesign();
+        typeSql("SELECT * FROM " + table("Customers"));
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(1);
+        assertThat(cell(0, "field").locator("input")).hasValue("Customers.*");
+        assertThat(cell(0, "table")).hasText("Customers");
     }
 
     @Test
