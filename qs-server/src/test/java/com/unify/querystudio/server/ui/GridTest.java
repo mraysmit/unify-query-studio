@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-/** UI concept specification, "Query design grid" and "Query properties and parameters" (checklist G1–G17). */
+/** UI concept specification, "Query design grid" and "Query properties and parameters" (checklist G1–G18). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -262,5 +262,31 @@ class GridTest extends BrowserTest {
         cell(2, "head").dragTo(cell(0, "head"));
         assertThat(cell(0, "field").locator("input")).hasValue("name");
         assertThat(cell(1, "field").locator("input")).hasValue("city");
+    }
+
+    @Test
+    void g18_shiftF2OpensTheZoomBox_okPutsTheTextInTheCell_cancelLeavesIt() {
+        emptyDesign();
+        addTable("Orders");
+        addField("Orders", "total");
+        Locator criteria = cell(0, "c0").locator("input");
+        criteria.fill(">= 100");
+        criteria.press("Shift+F2");
+        assertThat(page.locator("#dialogTitle")).hasText("Zoom");
+        Locator zoom = page.locator("#zoomText");
+        assertThat(zoom).hasValue(">= 100");
+        assertThat(zoom).isFocused();
+        zoom.fill(">= 250");
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("OK")).click();
+        assertThat(page.locator("#dialog")).isHidden();
+        assertThat(criteria).hasValue(">= 250");
+        assertThat(criteria).isFocused();
+        assertThat(sql()).containsText(">= 250");
+        criteria.press("Shift+F2");
+        zoom.fill("< 5");
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#dialog")).isHidden();
+        assertThat(criteria).hasValue(">= 250");
+        assertThat(criteria).isFocused();
     }
 }
