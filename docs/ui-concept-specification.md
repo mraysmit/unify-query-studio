@@ -168,6 +168,7 @@ The panel below the grid has the prototype's two tabs, *SQL* and *Results*; unli
 
 - *Run query* (or Ctrl+Enter outside the SQL editor) runs the query on the database and switches to this tab, as Access switches to Datasheet view.
 - A results table shows a row number column, the output columns with their names, numbers right-aligned, and `NULL` in grey italics for missing values. Results are read-only.
+- Each column is resized at its header's right edge, by dragging or with the arrow keys on the edge (10 px a step); text too long for the column ends in an ellipsis. Widths are kept by column name until the page is reloaded, so running again keeps them.
 - The preview holds the first 100 rows; when there are more, the tab count reads `100+` and the footer says so.
 - While a query runs, *Run query* becomes *Cancel*.
 - An error replaces the table with the database's or Query Studio's message, and the grid cells at fault are marked.
@@ -317,6 +318,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - R4. A design error is shown in place of results.
 - R5. Any change to the design clears the results and says the query changed.
 - R6. Ctrl+Enter runs the query.
+- R7. A results column is resized at its header's edge, by dragging or with the arrow keys, and keeps its width when the query runs again.
 
 **Saving and opening queries** (`SavingTest`)
 
