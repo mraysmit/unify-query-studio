@@ -55,7 +55,7 @@ The canvas shows each source as a card with its field list, and each join as a l
 - A card has a coloured header with the source's name (or its alias, such as `Customers_1`) and a × that removes the source along with its grid columns and joins.
 - The field list starts with `*` (all fields), then one row per field: a key icon on primary-key fields, the name, and a type badge (`123`, `abc`, `date`, `time`, `bool`, `bin`). Hovering shows the database's declared type and whether the field is required.
 - Fields already in the grid show a small dot.
-- Cards are moved by dragging the header, or with the arrow keys when the header has focus (10 px a step). *Arrange* lays cards out in rows of three.
+- Cards are moved by dragging the header, or with the arrow keys when the header has focus (10 px a step). The pointer is a grab hand over the header and the normal arrow over the fields. *Arrange* lays cards out in rows of three.
 - The canvas scrolls when cards extend beyond it. Card positions are saved with the query but never change its meaning.
 
 **Adding fields to the grid**
@@ -285,6 +285,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V12. Shift-clicking a field and then a field of another source joins them.
 - V13. A saved query that asks for parameters is added as a source; Run asks for its parameters.
 - V14. Double-clicking a card's header selects all its fields, and dragging the selection onto the grid adds them all; Enter on the header and Enter on a selected field do the same.
+- V15. Pointing at a card shows the normal arrow over its fields and a grab hand over its header, which moves the card.
 
 **Query design grid and properties** (`GridTest`)
 
