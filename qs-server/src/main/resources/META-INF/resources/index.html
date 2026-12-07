@@ -252,7 +252,7 @@ async function compile() {
   if (q.sqlOnly) { compiled = null; diagnostics = []; showSql(q.sqlOnly.sql); mark(); return; }
   if (!q.columns.length && !q.outputAllFields) {
     compiled = null; diagnostics = [];
-    showSql(q.sources.length ? '-- Add fields to the grid: double-click a field on a card.' : '-- Add a table to begin your query.');
+    showSql(q.sources.length ? '-- Add fields to the grid: double-click a field on a card.' : '-- Add a table to begin your query, or click here and type SQL.');
     mark(); return;
   }
   const r = await api('POST', connectionPath('design:compile'), designJson());
@@ -529,6 +529,7 @@ function closeSqlEditor() { editingSql = false; $('sqlEditor').hidden = true; $(
 async function applySql() {
   const sql = $('sqlEditor').value;
   if (applyingSql) return;
+  clearTimeout(liveTimer); liveSeq++; // an explicit apply supersedes the one pending from typing
   if (sql === $('sqlEditor').dataset.original) { closeSqlEditor(); return; }
   applyingSql = true;
   try {
@@ -540,6 +541,29 @@ async function applySql() {
     if (r.data.representable) await fromDesign(r.data.design); else { q.sqlOnly = {sql, reason: r.data.reason}; }
     changed();
   } finally { applyingSql = false; }
+}
+/**
+ * Typing in the SQL editor fills the design: after a pause, SQL the designer can show rebuilds the canvas
+ * and grid while the editor keeps the focus; SQL it cannot read is reported and the design is left as it
+ * was. SQL it cannot show becomes SQL only when applied (Ctrl+Enter or leaving the editor), not while typing.
+ */
+let liveTimer = null, liveSeq = 0;
+async function liveSql() {
+  const sql = $('sqlEditor').value, seq = ++liveSeq;
+  if (!editingSql || applyingSql || !sql.trim()) return;
+  const r = await api('POST', connectionPath('sql:parse'), {sql});
+  const current = () => seq === liveSeq && editingSql && !applyingSql && $('sqlEditor').value === sql;
+  if (!current()) return;
+  if (r.ok && r.data.representable) {
+    await serial(() => fromDesign(r.data.design));
+    if (!current()) return;
+    $('sqlEditor').dataset.original = sql;
+    changed();
+  } else {
+    diagnostics = r.ok ? [{element: 'sql', message: `${r.data.reason} Press Ctrl+Enter to keep the query as SQL only.`}]
+      : (r.data?.diagnostics || [{element: 'sql', message: messageOf(r)}]);
+    mark();
+  }
 }
 /** Replaces the canvas and grid with a design from the server; cards keep their places where they can. */
 async function fromDesign(design) {
@@ -1022,6 +1046,7 @@ $('sqlEditor').addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); applySql(); }
   if (e.key === 'Escape') { e.preventDefault(); closeSqlEditor(); }
 });
+$('sqlEditor').addEventListener('input', () => { clearTimeout(liveTimer); liveTimer = setTimeout(liveSql, 400); });
 $('sqlEditor').addEventListener('blur', () => { if (editingSql) applySql(); });
 $('copySql').onclick = copySql; $('exportSql').onclick = exportSql;
 $('helpButton').onclick = help; $('canvasHelp').onclick = help;
