@@ -4,6 +4,7 @@ import io.smallrye.config.ConfigMapping;
 import io.smallrye.config.WithDefault;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -23,6 +24,9 @@ public interface QueryStudioConfig {
 
     /** The pool of connections kept for each target database. */
     Pool pool();
+
+    /** Settings that apply in dev mode only. */
+    Dev dev();
 
     interface Connection {
         /** Name shown to users. */
@@ -58,5 +62,24 @@ public interface QueryStudioConfig {
         /** How long a statement may run before it is stopped. */
         @WithDefault("PT30S")
         Duration timeout();
+    }
+
+    interface Dev {
+        /** Dev mode's sign-in ({@code DevSignIn}): every request signed in as one user, without the login page. */
+        SignIn signIn();
+
+        interface SignIn {
+            /** Off: dev mode uses the identity provider's sign-in, as production does. */
+            @WithDefault("true")
+            boolean enabled();
+
+            /** The user every request is signed in as. */
+            @WithDefault("dev")
+            String user();
+
+            /** That user's groups, as {@code use-roles} and {@code run-roles} name them. */
+            @WithDefault("user")
+            List<String> roles();
+        }
     }
 }
