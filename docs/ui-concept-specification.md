@@ -336,5 +336,6 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 **Layout** (`LayoutTest`)
 
 - L1. A bar beneath each of the canvas, the grid and the output panel resizes it, by dragging or with the arrow keys; the sizes are kept for the next visit.
+- L2. The grid's columns sit side by side, none overlapping the next, in a normal window (1440 px) and a wide one (1920 px).
 
 **Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
