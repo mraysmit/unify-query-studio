@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-/** UI concept specification, "Relationships canvas" and the Add Tables pane (checklist V1–V13). */
+/** UI concept specification, "Relationships canvas" and the Add Tables pane (checklist V1–V14). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -227,5 +227,40 @@ class CanvasTest extends BrowserTest {
         assertThat(field("Customers", "name")).hasClass(Pattern.compile("join-source"));
         field("Products", "name").click(new Locator.ClickOptions().setModifiers(java.util.List.of(com.microsoft.playwright.options.KeyboardModifier.SHIFT)));
         assertThat(joins()).hasCount(1);
+    }
+
+    Locator picked(String alias) {
+        return card(alias).locator(".table-field.picked");
+    }
+
+    @Test
+    void v14_doubleClickingACardHeaderSelectsAllItsFields_andDraggingThemAddsThemAll() {
+        emptyDesign();
+        addTable("Customers");
+        card("Customers").locator(".table-head strong").dblclick();
+        assertThat(picked("Customers")).hasCount(5);
+        assertThat(field("Customers", "*")).not().hasClass(Pattern.compile("picked"));
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(0);
+        field("Customers", "city").dragTo(page.locator(".grid-column.blank"));
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(5);
+        assertThat(cell(0, "field").locator("input")).hasValue("customer_id");
+        assertThat(cell(4, "field").locator("input")).hasValue("country");
+        // Every field in table order: Calcite's plan writes it as SELECT *.
+        assertThat(sql()).containsText("FROM " + table("Customers"));
+    }
+
+    @Test
+    void v14_enterOnAHeaderSelectsTheFields_enterOnOneAddsThemAll_andClickingAFieldSelectsOnlyIt() {
+        emptyDesign();
+        addTable("Customers");
+        card("Customers").locator(".table-head").focus();
+        page.keyboard().press("Enter");
+        assertThat(picked("Customers")).hasCount(5);
+        field("Customers", "email").focus();
+        page.keyboard().press("Enter");
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(5);
+        field("Customers", "name").click();
+        assertThat(picked("Customers")).hasCount(1);
+        assertThat(field("Customers", "name")).hasClass(Pattern.compile("picked"));
     }
 }
