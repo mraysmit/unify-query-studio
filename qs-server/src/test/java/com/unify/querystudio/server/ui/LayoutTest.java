@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-/** UI concept specification, "Layout" (checklist L1). */
+/** UI concept specification, "Layout" (checklist L1–L2). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -45,6 +45,23 @@ class LayoutTest extends BrowserTest {
         double output = height("sqlView");
         drag(bar("sqlView"), 80);
         org.assertj.core.api.Assertions.assertThat(height("sqlView")).isCloseTo(output + 80, within(2.0));
+    }
+
+    @Test
+    void l2_gridColumnsSitSideBySideInANormalAndAWideWindow() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        addField("Customers", "city");
+        for (int width : new int[]{1440, 1920}) {
+            page.setViewportSize(width, 1000);
+            Locator columns = page.locator(".grid-column");
+            for (int i = 0; i + 1 < columns.count(); i++) {
+                BoundingBox column = columns.nth(i).boundingBox(), next = columns.nth(i + 1).boundingBox();
+                org.assertj.core.api.Assertions.assertThat(column.x + column.width)
+                        .as("right edge of column %d at %d px wide", i, width).isLessThanOrEqualTo(next.x + 0.5);
+            }
+        }
     }
 
     /** Drags a bar down (or up, if negative) by this many pixels, with the mouse, once it is scrolled into view. */
