@@ -177,7 +177,7 @@ class DesignResourceTest {
     }
 
     @Test
-    void outputAllFieldsComesAndGoesThroughTheApi() {
+    void outputAllFieldsIsWrittenAsTheSourcesStar_andABareStarComesBackAsThatColumn() {
         alice().body("""
                 {
                   "sources": [{"alias": "Orders", "table": ["Orders"]}],
@@ -186,13 +186,15 @@ class DesignResourceTest {
                   "outputAllFields": true
                 }""").when().post("/api/connections/northstar/design:compile").then().log().ifValidationFails()
                 .statusCode(200)
-                .body("canonicalSql", containsString("SELECT *"))
+                .body("canonicalSql", containsString("SELECT \"Orders\".*"))
                 .body("columns", org.hamcrest.Matchers.hasSize(5));
         alice().body("""
                 {"sql": "SELECT * FROM \\"Orders\\" WHERE \\"Orders\\".\\"total\\" >= 100"}""")
                 .when().post("/api/connections/northstar/sql:parse").then().log().ifValidationFails()
                 .statusCode(200)
-                .body("design.outputAllFields", equalTo(true));
+                .body("design.outputAllFields", equalTo(false))
+                .body("design.columns[0].table", equalTo("Orders"))
+                .body("design.columns[0].field", equalTo("*"));
     }
 
     @Test
