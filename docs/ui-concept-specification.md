@@ -198,7 +198,7 @@ Everything the mouse can do has a keyboard route, using Access's keys where Acce
 | Ctrl+S | Save | Prototype |
 | F4 | Open or close the property sheet | Access |
 | Shift+F2 | Zoom box for the current cell | Access |
-| F6 | Move between the canvas, the grid and the output panel | Access |
+| F6 | Move to the next of the canvas, the grid and the output panel (Shift+F6: the previous); each pane gets back the element that last had focus in it | Access |
 | Spacebar | Toggle Show in the grid | Access |
 | Enter on a field | Add it to the grid | Prototype |
 | Arrow keys on a card header | Move the card 10 px | Prototype |
@@ -323,4 +323,8 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - Q6. The Description property is saved with the query.
 - Q7. Ctrl+S saves a new version of an open query; *History* lists the versions.
 
-**Not yet in the checklist:** F6 between panes, sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
+**Keyboard** (`KeyboardTest`)
+
+- K1. F6 moves the focus from the canvas to the grid to the output panel and round again, Shift+F6 the other way; each pane gets back the element that last had focus in it.
+
+**Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
