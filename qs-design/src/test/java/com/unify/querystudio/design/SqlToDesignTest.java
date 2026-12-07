@@ -270,18 +270,26 @@ class SqlToDesignTest {
     }
 
     @Test
-    void aBareAsteriskIsOutputAllFields_withTheOtherFieldsInTheGrid() {
+    void aBareAsteriskIsATableStarColumnForEachSource_inFromOrder_whereItStands() {
         String sql = """
-                SELECT *, "Orders"."total" * 2 AS "doubled"
+                SELECT "Orders"."order_id", *, "Orders"."total" * 2 AS "doubled"
                 FROM "Customers" INNER JOIN "Orders" ON "Customers"."customer_id" = "Orders"."customer_id"
                 WHERE "Orders"."total" >= 100""";
         DesignView d = design(sql);
-        assertThat(d.outputAllFields()).isTrue();
+        assertThat(d.outputAllFields()).isFalse();
         assertThat(d.columns()).containsExactly(
+                field("Orders", "order_id"),
+                GridColumn.allFields("Customers"),
+                GridColumn.allFields("Orders"),
                 GridColumn.expression("\"Orders\".\"total\" * 2").alias("doubled"),
                 field("Orders", "total").show(false).criteria(">= 100"));
         String written = DesignToSql.toSql(d);
         assertThat(DesignToSql.toSql(design(written))).isEqualTo(written);
+    }
+
+    @Test
+    void selectStarFromOneTableIsThatTablesStarColumn() {
+        assertThat(design("SELECT * FROM \"Customers\"").columns()).containsExactly(GridColumn.allFields("Customers"));
     }
 
     @Test
