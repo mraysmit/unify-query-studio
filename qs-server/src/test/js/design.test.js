@@ -1,0 +1,344 @@
+// Unit tests for the query model: every edit the designer makes to a query, without the page or the server.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import * as design from '../../main/resources/META-INF/resources/js/design.js';
+
+const CUSTOMERS = {alias: 'Customers', table: ['Customers'], pk: ['customer_id'],
+  fields: [{name: 'customer_id', type: 'INTEGER'}, {name: 'name', type: 'VARCHAR'}, {name: 'city', type: 'VARCHAR'}]};
+const ORDERS = {alias: 'Orders', table: ['Orders'], pk: ['order_id'],
+  fields: [{name: 'order_id', type: 'INTEGER'}, {name: 'customer_id', type: 'INTEGER'}, {name: 'total', type: 'DECIMAL'}]};
+
+/** A blank query with copies of the given sources. */
+function query(...sources) {
+  const q = design.blank();
+  q.sources = sources.map(s => structuredClone(s));
+  return q;
+}
+const fields = q => q.columns.map(design.fieldText);
+
+// ---- A new query
+
+test('a blank query has no sources, columns or joins, two empty criteria rows and no options set', () => {
+  const q = design.blank();
+  assert.deepEqual([q.sources, q.joins, q.columns, q.criteria], [[], [], [], [{}, {}]]);
+  assert.equal(q.name, 'Untitled query');
+  assert.deepEqual([q.totals, q.uniqueValues, q.topValues, q.outputAllFields, q.sqlOnly], [false, false, null, false, null]);
+});
+
+test('each blank query is a new object', () => {
+  assert.notEqual(design.blank().criteria, design.blank().criteria);
+});
+
+// ---- Columns
+
+test('addColumns adds a shown, unsorted Group By column for each field, each with its own id', () => {
+  const q = query(CUSTOMERS);
+  const added = design.addColumns(q, 'Customers', ['name', 'city']);
+  assert.deepEqual(fields(q), ['name', 'city']);
+  assert.equal(added.length, 2);
+  assert.notEqual(added[0].id, added[1].id);
+  assert.deepEqual({...added[0], id: null}, {id: null, table: 'Customers', field: 'name', expression: null, alias: '', total: 'GROUP_BY', sort: '', show: true});
+});
+
+test('fieldText shows a field by name, all fields as Table.*, and an expression as typed', () => {
+  assert.equal(design.fieldText({table: 'Orders', field: 'total', expression: null}), 'total');
+  assert.equal(design.fieldText({table: 'Orders', field: '*', expression: null}), 'Orders.*');
+  assert.equal(design.fieldText({table: null, field: null, expression: 'a + b'}), 'a + b');
+});
+
+test('removeColumn removes the column and nothing else', () => {
+  const q = query(CUSTOMERS);
+  const [name] = design.addColumns(q, 'Customers', ['name', 'city']);
+  design.removeColumn(q, name.id);
+  assert.deepEqual(fields(q), ['city']);
+});
+
+test('moveColumnBy swaps a column with its neighbour, and does nothing at either end', () => {
+  const q = query(CUSTOMERS);
+  const [a, , c] = design.addColumns(q, 'Customers', ['customer_id', 'name', 'city']);
+  design.moveColumnBy(q, c.id, -1);
+  assert.deepEqual(fields(q), ['customer_id', 'city', 'name']);
+  assert.equal(design.moveColumnBy(q, a.id, -1), false);
+  assert.deepEqual(fields(q), ['customer_id', 'city', 'name']);
+});
+
+test('moveColumn puts a column in the place of the one it is dropped on, either way', () => {
+  const q = query(CUSTOMERS);
+  const [a, b, c] = design.addColumns(q, 'Customers', ['customer_id', 'name', 'city']);
+  assert.equal(design.moveColumn(q, a.id, c.id), true);
+  assert.deepEqual(fields(q), ['name', 'city', 'customer_id']);
+  design.moveColumn(q, a.id, b.id);
+  assert.deepEqual(fields(q), ['customer_id', 'name', 'city']);
+});
+
+test('moveColumn sends a column dropped on no column to the end, and reports when nothing moves', () => {
+  const q = query(CUSTOMERS);
+  const [a, , c] = design.addColumns(q, 'Customers', ['customer_id', 'name', 'city']);
+  design.moveColumn(q, a.id, null);
+  assert.deepEqual(fields(q), ['name', 'city', 'customer_id']);
+  assert.equal(design.moveColumn(q, c.id, c.id), false);
+  assert.equal(design.moveColumn(q, 'unknown', c.id), false);
+});
+
+test('fieldType is the type of a field column, and nothing for an expression', () => {
+  const q = query(ORDERS);
+  const [total] = design.addColumns(q, 'Orders', ['total']);
+  assert.equal(design.fieldType(q, total), 'DECIMAL');
+  assert.equal(design.fieldType(q, {table: null, field: null, expression: '1'}), undefined);
+});
+
+// ---- Reading what is typed into a Field cell, as Access reads it
+
+test('readField reads a field name that one source has as that source\'s field', () => {
+  assert.deepEqual(design.readField(query(CUSTOMERS, ORDERS), 'city'), {alias: null, table: 'Customers', field: 'city', expression: null});
+});
+
+test('readField reads Name: before the field as its alias', () => {
+  assert.deepEqual(design.readField(query(ORDERS), 'Amount: total'), {alias: 'Amount', table: 'Orders', field: 'total', expression: null});
+});
+
+test('readField reads Table.* and Table.field, quoted or not', () => {
+  const q = query(CUSTOMERS, ORDERS);
+  assert.deepEqual(design.readField(q, 'Orders.*'), {alias: null, table: 'Orders', field: '*', expression: null});
+  assert.deepEqual(design.readField(q, 'Orders.customer_id'), {alias: null, table: 'Orders', field: 'customer_id', expression: null});
+  assert.deepEqual(design.readField(q, '"Customers"."customer_id"'), {alias: null, table: 'Customers', field: 'customer_id', expression: null});
+});
+
+test('readField reads a name two sources share as an expression, unless the column already belongs to one of them', () => {
+  const q = query(CUSTOMERS, ORDERS);
+  assert.deepEqual(design.readField(q, 'customer_id'), {alias: null, table: null, field: null, expression: 'customer_id'});
+  assert.deepEqual(design.readField(q, 'customer_id', {table: 'Orders'}),
+    {alias: null, table: 'Orders', field: 'customer_id', expression: null});
+});
+
+test('readField reads anything else as an expression, and a :: cast is not an alias', () => {
+  const q = query(ORDERS);
+  assert.deepEqual(design.readField(q, 'Doubled: total * 2'), {alias: 'Doubled', table: null, field: null, expression: 'total * 2'});
+  assert.deepEqual(design.readField(q, 'total::INTEGER'), {alias: null, table: null, field: null, expression: 'total::INTEGER'});
+  assert.deepEqual(design.readField(q, 'Nowhere.*'), {alias: null, table: null, field: null, expression: 'Nowhere.*'});
+});
+
+test('setField changes a column to what its Field cell now says, keeping its alias unless one is typed', () => {
+  const q = query(CUSTOMERS, ORDERS);
+  const [c] = design.addColumns(q, 'Customers', ['name']);
+  c.alias = 'Who';
+  design.setField(q, c, 'total');
+  assert.deepEqual([c.table, c.field, c.expression, c.alias], ['Orders', 'total', null, 'Who']);
+  design.setField(q, c, 'Twice: total * 2');
+  assert.deepEqual([c.table, c.field, c.expression, c.alias], [null, null, 'total * 2', 'Twice']);
+});
+
+test('setField leaves the column alone when the cell is emptied', () => {
+  const q = query(CUSTOMERS);
+  const [c] = design.addColumns(q, 'Customers', ['name']);
+  design.setField(q, c, '   ');
+  assert.equal(design.fieldText(c), 'name');
+});
+
+test('addTypedColumn adds what is typed into the empty column, and nothing for blank text', () => {
+  const q = query(ORDERS);
+  const c = design.addTypedColumn(q, 'Doubled: total * 2');
+  assert.deepEqual([c.expression, c.alias, c.show, c.total], ['total * 2', 'Doubled', true, 'GROUP_BY']);
+  assert.equal(design.addTypedColumn(q, '  '), null);
+  assert.equal(q.columns.length, 1);
+});
+
+// ---- Totals and Show
+
+test('totalsFor offers Sum, Avg, StDev and Var only for numbers and expressions', () => {
+  const q = query(ORDERS, CUSTOMERS);
+  const [total] = design.addColumns(q, 'Orders', ['total']);
+  const [name] = design.addColumns(q, 'Customers', ['name']);
+  const values = c => design.totalsFor(q, c).map(([v]) => v);
+  assert.deepEqual(values(total), ['GROUP_BY', 'SUM', 'AVG', 'MIN', 'MAX', 'COUNT', 'STDEV', 'VAR', 'EXPRESSION', 'WHERE']);
+  assert.deepEqual(values(name), ['GROUP_BY', 'MIN', 'MAX', 'COUNT', 'EXPRESSION', 'WHERE']);
+  assert.ok(values({table: null, field: null, expression: 'x'}).includes('SUM'));
+});
+
+test('toggleTotals turns totals on with every column at Group By, and off again', () => {
+  const q = query(ORDERS);
+  const [c] = design.addColumns(q, 'Orders', ['total']);
+  c.total = 'SUM';
+  design.toggleTotals(q);
+  assert.deepEqual([q.totals, c.total], [true, 'GROUP_BY']);
+  design.toggleTotals(q);
+  assert.equal(q.totals, false);
+});
+
+test('setTotal to Where clears Show, and a Where column cannot be shown while totals are on', () => {
+  const q = query(ORDERS);
+  const [c] = design.addColumns(q, 'Orders', ['total']);
+  design.toggleTotals(q);
+  design.setTotal(c, 'WHERE');
+  assert.equal(c.show, false);
+  assert.equal(design.canShow(q, c), false);
+  assert.match(design.WHERE_SHOWN, /can't display the field for which you entered Where/);
+  design.toggleTotals(q);
+  assert.equal(design.canShow(q, c), true);
+});
+
+test('rowLabels lists the grid rows, with Total only when totals are on and one or row per extra criteria row', () => {
+  const q = query(ORDERS);
+  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Alias', 'Sort', 'Show', 'Criteria', 'or']);
+  design.toggleTotals(q);
+  q.criteria.push({});
+  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Alias', 'Total', 'Sort', 'Show', 'Criteria', 'or', 'or']);
+});
+
+// ---- Criteria
+
+test('setCriteria keeps a cell\'s text by column, and an emptied cell is removed', () => {
+  const q = query(ORDERS);
+  const [c] = design.addColumns(q, 'Orders', ['total']);
+  design.setCriteria(q, 1, c.id, '>= 100');
+  assert.deepEqual(q.criteria, [{}, {[c.id]: '>= 100'}]);
+  design.setCriteria(q, 1, c.id, '');
+  assert.deepEqual(q.criteria, [{}, {}]);
+});
+
+test('insertCriteriaRow adds an empty row above the given one', () => {
+  const q = query();
+  q.criteria = [{a: '1'}, {a: '2'}];
+  design.insertCriteriaRow(q, 1);
+  assert.deepEqual(q.criteria, [{a: '1'}, {}, {a: '2'}]);
+});
+
+test('deleteCriteriaRow removes a row but always keeps two, and says which row is selected next', () => {
+  const q = query();
+  q.criteria = [{a: '1'}, {a: '2'}, {a: '3'}];
+  assert.equal(design.deleteCriteriaRow(q, 2), 1);
+  assert.deepEqual(q.criteria, [{a: '1'}, {a: '2'}]);
+  assert.equal(design.deleteCriteriaRow(q, 0), 0);
+  assert.deepEqual(q.criteria, [{}, {a: '2'}]);
+});
+
+// ---- Sources and joins
+
+test('sourceOf places a new card in rows of three unless dropped somewhere, and knows views and saved queries', () => {
+  const fieldsIn = [{name: 'id', type: 'INTEGER', key: true, nullable: false}, {name: 'x', type: 'VARCHAR', key: false, nullable: true}];
+  const s = design.sourceOf({alias: 'T', table: ['T']}, fieldsIn, 4, null, 'TABLE');
+  assert.deepEqual([s.x, s.y, s.kind, s.pk], [340, 280, 'table', ['id']]);
+  assert.deepEqual(s.fields, [{name: 'id', type: 'INTEGER', nullable: false}, {name: 'x', type: 'VARCHAR', nullable: true}]);
+  assert.deepEqual(design.sourceOf({alias: 'V', table: ['V']}, [], 0, {x: 10.4, y: 20.6}, 'VIEW'), {alias: 'V', table: ['V'], x: 10, y: 21, kind: 'view', pk: [], fields: []});
+  assert.equal(design.sourceOf({alias: 'Q', table: ['queries', 'abc']}, [], 0, null, null).kind, 'query');
+});
+
+test('addSource adds the card and the joins the server found', () => {
+  const q = query(CUSTOMERS);
+  const join = {type: 'INNER', left: {source: 'Customers', column: 'customer_id'}, right: {source: 'Orders', column: 'customer_id'}};
+  design.addSource(q, {alias: 'Orders', table: ['Orders']}, [{name: 'order_id', type: 'INTEGER', key: true}], [join], null, 'TABLE');
+  assert.deepEqual(q.sources.map(s => s.alias), ['Customers', 'Orders']);
+  assert.deepEqual(q.joins, [join]);
+  assert.deepEqual([q.sources[1].x, q.sources[1].y], [340, 30]);
+});
+
+test('removeSource removes the card with its grid columns and joins, and keeps the criteria of the rest', () => {
+  const q = query(CUSTOMERS, ORDERS);
+  design.addColumns(q, 'Customers', ['name']);
+  const [total] = design.addColumns(q, 'Orders', ['total']);
+  design.addJoin(q, {source: 'Customers', column: 'customer_id'}, {source: 'Orders', column: 'customer_id'});
+  design.removeSource(q, 'Customers');
+  assert.deepEqual(q.sources.map(s => s.alias), ['Orders']);
+  assert.deepEqual(q.columns.map(c => c.id), [total.id]);
+  assert.deepEqual(q.joins, []);
+});
+
+test('addJoin adds an inner join, and refuses to join a source to itself', () => {
+  const q = query(CUSTOMERS, ORDERS);
+  assert.equal(design.addJoin(q, {source: 'Customers', column: 'customer_id'}, {source: 'Orders', column: 'customer_id'}), null);
+  assert.equal(q.joins[0].type, 'INNER');
+  assert.match(design.addJoin(q, {source: 'Orders', column: 'order_id'}, {source: 'Orders', column: 'customer_id'}), /Join two different sources/);
+  assert.equal(q.joins.length, 1);
+});
+
+test('addJoin takes the join type when one is given, and removeJoin removes by position', () => {
+  const q = query(CUSTOMERS, ORDERS);
+  design.addJoin(q, {source: 'Customers', column: 'customer_id'}, {source: 'Orders', column: 'customer_id'}, 'LEFT');
+  assert.equal(q.joins[0].type, 'LEFT');
+  design.removeJoin(q, 0);
+  assert.deepEqual(q.joins, []);
+});
+
+test('arrange lays the cards out in rows of three', () => {
+  const q = query(CUSTOMERS, ORDERS, {...ORDERS, alias: 'Orders_1'}, {...ORDERS, alias: 'Orders_2'});
+  design.arrange(q);
+  assert.deepEqual(q.sources.map(s => [s.x, s.y]), [[40, 30], [340, 30], [640, 30], [40, 280]]);
+});
+
+test('layout keeps each card\'s place by alias, and placeCards puts them back', () => {
+  const q = query(CUSTOMERS, ORDERS);
+  q.sources[0].x = 5; q.sources[0].y = 6; q.sources[1].x = 7; q.sources[1].y = 8;
+  const saved = design.layout(q);
+  assert.deepEqual(saved, {sources: {Customers: {x: 5, y: 6}, Orders: {x: 7, y: 8}}});
+  design.arrange(q);
+  design.placeCards(q, saved);
+  assert.deepEqual(q.sources.map(s => [s.x, s.y]), [[5, 6], [7, 8]]);
+  design.placeCards(q, undefined);
+});
+
+test('onCanvas says whether a catalog table has a card, by its qualified name', () => {
+  const q = query({...ORDERS, table: ['public', 'Orders']});
+  assert.equal(design.onCanvas(q, {qualifiedName: ['public', 'Orders']}), true);
+  assert.equal(design.onCanvas(q, {qualifiedName: ['Orders']}), false);
+});
+
+test('sameName compares qualified names part by part, and tableName builds one from a schema and a name', () => {
+  assert.equal(design.sameName(['public', 'Orders'], ['public', 'Orders']), true);
+  assert.equal(design.sameName(['public', 'Orders'], ['Orders']), false);
+  assert.deepEqual(design.tableName('Orders', 'public'), ['public', 'Orders']);
+  assert.deepEqual(design.tableName('Orders', undefined), ['Orders']);
+});
+
+// ---- Selecting fields on a card
+
+test('selectAll selects every field of a source, without *', () => {
+  assert.deepEqual(design.selectAll(query(CUSTOMERS), 'Customers'), {source: 'Customers', fields: ['customer_id', 'name', 'city']});
+});
+
+test('a field brings the whole selection to the grid if it is part of it, otherwise only itself', () => {
+  const picked = {source: 'Customers', fields: ['name', 'city']};
+  assert.equal(design.isPicked(picked, 'Customers', 'city'), true);
+  assert.equal(design.isPicked(picked, 'Orders', 'city'), false);
+  assert.equal(design.isPicked(null, 'Customers', 'city'), false);
+  assert.deepEqual(design.pickedWith(picked, 'Customers', 'city'), ['name', 'city']);
+  assert.deepEqual(design.pickedWith(picked, 'Customers', 'customer_id'), ['customer_id']);
+  assert.deepEqual(design.pickedWith(null, 'Customers', 'name'), ['name']);
+});
+
+// ---- To and from the server
+
+test('designJson sends the design without card positions, with Total only in a totals query and empty aliases as null', () => {
+  const q = query(ORDERS);
+  const [c] = design.addColumns(q, 'Orders', ['total']);
+  design.setCriteria(q, 0, c.id, '>= 100');
+  assert.deepEqual(design.designJson(q), {
+    sources: [{alias: 'Orders', table: ['Orders']}], joins: [],
+    columns: [{id: c.id, table: 'Orders', field: 'total', expression: null, alias: null, total: null, sort: null, show: true}],
+    criteria: [{[c.id]: '>= 100'}, {}], totals: false, uniqueValues: false, topValues: null, outputAllFields: false});
+  design.toggleTotals(q);
+  c.total = 'SUM';
+  assert.equal(design.designJson(q).columns[0].total, 'SUM');
+});
+
+test('applyDesign takes a design from the server, with new column ids and the criteria moved to them', () => {
+  const q = query(CUSTOMERS);
+  q.sqlOnly = {sql: 'x', reason: 'y'};
+  design.applyDesign(q, {
+    joins: [{type: 'LEFT', left: {source: 'Orders', column: 'order_id'}, right: {source: 'Orders', column: 'order_id'}, extra: 1}],
+    columns: [{id: 'c1', table: 'Orders', field: 'total', expression: null, alias: null, total: null, sort: 'DESC', show: false}],
+    criteria: [{c1: '>= 100'}], totals: true, uniqueValues: true, topValues: 5, outputAllFields: false}, [ORDERS]);
+  assert.deepEqual(q.sources, [ORDERS]);
+  assert.deepEqual(q.joins, [{type: 'LEFT', left: {source: 'Orders', column: 'order_id'}, right: {source: 'Orders', column: 'order_id'}}]);
+  const [c] = q.columns;
+  assert.notEqual(c.id, 'c1');
+  assert.deepEqual({...c, id: null}, {id: null, table: 'Orders', field: 'total', expression: null, alias: '', total: 'GROUP_BY', sort: 'DESC', show: false});
+  assert.deepEqual(q.criteria, [{[c.id]: '>= 100'}, {}]);
+  assert.deepEqual([q.totals, q.uniqueValues, q.topValues, q.outputAllFields, q.sqlOnly], [true, true, 5, false, null]);
+});
+
+test('applyDesign shows a column unless the design says it is hidden', () => {
+  const q = query(ORDERS);
+  design.applyDesign(q, {joins: [], columns: [{id: 'c1', table: 'Orders', field: 'total'}]}, [ORDERS]);
+  assert.equal(q.columns[0].show, true);
+  assert.deepEqual(q.criteria, [{}, {}]);
+});
