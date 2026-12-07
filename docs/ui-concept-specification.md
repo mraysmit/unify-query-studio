@@ -213,6 +213,7 @@ Everything the mouse can do has a keyboard route, using Access's keys where Acce
 - Text meets AA contrast. Several of the prototype's light-grey labels do not, so they change colour.
 - The borders of the canvas, the grid and the output panel have at least 4.5:1 contrast against the page and against the panel, above the 3:1 AA asks of the edges of interface components; the prototype's were 1.2:1 and hard to see, and 3:1 still read as pale.
 - The grid's lines, between rows and between columns, have at least 4:1 contrast against the cells; the prototype's were 1.1:1.
+- Table cards stand out on the canvas: the card border has the panels' 4.5:1, the lines under the header and each field the grid's 4:1, and the header is a shade darker than the field list (at least 1.3:1) while its title keeps 4.5:1.
 
 **Panel sizes.** A bar beneath the canvas, the grid and the output panel changes the panel's height: drag it, or focus it and use the arrow keys (10 px a step). Sizes are kept in the browser for the next visit; they are a preference, not part of a query.
 
@@ -332,6 +333,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - K1. F6 moves the focus from the canvas to the grid to the output panel and round again, Shift+F6 the other way; each pane gets back the element that last had focus in it.
 - K2. The borders of the canvas, the grid and the output panel have at least 4.5:1 contrast against the page and against the panel.
 - K3. The grid's lines have at least 4:1 contrast against the cells.
+- K4. A table card's border has at least 4.5:1 contrast against the canvas, its header and field lines 4:1 against the card, its header at least 1.3:1 against the field list, and its title 4.5:1 against the header.
 
 **Layout** (`LayoutTest`)
 
