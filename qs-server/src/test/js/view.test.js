@@ -1,0 +1,165 @@
+// Unit tests for the page's markup: what each part of the page shows for a given query, without a browser.
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import * as view from '../../main/resources/META-INF/resources/js/view.js';
+import * as design from '../../main/resources/META-INF/resources/js/design.js';
+
+/** How many times `pattern` (a string or a regular expression) occurs in `html`. */
+const count = (html, pattern) => (html.match(pattern instanceof RegExp ? new RegExp(pattern, 'g') : new RegExp(pattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) || []).length;
+/** The markup of the element whose opening tag contains `marker`, up to the next element of `tag`. */
+const part = (html, marker, tag) => { const at = html.indexOf(marker); assert.ok(at >= 0, `no ${marker}`); const start = html.lastIndexOf('<', at); return html.slice(start, html.indexOf(`<${tag}`, at + 1) === -1 ? undefined : html.indexOf(`<${tag}`, at + 1)); };
+
+const ORDERS = {alias: 'Orders', table: ['Orders'], x: 40, y: 30, kind: 'table', pk: ['order_id'],
+  fields: [{name: 'order_id', type: 'INTEGER', nullable: false}, {name: 'status', type: 'VARCHAR', nullable: true}, {name: 'total', type: 'DECIMAL', nullable: true}]};
+const SAVED = {alias: 'Big orders', table: ['queries', 'q1'], x: 340, y: 30, kind: 'query', pk: [], fields: [{name: 'total', type: 'DECIMAL'}]};
+function query(...sources) { const q = design.blank(); q.sources = structuredClone(sources); return q; }
+
+// ---- Start card and sidebar
+
+test('the start card lists each connection with its name and database, escaped', () => {
+  const html = view.connectionsHtml([{id: 'n', name: 'North <star>', dialect: 'sqlite'}]);
+  assert.match(html, /data-connection="n"/);
+  assert.match(html, /<strong>North &lt;star&gt;<\/strong><small>sqlite<\/small>/);
+  assert.match(view.connectionsHtml([]), /You may not use any connection yet/);
+});
+
+test('the table list shows each table with + or, when it has a card, ✓', () => {
+  const tables = [{name: 'Orders', qualifiedName: ['Orders'], type: 'TABLE'}, {name: 'Customers', qualifiedName: ['Customers'], type: 'TABLE'}];
+  const html = view.catalogHtml(tables, query(ORDERS), '');
+  assert.match(part(html, 'data-table="Orders"', 'button'), /class="catalog-table added".*<span class="plus">✓<\/span>/s);
+  assert.match(part(html, 'data-table="Customers"', 'button'), /class="catalog-table ".*<span class="plus">\+<\/span>/s);
+});
+
+test('the table list puts a schema before the name, finds on schema and name, and marks views', () => {
+  const tables = [{name: 'Orders', qualifiedName: ['sales', 'Orders'], type: 'VIEW'}, {name: 'People', qualifiedName: ['hr', 'People'], type: 'TABLE'}];
+  const html = view.catalogHtml(tables, query(), 'sales.ord');
+  assert.equal(count(html, 'class="catalog-table'), 1);
+  assert.match(html, /data-table="Orders" data-schema="sales"/);
+  assert.match(html, /<span class="schema">sales\.<\/span>Orders/);
+  assert.match(html, /<small>view<\/small>/);
+  assert.match(view.catalogHtml(tables, query(), 'nothing'), /No tables found/);
+});
+
+test('the saved query list marks the open query', () => {
+  const html = view.savedQueriesHtml([{id: 'a', name: 'First'}, {id: 'b', name: 'Second', description: 'Why'}], 'b');
+  assert.match(part(html, 'data-query="b"', 'div'), /class="saved-query active".*title="Why"/s);
+  assert.match(part(html, 'data-query="a"', 'div'), /class="saved-query "/);
+  assert.match(view.savedQueriesHtml([], null), /Saved queries appear here/);
+});
+
+// ---- Table cards
+
+test('a card shows * first, then each field with a key on the primary key, a type badge and the declared type', () => {
+  const html = view.cardsHtml(query(ORDERS), {});
+  assert.match(html, /data-alias="Orders" style="left: 40px; top: 30px;"/);
+  assert.deepEqual([...html.matchAll(/data-field="([^"]+)"/g)].map(m => m[1]), ['*', 'order_id', 'status', 'total']);
+  assert.match(part(html, 'data-field="*"', 'div'), /title="All fields"/);
+  assert.match(part(html, 'data-field="order_id"', 'div'), /title="INTEGER · required".*#i-key.*<span class="datatype">123<\/span>/s);
+  assert.match(part(html, 'data-field="status"', 'div'), /title="VARCHAR".*<span class="field-key">·<\/span>.*abc/s);
+});
+
+test('a field in the grid has a dot, a selected field is pressed, and the field a join starts from is marked', () => {
+  const q = query(ORDERS);
+  design.addColumns(q, 'Orders', ['total']);
+  const html = view.cardsHtml(q, {picked: {source: 'Orders', fields: ['status']}, joinStart: {source: 'Orders', column: 'order_id'}});
+  assert.match(part(html, 'data-field="total"', 'div'), /class="table-field selected .*selected-dot/s);
+  assert.match(part(html, 'data-field="status"', 'div'), /picked.*aria-pressed="true"/s);
+  assert.match(part(html, 'data-field="order_id"', 'div'), /join-source.*aria-pressed="false"/s);
+});
+
+test('headers take turns in four colours, a saved query\'s is amber with its own icon, and a view says so', () => {
+  const html = view.cardsHtml(query(ORDERS, SAVED, {...ORDERS, alias: 'V', kind: 'view'}), {});
+  assert.match(part(html, 'data-alias="Orders"', 'div class="table-field'), /table-head violet/);
+  assert.match(part(html, 'data-alias="Big orders"', 'div class="table-field'), /table-head amber.*#i-query/s);
+  assert.match(part(html, 'data-alias="V"', 'div class="table-field'), /table-head teal.*<small class="kind">view<\/small>/s);
+});
+
+// ---- The design grid
+
+test('the grid has a label column, a column per grid column, the empty column and Add field', () => {
+  const q = query(ORDERS);
+  design.addColumns(q, 'Orders', ['status', 'total']);
+  const {html, template} = view.gridHtml(q, null);
+  assert.equal(template, '102px repeat(3, var(--column-width)) 106px');
+  assert.deepEqual([...html.matchAll(/<div class="grid-label">([^<]*)<\/div>/g)].map(m => m[1]), ['', 'Field', 'Table', 'Alias', 'Sort', 'Show', 'Criteria', 'or']);
+  assert.equal(count(html, /class="grid-column (selected)? ?"/), 2);
+  assert.equal(count(html, 'class="grid-column blank"'), 1);
+  assert.match(html, /id="addFieldButton"/);
+});
+
+test('the first column cannot move left nor the last right, and the selected column is marked', () => {
+  const q = query(ORDERS);
+  const [status, total] = design.addColumns(q, 'Orders', ['status', 'total']);
+  const {html} = view.gridHtml(q, total.id);
+  assert.match(part(html, `data-column="${status.id}"`, 'div class="grid-cell" data-row="field"'), /data-move="-1" aria-label="Move status left" disabled/);
+  assert.match(part(html, `data-column="${total.id}"`, 'div class="grid-cell" data-row="field"'), /class="grid-column selected".*data-move="1" aria-label="Move total right" disabled/s);
+});
+
+test('a column shows its field, table, alias, sort, Show and criteria', () => {
+  const q = query(ORDERS);
+  const [c] = design.addColumns(q, 'Orders', ['total']);
+  Object.assign(c, {alias: 'Amount', sort: 'DESC', show: false});
+  design.setCriteria(q, 1, c.id, "> 'a&b'");
+  const {html} = view.gridHtml(q, null);
+  assert.match(html, /<span class="column-name"[^>]*>Amount<\/span>/);
+  assert.match(html, /data-prop="field" value="total"/);
+  assert.match(html, /<span class="table-value">Orders<\/span>/);
+  assert.match(html, /<option value="DESC" selected>Descending/);
+  assert.match(html, /data-prop="show" aria-label="Show total" >/);
+  assert.match(html, /data-criteria="1" value="&gt; &#39;a&amp;b&#39;"/);
+});
+
+test('the Total row appears only in a totals query, with number totals only for numbers', () => {
+  const q = query(ORDERS);
+  design.addColumns(q, 'Orders', ['status', 'total']);
+  assert.equal(count(view.gridHtml(q, null).html, 'data-row="total"'), 0);
+  design.toggleTotals(q);
+  const {html} = view.gridHtml(q, null);
+  assert.equal(count(html, 'data-prop="total"'), 2);
+  assert.equal(count(html, '<option value="SUM"'), 1);
+});
+
+test('a Table.* column has no alias, sort, total or criteria', () => {
+  const q = query(ORDERS);
+  design.addColumns(q, 'Orders', ['*']);
+  design.toggleTotals(q);
+  const {html} = view.gridHtml(q, null);
+  assert.match(html, /data-prop="field" value="Orders.\*"/);
+  for (const prop of ['data-prop="alias"', 'data-prop="total"', 'data-prop="sort"', 'data-criteria="0"', 'data-criteria="1"']) {
+    assert.match(part(html, prop, 'div'), / disabled/, prop);
+  }
+  assert.match(html, /placeholder="Add the field separately"/);
+});
+
+test('an expression column has no table', () => {
+  const q = query(ORDERS);
+  design.addTypedColumn(q, 'total * 2');
+  assert.match(view.gridHtml(q, null).html, /<span class="table-value"><\/span>/);
+});
+
+// ---- Results
+
+test('results have a row number, the columns by name, numbers right-aligned and NULL in grey', () => {
+  const html = view.resultsHtml({columns: [{name: 'name', type: 'VARCHAR'}, {name: 'total', type: 'DECIMAL'}], rows: [['A <b>', 10], [null, null]]});
+  assert.match(html, /<th class="row-index" scope="col">#<\/th><th class="" scope="col" data-name="name">name<span class="col-resize"/);
+  assert.match(html, /<th class="num" scope="col" data-name="total">/);
+  assert.match(html, /<td class="row-index">1<\/td><td class="">A &lt;b&gt;<\/td><td class="num">10<\/td>/);
+  assert.equal(count(html, '<span class="null-value">NULL</span>'), 2);
+});
+
+test('results with no rows say so', () => {
+  assert.match(view.resultsHtml({columns: [{name: 'x', type: 'INTEGER'}], rows: []}), /No matching rows/);
+});
+
+// ---- The Add Tables pane
+
+test('the Add Tables list shows tables, saved queries (not the open one) or both, as its tab says', () => {
+  const tables = [{name: 'Orders', qualifiedName: ['Orders'], type: 'TABLE'}];
+  const saved = [{id: 'a', name: 'Order totals'}, {id: 'open', name: 'This one'}];
+  const kinds = tab => [...view.picksHtml(tables, saved, 'open', tab, '').matchAll(/data-(pick|pick-query)="([^"]+)"/g)].map(m => m[2]);
+  assert.deepEqual(kinds('tables'), ['Orders']);
+  assert.deepEqual(kinds('queries'), ['a']);
+  assert.deepEqual(kinds('all'), ['Orders', 'a']);
+  assert.deepEqual([...view.picksHtml(tables, saved, 'open', 'all', 'total').matchAll(/data-pick-query="([^"]+)"/g)].map(m => m[1]), ['a']);
+  assert.match(view.picksHtml(tables, saved, 'open', 'queries', 'zzz'), /Nothing to add here/);
+});
