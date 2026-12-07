@@ -211,6 +211,7 @@ Everything the mouse can do has a keyboard route, using Access's keys where Acce
 - Joins can be created without dragging, through the Join dialog.
 - Errors are announced to screen readers as well as outlined.
 - Text meets AA contrast. Several of the prototype's light-grey labels do not, so they change colour.
+- The borders of the canvas, the grid and the output panel have at least 3:1 contrast against the page and against the panel, as AA asks of the edges of interface components; the prototype's were 1.2:1 and hard to see.
 
 **Desktop only.** Query Studio is a desktop application for desktop browsers. There is no phone or tablet layout; the prototype's narrow-screen rules are dropped.
 
@@ -323,8 +324,9 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - Q6. The Description property is saved with the query.
 - Q7. Ctrl+S saves a new version of an open query; *History* lists the versions.
 
-**Keyboard** (`KeyboardTest`)
+**Keyboard and accessibility** (`KeyboardTest`)
 
 - K1. F6 moves the focus from the canvas to the grid to the output panel and round again, Shift+F6 the other way; each pane gets back the element that last had focus in it.
+- K2. The borders of the canvas, the grid and the output panel have at least 3:1 contrast against the page and against the panel.
 
 **Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
