@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-/** UI concept specification, "Keyboard and accessibility" (checklist K1–K3). */
+/** UI concept specification, "Keyboard and accessibility" (checklist K1–K4). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -95,5 +95,44 @@ class KeyboardTest extends BrowserTest {
         java.util.List<Number> ratios = (java.util.List<Number>) page.evaluate(GRID_LINE_CONTRAST);
         org.assertj.core.api.Assertions.assertThat(ratios).hasSize(4)
                 .allSatisfy(r -> org.assertj.core.api.Assertions.assertThat(r.doubleValue()).isGreaterThanOrEqualTo(4.0));
+    }
+
+    /**
+     * For each table card: its border against the canvas, the line under each field and under the header
+     * against the card, its header against the card's body, and its title against the header.
+     */
+    static final String CARD_CONTRAST = """
+            () => {
+              const rgb = c => c.match(/[\\d.]+/g).map(Number);
+              const lum = c => { const [r, g, b] = rgb(c).slice(0, 3).map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+              const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+              const background = el => { for (; el; el = el.parentElement) { const c = getComputedStyle(el).backgroundColor; if (rgb(c)[3] !== 0) return c; } return 'rgb(255, 255, 255)'; };
+              return [...document.querySelectorAll('.table-card')].map(card => {
+                const style = el => getComputedStyle(card.querySelector(el)), body = getComputedStyle(card).backgroundColor, head = style('.table-head');
+                return {card: card.dataset.alias,
+                  border: ratio(getComputedStyle(card).borderTopColor, background(card.parentElement)),
+                  fieldLine: ratio(style('.table-field').borderBottomColor, body),
+                  headLine: ratio(head.borderBottomColor, body),
+                  header: ratio(head.backgroundColor, body),
+                  title: ratio(style('.table-head strong').color, head.backgroundColor)};
+              });
+            }""";
+
+    @Test
+    @SuppressWarnings("unchecked")
+    void k4_tableCardsStandOut_bordersLinesAndAHeaderDarkerThanTheBody() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        addTable("Products");
+        java.util.List<java.util.Map<String, Object>> cards = (java.util.List<java.util.Map<String, Object>>) page.evaluate(CARD_CONTRAST);
+        org.assertj.core.api.Assertions.assertThat(cards).hasSize(3).allSatisfy(card -> {
+            java.util.function.ToDoubleFunction<String> v = key -> ((Number) card.get(key)).doubleValue();
+            org.assertj.core.api.Assertions.assertThat(v.applyAsDouble("border")).as("%s border", card.get("card")).isGreaterThanOrEqualTo(4.5);
+            org.assertj.core.api.Assertions.assertThat(v.applyAsDouble("fieldLine")).as("%s field line", card.get("card")).isGreaterThanOrEqualTo(4.0);
+            org.assertj.core.api.Assertions.assertThat(v.applyAsDouble("headLine")).as("%s header line", card.get("card")).isGreaterThanOrEqualTo(4.0);
+            org.assertj.core.api.Assertions.assertThat(v.applyAsDouble("header")).as("%s header", card.get("card")).isGreaterThanOrEqualTo(1.3);
+            org.assertj.core.api.Assertions.assertThat(v.applyAsDouble("title")).as("%s title", card.get("card")).isGreaterThanOrEqualTo(4.5);
+        });
     }
 }
