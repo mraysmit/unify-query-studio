@@ -128,7 +128,7 @@ The grid sits below the canvas with one column per query field and one row per p
 
 **Editing a cell**
 
-- Shift+F2 opens a Zoom box for long expressions, as in Access.
+- Shift+F2 opens a Zoom box for long expressions, as in Access: the cell's text in a large box. OK (or Enter) puts it back into the cell, which updates the design as typing would; Cancel (or Esc) leaves the cell. Either way the cell has focus again.
 - Cell text is kept as typed. SQL edited in SQL view comes back into the grid in Calcite's standard SQL form, for example `IN ('A', 'B')` and `DATE '2026-11-01'`.
 - An invalid cell gets a red outline and the message on hover, with the characters at fault underlined. Other cells stay editable.
 
@@ -297,6 +297,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G15. *+ Add field* picks a source and field in a dialog.
 - G16. A criteria or Field cell that cannot be read, or that names something the database does not have, underlines the characters at fault; correcting the cell clears it.
 - G17. A column dragged by its header onto another column takes that column's place.
+- G18. Shift+F2 in a cell opens the Zoom box with the cell's text; OK puts the edited text into the cell and updates the SQL, Cancel leaves the cell, and the cell has focus again.
 
 **Output panel** (`OutputTest`)
 
@@ -322,4 +323,4 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - Q6. The Description property is saved with the query.
 - Q7. Ctrl+S saves a new version of an open query; *History* lists the versions.
 
-**Not yet in the checklist:** the Zoom box (Shift+F2), F6 between panes, sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
+**Not yet in the checklist:** F6 between panes, sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
