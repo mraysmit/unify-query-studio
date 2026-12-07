@@ -79,7 +79,11 @@ public final class DesignToSql {
                 throw new DesignException("Output All Fields can't be used in a totals query; add the fields "
                         + "to the grid instead.", null);
             }
-            select.add(SqlIdentifier.star(POS));
+            // Each source's star, not a bare *: SQL view reads a bare * as these same Table.* columns,
+            // so writing them keeps the round trip exact.
+            for (Source source : design.sources()) {
+                select.add(SqlIdentifier.star(List.of(source.alias(), ""), POS, List.of(POS, POS)));
+            }
         }
         for (int i = 0; i < columns.size(); i++) {
             if (columns.get(i).show()) {
