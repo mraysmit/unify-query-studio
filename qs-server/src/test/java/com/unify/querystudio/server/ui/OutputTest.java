@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** UI concept specification, "Output panel" (checklist S1–S5, R1–R6). */
+/** UI concept specification, "Output panel" (checklist S1–S5, R1–R7). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -169,5 +169,35 @@ class OutputTest extends BrowserTest {
         assertThat(sql()).containsText("FROM " + table("Customers"));
         page.locator("body").press("Control+Enter");
         assertThat(page.locator("#resultsView .result-table")).isVisible();
+    }
+
+    @Test
+    void r7_resultColumnsAreResizedAtTheirHeadersEdge_byDraggingOrArrowKeys_andKeepTheirWidthOnTheNextRun() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "customer_id");
+        addField("Customers", "name");
+        addField("Customers", "email");
+        page.locator("#runQuery").click();
+        Locator headers = page.locator("#resultsView .result-table thead th");
+        assertThat(headers).hasCount(4);
+        assertThat(headers.first().locator(".col-resize")).hasCount(0);
+        Locator handle = headers.nth(2).locator(".col-resize");
+        assertThat(handle).hasAttribute("aria-label", "Resize the column name");
+        double before = headers.nth(2).boundingBox().width;
+        com.microsoft.playwright.options.BoundingBox b = handle.boundingBox();
+        page.mouse().move(b.x + b.width / 2, b.y + b.height / 2);
+        page.mouse().down();
+        page.mouse().move(b.x + b.width / 2 + 80, b.y + b.height / 2, new com.microsoft.playwright.Mouse.MoveOptions().setSteps(5));
+        page.mouse().up();
+        assertThat(headers.nth(2).boundingBox().width).isCloseTo(before + 80, org.assertj.core.api.Assertions.within(2.0));
+        handle.focus();
+        page.keyboard().press("ArrowLeft");
+        page.keyboard().press("ArrowLeft");
+        assertThat(headers.nth(2).boundingBox().width).isCloseTo(before + 60, org.assertj.core.api.Assertions.within(2.0));
+        addField("Customers", "city");
+        page.locator("#runQuery").click();
+        assertThat(headers).hasCount(5);
+        assertThat(headers.nth(2).boundingBox().width).isCloseTo(before + 60, org.assertj.core.api.Assertions.within(2.0));
     }
 }
