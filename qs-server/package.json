@@ -1,0 +1,9 @@
+{
+  "name": "qs-server-page",
+  "private": true,
+  "description": "The designer page's script modules (src/main/resources/META-INF/resources/js) and their unit tests (src/test/js), run by Node's built-in test runner; Maven runs them in the test phase.",
+  "type": "module",
+  "scripts": {
+    "test": "node --test \"src/test/js/**/*.test.js\""
+  }
+}
