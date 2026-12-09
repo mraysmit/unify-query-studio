@@ -1,0 +1,147 @@
+# Query Studio
+
+Query Studio is a visual query designer in the style of Microsoft Access, running in the browser. Users drop tables onto a canvas, draw joins, and fill in a design grid. The server turns the design into SQL for the target database. Apache Calcite does that work: its parser, validator and SQL generator handle every query, and Query Studio has no query model of its own.
+
+Query Studio is a designer, not a query tool. What it produces is a valid SQL string for the target database. When you run a query here, you get a read-only preview with limits on time and rows, so you can check the design.
+
+![Designer screen layout](docs/images/ui-screen-layout.png)
+
+## Features
+
+- **Connections set up by an administrator.** Users choose a connection by name. They never see or type JDBC URLs. Groups are given access to each connection, for designing and for running queries separately.
+- **Catalog.** Tables, views, columns, primary keys and foreign keys are read from the database. Each table's details are read only when a query uses it, so large schemas stay fast.
+- **Canvas and grid, as in Access.** Joins are drawn from foreign keys and Access's AutoJoin rule. Join Properties offers inner, left and right joins. The grid has Field, Table, Total, Sort, Show, Criteria and any number of *or* rows, plus Unique Values, Top Values and parameter prompts. Cells hold standard SQL.
+- **Two-way SQL view.** The SQL follows the design as you edit it. When you edit the SQL, the design is rebuilt if the designer can show that query. Otherwise the query stays SQL-only, as in Access.
+- **Preview runs.** Typed results with limits on rows and time, and runs can be cancelled.
+- **Saved queries.** Saved on the server with version history and optimistic locking. When a saved query opens, it reports any changes to the database it depends on (schema drift).
+- **Audit log.** Records who ran what SQL, on which connection, when, and how many rows came back.
+- **Supported databases:** SQLite and PostgreSQL. A new database is added as a Calcite `SqlDialect` plus type and binding rules, without changes to the core.
+
+## Architecture
+
+![Architecture: browser to API to the Calcite compiler to the target database](docs/images/architecture.png)
+
+The browser talks only to `qs-server`. Every query has one canonical form, a Calcite `SqlSelect`. It is saved as Calcite-dialect SQL, with the canvas layout stored next to it. The design view the browser shows and the SQL the database runs are both produced from that form.
+
+| Module | Responsibility |
+| --- | --- |
+| [qs-catalog](qs-catalog) | Builds a Calcite schema for each connection from JDBC metadata. Each table loads its details on first use |
+| [qs-design](qs-design) | Converts between the design view (canvas and grid) and the canonical `SqlSelect` |
+| [qs-compiler](qs-compiler) | Parameters, validation, `SqlToRel` / `RelToSql`, diagnostics, schema drift |
+| [qs-dialects](qs-dialects) | Rules for each database: dialect, column type resolution, parameter binding |
+| [qs-execution](qs-execution) | Read-only JDBC execution with row and time limits and cancellation |
+| [qs-server](qs-server) | Quarkus REST API, OIDC sign-in, permissions, saved queries, audit log, and the designer page |
+| [qs-testkit](qs-testkit) | The Northstar sample database (SQLite and PostgreSQL) and the golden-SQL test harness |
+| [learning-tests](learning-tests) | Tests that pin down how Calcite and the JDBC drivers behave, kept from the spikes |
+
+The designer page ([index.html](qs-server/src/main/resources/META-INF/resources/index.html)) is plain HTML with ES modules. It uses no framework and has no build step. `design.js` holds the query model, `view.js` the rendering, `api.js` the API calls, `text.js` text helpers, and `main.js` connects them.
+
+### API
+
+| Method and path | Purpose |
+| --- | --- |
+| `GET /api/connections` | Connections the user may use |
+| `GET /api/connections/{id}/catalog` | Tables and views on a connection |
+| `POST /api/connections/{id}/design:compile` | Design → canonical SQL, target SQL, result types, parameters, diagnostics |
+| `POST /api/connections/{id}/design:add-source` | Add a table or saved query to a design, with automatic joins |
+| `POST /api/connections/{id}/sql:parse` | SQL → design view, or the reason it can only be shown as SQL |
+| `POST /api/connections/{id}/runs` | Run a preview |
+| `DELETE /api/runs/{runId}` | Cancel a run |
+| `/api/queries`, `/api/queries/{id}/versions` | Saved queries and their versions |
+
+See the [technical design](docs/technical-design.md#api-contract-sketch) for the request and response bodies.
+
+## Tech stack
+
+- Java 25 (the Maven enforcer requires `[25,26)`)
+- Apache Calcite 1.42
+- Quarkus 4 (in `qs-server` only), plain JDBC with no ORM, Flyway
+- SQLite and PostgreSQL JDBC drivers
+- JUnit 6, AssertJ, jqwik (property tests), Playwright (browser tests), Testcontainers
+- Node's built-in test runner for the page's script modules
+
+## Prerequisites
+
+- **JDK 25**
+- **Maven 3.9+**
+- **Docker**, running. `qs-server` needs it: Quarkus Dev Services starts the application's PostgreSQL database and a Keycloak, and Testcontainers starts the PostgreSQL target database for the PostgreSQL tests.
+- **Node.js 22+** on the `PATH`. Maven runs the JavaScript unit tests in `qs-server`'s test phase.
+
+## Building and testing
+
+```sh
+mvn install                 # build every module and run all tests
+mvn install -DskipTests     # build only; also skips the JavaScript tests
+mvn -pl qs-compiler test    # test one module
+```
+
+Once the dependencies have been downloaded, the normal build works offline (`mvn -o`).
+
+The JavaScript unit tests can be run alone from `qs-server`:
+
+```sh
+npm test                    # unit tests
+npm run coverage            # unit tests with coverage
+```
+
+For the browser tests' coverage of the page's modules, run the tests with `-Dui.js-coverage=target/js-coverage`, then run `npm run browser-coverage`.
+
+## Running the designer locally
+
+1. Create the Northstar sample SQLite database by calling `NorthstarDatabase.create(path)` from `qs-testkit`.
+2. Start dev mode with a connection to it:
+
+   ```sh
+   mvn -pl qs-server quarkus:dev -Ddebug=false -Dquarkus.console.enabled=false \
+     "-Dqs.connections.northstar.name=Northstar sample" \
+     -Dqs.connections.northstar.dialect=sqlite \
+     "-Dqs.connections.northstar.jdbc-url=jdbc:sqlite:<path>/northstar.db" \
+     -Dqs.connections.northstar.use-roles=user \
+     -Dqs.connections.northstar.run-roles=user
+   ```
+
+3. Open <http://localhost:8080>.
+
+In dev mode every request is signed in as the user `dev` with the role `user`, so no login page appears. To use the real sign-in through the Dev Services Keycloak, set `-Dqs.dev.sign-in.enabled=false`. Its users are `alice`/`alice` and `bob`/`bob`. Saved queries are kept in the Dev Services database, so they are lost when dev mode stops.
+
+## Configuration
+
+Target databases and limits are set under the `qs.*` prefix ([QueryStudioConfig](qs-server/src/main/java/com/unify/querystudio/server/QueryStudioConfig.java)):
+
+| Key | Meaning | Default |
+| --- | --- | --- |
+| `qs.connections.<id>.name` | Name shown to users | — |
+| `qs.connections.<id>.dialect` | `sqlite` or `postgresql` | — |
+| `qs.connections.<id>.jdbc-url` | JDBC URL of the target database | — |
+| `qs.connections.<id>.use-roles` | Groups that may see and design against the connection | nobody |
+| `qs.connections.<id>.run-roles` | Groups that may also run queries on it | nobody |
+| `qs.run.max-rows` | Most rows a preview returns | `1000` |
+| `qs.run.timeout` | Statement timeout | `PT30S` |
+| `qs.pool.max-size` | Most open connections per target database | `8` |
+| `qs.pool.acquisition-timeout` | How long a request waits for a connection | `PT5S` |
+| `qs.dev.sign-in.enabled` / `.user` / `.roles` | Dev-mode sign-in (dev profile only) | `true` / `dev` / `user` |
+
+Every `qs.*` key must be declared in `QueryStudioConfig`. An unknown key stops the server from starting.
+
+In production, also set the OIDC provider (`quarkus.oidc.auth-server-url`, `quarkus.oidc.client-id`, `quarkus.oidc.credentials.secret`) and the application database (`quarkus.datasource.jdbc.url`, `username`, `password`). See [application.properties](qs-server/src/main/resources/application.properties).
+
+## Project status
+
+All six delivery phases are complete: design sign-off, spikes, the Calcite core on SQLite, the server and two-way SQL, the designer UI, and PostgreSQL as a second database. The shared suite and the UI behaviour checklist pass on both databases.
+
+Still to do before other people use it: the security review (deferred by decision), sharing, table and column permissions, per-user rate limits, credentials from a secret store, and a WCAG 2.1 AA audit. The [latest handover](docs/handover-2026-12-07.md) lists the next steps and known limits.
+
+## Documentation
+
+- [Technical design](docs/technical-design.md): architecture, the Calcite pipeline, the security model, the API and the delivery plan
+- [UI concept specification](docs/ui-concept-specification.md): what users see and do, and the behaviour checklist
+- [Access query designer reference](docs/access-reference.md): the Access behaviour the designer copies
+- [Spike results](docs/spike-results.md): findings from the Calcite and driver spikes
+- Handovers: [2026-12-01](docs/handover-2026-12-01.md), [2026-12-07](docs/handover-2026-12-07.md)
+
+## Contributing
+
+- Strict test-driven development: write a failing test first, then the code that makes it pass.
+- Use Calcite's own models and APIs. Don't write your own versions of them.
+- Grid cells hold standard SQL. The designer copies Access's workflow, not Access's SQL syntax.
+- Quarkus is used only in `qs-server`. No ORM.
