@@ -474,6 +474,10 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - K3. The grid's lines have at least 4:1 contrast against the cells.
 - K4. A table card's border has at least 4.5:1 contrast against the canvas, its header and field lines 4:1 against the card, its header at least 1.3:1 against the field list, and its title 4.5:1 against the header.
 - K5. In the grid, F2 switches between editing and moving between cells; while moving, the arrow keys go to the neighbouring cell (skipping rows with nothing to edit), a key with nowhere to go leaves the selection, and typing replaces the text. Tab moves along a row and on to the next, Shift+Tab back, from the last cell to *+ Add field*; Ctrl+Space selects the column.
+- K6. All text, placeholders included, has at least 4.5:1 contrast against what it is drawn on (3:1 when large), in the design, the results, the property sheet and the dialogs (WCAG 1.4.3). The text of a disabled control is exempt, and so are marks hidden from assistive technology as decoration.
+- K7. No control is inside another: a card's *Remove* button is beside its header, not in it, so each is reached and named on its own (WCAG 4.1.2).
+- K8. Every place Tab reaches shows a focus ring (WCAG 2.4.7).
+- K9. At 320 px wide, the width of a 1280 px window zoomed to 400%, the page needs no sideways scroll: the sidebar, the top bar and the toolbar wrap above the panels, and the canvas, the grid and the results scroll inside their panels, as content laid out in two dimensions (WCAG 1.4.10).
 
 **Layout** (`LayoutTest`)
 

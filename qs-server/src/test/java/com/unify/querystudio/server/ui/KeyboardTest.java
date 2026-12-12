@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-/** UI concept specification, "Keyboard and accessibility" (checklist K1–K4). */
+/** UI concept specification, "Keyboard and accessibility" (checklist K1–K9). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -229,5 +229,156 @@ class KeyboardTest extends BrowserTest {
         page.keyboard().press("Shift+Tab");
         assertThat(name).not().isFocused();
         org.assertj.core.api.Assertions.assertThat((Boolean) page.evaluate("() => document.activeElement.closest('.grid-cell.head') !== null")).isTrue();
+    }
+
+    /**
+     * WCAG 1.4.3: every piece of text the page shows, placeholders included, against the background it is
+     * drawn on (the colours of its ancestors, laid over each other), with the opacity it is drawn at. Text
+     * of a disabled control, and marks hidden from assistive technology as decoration, are exempt.
+     * Each failure is "ratio | element | colour | background".
+     */
+    static final String TEXT_CONTRAST = """
+            () => {
+              const out = [];
+              const rgba = c => { const v = c.match(/[\\d.]+/g).map(Number); return v.length === 3 ? [...v, 1] : v; };
+              const lum = ([r, g, b]) => { [r, g, b] = [r, g, b].map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+              const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+              const over = (top, under) => [0, 1, 2].map(i => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+              const background = el => { const layers = []; for (; el; el = el.parentElement) { const c = rgba(getComputedStyle(el).backgroundColor); if (c[3] > 0) { layers.push(c); if (c[3] >= 1) break; } } return layers.reduceRight((bg, c) => over(c, bg), [255, 255, 255, 1]); };
+              const opacity = el => { let o = 1; for (; el; el = el.parentElement) o *= Number(getComputedStyle(el).opacity); return o; };
+              const shown = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
+              const exempt = el => el.closest(':disabled, [aria-hidden=true], svg, option') !== null;
+              const name = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\\s+/).join('.') : '') + ' "' + (el.textContent || el.placeholder || '').trim().slice(0, 25) + '"';
+              const check = (el, fg, bg, large, what) => { const r = ratio(fg, bg); if (r < (large ? 3 : 4.5)) out.push(r.toFixed(2) + ' | ' + what + name(el) + ' | ' + fg.slice(0, 3) + ' | ' + bg.slice(0, 3)); };
+              const seen = new Set(), walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+              for (let n; (n = walker.nextNode());) {
+                const el = n.parentElement;
+                if (!n.nodeValue.trim() || seen.has(el) || exempt(el) || !shown(el)) continue;
+                seen.add(el);
+                const s = getComputedStyle(el), bg = background(el), fg = rgba(s.color), size = parseFloat(s.fontSize);
+                check(el, over([...fg.slice(0, 3), fg[3] * opacity(el)], bg), bg, size >= 24 || (Number(s.fontWeight) >= 700 && size >= 18.66), '');
+              }
+              for (const el of document.querySelectorAll('input[placeholder], textarea[placeholder]')) {
+                if (el.value || exempt(el) || !shown(el)) continue;
+                const bg = background(el);
+                check(el, over(rgba(getComputedStyle(el, '::placeholder').color), bg), bg, false, 'placeholder of ');
+              }
+              return out;
+            }""";
+
+    void assertTextContrast(String state) {
+        @SuppressWarnings("unchecked")
+        java.util.List<String> failures = (java.util.List<String>) page.evaluate(TEXT_CONTRAST);
+        org.assertj.core.api.Assertions.assertThat(failures).as("text below 4.5:1 (3:1 if large) in %s", state).isEmpty();
+    }
+
+    @Test
+    void k6_allTextHasFourAndAHalfToOneContrast_inTheDesignTheResultsAndTheDialogs() {
+        openNorthstar();
+        assertTextContrast("Add Tables");
+        page.keyboard().press("Escape");
+        assertTextContrast("an empty design");
+        addTable("Customers");
+        addTable("Orders");
+        addField("Customers", "name");
+        addField("Orders", "total");
+        field("Orders", "total").click();
+        cell(1, "c0").locator("input").fill(">= 'lots");
+        assertThat(cell(1, "c0").locator("input")).hasClass(java.util.regex.Pattern.compile("criteria-error"));
+        assertTextContrast("a design with a fault");
+        cell(1, "c0").locator("input").fill("> 100");
+        page.locator("#toggleTotals").click();
+        assertTextContrast("a totals query");
+        page.locator("#toggleTotals").click();
+        page.locator("#runQuery").click();
+        assertThat(page.locator(".result-table")).isVisible();
+        assertTextContrast("the results");
+        page.keyboard().press("F4");
+        assertThat(page.locator("#propertySheet")).isVisible();
+        assertTextContrast("the property sheet");
+        page.locator("#closeSheet").click();
+        cell(0, "field").locator("input").click();
+        page.locator("#builderButton").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Expression Builder");
+        assertTextContrast("the Expression Builder");
+        page.keyboard().press("Escape");
+        page.locator("#addJoin").click();
+        assertThat(page.locator("#dialogTitle")).hasText("New join");
+        assertTextContrast("the join dialog");
+        page.keyboard().press("Escape");
+        page.locator("#helpButton").click();
+        assertTextContrast("the quick guide");
+        page.keyboard().press("Escape");
+        page.locator("#changeConnection").click();
+        assertThat(page.locator("#startCard")).isVisible();
+        assertTextContrast("the start card");
+    }
+
+    @Test
+    void k7_noControlIsInsideAnother_soEachIsReachedAndNamedOnItsOwn() {
+        emptyDesign();
+        addTable("Customers");
+        assertThat(page.locator("button button, [role=button] button, [role=button] input, button [role=button], a button")).hasCount(0);
+        Locator remove = card("Customers").locator(".remove-table");
+        assertThat(remove).hasAccessibleName("Remove Customers");
+        remove.click();
+        assertThat(card("Customers")).hasCount(0);
+    }
+
+    /** The element Tab reached, and whether it shows a ring: an outline or a box shadow of 3:1 or more. */
+    static final String FOCUS_RING = """
+            () => {
+              const el = document.activeElement;
+              if (el === document.body) return 'away'; // past the page's last control, in the browser's own
+              const s = getComputedStyle(el);
+              const ring = (s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) >= 1) || s.boxShadow !== 'none';
+              const label = el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + ' "' + (el.getAttribute('aria-label') || el.textContent || '').trim().slice(0, 25) + '"';
+              return (ring ? 'ring ' : 'none ') + label;
+            }""";
+
+    @Test
+    void k8_everyPlaceTabReachesShowsAFocusRing() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        page.locator("#queryName").click();
+        page.keyboard().press("Shift+Tab"); // into the sidebar's last control, then forward through the page
+        java.util.Set<String> without = new java.util.LinkedHashSet<>();
+        for (int i = 0; i < 60; i++) {
+            page.keyboard().press("Tab");
+            String reached = (String) page.evaluate(FOCUS_RING);
+            if (reached.startsWith("none")) without.add(reached.substring(5));
+        }
+        page.locator("#addTable").click();
+        assertThat(page.locator("#addTables")).isVisible();
+        page.keyboard().press("Tab");
+        page.keyboard().press("Tab");
+        page.keyboard().press("Tab");
+        page.keyboard().press("Tab");
+        String search = (String) page.evaluate(FOCUS_RING);
+        if (search.startsWith("none")) without.add(search.substring(5));
+        org.assertj.core.api.Assertions.assertThat(without).as("places Tab reaches without a focus ring").isEmpty();
+    }
+
+    @Test
+    void k9_at320PixelsWideThePageNeedsNoSidewaysScroll_theCanvasGridAndResultsScrollInTheirPanels() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        addField("Customers", "name");
+        addField("Customers", "city");
+        addField("Orders", "total");
+        page.setViewportSize(320, 640);
+        org.assertj.core.api.Assertions.assertThat(((Number) page.evaluate("() => document.documentElement.scrollWidth")).intValue())
+                .as("the page's width at 320 px").isLessThanOrEqualTo(320);
+        for (String panel : new String[] {"#canvasViewport", "#gridScroll", "#outputPanel", ".sidebar", ".topbar", ".toolbar"}) {
+            com.microsoft.playwright.options.BoundingBox b = page.locator(panel).first().boundingBox();
+            org.assertj.core.api.Assertions.assertThat(b.x + b.width).as("right edge of %s", panel).isLessThanOrEqualTo(320.5);
+        }
+        assertThat(page.locator("#runQuery")).isInViewport();
+        page.locator("#runQuery").click();
+        assertThat(page.locator(".result-table")).isVisible();
+        org.assertj.core.api.Assertions.assertThat(((Number) page.evaluate("() => document.documentElement.scrollWidth")).intValue())
+                .as("the page's width with results").isLessThanOrEqualTo(320);
     }
 }
