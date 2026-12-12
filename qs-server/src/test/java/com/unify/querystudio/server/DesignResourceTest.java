@@ -150,6 +150,29 @@ class DesignResourceTest {
     }
 
     @Test
+    void renamingASourceRewritesTheDesign_andAnAliasInUseIsRefused() {
+        String design = """
+                {"sources": [{"alias": "Customers", "table": ["Customers"]}, {"alias": "Orders", "table": ["Orders"]}],
+                 "joins": [{"type": "INNER", "left": {"source": "Customers", "column": "customer_id"},
+                            "right": {"source": "Orders", "column": "customer_id"}}],
+                 "columns": [{"id": "k1", "table": "Customers", "field": "name", "show": true}],
+                 "criteria": [{"k1": "<> \\"Customers\\".\\"city\\""}]}""";
+        alice().body("{\"design\": " + design + ", \"from\": \"Customers\", \"to\": \"Buyers\"}")
+                .when().post("/api/connections/northstar/design:rename-source").then()
+                .log().ifValidationFails()
+                .statusCode(200)
+                .body("design.sources.alias", contains("Buyers", "Orders"))
+                .body("design.sources[0].table", contains("Customers"))
+                .body("design.joins[0].left.source", equalTo("Buyers"))
+                .body("design.columns[0].table", equalTo("Buyers"))
+                .body("design.criteria[0].c1", equalTo("<> \"Buyers\".\"city\""));
+        alice().body("{\"design\": " + design + ", \"from\": \"Customers\", \"to\": \"Orders\"}")
+                .when().post("/api/connections/northstar/design:rename-source").then()
+                .statusCode(422)
+                .body("diagnostics[0].message", equalTo("Another source is already named Orders."));
+    }
+
+    @Test
     void addingAnUnknownTableIsRefused() {
         alice().body("""
                 {"design": {"sources": []}, "table": ["Nope"]}""").when().post("/api/connections/northstar/design:add-source")

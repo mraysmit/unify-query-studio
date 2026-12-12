@@ -85,6 +85,36 @@ public final class Canvas {
                 design.topValues(), design.outputAllFields());
     }
 
+    /**
+     * Renames a source, as Access's Alias property does: the source, its joins and its columns follow, and
+     * every criteria cell and expression that names it is rewritten where it names it, the rest as typed.
+     *
+     * @throws DesignException if there is no such source, or the new name is not a name or is taken
+     */
+    public static DesignView renameSource(DesignView design, String from, String to) {
+        if (design.sources().stream().noneMatch(s -> s.alias().equals(from))) {
+            throw new DesignException("There is no source named " + from + ".", null);
+        }
+        if (to.isBlank() || !to.equals(to.strip()) || to.contains(".") || to.contains("\"")) {
+            throw new DesignException("An alias is a name without a dot, a double quote, or spaces at either end.", null);
+        }
+        if (to.equals(from)) {
+            return design;
+        }
+        if (design.sources().stream().anyMatch(s -> s.alias().equals(to))) {
+            throw new DesignException("Another source is already named " + to + ".", null);
+        }
+        java.util.function.UnaryOperator<String> name = s -> from.equals(s) ? to : s;
+        List<Source> sources = design.sources().stream().map(s -> new Source(name.apply(s.alias()), s.table())).toList();
+        List<JoinLine> joins = design.joins().stream().map(j -> new JoinLine(name.apply(j.leftSource()), j.leftColumn(),
+                name.apply(j.rightSource()), j.rightColumn(), j.type())).toList();
+        List<GridColumn> columns = design.columns().stream().map(c -> new GridColumn(name.apply(c.table()), c.field(),
+                CellSql.renameSource(c.expression(), false, from, to), c.alias(), c.total(), c.sort(), c.show(),
+                c.criteria().stream().map(cell -> CellSql.renameSource(cell, true, from, to)).toList())).toList();
+        return new DesignView(sources, joins, columns, design.totals(), design.uniqueValues(), design.topValues(),
+                design.outputAllFields());
+    }
+
     /** Adds a table of a database without schemas, by its name. */
     public static DesignView addSource(DesignView design, SchemaPlus schema, String table) {
         return addSource(design, schema, List.of(table));

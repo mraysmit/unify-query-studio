@@ -201,4 +201,22 @@ class CellSqlTest {
     void aCellParsedOnALineOfItsOwnStillNamesTheCharactersOfASyntaxError() {
         assertThat(underlined(">= 1 0", error(() -> CellSql.predicate(">= 1 0", TOTAL, 5)))).isEqualTo("0");
     }
+    @Test
+    void renamingASourceRewritesOnlyTheNamesThatAreItsInACell() {
+        assertThat(CellSql.renameSource("\"Customers\".\"city\" = 'Paris'", true, "Customers", "Buyers"))
+                .isEqualTo("\"Buyers\".\"city\" = 'Paris'");
+        assertThat(CellSql.renameSource(">= Customers.customer_id AND < 10", true, "Customers", "Buyers"))
+                .isEqualTo(">= \"Buyers\".customer_id AND < 10");
+        // Text in a string, another source's names and a lone field name stay as typed.
+        assertThat(CellSql.renameSource("'Customers.city' OR \"Orders\".\"status\" = city", true, "Customers", "Buyers"))
+                .isEqualTo("'Customers.city' OR \"Orders\".\"status\" = city");
+        assertThat(CellSql.renameSource("UPPER(\"Customers\".\"name\") || :Suffix", false, "Customers", "Buyers"))
+                .isEqualTo("UPPER(\"Buyers\".\"name\") || :Suffix");
+        assertThat(CellSql.renameSource("\"Customers\".\"a\" + \"Customers\".\"b\"", false, "Customers", "Customer \"X\""))
+                .isEqualTo("\"Customer \"\"X\"\"\".\"a\" + \"Customer \"\"X\"\"\".\"b\"");
+        // A cell that cannot be read, or that is empty, is left as it is.
+        assertThat(CellSql.renameSource("> Customers.city +", true, "Customers", "Buyers")).isEqualTo("> Customers.city +");
+        assertThat(CellSql.renameSource("", true, "Customers", "Buyers")).isEqualTo("");
+        assertThat(CellSql.renameSource(null, false, "Customers", "Buyers")).isNull();
+    }
 }

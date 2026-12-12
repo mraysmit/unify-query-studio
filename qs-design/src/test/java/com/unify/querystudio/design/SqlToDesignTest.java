@@ -137,6 +137,11 @@ class SqlToDesignTest {
                         GridColumn.expression("CHAR_LENGTH(\"Customers\".\"city\")").show(false).criteria("> 1"),
                         GridColumn.expression("\"Customers\".\"customer_id\" * 2").alias("Doubled"),
                         GridColumn.expression("UPPER(\"Customers\".\"name\")"))),
+                // A renamed source (its Alias property, V24), named by a criterion and an expression.
+                DesignView.of(List.of(new Source("Buyers", List.of("Customers")), ORDERS),
+                        List.of(new JoinLine("Buyers", "customer_id", "Orders", "customer_id", JoinType.INNER)), List.of(
+                        field("Buyers", "name").criteria("<> \"Buyers\".\"city\""),
+                        GridColumn.expression("UPPER(\"Buyers\".\"name\")"))),
                 // Found by DesignRoundTripProperties: a hidden Group By copy of a field shown later
                 // groups first.
                 DesignView.of(List.of(CUSTOMERS, new Source("Customers_1", List.of("Customers"))), List.of(), List.of(

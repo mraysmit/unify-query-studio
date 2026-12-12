@@ -143,6 +143,44 @@ public final class CellSql {
         return sql;
     }
 
+    /**
+     * The cell with every name that starts with the source {@code from} (a qualified name's first part)
+     * changed to {@code to}, quoted; the rest of the text stays as typed, strings included. A cell that is
+     * empty or cannot be read is left as it is.
+     *
+     * @param criteria whether the cell is a criteria cell, which may leave out its column
+     */
+    public static String renameSource(String cell, boolean criteria, String from, String to) {
+        if (cell == null || cell.isBlank()) {
+            return cell;
+        }
+        Mapped sql;
+        NamedParameters.Marked marked;
+        SqlNode node;
+        try {
+            sql = criteria ? criteria(cell) : field(cell);
+            marked = NamedParameters.mark(sql.text.toString());
+            node = SqlParser.create(marked.sql(), CANONICAL).parseExpression();
+        } catch (CriteriaException | ParameterException | SqlParseException e) {
+            return cell;
+        }
+        List<CellRange> names = new ArrayList<>();
+        node.accept(new SqlShuttle() {
+            @Override
+            public SqlNode visit(SqlIdentifier id) {
+                if (id.names.size() > 1 && id.names.getFirst().equals(from)) {
+                    names.add(sql.range(marked, 1, id.getComponentParserPosition(0), List.of()));
+                }
+                return id;
+            }
+        });
+        StringBuilder renamed = new StringBuilder(cell);
+        String quoted = "\"" + to.replace("\"", "\"\"") + "\"";
+        names.stream().sorted(java.util.Comparator.comparingInt(CellRange::start).reversed())
+                .forEach(r -> renamed.replace(r.start(), r.end(), quoted));
+        return renamed.toString();
+    }
+
     /** SQL as cell text: Calcite's own SQL, on one line. */
     public static String text(SqlNode node) {
         return node.toSqlString(c -> c.withDialect(CalciteSqlDialect.DEFAULT)).getSql()
