@@ -619,5 +619,12 @@ class OutputTest extends BrowserTest {
         page.locator("#confirmParameter").click();
         // order_id >= NULL holds for no row.
         assertThat(page.locator("#resultsView")).containsText("No matching rows");
+        // A run refused for another reason shows the message and asks for nothing again.
+        answer("**/runs", 500, "{\"message\":\"The database is down.\"}");
+        page.locator("#runQuery").click();
+        page.locator("#confirmParameter").click();
+        page.locator("#confirmParameter").click();
+        assertThat(page.locator("#resultsView")).containsText("The database is down.");
+        assertThat(page.locator("#dialog")).isHidden();
     }
 }
