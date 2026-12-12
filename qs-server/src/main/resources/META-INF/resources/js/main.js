@@ -750,6 +750,7 @@ $('designGrid').addEventListener('drop', e => {
 });
 // Selection changes classes in place: redrawing would replace the element under the pointer and lose a double-click.
 function markSelection() {
+  $('sourceProps').hidden = !selectedSource; $('propSourceAlias').value = selectedSource ?? '';
   document.querySelectorAll('#cards .table-card').forEach(el => el.classList.toggle('selected', el.dataset.alias === selectedSource));
   document.querySelectorAll('#connections .join').forEach(g => g.classList.toggle('selected', Number(g.dataset.join) === selectedJoin));
   document.querySelectorAll('.grid-column[data-column]').forEach(el => el.classList.toggle('selected', el.dataset.column === selectedColumn));
@@ -1089,6 +1090,14 @@ $('runQuery').onclick = run;
 $('saveQuery').onclick = () => save();
 $('newQuery').onclick = () => confirmUnsaved(newQuery);
 $('optionsButton').onclick = showOptions;
+// A selected card's Alias property renames the source; the server rewrites the cells that name it.
+$('propSourceAlias').onchange = async () => {
+  const from = selectedSource, to = $('propSourceAlias').value;
+  const r = await server.renameSource(conn.id, Design.designJson(q), from, to);
+  if (!r.ok) { toast(messageOf(r)); $('propSourceAlias').value = from; return; }
+  Design.renameSource(q, from, to, r.data.design);
+  selectedSource = to; picked = null; changed();
+};
 $('historyButton').onclick = history;
 $('sqlTab').onclick = () => setTab('sql'); $('resultsTab').onclick = () => setTab('results');
 $('sqlCode').addEventListener('click', openSqlEditor);

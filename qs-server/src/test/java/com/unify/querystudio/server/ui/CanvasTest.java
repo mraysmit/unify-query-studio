@@ -769,6 +769,7 @@ class CanvasTest extends BrowserTest {
         alias.press("Enter");
         assertThat(toast()).hasText("An alias is a name without a dot, a double quote, or spaces at either end.");
         // Saved and opened again, the source keeps its name.
+        page.locator("#closeSheet").click();
         String name = unique("Renamed");
         SavingTest.saveAs(page, name);
         reload();

@@ -219,6 +219,21 @@ export function clickField(q, picked, alias, field, {ctrl = false, shift = false
   return {source: alias, fields: [field], anchor: field};
 }
 
+// ---- Renaming a source
+
+/**
+ * A source renamed through its Alias property: the card keeps its place, and the columns (by position among
+ * those sent, as the server numbers them c1, c2…) and criteria take the server's rewritten text.
+ */
+export function renameSource(q, from, to, view) {
+  for (const s of q.sources) if (s.alias === from) s.alias = to;
+  for (const j of q.joins) for (const end of [j.left, j.right]) if (end.source === from) end.source = to;
+  const sent = q.columns.filter(c => !isEmpty(c));
+  sent.forEach((c, i) => { c.table = view.columns[i].table; c.expression = view.columns[i].expression ?? null; });
+  q.criteria.forEach((row, r) => sent.forEach((c, i) => { const text = view.criteria[r]?.['c' + (i + 1)]; if (text != null) row[c.id] = text; }));
+  for (const c of q.columns) if (c.table === from) c.table = to; // an empty column waiting for one of its fields
+}
+
 // ---- The Field and Table drop-downs
 
 /**

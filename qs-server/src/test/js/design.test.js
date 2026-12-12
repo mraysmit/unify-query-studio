@@ -361,6 +361,30 @@ test('Shift-click selects the range from the anchor, which stays, as in Access',
     {source: 'Orders', fields: ['total'], anchor: 'total'});
 });
 
+// ---- Renaming a source
+
+test('renameSource applies the server\'s renamed design, keeping the columns, their ids and the card', () => {
+  const q = query(CUSTOMERS, ORDERS);
+  design.arrange(q);
+  q.joins.push({type: 'INNER', left: {source: 'Customers', column: 'customer_id'}, right: {source: 'Orders', column: 'customer_id'}});
+  const [name] = design.addColumns(q, 'Customers', ['name']);
+  const expr = design.addTypedColumn(q, 'UPPER("Customers"."city")');
+  const [total] = design.addColumns(q, 'Orders', ['total']);
+  const empty = design.insertColumn(q, null);
+  design.setTable(q, empty, 'Customers');
+  design.setCriteria(q, 0, name.id, '<> "Customers"."city"');
+  design.setCriteria(q, 1, total.id, '> 1');
+  const view = {columns: [{table: 'Buyers'}, {table: null, expression: 'UPPER("Buyers"."city")'}, {table: 'Orders'}],
+    criteria: [{c1: '<> "Buyers"."city"'}]};
+  design.renameSource(q, 'Customers', 'Buyers', view);
+  assert.deepEqual(q.sources.map(s => [s.alias, s.x]), [['Buyers', 40], ['Orders', 340]]);
+  assert.deepEqual(q.joins[0].left, {source: 'Buyers', column: 'customer_id'});
+  assert.deepEqual(q.columns.map(c => c.id), [name.id, expr.id, total.id, empty.id]);
+  assert.deepEqual(q.columns.map(c => c.table), ['Buyers', null, 'Orders', 'Buyers']);
+  assert.equal(expr.expression, 'UPPER("Buyers"."city")');
+  assert.deepEqual(q.criteria, [{[name.id]: '<> "Buyers"."city"'}, {[total.id]: '> 1'}]);
+});
+
 // ---- The Field and Table drop-downs
 
 test('the Field list is Table.* and the fields of the column\'s source, or of every source, each named with it', () => {
