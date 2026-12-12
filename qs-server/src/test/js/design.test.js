@@ -183,6 +183,7 @@ test('rowLabels lists the grid rows, with Total only when totals are on and one 
   design.toggleTotals(q);
   q.criteria.push({});
   assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Alias', 'Total', 'Sort', 'Show', 'Criteria', 'or', 'or']);
+  assert.deepEqual(design.rowLabels(q, false), ['', 'Field', 'Alias', 'Total', 'Sort', 'Show', 'Criteria', 'or', 'or']);
 });
 
 // ---- Criteria

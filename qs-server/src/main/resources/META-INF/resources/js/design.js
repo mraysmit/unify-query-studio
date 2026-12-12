@@ -121,8 +121,9 @@ export function setTotal(c, total) {
 }
 /** A Where column cannot be shown while totals are on ({@link WHERE_SHOWN} says why). */
 export function canShow(q, c) { return !(q.totals && c.total === 'WHERE'); }
-export function rowLabels(q) {
-  return ['', 'Field', 'Table', 'Alias', ...(q.totals ? ['Total'] : []), 'Sort', 'Show', ...q.criteria.map((_, r) => r === 0 ? 'Criteria' : 'or')];
+/** The grid's row labels; the Table row only while Table Names is on, as in Access. */
+export function rowLabels(q, tableNames = true) {
+  return ['', 'Field', ...(tableNames ? ['Table'] : []), 'Alias', ...(q.totals ? ['Total'] : []), 'Sort', 'Show', ...q.criteria.map((_, r) => r === 0 ? 'Criteria' : 'or')];
 }
 
 // ---- Criteria rows

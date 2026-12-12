@@ -91,6 +91,19 @@ test('headers take turns in four colours, a saved query\'s is amber with its own
 
 // ---- The design grid
 
+test('without Table Names the grid has no Table row, and the empty column a cell for every row', () => {
+  const q = query(ORDERS);
+  design.addColumns(q, 'Orders', ['status']);
+  const shown = view.gridHtml(q, null).html, hidden = view.gridHtml(q, null, {tableNames: false}).html;
+  assert.equal(count(shown, 'data-row="table"'), 1);
+  assert.equal(count(hidden, 'data-row="table"'), 0);
+  assert.equal(count(hidden, '<div class="grid-label">Table</div>'), 0);
+  for (const html of [shown, hidden]) {
+    const blank = html.slice(html.indexOf('grid-column blank'));
+    assert.equal(count(blank, 'class="grid-cell'), count(html, 'class="grid-label"'));
+  }
+});
+
 test('the grid has a label column, a column per grid column, the empty column and Add field', () => {
   const q = query(ORDERS);
   design.addColumns(q, 'Orders', ['status', 'total']);

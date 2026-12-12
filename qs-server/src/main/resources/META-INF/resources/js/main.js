@@ -9,7 +9,7 @@ const uuid = () => globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx
 
 let connections = [], conn = null, catalog = {tables: []}, saved = [];
 let q = Design.blank(), dirty = false, compiled = null, diagnostics = [], compileSeq = 0, compileTimer = null, compiling = Promise.resolve();
-let result = null, running = null, selectedJoin = null, selectedColumn = null, selectedSource = null, picked = null, criteriaRow = 0, toastTimer;
+let result = null, running = null, selectedJoin = null, selectedColumn = null, selectedSource = null, picked = null, criteriaRow = 0, toastTimer, tableNames = true;
 const parameterValues = JSON.parse(sessionStorage.getItem('qs.parameters') || '{}');
 
 function toast(message) { $('toast').textContent = message; $('toast').classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('visible'), 4000); }
@@ -88,7 +88,8 @@ function syncTools() {
   if (![...$('topValues').options].some(o => o.value === top)) $('topValues').add(new Option(top, top));
   $('topValues').value = top;
   $('propDescription').value = q.description || '';
-  $('propOutputAll').checked = q.outputAllFields; $('propUnique').checked = q.uniqueValues; $('propTopValues').value = q.topValues ?? '';
+  $('propOutputAll').value = q.outputAllFields ? 'yes' : 'no'; $('propUnique').value = q.uniqueValues ? 'yes' : 'no';
+  $('toggleTableNames').setAttribute('aria-pressed', String(tableNames)); $('toggleTableNames').classList.toggle('on', tableNames); $('propTopValues').value = q.topValues ?? '';
   $('relationshipCount').textContent = `${q.sources.length} table${q.sources.length === 1 ? '' : 's'} · ${q.joins.length} join${q.joins.length === 1 ? '' : 's'}`;
   const fields = q.columns.filter(c => !Design.isEmpty(c)).length;
   $('fieldCount').textContent = `${fields} field${fields === 1 ? '' : 's'}`;
@@ -272,7 +273,7 @@ function addColumns(alias, fields, beforeId = null) {
   if (!beforeId) requestAnimationFrame(() => { $('gridScroll').scrollLeft = $('gridScroll').scrollWidth; });
 }
 function renderGrid() {
-  const {html, template} = gridHtml(q, selectedColumn);
+  const {html, template} = gridHtml(q, selectedColumn, {tableNames});
   $('designGrid').style.gridTemplateColumns = template;
   $('designGrid').innerHTML = html;
   $('deleteColumn').disabled = !selectedColumn;
@@ -798,12 +799,20 @@ function addTyped(input) {
  * Access's Zoom box (Shift+F2): the cell's text in a large box for long expressions. OK puts it back as
  * if typed, so the cell updates the design as usual; Cancel leaves the cell. Either way the cell has focus again.
  */
+const ZOOM_FAMILIES = [['inherit', 'Standard'], ['monospace', 'Monospace'], ['serif', 'Serif']];
 function zoomable(el) { return !!el.matches?.('#designGrid input:not([type=checkbox]):not(:disabled)'); }
 function zoom(input) {
   const column = input.closest('[data-column]')?.dataset.column, row = input.closest('[data-row]').dataset.row;
   const cell = () => column ? document.querySelector(`.grid-column[data-column="${CSS.escape(column)}"] [data-row="${row}"] input`) : document.querySelector('.grid-column.blank input');
-  dialog('Zoom', `<label class="prop">${esc(input.getAttribute('aria-label'))}<textarea id="zoomText" rows="6" spellcheck="false"></textarea></label>`,
+  dialog('Zoom', `<label class="prop">${esc(input.getAttribute('aria-label'))}<textarea id="zoomText" rows="6" spellcheck="false"></textarea></label>
+    <div class="zoom-font"><button class="btn" id="zoomFont" aria-expanded="false">Font…</button><span id="zoomFontPanel" hidden><select id="zoomFontFamily" aria-label="Font">${ZOOM_FAMILIES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select><select id="zoomFontSize" aria-label="Size">${[12, 14, 16, 18, 20, 24].map(n => `<option ${n === 14 ? 'selected' : ''}>${n}</option>`).join('')}</select></span></div>`,
     '<button class="btn" data-close>Cancel</button><button class="btn primary" id="zoomOk">OK</button>');
+  // Access's Zoom box has a Font button, and keeps the font chosen for the next Zoom.
+  const font = () => { $('zoomText').style.fontFamily = $('zoomFontFamily').value; $('zoomText').style.fontSize = $('zoomFontSize').value + 'px'; };
+  const kept = JSON.parse(localStorage.getItem('qs.zoomFont') || 'null');
+  if (kept) { $('zoomFontFamily').value = kept.family; $('zoomFontSize').value = kept.size; font(); }
+  $('zoomFont').onclick = () => { $('zoomFontPanel').hidden = false; $('zoomFont').setAttribute('aria-expanded', 'true'); $('zoomFontFamily').focus(); };
+  $('zoomFontPanel').onchange = () => { font(); localStorage.setItem('qs.zoomFont', JSON.stringify({family: $('zoomFontFamily').value, size: $('zoomFontSize').value})); };
   $('zoomText').value = input.value; $('zoomText').focus();
   $('dialog').addEventListener('close', () => cell()?.focus(), {once: true});
   const ok = () => {
@@ -867,8 +876,15 @@ $('toggleTotals').onclick = () => { Design.toggleTotals(q); changed(); };
 $('toggleUnique').onclick = () => { q.uniqueValues = !q.uniqueValues; changed(false); };
 $('topValues').onchange = () => { q.topValues = $('topValues').value ? Number($('topValues').value) : null; changed(false); };
 $('propTopValues').onchange = () => { const n = parseInt($('propTopValues').value, 10); q.topValues = n > 0 ? n : null; changed(false); };
-$('propUnique').onchange = () => { q.uniqueValues = $('propUnique').checked; changed(false); };
-$('propOutputAll').onchange = () => { q.outputAllFields = $('propOutputAll').checked; changed(false); };
+$('propUnique').onchange = () => { q.uniqueValues = $('propUnique').value === 'yes'; changed(false); };
+$('propOutputAll').onchange = () => { q.outputAllFields = $('propOutputAll').value === 'yes'; changed(false); };
+// Double-clicking a value with a drop-down list moves it to the list's next value, as in Access's property sheet.
+$('propertySheet').addEventListener('dblclick', e => {
+  const list = e.target.closest('select'); if (!list) return;
+  list.selectedIndex = (list.selectedIndex + 1) % list.options.length;
+  list.dispatchEvent(new Event('change', {bubbles: true}));
+});
+$('toggleTableNames').onclick = () => { tableNames = !tableNames; syncTools(); renderGrid(); };
 $('propDescription').oninput = () => { q.description = $('propDescription').value; dirty = true; };
 $('propertiesButton').onclick = () => toggleSheet(); $('closeSheet').onclick = () => toggleSheet(false);
 $('parametersButton').onclick = async () => { await compileNow(); showParameters(); };
