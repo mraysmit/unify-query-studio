@@ -58,13 +58,14 @@ test('a card shows * first, then each field with a key on the primary key, a typ
   assert.match(part(html, 'data-field="status"', 'div'), /title="VARCHAR".*<span class="field-key">·<\/span>.*abc/s);
 });
 
-test('a field in the grid has a dot, a selected field is pressed, and the field a join starts from is marked', () => {
+test('a field in the grid has a dot, and a selected field is pressed', () => {
   const q = query(ORDERS);
   design.addColumns(q, 'Orders', ['total']);
-  const html = view.cardsHtml(q, {picked: {source: 'Orders', fields: ['status']}, joinStart: {source: 'Orders', column: 'order_id'}});
+  const html = view.cardsHtml(q, {picked: {source: 'Orders', fields: ['status']}});
   assert.match(part(html, 'data-field="total"', 'div'), /class="table-field selected .*selected-dot/s);
   assert.match(part(html, 'data-field="status"', 'div'), /picked.*aria-pressed="true"/s);
-  assert.match(part(html, 'data-field="order_id"', 'div'), /join-source.*aria-pressed="false"/s);
+  assert.match(part(html, 'data-field="order_id"', 'div'), /aria-pressed="false"/s);
+  assert.doesNotMatch(html, /join-source/);
 });
 
 test('headers take turns in four colours, a saved query\'s is amber with its own icon, and a view says so', () => {

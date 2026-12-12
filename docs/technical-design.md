@@ -535,7 +535,7 @@ Step 1 found two more things. The Parameters dialog cannot declare a type, which
 
 *Step 2: page-only items.* No API change, in this order:
 
-1. V27 (Ctrl- and Shift-click field selection), which removes V12 and its test.
+1. V27 (Ctrl- and Shift-click field selection), which removes V12 and its test. *Done 2026-12-12.*
 2. V28, V26, and V25 (card sizes, kept in the layout).
 3. G25, G24, G29, and G28 (grid column widths, kept in the layout).
 4. G26, K5, G32 and G34.

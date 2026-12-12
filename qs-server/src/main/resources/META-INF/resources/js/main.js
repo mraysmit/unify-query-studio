@@ -9,7 +9,7 @@ const uuid = () => globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx
 
 let connections = [], conn = null, catalog = {tables: []}, saved = [];
 let q = Design.blank(), dirty = false, compiled = null, diagnostics = [], compileSeq = 0, compileTimer = null, compiling = Promise.resolve();
-let result = null, running = null, selectedJoin = null, selectedColumn = null, joinStart = null, picked = null, criteriaRow = 0, toastTimer;
+let result = null, running = null, selectedJoin = null, selectedColumn = null, picked = null, criteriaRow = 0, toastTimer;
 const parameterValues = JSON.parse(sessionStorage.getItem('qs.parameters') || '{}');
 
 function toast(message) { $('toast').textContent = message; $('toast').classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('visible'), 4000); }
@@ -69,7 +69,7 @@ function renderSidebar() {
 
 // ---- The open query ----
 function load(query) {
-  q = query; dirty = false; compiled = null; diagnostics = []; result = null; selectedJoin = null; selectedColumn = null; joinStart = null; picked = null;
+  q = query; dirty = false; compiled = null; diagnostics = []; result = null; selectedJoin = null; selectedColumn = null; picked = null;
   setTab('sql'); clearResults('Ready to run');
   closeSqlEditor();
   render(); compileNow();
@@ -183,7 +183,7 @@ function removeSource(alias) {
 }
 function renderCards() {
   $('canvasHint').hidden = q.sources.length > 0;
-  $('cards').innerHTML = cardsHtml(q, {picked, joinStart});
+  $('cards').innerHTML = cardsHtml(q, {picked});
   markDrift(); updateCanvasSize(); drawJoins(); mark();
 }
 function cardFor(alias) { return [...$('cards').children].find(el => el.dataset.alias === alias); }
@@ -192,8 +192,9 @@ function cardFor(alias) { return [...$('cards').children].find(el => el.dataset.
  * header (or Enter on it) selects all of them, and dragging or Enter on a selected field adds them all.
  */
 function isPicked(alias, field) { return Design.isPicked(picked, alias, field); }
-function pick(alias, fields) {
-  picked = alias && fields.length ? {source: alias, fields} : null;
+function pick(alias, fields) { select(alias && fields.length ? {source: alias, fields} : null); }
+function select(selection) {
+  picked = selection;
   document.querySelectorAll('#cards .table-field').forEach(el => {
     const on = isPicked(el.closest('[data-alias]').dataset.alias, el.dataset.field);
     el.classList.toggle('picked', on); el.setAttribute('aria-pressed', String(on));
@@ -229,7 +230,7 @@ function drawJoins() {
 function addJoin(left, right, type) {
   const problem = Design.addJoin(q, left, right, type);
   if (problem) { toast(problem); return; }
-  joinStart = null; $('cancelJoin').hidden = true; changed();
+  changed();
 }
 function joinOptions(j, left, right) {
   return [['INNER', 'Only include rows where the joined fields from both tables are equal.'],
@@ -576,7 +577,7 @@ function showParameters() {
 }
 function toggleSheet(show = $('propertySheet').hidden) { $('propertySheet').hidden = !show; if (show) $('propDescription').focus(); }
 function help() {
-  dialog('Make a query', `<ol class="help-list"><li><strong>Add sources.</strong> Click a table in the sidebar or use Add table. Foreign keys draw their joins.</li><li><strong>Join fields.</strong> Drag a field onto another source's field, Shift-click two fields, or use Join. Double-click a line for Join Properties.</li><li><strong>Fill the grid.</strong> Double-click a field. Criteria on one row must all hold; each "or" row is an alternative. Write a parameter as <b>:name</b>.</li><li><strong>Check the SQL.</strong> The SQL tab shows what Query Studio hands on. Click it to edit the query as standard SQL.</li><li><strong>Preview and save.</strong> Run shows the first 100 rows. Every save keeps a version.</li></ol>`);
+  dialog('Make a query', `<ol class="help-list"><li><strong>Add sources.</strong> Click a table in the sidebar or use Add table. Foreign keys draw their joins.</li><li><strong>Join fields.</strong> Drag a field onto another source's field, or use Join. Double-click a line for Join Properties.</li><li><strong>Fill the grid.</strong> Double-click a field. Criteria on one row must all hold; each "or" row is an alternative. Write a parameter as <b>:name</b>.</li><li><strong>Check the SQL.</strong> The SQL tab shows what Query Studio hands on. Click it to edit the query as standard SQL.</li><li><strong>Preview and save.</strong> Run shows the first 100 rows. Every save keeps a version.</li></ol>`);
 }
 
 // ---- Events ----
@@ -594,11 +595,10 @@ $('savedQueries').addEventListener('click', e => {
 $('cards').addEventListener('click', e => {
   const remove = e.target.closest('.remove-table'); if (remove) { removeSource(remove.closest('[data-alias]').dataset.alias); return; }
   const row = e.target.closest('.table-field');
-  if (row && e.shiftKey) {
-    const point = {source: row.closest('[data-alias]').dataset.alias, column: row.dataset.field};
-    if (joinStart && joinStart.source !== point.source) addJoin(joinStart, point);
-    else { joinStart = point; $('cancelJoin').hidden = false; renderCards(); toast('Shift-click a field of another source to join them.'); }
-  } else if (row && row.dataset.field !== '*') pick(row.closest('[data-alias]').dataset.alias, [row.dataset.field]);
+  // As in Access's field lists: Ctrl-click adds or removes a field, Shift-click selects a range.
+  if (row && row.dataset.field !== '*') {
+    select(Design.clickField(q, picked, row.closest('[data-alias]').dataset.alias, row.dataset.field, {ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey}));
+  }
 });
 $('canvasViewport').addEventListener('click', e => { if (!e.target.closest('.table-field') && picked) pick(null, []); });
 $('cards').addEventListener('dblclick', e => {
@@ -637,8 +637,9 @@ $('cards').addEventListener('pointerup', endMove); $('cards').addEventListener('
 $('cards').addEventListener('dragstart', e => {
   const row = e.target.closest('.table-field'); if (!row) return;
   const source = row.closest('[data-alias]').dataset.alias, fields = pickedWith(source, row.dataset.field);
+  // The field dragged is what a join takes; the grid takes the whole selection.
+  e.dataTransfer.setData('application/x-qs-field', JSON.stringify({source, column: row.dataset.field}));
   if (fields.length > 1) e.dataTransfer.setData('application/x-qs-fields', JSON.stringify({source, columns: fields}));
-  else e.dataTransfer.setData('application/x-qs-field', JSON.stringify({source, column: row.dataset.field}));
   e.dataTransfer.effectAllowed = 'copyLink';
 });
 $('canvasViewport').addEventListener('dragover', e => { if ([...e.dataTransfer.types].some(t => t.startsWith('application/x-qs-'))) e.preventDefault(); });
@@ -670,8 +671,8 @@ $('designGrid').addEventListener('drop', e => {
   const moved = e.dataTransfer.getData('application/x-qs-column');
   if (moved) { moveColumn(moved, e.target.closest('.grid-column')); return; }
   const one = e.dataTransfer.getData('application/x-qs-field'), several = e.dataTransfer.getData('application/x-qs-fields');
-  if (one) { const f = JSON.parse(one); addColumn(f.source, f.column); }
-  else if (several) { const f = JSON.parse(several); addColumns(f.source, f.columns); }
+  if (several) { const f = JSON.parse(several); addColumns(f.source, f.columns); }
+  else if (one) { const f = JSON.parse(one); addColumn(f.source, f.column); }
 });
 // Selection changes classes in place: redrawing would replace the element under the pointer and lose a double-click.
 function markSelection() {
@@ -681,7 +682,6 @@ function markSelection() {
 $('connections').addEventListener('click', e => { const g = e.target.closest('.join'); if (g) { selectedJoin = Number(g.dataset.join); selectedColumn = null; markSelection(); } });
 $('connections').addEventListener('dblclick', e => { const g = e.target.closest('.join'); if (g) showJoinProperties(Number(g.dataset.join)); });
 $('connections').addEventListener('keydown', e => { const g = e.target.closest('.join'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showJoinProperties(Number(g.dataset.join)); } });
-$('cancelJoin').onclick = () => { joinStart = null; $('cancelJoin').hidden = true; renderCards(); };
 $('designGrid').addEventListener('click', e => {
   if (e.target.closest('#addFieldButton')) { showAddField(); return; }
   const col = e.target.closest('[data-column]'); if (!col) return;
@@ -832,7 +832,6 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'F4') { e.preventDefault(); toggleSheet(); }
   else if (e.key === 'F2' && e.shiftKey && !modal && zoomable(e.target)) { e.preventDefault(); zoom(e.target); }
   else if (e.key === 'F6' && !modal) { e.preventDefault(); nextPane(e.shiftKey ? -1 : 1); }
-  else if (e.key === 'Escape' && joinStart) { joinStart = null; $('cancelJoin').hidden = true; renderCards(); }
   else if (e.key === 'Escape' && picked && !modal) pick(null, []);
   else if (e.key === 'Delete' && !typing && !modal) {
     if (selectedJoin != null) { Design.removeJoin(q, selectedJoin); selectedJoin = null; changed(); }

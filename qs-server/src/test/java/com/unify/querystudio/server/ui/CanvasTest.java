@@ -223,17 +223,6 @@ class CanvasTest extends BrowserTest {
         assertThat(page.locator("#resultsView .result-table")).isVisible();
     }
 
-    @Test
-    void v12_shiftClickingTwoFieldsJoinsThem() {
-        emptyDesign();
-        addTable("Customers");
-        addTable("Products");
-        field("Customers", "name").click(new Locator.ClickOptions().setModifiers(java.util.List.of(com.microsoft.playwright.options.KeyboardModifier.SHIFT)));
-        assertThat(field("Customers", "name")).hasClass(Pattern.compile("join-source"));
-        field("Products", "name").click(new Locator.ClickOptions().setModifiers(java.util.List.of(com.microsoft.playwright.options.KeyboardModifier.SHIFT)));
-        assertThat(joins()).hasCount(1);
-    }
-
     Locator picked(String alias) {
         return card(alias).locator(".table-field.picked");
     }
@@ -288,7 +277,7 @@ class CanvasTest extends BrowserTest {
         field("Customers", "country").click(SHIFT);
         assertThat(picked("Customers")).hasCount(3);
         field("Customers", "customer_id").click(SHIFT);
-        assertThat(picked("Customers")).hasCount(2); // the range runs from the last field clicked, email
+        assertThat(picked("Customers")).hasCount(3); // customer_id, name, email: the range runs from email, the last field clicked
         field("Customers", "country").click(SHIFT);
         field("Customers", "city").dragTo(page.locator(".grid-column.blank"));
         assertThat(page.locator(".grid-column:not(.blank)")).hasCount(3);
@@ -357,24 +346,6 @@ class CanvasTest extends BrowserTest {
         addTable("Customers");
         field("Customers", "name").dragTo(field("Customers", "city"));
         assertThat(toast()).containsText("Join two different sources. Add a second copy of a table to join it to itself.");
-        assertThat(joins()).hasCount(0);
-    }
-
-    @Test
-    void v12_aShiftClickJoinIsCancelledWithCancelOrEscape() {
-        emptyDesign();
-        addTable("Customers");
-        addTable("Products");
-        var shift = new Locator.ClickOptions().setModifiers(java.util.List.of(com.microsoft.playwright.options.KeyboardModifier.SHIFT));
-        field("Customers", "name").click(shift);
-        assertThat(page.locator("#cancelJoin")).isVisible();
-        page.locator("#cancelJoin").click();
-        assertThat(field("Customers", "name")).not().hasClass(Pattern.compile("join-source"));
-        assertThat(page.locator("#cancelJoin")).isHidden();
-        field("Customers", "name").click(shift);
-        page.keyboard().press("Escape");
-        assertThat(field("Customers", "name")).not().hasClass(Pattern.compile("join-source"));
-        field("Products", "name").click(shift);
         assertThat(joins()).hasCount(0);
     }
 

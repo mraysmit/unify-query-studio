@@ -305,6 +305,41 @@ test('a field brings the whole selection to the grid if it is part of it, otherw
   assert.deepEqual(design.pickedWith(null, 'Customers', 'name'), ['name']);
 });
 
+test('a click selects the field alone and makes it the anchor of a range', () => {
+  const q = query(CUSTOMERS);
+  assert.deepEqual(design.clickField(q, null, 'Customers', 'name'), {source: 'Customers', fields: ['name'], anchor: 'name'});
+  const picked = {source: 'Customers', fields: ['customer_id', 'name'], anchor: 'customer_id'};
+  assert.deepEqual(design.clickField(q, picked, 'Customers', 'city'), {source: 'Customers', fields: ['city'], anchor: 'city'});
+});
+
+test('Ctrl-click adds a field to the selection or takes it out, keeping card order, as in Access', () => {
+  const q = query(CUSTOMERS), ctrl = {ctrl: true};
+  let picked = design.clickField(q, null, 'Customers', 'city');
+  picked = design.clickField(q, picked, 'Customers', 'customer_id', ctrl);
+  assert.deepEqual(picked, {source: 'Customers', fields: ['customer_id', 'city'], anchor: 'customer_id'});
+  picked = design.clickField(q, picked, 'Customers', 'city', ctrl);
+  assert.deepEqual(picked, {source: 'Customers', fields: ['customer_id'], anchor: 'city'});
+  assert.equal(design.clickField(q, picked, 'Customers', 'customer_id', ctrl), null);
+  // A field of another source starts a new selection.
+  assert.deepEqual(design.clickField(query(CUSTOMERS, ORDERS), picked, 'Orders', 'total', ctrl),
+    {source: 'Orders', fields: ['total'], anchor: 'total'});
+});
+
+test('Shift-click selects the range from the anchor, which stays, as in Access', () => {
+  const q = query(CUSTOMERS), shift = {shift: true};
+  let picked = design.clickField(q, null, 'Customers', 'name');
+  picked = design.clickField(q, picked, 'Customers', 'city', shift);
+  assert.deepEqual(picked, {source: 'Customers', fields: ['name', 'city'], anchor: 'name'});
+  picked = design.clickField(q, picked, 'Customers', 'customer_id', shift);
+  assert.deepEqual(picked, {source: 'Customers', fields: ['customer_id', 'name'], anchor: 'name'});
+  // With no anchor on this source, Shift-click selects the field alone: so after double-clicking the header too.
+  assert.deepEqual(design.clickField(q, null, 'Customers', 'city', shift), {source: 'Customers', fields: ['city'], anchor: 'city'});
+  assert.deepEqual(design.clickField(q, design.selectAll(q, 'Customers'), 'Customers', 'city', shift),
+    {source: 'Customers', fields: ['city'], anchor: 'city'});
+  assert.deepEqual(design.clickField(query(CUSTOMERS, ORDERS), picked, 'Orders', 'total', shift),
+    {source: 'Orders', fields: ['total'], anchor: 'total'});
+});
+
 // ---- To and from the server
 
 test('designJson sends the design without card positions, with Total only in a totals query and empty aliases as null', () => {

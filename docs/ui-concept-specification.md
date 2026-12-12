@@ -69,13 +69,13 @@ The canvas shows each source as a card with its field list, and each join as a l
 
 - Double-click a field, press Enter on a focused field, or drag it onto the grid. Dragging `*` adds `Table.*`.
 - Double-clicking a card's header selects all its fields; dragging that selection adds them all, as in Access. Clicking a field selects it alone. From the keyboard, Enter on the header selects all the fields and Enter on a selected field adds them all.
-- As in Access's field lists, Ctrl-click adds a field to the selection or takes it out, and Shift-click selects the range from the last field clicked; dragging the selection adds all its fields. *Planned.*
+- As in Access's field lists, Ctrl-click adds a field to the selection or takes it out, and Shift-click selects the range from the last field clicked; dragging the selection adds all its fields, in the card's order.
 - A field dropped on a grid column is inserted before that column; dropped on the empty column, it goes to the end. *Planned* (today every dropped field goes to the end).
 
 **Creating joins**
 
 - Drag a field onto a field of another source. Access's rule applies: the source dragged from becomes the left side.
-- An alternative kept from the prototype: *Join* in the toolbar picks both fields in a dialog. The prototype's Shift-click join is removed (decided 2026-12-12), because Shift-click selects a range of fields in Access. *Planned removal:* the page still joins on Shift-click until then.
+- An alternative kept from the prototype: *Join* in the toolbar picks both fields in a dialog. The prototype's Shift-click join was removed (2026-12-12), because Shift-click selects a range of fields in Access. Dragging a selection of several fields onto another source's field joins only the field dragged.
 - Foreign keys create joins automatically when a source is added, as do fields that share a name and type where one side is a primary key (Access's AutoJoin rule). Automatic joins can be deleted.
 - Sources with no line between them are cross-joined, without a warning, as in Access.
 
@@ -266,13 +266,14 @@ Everything the mouse can do has a keyboard route, using Access's keys where Acce
 | Enter on a field | Add it to the grid | Prototype |
 | Arrow keys on a card header | Move the card 10 px | Prototype |
 | Delete | Remove the selected join line or grid column | Access |
-| Esc | Close a dialog or a shortcut menu (today also: cancel a Shift-click join in progress, until that is removed) | Prototype |
+| Esc | Close a dialog or a shortcut menu | Prototype |
 | Shift+F10, Menu key | Open the focused element's shortcut menu (*Planned*) | Access |
 | Ctrl+F2 | Builder for the current cell (*Planned*) | Access, *unverified*: recorded on 2026-11-28 from Microsoft's keyboard page, which no longer lists it on 2026-12-12; no other source read confirms it |
 | F2 | Switch a grid cell between editing and moving between cells (*Planned*) | Access |
 | Ctrl+Space | Select the focused cell's grid column (*Planned*) | Access |
 | Delete on a selected card | Remove the source (*Planned*) | Access |
-| Ctrl-click on a field | Add the field to the selection or take it out (*Planned*) | Access |
+| Ctrl-click on a field | Add the field to the selection or take it out | Access |
+| Shift-click on a field | Select the fields from the last one clicked | Access |
 
 **Accessibility.** The target is WCAG 2.1 AA:
 
@@ -312,7 +313,7 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 | Hidden columns on reopening | Stay where they were | Reported to move to the right (Access 2003 help; unverified now) | Prototype |
 | Field type badges | Shown on each field | Not shown | Prototype |
 | Top Values, Parameters, property sheet | Absent | Present | Access |
-| Shift-click on a field | Starts a join | Selects a range of fields | Access (decided 2026-12-12). The Shift-click join (V12) is removed; joins are made by dragging and through the Join dialog |
+| Shift-click on a field | Starts a join | Selects a range of fields | Access (decided and built 2026-12-12). The Shift-click join (V12) was removed; joins are made by dragging and through the Join dialog |
 | Shortcut menus | Absent | On join lines, field lists, the upper pane and the grid | Access (*Planned*) |
 | Top Values as a percentage | Absent | The Return box offers percentages | Access (*Planned*, 2026-12-12; dropped on 2026-11-29 because Calcite does not write `FETCH … PERCENT`, which is now the technical design's problem to solve) |
 | A column's properties | Absent | Description, Format, Caption and other field properties on the property sheet | Access (*Planned*, 2026-12-12) |
@@ -361,7 +362,6 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V9. Each arrow key on a focused card header moves the card 10 px that way.
 - V10. The Add Tables pane has Tables, Queries and All tabs, and adds several sources at once. Queries lists the saved queries, All lists both, and the search filters the list or says there is nothing to add.
 - V11. A saved query is added to the canvas as a source.
-- V12. Shift-clicking a field and then a field of another source joins them; *Cancel join* or Esc between the two clicks joins nothing. *To be removed* (decided 2026-12-12): V27 replaces it with Access's Shift-click range selection, and this test goes with it.
 - V13. A saved query that asks for parameters is added as a source; Run asks for its parameters.
 - V14. Double-clicking a card's header selects all its fields, and dragging the selection onto the grid adds them all; Enter on the header and Enter on a selected field do the same.
 - V15. Pointing at a card shows the normal arrow over its fields and a grab hand over its header, which moves the card when dragged; the query then has unsaved changes, which a click alone does not make.
@@ -371,6 +371,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V19. A database view is marked as a view in the table list, in the Add Tables pane and on its card.
 - V20. A source the server cannot add is reported, and no card is drawn.
 - V21. *Help*, and the link on the empty canvas, show the quick guide.
+- V27. Ctrl-click adds a field to the selection or takes it out, Shift-click selects a range of fields and joins nothing, and dragging the selection adds all its fields in card order. Dragging it onto another source's field joins only the field dragged. (V12, the prototype's Shift-click join, was removed for it on 2026-12-12.)
 
 **Query design grid and properties** (`GridTest`)
 
@@ -456,7 +457,6 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V24. A selected card's Alias property renames the source. The SQL, the card and the Table row follow, and a duplicate or invalid alias is refused (`CanvasTest`).
 - V25. A card is resized by its edges and corner, and keeps its size when the query is saved and opened again (`CanvasTest`).
 - V26. Delete on a selected card removes the source with its columns and joins (`CanvasTest`).
-- V27. Ctrl-click adds a field to the selection or takes it out, Shift-click selects a range of fields and joins nothing, and dragging the selection adds all its fields. Dragging it onto another source's field joins only the field dragged (`CanvasTest`).
 - V28. Double-clicking a source in the Add Tables pane adds it, and the pane stays open (`CanvasTest`).
 - V29. Join Properties' *New…* picks two sources and fields and adds a join; picking two sources already joined adds a field pair to their compound join (`CanvasTest`).
 - G22. Right-clicking a grid cell, or Shift+F10 in it, opens its menu. *Zoom…* and *Builder…* open on that cell, *Totals* and *Table Names* toggle, and the row and column items act on the cell's row and column (`GridTest`).

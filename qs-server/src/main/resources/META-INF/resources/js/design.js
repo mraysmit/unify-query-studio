@@ -172,6 +172,25 @@ export function isPicked(picked, alias, field) { return picked?.source === alias
 /** What a field brings to the grid: the whole selection if it is part of it, otherwise the field alone. */
 export function pickedWith(picked, alias, field) { return isPicked(picked, alias, field) ? picked.fields : [field]; }
 
+/**
+ * The selection after a click on a field, as in Access's field lists: a click selects the field alone,
+ * Ctrl-click adds it or takes it out, and Shift-click selects the range from the last field clicked
+ * (the anchor). A selection belongs to one source and keeps the card's order; none is left as null.
+ */
+export function clickField(q, picked, alias, field, {ctrl = false, shift = false} = {}) {
+  const order = q.sources.find(s => s.alias === alias).fields.map(f => f.name);
+  const same = picked?.source === alias;
+  if (shift && same && picked.anchor) {
+    const [a, b] = [order.indexOf(picked.anchor), order.indexOf(field)].sort((x, y) => x - y);
+    return {source: alias, fields: order.slice(a, b + 1), anchor: picked.anchor};
+  }
+  if (ctrl && same) {
+    const fields = picked.fields.includes(field) ? picked.fields.filter(f => f !== field) : [...picked.fields, field];
+    return fields.length ? {source: alias, fields: order.filter(f => fields.includes(f)), anchor: field} : null;
+  }
+  return {source: alias, fields: [field], anchor: field};
+}
+
 // ---- To and from the server
 
 /** The design as the API takes it: no card places, Total only in a totals query, empty aliases as null. */
