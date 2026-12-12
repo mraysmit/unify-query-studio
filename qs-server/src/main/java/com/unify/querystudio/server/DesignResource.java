@@ -15,6 +15,8 @@ import org.apache.calcite.schema.SchemaPlus;
 import org.apache.calcite.schema.Table;
 import org.apache.calcite.util.ImmutableBitSet;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.ForbiddenException;
+import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
@@ -102,7 +104,14 @@ public class DesignResource {
     @POST
     @Path("design:column-headings")
     public Response columnHeadings(@PathParam("id") String id, DesignJson design) throws SQLException {
-        TargetDatabases.Target target = databases.runnable(id);
+        TargetDatabases.Target target;
+        try {
+            target = databases.runnable(id);
+        } catch (NotFoundException | ForbiddenException e) {
+            audit.columnHeadings(new AuditLog.Attempt(identity.getPrincipal().getName(), id, null, null, null, null),
+                    null, null, null, "DENIED", null);
+            throw e;
+        }
         DesignView view;
         try {
             view = design.toDesignView();
@@ -130,12 +139,20 @@ public class DesignResource {
         try (java.sql.Connection connection = databases.open(target)) {
             result = new com.unify.querystudio.execution.QueryRunner(target.dialect())
                     .run(connection, query, MAX_HEADINGS, config.run().timeout());
+        } catch (com.unify.querystudio.execution.QueryTimeoutException e) {
+            audit.columnHeadings(attempt, query.targetSql(), null, null, "TIMEOUT", null);
+            return Response.status(504).entity(new Headings(List.of(), List.of(DiagnosticJson.design(
+                    "Reading the column headings took longer than " + config.run().timeout().toSeconds()
+                            + " seconds and was stopped; type the headings in Column Headings.")))).build();
         } catch (RuntimeException e) {
-            audit.run(attempt, query.targetSql(), null, null, "FAILED", e.getMessage());
+            audit.columnHeadings(attempt, query.targetSql(), null, null, "FAILED", e.getMessage());
             return Response.status(502).entity(new Headings(List.of(), List.of(DiagnosticJson.design(
                     "The database could not read the column headings: " + e.getMessage())))).build();
+        } catch (SQLException e) {
+            audit.columnHeadings(attempt, query.targetSql(), null, null, "UNREACHABLE", null);
+            throw e;
         }
-        audit.run(attempt, query.targetSql(), result.rows().size(), result.elapsed(), "OK", null);
+        audit.columnHeadings(attempt, query.targetSql(), result.rows().size(), result.elapsed(), "OK", null);
         if (result.truncated()) {
             return Response.status(422).entity(new Headings(List.of(), List.of(DiagnosticJson.design(
                     "The Column Heading has more than " + MAX_HEADINGS + " values; type the headings in Column Headings."))))
