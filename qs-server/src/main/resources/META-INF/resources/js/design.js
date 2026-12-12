@@ -180,12 +180,13 @@ export function layout(q) {
   const columns = q.columns.filter(c => !isEmpty(c));
   if (columns.some(c => c.width)) saved.columns = columns.map(c => c.width ?? null);
   if (Object.keys(q.parameterTypes).length) saved.parameters = {...q.parameterTypes};
+  if (columns.some(c => c.props)) saved.columnProps = columns.map(c => c.props ?? null);
   return saved;
 }
 /** Puts cards back where a saved layout has them, at their saved size, and the grid's columns at their widths. */
 export function placeCards(q, saved) {
   for (const s of q.sources) { const p = saved?.sources?.[s.alias]; if (p) Object.assign(s, p); }
-  q.columns.forEach((c, i) => { const w = saved?.columns?.[i]; if (w) c.width = w; });
+  q.columns.forEach((c, i) => { const w = saved?.columns?.[i]; if (w) c.width = w; const p = saved?.columnProps?.[i]; if (p) c.props = {...p}; });
   if (saved?.parameters) q.parameterTypes = {...saved.parameters};
 }
 /** The Parameters dialog declared a type for a parameter, as Access's Query Parameters does; '' is as used. */
@@ -223,6 +224,22 @@ export function clickField(q, picked, alias, field, {ctrl = false, shift = false
     return fields.length ? {source: alias, fields: order.filter(f => fields.includes(f)), anchor: field} : null;
   }
   return {source: alias, fields: [field], anchor: field};
+}
+
+// ---- A column's properties, as Access's field properties in a query: Description, Format, Decimal Places, Caption
+
+/** Sets one of a column's properties; an empty value removes it. They change how the preview shows it, not the SQL. */
+export function setColumnProp(c, key, value) {
+  c.props = {...c.props};
+  if (value === '' || value == null) delete c.props[key]; else c.props[key] = value;
+}
+/**
+ * The properties of each of a run's result columns: those of the grid's shown columns, in order, after the
+ * fields Output All Fields puts first.
+ */
+export function resultProps(q, count) {
+  const shown = q.columns.filter(c => !isEmpty(c) && c.show);
+  return Array.from({length: count}, (_, i) => shown[i - (count - shown.length)]?.props ?? {});
 }
 
 // ---- Expression Builder, as Access's: elements, their categories, and the values in a category

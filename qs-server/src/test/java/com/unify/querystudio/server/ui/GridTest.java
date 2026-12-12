@@ -1145,6 +1145,8 @@ class GridTest extends BrowserTest {
         SavingTest.saveAs(page, name);
         reload();
         page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).click();
+        assertThat(page.locator("#queryName")).hasText(name); // opened
+        assertThat(cell(1, "field").locator("input")).hasValue("total");
         page.locator("#runQuery").click();
         assertThat(amount).hasText("Paid");
         page.keyboard().press("F4");

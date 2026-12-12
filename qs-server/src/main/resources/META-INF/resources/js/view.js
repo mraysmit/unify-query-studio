@@ -1,6 +1,6 @@
 // The page's markup: each function returns the HTML for one part of the page from the data it shows,
 // without touching the page itself, so all of it is unit-tested in src/test/js. main.js puts it in place.
-import {esc, NUMERIC, badge} from './text.js';
+import {esc, NUMERIC, badge, formatValue} from './text.js';
 import * as Design from './design.js';
 
 export const ico = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -91,11 +91,15 @@ export function gridHtml(q, selectedId, {tableNames = true} = {}) {
 
 // ---- Results
 
-/** A run's rows: a row-number column, numbers right-aligned, NULL in grey; or a note that nothing matched. */
-export function resultsHtml(result) {
-  const numeric = result.columns.map(c => NUMERIC.has(c.type));
+/**
+ * A run's rows: a row-number column, numbers right-aligned, NULL in grey; or a note that nothing matched. Each
+ * column's properties (`props`, as the grid has them) give its heading (Caption), its tooltip (Description) and
+ * how its values look (Format, Decimal Places), as Access's datasheet shows them.
+ */
+export function resultsHtml(result, props = [], locale = undefined) {
+  const numeric = result.columns.map(c => NUMERIC.has(c.type)), p = i => props[i] ?? {};
   return result.rows.length
-    ? `<table class="result-table"><thead><tr><th class="row-index" scope="col">#</th>${result.columns.map((c, i) => `<th class="${numeric[i] ? 'num' : ''}" scope="col" data-name="${esc(c.name)}">${esc(c.name)}<span class="col-resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the column ${esc(c.name)}" aria-valuemin="40" aria-valuemax="2000"></span></th>`).join('')}</tr></thead><tbody>${result.rows.map((row, n) => `<tr><td class="row-index">${n + 1}</td>${row.map((v, i) => `<td class="${numeric[i] ? 'num' : ''}">${v == null ? '<span class="null-value">NULL</span>' : esc(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`
+    ? `<table class="result-table"><thead><tr><th class="row-index" scope="col">#</th>${result.columns.map((c, i) => `<th class="${numeric[i] ? 'num' : ''}" scope="col" data-name="${esc(c.name)}" title="${esc(p(i).description)}">${esc(p(i).caption || c.name)}<span class="col-resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the column ${esc(c.name)}" aria-valuemin="40" aria-valuemax="2000"></span></th>`).join('')}</tr></thead><tbody>${result.rows.map((row, n) => `<tr><td class="row-index">${n + 1}</td>${row.map((v, i) => `<td class="${numeric[i] ? 'num' : ''}">${v == null ? '<span class="null-value">NULL</span>' : esc(formatValue(v, p(i), locale))}</td>`).join('')}</tr>`).join('')}</tbody></table>`
     : `<div class="empty-state">${ico('search')}<strong>No matching rows</strong><span>Try changing the criteria or a join.</span></div>`;
 }
 

@@ -31,3 +31,56 @@ export function driftMessage(d) {
   if (d.problem === 'FIELD_MISSING') return `The field ${table}.${d.column} no longer exists.`;
   return `The field ${table}.${d.column} was ${d.savedType} when the query was saved and is now ${d.currentType}.`;
 }
+
+// ---- Access's named formats, for a column's Format and Decimal Places properties (G31)
+
+/** The named formats Access offers for each kind of column. */
+export const FORMATS = {
+  number: ['General Number', 'Currency', 'Fixed', 'Standard', 'Percent', 'Scientific'],
+  date: ['General Date', 'Long Date', 'Medium Date', 'Short Date', 'Long Time', 'Medium Time', 'Short Time'],
+  boolean: ['Yes/No', 'True/False', 'On/Off']
+};
+const DATES = new Set(['DATE', 'TIME', 'TIMESTAMP']);
+/** A column's kind for its Format: number, date or boolean; null for text and the rest, which have none. */
+export function formatKind(type) {
+  return NUMERIC.has(type) ? 'number' : DATES.has(type) ? 'date' : type === 'BOOLEAN' ? 'boolean' : null;
+}
+// Currency, as Access takes it from the regional settings: from the locale's region; dollars if it is not known.
+const EURO = 'AT BE CY DE EE ES FI FR GR HR IE IT LT LU LV MT NL PT SI SK'.split(' ');
+const CURRENCIES = {US: 'USD', GB: 'GBP', CA: 'CAD', AU: 'AUD', NZ: 'NZD', IN: 'INR', JP: 'JPY', CN: 'CNY', CH: 'CHF', SE: 'SEK',
+  NO: 'NOK', DK: 'DKK', PL: 'PLN', ...Object.fromEntries(EURO.map(r => [r, 'EUR']))};
+function currency(locale) { return CURRENCIES[new Intl.Locale(locale).maximize().region] ?? 'USD'; }
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const two = n => String(n).padStart(2, '0');
+/** A date, time or timestamp as the database gives it (ISO text), with its parts read as they are, in no time zone. */
+function dateOf(text) {
+  const m = /^(\d{4})-(\d\d)-(\d\d)(?:[ T](\d\d):(\d\d):(\d\d))?/.exec(text);
+  return m && new Date(+m[1], m[2] - 1, +m[3], +(m[4] ?? 0), +(m[5] ?? 0), +(m[6] ?? 0));
+}
+/**
+ * A result value in a column's named format, as Access shows it in a datasheet; Decimal Places sets the
+ * places of the number formats that have them (two otherwise). NULL, and a value with no format, stay as they are.
+ */
+export function formatValue(value, {format, decimals} = {}, locale = navigator.language) {
+  if (value == null || !format) return value;
+  const places = decimals ?? 2;
+  const number = options => new Intl.NumberFormat(locale, {minimumFractionDigits: places, maximumFractionDigits: places, ...options}).format(Number(value));
+  const date = dateOf(String(value));
+  switch (format) {
+    case 'Currency': return number({style: 'currency', currency: currency(locale)});
+    case 'Fixed': return number({useGrouping: false});
+    case 'Standard': return number({});
+    case 'Percent': return number({style: 'percent'});
+    case 'Scientific': return Number(value).toExponential(places).toUpperCase().replace(/E([+-])(\d)$/, 'E$10$2');
+    case 'Yes/No': return value === true || value === 1 ? 'Yes' : 'No';
+    case 'True/False': return value === true || value === 1 ? 'True' : 'False';
+    case 'On/Off': return value === true || value === 1 ? 'On' : 'Off';
+    case 'Long Date': return date ? date.toLocaleDateString(locale, {weekday: 'long', year: 'numeric', month: 'long', day: 'numeric'}) : value;
+    case 'Medium Date': return date ? `${two(date.getDate())}-${MONTHS[date.getMonth()]}-${two(date.getFullYear() % 100)}` : value;
+    case 'Short Date': return date ? date.toLocaleDateString(locale) : value;
+    case 'Long Time': return date ? date.toLocaleTimeString(locale) : value;
+    case 'Medium Time': return date ? `${two((date.getHours() + 11) % 12 + 1)}:${two(date.getMinutes())} ${date.getHours() < 12 ? 'AM' : 'PM'}` : value;
+    case 'Short Time': return date ? `${two(date.getHours())}:${two(date.getMinutes())}` : value;
+    default: return String(value); // General Number and General Date show the value as the database gives it
+  }
+}

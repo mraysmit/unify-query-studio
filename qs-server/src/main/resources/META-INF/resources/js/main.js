@@ -1,6 +1,6 @@
 // Query Studio designer. The server owns the catalog, the design-to-SQL mapping, validation and
 // running; this page only edits a design and shows what the server answers. No framework, no build.
-import {esc, colorSql, driftMessage} from './text.js';
+import {esc, colorSql, driftMessage, formatKind, FORMATS} from './text.js';
 import * as Design from './design.js';
 import {createServer, messageOf} from './api.js';
 import {ico, connectionsHtml, catalogHtml, savedQueriesHtml, cardsHtml, gridHtml, gridTemplate, resultsHtml, picksHtml} from './view.js';
@@ -457,8 +457,7 @@ async function execute(sql, values) {
   if (!r.ok) { showRunError(messageOf(r)); return messageOf(r); }
   result = r.data;
   $('resultCount').textContent = result.rows.length + (result.truncated ? '+' : '');
-  $('resultsView').innerHTML = resultsHtml(result);
-  keepColumnWidths();
+  showResult();
   $('queryStatus').innerHTML = ico('check') + ` ${result.rows.length}${result.truncated ? '+' : ''} row${result.rows.length === 1 ? '' : 's'} · ${result.durationMs} ms`;
   $('resultLimit').textContent = result.truncated ? 'Showing the first 100 rows; there are more.' : 'Preview limit: 100 rows';
   setTab('results');
@@ -754,7 +753,22 @@ $('designGrid').addEventListener('drop', e => {
   else if (one) { const f = JSON.parse(one); addColumn(f.source, f.column, before); }
 });
 // Selection changes classes in place: redrawing would replace the element under the pointer and lose a double-click.
+/** The results table, its columns as the grid's column properties say (Caption, Description, Format). */
+function showResult() { $('resultsView').innerHTML = resultsHtml(result, Design.resultProps(q, result.columns.length)); keepColumnWidths(); }
+/** The selected column's properties on the sheet; its Format offers the formats of its kind, as Access's does. */
+function showColumnProps() {
+  const c = q.columns.find(x => x.id === selectedColumn);
+  $('columnProps').hidden = !c; if (!c) return;
+  const kind = c.expression != null ? 'any' : formatKind(Design.fieldType(q, c));
+  const formats = kind === 'any' ? [...FORMATS.number, ...FORMATS.date, ...FORMATS.boolean] : FORMATS[kind] ?? [];
+  $('propFormat').innerHTML = ['', ...formats].map(f => `<option value="${f}">${f || 'None'}</option>`).join('');
+  $('propFormat').disabled = !formats.length;
+  const p = c.props ?? {};
+  $('propCaption').value = p.caption ?? ''; $('propColumnDescription').value = p.description ?? '';
+  $('propFormat').value = p.format ?? ''; $('propDecimals').value = p.decimals ?? '';
+}
 function markSelection() {
+  showColumnProps();
   $('sourceProps').hidden = !selectedSource; $('propSourceAlias').value = selectedSource ?? '';
   document.querySelectorAll('#cards .table-card').forEach(el => el.classList.toggle('selected', el.dataset.alias === selectedSource));
   document.querySelectorAll('#connections .join').forEach(g => g.classList.toggle('selected', Number(g.dataset.join) === selectedJoin));
@@ -1139,6 +1153,11 @@ $('runQuery').onclick = run;
 $('saveQuery').onclick = () => save();
 $('newQuery').onclick = () => confirmUnsaved(newQuery);
 $('optionsButton').onclick = showOptions;
+// A column's properties change how the results show it, not the SQL: the results are drawn again at once.
+for (const [id, key, read] of [['propCaption', 'caption', v => v], ['propColumnDescription', 'description', v => v], ['propFormat', 'format', v => v],
+  ['propDecimals', 'decimals', v => v === '' ? '' : Number(v)]]) {
+  $(id).onchange = () => { Design.setColumnProp(q.columns.find(c => c.id === selectedColumn), key, read($(id).value)); dirty = true; if (result) showResult(); };
+}
 // The toolbar's Builder works on the grid cell last used, if it is still there, or else the empty column.
 $('designGrid').addEventListener('focusin', e => { if (zoomable(e.target)) lastGridInput = e.target; });
 $('builderButton').onclick = () => openBuilder(lastGridInput?.isConnected ? lastGridInput : document.querySelector('.grid-column.blank input'));
