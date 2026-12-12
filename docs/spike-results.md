@@ -110,7 +110,7 @@ Phase 6 (Access designer fidelity) began with five spikes, one for each open que
 
 - On PostgreSQL every one runs.
 - On SQLite, CAST and COALESCE fail with the character-set cast above; Calcite rewrites COALESCE on text into a `CASE` with that cast. EXTRACT and OVERLAY fail because SQLite has no syntax for them.
-- Query Studio's SQLite dialect corrects none of these, so a Field or criteria cell using COALESCE on text, CAST to VARCHAR, or EXTRACT fails today on SQLite when the query runs. This is a bug in built code, fixed test-first before phase 6's features.
+- Query Studio's SQLite dialect corrects none of these, so a Field or criteria cell using COALESCE on text, CAST to VARCHAR, or EXTRACT fails today on SQLite when the query runs. This was a bug in built code. It was fixed test-first before phase 6's features (2026-12-12): the shared suite's `functions-in-cells` case reproduced it, and the SQLite dialect now writes text casts as `TEXT` and EXTRACT with `strftime`. The learning test still pins the stock dialect.
 
 | Test class | What it pins |
 | --- | --- |

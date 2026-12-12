@@ -361,6 +361,8 @@ A database is supported by one `DialectSupport` bundle in `qs-dialects`; the com
 | Quarkus 4 uses Jackson 3 | Missing primitive fields in request bodies are rejected | API DTOs use nullable fields with explicit defaults |
 | SQLite has no `STDDEV_SAMP` or `VAR_SAMP` | StDev and Var totals fail at the database | Calcite's `AggregateReduceFunctionsRule` (in a `HepPlanner`) rewrites only the aggregates the dialect declares unsupported into SUM and COUNT arithmetic |
 | `SqliteSqlDialect` declares only COUNT, SUM, MIN and MAX supported | AVG would be rewritten needlessly | Dialect subclass declares AVG supported |
+| `SqliteSqlDialect` writes `CAST(x AS VARCHAR CHARACTER SET "ISO-8859-1")`, and Calcite rewrites COALESCE on text into such a cast | SQLite rejects it: CAST to VARCHAR and COALESCE on text failed at the database (found by a phase 6 spike, 2026-12-12) | Dialect subclass overrides `getCastSpec` to write text types as `TEXT` |
+| SQLite has no `EXTRACT` | EXTRACT in a cell failed at the database (same spike) | Dialect subclass writes EXTRACT of YEAR, QUARTER, MONTH, DAY, HOUR, MINUTE, SECOND, DOW and DOY with `strftime`; other units fail at the database |
 | Calcite types AVG, STDDEV and VAR of integers as integers | Averages truncated (113 instead of 113.39), though the databases return fractions | `AverageTypeSystem` overrides `deriveAvgAggType`: whole-number arguments give DOUBLE |
 | A `:` in a path (`design:compile`) sent as `%3A` | The request does not reach the endpoint | Clients send the colon unencoded (browsers do); REST Assured tests use `urlEncodingEnabled(false)` |
 | JAX-RS picks the resource class by its longest literal path first | A method under `/api` is hidden by a class at `/api/connections/{id}` | One class per path prefix |
@@ -529,7 +531,7 @@ Column properties (G31) needed a decision but no spike: they are saved in the la
 
 Step 1 found two more things. The Parameters dialog cannot declare a type, which Access's can and R14 needs, so G37 was added. And Query Studio's SQLite dialect writes VARCHAR casts with a character set SQLite rejects, and EXTRACT, which SQLite lacks, so COALESCE on text, CAST and EXTRACT in a cell fail when the query runs.
 
-*Step 1b: the SQLite bug.* Before the features, the bug is fixed test-first. A test runs each failing function through the production compiler on SQLite, and fails. Then the SQLite dialect writes VARCHAR as `TEXT` in casts and EXTRACT as `strftime`.
+*Step 1b: the SQLite bug* (done 2026-12-12). Before the features, the bug was fixed test-first. The shared suite's `functions-in-cells` case ran COALESCE on text, a CAST to VARCHAR and EXTRACT through the production compiler on both databases, and failed on SQLite. The SQLite dialect now writes text casts as `TEXT` and EXTRACT with `strftime`.
 
 *Step 2: page-only items.* No API change, in this order:
 

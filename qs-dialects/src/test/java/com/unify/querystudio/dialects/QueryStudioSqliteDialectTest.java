@@ -73,4 +73,34 @@ class QueryStudioSqliteDialectTest {
         assertThat(d.supportsAggregateFunction(org.apache.calcite.sql.SqlKind.AVG)).isTrue();
         assertThat(d.supportsAggregateFunction(org.apache.calcite.sql.SqlKind.COUNT)).isTrue();
     }
+
+    /** RelToSqlConverter asks the dialect how to write a cast's type (phase 6 spike finding). */
+    static String castType(SqlDialect dialect, SqlTypeName type, int precision) {
+        var types = new org.apache.calcite.sql.type.SqlTypeFactoryImpl(org.apache.calcite.rel.type.RelDataTypeSystem.DEFAULT);
+        var relType = precision < 0 ? types.createSqlType(type) : types.createSqlType(type, precision);
+        return dialect.getCastSpec(relType).toSqlString(c -> c.withDialect(dialect)).getSql();
+    }
+
+    @Test
+    void writesTextCastsAsTextBecauseSqliteRejectsACharacterSet() {
+        assertThat(castType(SqliteSqlDialect.DEFAULT, SqlTypeName.VARCHAR, -1)).contains("CHARACTER SET");
+        assertThat(castType(dialect, SqlTypeName.VARCHAR, -1)).isEqualTo("TEXT");
+        assertThat(castType(dialect, SqlTypeName.VARCHAR, 20)).isEqualTo("TEXT");
+        assertThat(castType(dialect, SqlTypeName.CHAR, 3)).isEqualTo("TEXT");
+        assertThat(castType(dialect, SqlTypeName.INTEGER, -1)).isEqualTo("INTEGER");
+    }
+
+    @Test
+    void writesExtractAsStrftimeBecauseSqliteHasNoExtract() throws Exception {
+        assertThat(unparse("SELECT EXTRACT(YEAR FROM \"d\") FROM \"t\"", dialect)).contains("CAST(STRFTIME('%Y', \"d\") AS INTEGER)");
+        assertThat(unparse("SELECT EXTRACT(MONTH FROM \"d\") FROM \"t\"", dialect)).contains("CAST(STRFTIME('%m', \"d\") AS INTEGER)");
+        assertThat(unparse("SELECT EXTRACT(DAY FROM \"d\") FROM \"t\"", dialect)).contains("CAST(STRFTIME('%d', \"d\") AS INTEGER)");
+        assertThat(unparse("SELECT EXTRACT(HOUR FROM \"d\") FROM \"t\"", dialect)).contains("CAST(STRFTIME('%H', \"d\") AS INTEGER)");
+        assertThat(unparse("SELECT EXTRACT(MINUTE FROM \"d\") FROM \"t\"", dialect)).contains("CAST(STRFTIME('%M', \"d\") AS INTEGER)");
+        assertThat(unparse("SELECT EXTRACT(SECOND FROM \"d\") FROM \"t\"", dialect)).contains("CAST(STRFTIME('%S', \"d\") AS INTEGER)");
+        assertThat(unparse("SELECT EXTRACT(DOY FROM \"d\") FROM \"t\"", dialect)).contains("CAST(STRFTIME('%j', \"d\") AS INTEGER)");
+        // SQL counts the days of the week from Sunday = 1; SQLite's %w from Sunday = 0.
+        assertThat(unparse("SELECT EXTRACT(DOW FROM \"d\") FROM \"t\"", dialect)).contains("(CAST(STRFTIME('%w', \"d\") AS INTEGER) + 1)");
+        assertThat(unparse("SELECT EXTRACT(QUARTER FROM \"d\") FROM \"t\"", dialect)).contains("((CAST(STRFTIME('%m', \"d\") AS INTEGER) + 2) / 3)");
+    }
 }
