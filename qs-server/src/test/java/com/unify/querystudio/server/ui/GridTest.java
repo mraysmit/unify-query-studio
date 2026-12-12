@@ -864,7 +864,7 @@ class GridTest extends BrowserTest {
         criteria.fill("'Paris'");
         rightClick(criteria);
         assertThat(page.locator("#contextMenu").getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Totals", "Table Names", "Cut", "Copy", "Paste",
-                "Zoom…", "Properties", "Insert row", "Delete row", "Insert column", "Delete column"});
+                "Builder…", "Zoom…", "Properties", "Insert row", "Delete row", "Insert column", "Delete column"});
         menuItem("Copy").click();
         rightClick(cell(0, "c1").locator("input"));
         menuItem("Paste").click();
@@ -998,5 +998,78 @@ class GridTest extends BrowserTest {
         assertThat(type).hasValue("INTEGER");
         type.selectOption(""); // as used again: text
         assertThat(sql()).containsText(onEach("CAST(:Note AS TEXT)", "CAST(:Note AS VARCHAR)"));
+    }
+    Locator builderList(String id) {
+        return page.locator("#" + id + " [role=option]");
+    }
+
+    Locator builderItem(String id, String text) {
+        return page.locator("#" + id + " [role=option]", new Page.LocatorOptions().setHasText(Pattern.compile("^" + Pattern.quote(text) + "$")));
+    }
+
+    @Test
+    void g27_expressionBuilderListsSourcesFunctionsConstantsAndOperators_andOkPutsTheExpressionInTheCell() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        Locator criteria = cell(0, "c0").locator("input");
+        criteria.focus();
+        page.keyboard().press("Control+F2");
+        assertThat(page.locator("#dialogTitle")).hasText("Expression Builder");
+        assertThat(builderList("builderElements")).hasText(new String[] {"Customers", "Functions", "Constants", "Operators"});
+        builderItem("builderElements", "Customers").click();
+        builderItem("builderCategories", "city").dblclick();
+        Locator text = page.locator("#builderText");
+        assertThat(text).hasValue("\"Customers\".\"city\"");
+        page.locator(".builder-ops button", new Page.LocatorOptions().setHasText(Pattern.compile("^=$"))).click();
+        builderItem("builderElements", "Functions").click();
+        assertThat(builderList("builderCategories")).hasText(new String[] {"Text", "Numbers", "Dates and times", "Conversion and conditions", "Aggregates"});
+        builderItem("builderCategories", "Text").click();
+        assertThat(builderItem("builderValues", "OVERLAY")).hasCount(onEach("0", "1").equals("0") ? 0 : 1);
+        builderItem("builderValues", "UPPER").dblclick();
+        assertThat(text).hasValue("\"Customers\".\"city\" = UPPER(«text»)");
+        // The placeholder is selected, so typing replaces it.
+        page.keyboard().type("'x'");
+        assertThat(text).hasValue("\"Customers\".\"city\" = UPPER('x')");
+        builderItem("builderElements", "Constants").click();
+        builderItem("builderCategories", "Constants").click();
+        assertThat(builderList("builderValues")).hasText(new String[] {"TRUE", "FALSE", "NULL"});
+        builderItem("builderElements", "Operators").click();
+        assertThat(builderList("builderCategories")).hasText(new String[] {"Arithmetic", "Comparison", "Logical", "String"});
+        builderItem("builderCategories", "String").click();
+        assertThat(builderList("builderValues")).hasText(new String[] {"||", "LIKE"});
+        page.locator("#builderOk").click();
+        assertThat(criteria).hasValue("\"Customers\".\"city\" = UPPER('x')");
+        assertThat(sql()).containsText("UPPER");
+    }
+
+    @Test
+    void g27_clickingAPlaceholderSelectsIt_theToolbarsBuilderAddsToTheEmptyColumn_andTheGridMenuOpensIt() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        page.locator(".grid-column.blank input").focus();
+        page.locator("#builderButton").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Expression Builder");
+        builderItem("builderElements", "Functions").click();
+        builderItem("builderCategories", "Numbers").click();
+        builderItem("builderValues", "ROUND").dblclick();
+        Locator text = page.locator("#builderText");
+        assertThat(text).hasValue("ROUND(«number», «places»)");
+        text.click(new Locator.ClickOptions().setPosition(110, 10)); // on «places»
+        org.assertj.core.api.Assertions.assertThat((String) text.evaluate("el => el.value.slice(el.selectionStart, el.selectionEnd)")).isEqualTo("«places»");
+        page.keyboard().type("1");
+        text.click(new Locator.ClickOptions().setPosition(60, 10)); // on «number»
+        page.keyboard().type("\"Customers\".\"customer_id\" / 3");
+        page.locator("#builderOk").click();
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(2);
+        assertThat(cell(1, "field").locator("input")).hasValue(Pattern.compile("ROUND"));
+        // The grid menu has Builder… too; Cancel leaves the cell.
+        cell(0, "c0").locator("input").click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT));
+        page.locator("#contextMenu").getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions().setName("Builder…")).click();
+        assertThat(page.locator("#dialogTitle")).hasText("Expression Builder");
+        page.locator("#builderText").fill("'changed'");
+        page.keyboard().press("Escape");
+        assertThat(cell(0, "c0").locator("input")).hasValue("");
     }
 }
