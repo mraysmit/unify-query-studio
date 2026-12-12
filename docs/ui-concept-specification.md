@@ -274,18 +274,23 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V1. A card shows `*` and each field, with a key on primary-key fields, a type badge, and the declared type on hover.
 - V2. Adding a table already on the canvas adds a second copy named `Customers_1`.
 - V3. Foreign keys draw inner join lines when a source is added.
-- V4. × removes a source with its grid columns and joins.
-- V5. Dragging a field onto another source's field joins them; the source dragged from is the left side.
-- V6. Join Properties offers Access's three options word for word; an outer join shows an arrow and its label. *Remove join* deletes the line, and so does Delete on a selected line.
+- V4. × removes a source with its grid columns and joins, and lets go of its selected fields.
+- V5. Dragging a field onto another source's field joins them; the source dragged from is the left side. A field dragged onto a field of its own source is not joined, and the user is told to add a second copy.
+- V6. Join Properties offers Access's three options word for word; an outer join shows an arrow and its label. *Remove join* deletes the line, and so does Delete on a selected line. Enter or Space on a focused line opens Join Properties.
 - V7. A join between fields of different types is marked, with "Type mismatch in expression."
 - V8. Ambiguous outer joins are reported in Access's words on the source where they meet.
-- V9. Arrow keys on a focused card header move the card 10 px.
-- V10. The Add Tables pane has Tables, Queries and All tabs, and adds several sources at once.
+- V9. Each arrow key on a focused card header moves the card 10 px that way.
+- V10. The Add Tables pane has Tables, Queries and All tabs, and adds several sources at once. Queries lists the saved queries, All lists both, and the search filters the list or says there is nothing to add.
 - V11. A saved query is added to the canvas as a source.
-- V12. Shift-clicking a field and then a field of another source joins them.
+- V12. Shift-clicking a field and then a field of another source joins them; *Cancel join* or Esc between the two clicks joins nothing.
 - V13. A saved query that asks for parameters is added as a source; Run asks for its parameters.
 - V14. Double-clicking a card's header selects all its fields, and dragging the selection onto the grid adds them all; Enter on the header and Enter on a selected field do the same.
-- V15. Pointing at a card shows the normal arrow over its fields and a grab hand over its header, which moves the card.
+- V15. Pointing at a card shows the normal arrow over its fields and a grab hand over its header, which moves the card when dragged; the query then has unsaved changes, which a click alone does not make.
+- V16. The toolbar's *Join* picks both tables and fields, and the join type, in a dialog; with fewer than two sources it says so, and two fields of one source are refused.
+- V17. A table dragged from the table list onto the canvas is added where it is dropped.
+- V18. *Reset layout* puts the cards back in rows of three.
+- V19. A database view is marked as a view in the table list, in the Add Tables pane and on its card.
+- V20. A source the server cannot add is reported, and no card is drawn.
 
 **Query design grid and properties** (`GridTest`)
 

@@ -6,6 +6,7 @@ import com.microsoft.playwright.CDPSession;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.Route;
 import com.microsoft.playwright.options.AriaRole;
 import io.quarkus.test.common.http.TestHTTPResource;
 import org.junit.jupiter.api.AfterAll;
@@ -97,6 +98,40 @@ abstract class BrowserTest {
             coverageBeforeReload.add(coverage.send("Profiler.takePreciseCoverage").toString());
         }
         page.reload();
+    }
+
+    /**
+     * Answers the next call to this path (a glob, such as {@code **}{@code /api/connections}) with this status
+     * and JSON body instead of the server. Only for answers the test server cannot be made to give: failures,
+     * and states no test user can reach.
+     */
+    void answer(String path, int status, String body) {
+        page.route(path, route -> route.fulfill(new Route.FulfillOptions().setStatus(status)
+                .setContentType("application/json").setBody(body)), new Page.RouteOptions().setTimes(1));
+    }
+
+    /** The next call to this path cannot reach the server, as when the network is down. */
+    void cut(String path) {
+        page.route(path, Route::abort, new Page.RouteOptions().setTimes(1));
+    }
+
+    /** A call held on its way to the server until {@link #release()}: a slow server. */
+    final java.util.concurrent.atomic.AtomicReference<Route> held = new java.util.concurrent.atomic.AtomicReference<>();
+
+    /** Holds the next call to this path; {@link #release()} sends it on. */
+    void hold(String path) {
+        page.route(path, held::set, new Page.RouteOptions().setTimes(1));
+    }
+
+    /** Waits until the held call has been made, then sends it on to the server. */
+    void release() {
+        page.waitForCondition(() -> held.get() != null);
+        held.getAndSet(null).resume();
+    }
+
+    /** The message the page shows briefly at the bottom. */
+    Locator toast() {
+        return page.locator("#toast");
     }
 
     /** Opens the designer and signs in on the identity provider's page; the start card shows. */

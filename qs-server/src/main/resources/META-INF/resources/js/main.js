@@ -174,8 +174,7 @@ async function fieldsOf(table) {
   return r.ok ? r.data.fields : [];
 }
 function removeSource(alias) {
-  Design.removeSource(q, alias);
-  if (picked?.source === alias) picked = null;
+  Design.removeSource(q, alias); // its selected fields were let go by the click on its ×
   selectedJoin = null; changed();
 }
 function renderCards() {

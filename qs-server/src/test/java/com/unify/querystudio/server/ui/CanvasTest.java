@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-/** UI concept specification, "Relationships canvas" and the Add Tables pane (checklist V1–V15). */
+/** UI concept specification, "Relationships canvas" and the Add Tables pane (checklist V1–V20). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -156,11 +156,16 @@ class CanvasTest extends BrowserTest {
     void v9_arrowKeysOnACardHeaderMoveItTenPixels() {
         emptyDesign();
         Locator card = addTable("Customers");
-        String left = (String) card.evaluate("c => c.style.left");
+        assertThat(card).hasAttribute("style", "left: 40px; top: 30px;");
         card.locator(".table-head").focus();
         page.keyboard().press("ArrowRight");
-        int before = Integer.parseInt(left.replace("px", ""));
-        assertThat(card).hasAttribute("style", Pattern.compile("left: " + (before + 10) + "px"));
+        assertThat(card).hasAttribute("style", Pattern.compile("left: 50px; top: 30px"));
+        page.keyboard().press("ArrowDown");
+        assertThat(card).hasAttribute("style", Pattern.compile("left: 50px; top: 40px"));
+        page.keyboard().press("ArrowLeft");
+        assertThat(card).hasAttribute("style", Pattern.compile("left: 40px; top: 40px"));
+        page.keyboard().press("ArrowUp");
+        assertThat(card).hasAttribute("style", Pattern.compile("left: 40px; top: 30px"));
     }
 
     @Test
@@ -273,5 +278,200 @@ class CanvasTest extends BrowserTest {
         org.assertj.core.api.Assertions.assertThat((String) field("Customers", "name").evaluate(cursor)).isEqualTo("default");
         org.assertj.core.api.Assertions.assertThat((String) card("Customers").evaluate(cursor)).isEqualTo("default");
         org.assertj.core.api.Assertions.assertThat((String) card("Customers").locator(".table-head").evaluate(cursor)).isEqualTo("grab");
+    }
+
+    @Test
+    void v4_aRemovedSourceTakesItsSelectedFieldsWithIt() {
+        emptyDesign();
+        addTable("Orders");
+        field("Orders", "total").click();
+        assertThat(picked("Orders")).hasCount(1);
+        card("Orders").locator(".remove-table").click();
+        addTable("Orders");
+        assertThat(picked("Orders")).hasCount(0);
+    }
+
+    @Test
+    void v6_enterOrSpaceOnAJoinLineOpensJoinProperties() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        joins().first().locator(".join-label").focus();
+        page.keyboard().press("Enter");
+        assertThat(page.locator("#dialogTitle")).hasText("Join Properties");
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Cancel")).click();
+        joins().first().locator(".join-label").focus();
+        page.keyboard().press(" ");
+        assertThat(page.locator("#dialogTitle")).hasText("Join Properties");
+    }
+
+    @Test
+    void v5_aFieldDraggedOntoAFieldOfItsOwnSourceIsNotJoined() {
+        emptyDesign();
+        addTable("Customers");
+        field("Customers", "name").dragTo(field("Customers", "city"));
+        assertThat(toast()).containsText("Join two different sources. Add a second copy of a table to join it to itself.");
+        assertThat(joins()).hasCount(0);
+    }
+
+    @Test
+    void v12_aShiftClickJoinIsCancelledWithCancelOrEscape() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Products");
+        var shift = new Locator.ClickOptions().setModifiers(java.util.List.of(com.microsoft.playwright.options.KeyboardModifier.SHIFT));
+        field("Customers", "name").click(shift);
+        assertThat(page.locator("#cancelJoin")).isVisible();
+        page.locator("#cancelJoin").click();
+        assertThat(field("Customers", "name")).not().hasClass(Pattern.compile("join-source"));
+        assertThat(page.locator("#cancelJoin")).isHidden();
+        field("Customers", "name").click(shift);
+        page.keyboard().press("Escape");
+        assertThat(field("Customers", "name")).not().hasClass(Pattern.compile("join-source"));
+        field("Products", "name").click(shift);
+        assertThat(joins()).hasCount(0);
+    }
+
+    @Test
+    void v15_draggingACardsHeaderMovesTheCard_andTheQueryThenHasUnsavedChanges() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        addField("Customers", "name");
+        String name = unique("Moved");
+        SavingTest.saveAs(page, name);
+        String line = joins().first().locator(".join-path").getAttribute("d");
+        card("Orders").locator(".table-head strong").click(); // a click alone moves nothing
+        page.locator("#newQuery").click();
+        assertThat(page.locator("#addTables")).isVisible();
+        page.keyboard().press("Escape");
+        page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).locator(".open-query").click();
+        assertThat(card("Orders")).hasAttribute("style", Pattern.compile("left: 340px; top: 30px"));
+        com.microsoft.playwright.options.BoundingBox b = card("Orders").locator(".table-head strong").boundingBox();
+        page.mouse().move(b.x + b.width / 2, b.y + b.height / 2);
+        page.mouse().down();
+        page.mouse().move(b.x + b.width / 2 + 120, b.y + b.height / 2 + 60, new com.microsoft.playwright.Mouse.MoveOptions().setSteps(5));
+        page.mouse().up();
+        assertThat(card("Orders")).hasAttribute("style", Pattern.compile("left: 460px; top: 90px"));
+        assertThat(joins().first().locator(".join-path")).not().hasAttribute("d", line);
+        page.locator("#newQuery").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes");
+    }
+
+    @Test
+    void v16_theToolbarsJoinPicksBothFieldsInADialog() {
+        emptyDesign();
+        addTable("Customers");
+        page.locator("#addJoin").click();
+        assertThat(toast()).containsText("Add at least two sources to join.");
+        addTable("Products");
+        page.locator("#addJoin").click();
+        assertThat(page.locator("#dialogTitle")).hasText("New join");
+        assertThat(page.locator("#joinLeft")).hasValue("Customers");
+        assertThat(page.locator("#joinRight")).hasValue("Products");
+        assertThat(page.locator("#joinRightField option[value='price'], #joinRightField option:text-is('price')")).hasCount(1);
+        page.locator("#joinLeft").selectOption("Products");
+        assertThat(page.locator("#joinLeftField option:text-is('price')")).hasCount(1);
+        page.locator("#joinLeft").selectOption("Customers");
+        assertThat(page.locator("#joinLeftField option:text-is('city')")).hasCount(1);
+        page.locator("#joinRight").selectOption("Customers");
+        page.locator("#joinRight").selectOption("Products");
+        page.locator("#joinLeftField").selectOption("name");
+        page.locator("#joinRightField").selectOption("name");
+        page.locator("#dialog input[value='LEFT']").check();
+        page.locator("#createJoin").click();
+        assertThat(joins()).hasCount(1);
+        assertThat(joins().first().locator(".join-label")).hasText("LEFT");
+        addField("Customers", "name");
+        assertThat(sql()).containsText("LEFT JOIN " + table("Products") + " ON \"Customers\".\"name\" = \"Products\".\"name\"");
+
+        page.locator("#addJoin").click();
+        page.locator("#joinRight").selectOption("Customers");
+        page.locator("#createJoin").click();
+        assertThat(toast()).containsText("Join two different sources.");
+        assertThat(joins()).hasCount(1);
+    }
+
+    @Test
+    void v17_aTableDraggedFromTheListOntoTheCanvasIsAddedWhereItIsDropped() {
+        emptyDesign();
+        com.microsoft.playwright.options.BoundingBox viewport = page.locator("#canvasViewport").boundingBox();
+        com.microsoft.playwright.options.BoundingBox canvas = page.locator("#canvas").boundingBox();
+        page.locator("#catalog [data-table='Customers']").dragTo(page.locator("#canvasViewport"),
+                new Locator.DragToOptions().setTargetPosition(400, 200));
+        assertThat(card("Customers")).isVisible();
+        // Dropped 400, 200 into the viewport; the card's header is held 80, 15 from its corner.
+        double left = viewport.x + 400 - canvas.x - 80, top = viewport.y + 200 - canvas.y - 15;
+        org.assertj.core.api.Assertions.assertThat(px(card("Customers"), "left")).isCloseTo(left, org.assertj.core.api.Assertions.within(1.0));
+        org.assertj.core.api.Assertions.assertThat(px(card("Customers"), "top")).isCloseTo(top, org.assertj.core.api.Assertions.within(1.0));
+    }
+
+    /** A card's place on the canvas, from its style. */
+    static double px(Locator card, String side) {
+        return Double.parseDouble(((String) card.evaluate("(c, side) => c.style[side]", side)).replace("px", ""));
+    }
+
+    @Test
+    void v18_resetLayoutPutsTheCardsBackInRowsOfThree() {
+        emptyDesign();
+        Locator card = addTable("Customers");
+        card.locator(".table-head").focus();
+        page.keyboard().press("ArrowRight");
+        page.keyboard().press("ArrowDown");
+        assertThat(card).hasAttribute("style", Pattern.compile("left: 50px; top: 40px"));
+        page.locator("#resetLayout").click();
+        assertThat(card).hasAttribute("style", Pattern.compile("left: 40px; top: 30px"));
+    }
+
+    @Test
+    void v19_aViewIsListedAndAddedAsAView() throws Exception {
+        String view = "View_" + java.util.UUID.randomUUID().toString().substring(0, 8);
+        SavingTest.execute("CREATE VIEW \"" + view + "\" AS SELECT \"name\" FROM \"Customers\"");
+        try {
+            emptyDesign();
+            page.locator("#refreshCatalog").click();
+            assertThat(page.locator("#catalog [data-table='" + view + "'] small")).hasText("view");
+            page.locator("#addTable").click();
+            Locator pick = page.locator("#pickList .pick", new Page.LocatorOptions().setHas(page.locator("[data-pick='" + view + "']")));
+            assertThat(pick.locator("small")).hasText("view");
+            pick.locator("input").check();
+            page.locator("#addPicked").click();
+            assertThat(card(view).locator(".table-head .kind")).hasText("view");
+        } finally {
+            SavingTest.execute("DROP VIEW \"" + view + "\"");
+        }
+    }
+
+    @Test
+    void v10_theQueriesTabListsSavedQueries_allListsBoth_andTheSearchFiltersThem() {
+        emptyDesign();
+        addTable("Orders");
+        addField("Orders", "total");
+        String name = unique("Picked");
+        SavingTest.saveAs(page, name);
+        page.locator("#newQuery").click();
+        Locator pane = page.locator("#addTables");
+        pane.locator("[data-pick-tab='queries']").click();
+        assertThat(pane.locator("[data-pick-tab='queries']")).hasAttribute("aria-selected", "true");
+        assertThat(pane.locator("[data-pick]")).hasCount(0);
+        assertThat(pane.locator(".pick", new Locator.LocatorOptions().setHasText(name)).locator("small")).hasText("query");
+        pane.locator("[data-pick-tab='all']").click();
+        assertThat(pane.locator("[data-pick='Customers']")).hasCount(1);
+        assertThat(pane.locator(".pick", new Locator.LocatorOptions().setHasText(name))).hasCount(1);
+        page.locator("#pickSearch").fill("no such table or query");
+        assertThat(page.locator("#pickList")).hasText("Nothing to add here.");
+        page.locator("#pickSearch").fill(name.toLowerCase());
+        pane.locator(".pick", new Locator.LocatorOptions().setHasText(name)).locator("input").check();
+        page.locator("#addPicked").click();
+        assertThat(card(name)).isVisible();
+    }
+
+    @Test
+    void v20_aSourceThatCannotBeAddedIsReported() {
+        emptyDesign();
+        answer("**/design:add-source", 422, "{\"message\":\"The table is not there.\"}");
+        page.locator("#catalog [data-table='Customers']").click();
+        assertThat(toast()).hasText("The table is not there.");
+        assertThat(page.locator(".table-card")).hasCount(0);
     }
 }
