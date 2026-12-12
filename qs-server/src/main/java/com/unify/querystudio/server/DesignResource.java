@@ -134,6 +134,34 @@ public class DesignResource {
         return DiagnosticJson.design(e.getMessage());
     }
 
+    /** A source to rename, as Access's Alias property renames a field list. */
+    public record RenameSource(DesignJson design, String from, String to) {
+    }
+
+    /** The design with a source renamed: see {@link Canvas#renameSource}. */
+    public record Renamed(DesignJson design) {
+    }
+
+    @POST
+    @Path("design:rename-source")
+    public Response renameSource(@PathParam("id") String id, RenameSource request) {
+        databases.target(id);
+        if (request == null || request.design() == null || request.from() == null || request.to() == null) {
+            throw new BadRequestException("Send the design, the source's name and its new name.");
+        }
+        DesignView before;
+        try {
+            before = request.design().toDesignView();
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw new BadRequestException("Malformed design: " + e.getMessage());
+        }
+        try {
+            return Response.ok(new Renamed(DesignJson.from(Canvas.renameSource(before, request.from(), request.to())))).build();
+        } catch (DesignException e) {
+            return unprocessable(new Compiled(null, null, List.of(), List.of(DiagnosticJson.design(e.getMessage()))));
+        }
+    }
+
     @POST
     @Path("design:add-source")
     public Response addSource(@PathParam("id") String id, AddSource request) throws SQLException {

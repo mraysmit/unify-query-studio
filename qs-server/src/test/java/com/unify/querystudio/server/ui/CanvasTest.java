@@ -739,4 +739,47 @@ class CanvasTest extends BrowserTest {
         assertThat(menuItem("Add table…")).isFocused();
         page.keyboard().press("Escape");
     }
+    @Test
+    void v24_aSelectedCardsAliasPropertyRenamesTheSource_andItsColumnsAndCriteriaFollow() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        addField("Customers", "name");
+        cell(0, "c0").locator("input").fill("<> \"Customers\".\"city\"");
+        assertThat(sql()).containsText("<>");
+        page.keyboard().press("F4");
+        Locator alias = page.locator("#propSourceAlias");
+        assertThat(alias).isHidden(); // no card selected
+        card("Customers").locator(".table-head strong").click();
+        assertThat(alias).hasValue("Customers");
+        alias.fill("Buyers");
+        alias.press("Enter");
+        assertThat(card("Buyers")).isVisible();
+        assertThat(card("Customers")).hasCount(0);
+        assertThat(joins()).hasCount(1);
+        assertThat(cell(0, "table").locator("select")).hasValue("Buyers");
+        assertThat(cell(0, "c0").locator("input")).hasValue("<> \"Buyers\".\"city\"");
+        assertThat(sql()).containsText("<>");
+        // In use, or not a name: refused, and the alias stays.
+        alias.fill("Orders");
+        alias.press("Enter");
+        assertThat(toast()).hasText("Another source is already named Orders.");
+        assertThat(alias).hasValue("Buyers");
+        alias.fill("a.b");
+        alias.press("Enter");
+        assertThat(toast()).hasText("An alias is a name without a dot, a double quote, or spaces at either end.");
+        // Saved and opened again, the source keeps its name.
+        String name = unique("Renamed");
+        SavingTest.saveAs(page, name);
+        reload();
+        page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).click();
+        assertThat(card("Buyers")).isVisible();
+        assertThat(cell(0, "c0").locator("input")).hasValue("<> \"Buyers\".\"city\"");
+        // Selecting a column lets go of the card, and the sheet no longer shows an alias.
+        page.keyboard().press("F4");
+        card("Buyers").locator(".table-head strong").click();
+        assertThat(alias).isVisible();
+        page.locator(".grid-column .column-name").first().click();
+        assertThat(alias).isHidden();
+    }
 }
