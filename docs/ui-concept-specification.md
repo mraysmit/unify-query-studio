@@ -177,12 +177,12 @@ Query-wide settings live in the toolbar for the common ones and in a property sh
 **Parameters**
 
 - A named parameter is written `:name` in a criteria cell or expression, for example `>= :MinTotal` (decided 2026-11-28), and is prompted for at Run. The same parameter used twice asks once. The SQL Query Studio hands on keeps `:MinTotal`. A saved query used as a source brings its parameters with it: Run asks for them after the query's own, and a name used in both asks once.
-- *Parameters* in the toolbar opens a dialog listing each prompt with its data type, as Access's Query Parameters dialog does. Today it shows the type the criteria give each parameter. *Planned* (G37): as in Access, a type can be declared there for each parameter, and Run then refuses a value that is not of that type. Declared types are saved with the query, and the SQL Query Studio hands on shows each as a `CAST`.
+- *Parameters* in the toolbar opens a dialog listing each prompt with its data type, as Access's Query Parameters dialog does. As in Access, a type can be declared there for each parameter (or left *As used*, the type the criteria give it), and Run then refuses a value that is not of that type. Declared types are saved with the query, and the SQL Query Studio hands on shows each as a `CAST`.
 - On Run, a dialog asks for each parameter in turn, one at a time, as Access's Enter Parameter Value does. The values are remembered for the session and offered again next time. As in Access:
   - A value of the wrong type is reported and asked for again, and the query runs again.
   - Cancel stops the run.
   - OK with nothing typed gives NULL.
-  - A parameter alone in a Field cell outputs the value entered. *Planned* (R14).
+  - A parameter alone in a Field cell outputs the value entered.
 - An undeclared parameter takes the type its use gives it, as standard SQL does; Access treats every undeclared parameter as text. A parameter whose use gives no type, such as one alone in a Field cell, is text, as in Access.
 - On the property sheet, Output All Fields, Unique Values and Unique Records are Yes/No drop-downs, as in Access, and double-clicking one moves it to its next value.
 
@@ -414,6 +414,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G26. *Table Names* hides and shows the Table row.
 - G32. The Zoom box's *Font* button changes its font and size, and the choice is kept for the next Zoom, also after a reload.
 - G33. The *Options* dialog's *Show Table Names* and *Output All Fields* apply to new queries, and *Enable AutoJoin* to every source added (off: only foreign keys draw joins); the choices are kept for the user, and Cancel changes nothing.
+- G37. The Parameters dialog declares a type for a parameter, or leaves it as used: the SQL shows a declared type as a `CAST`, Run refuses a value that is not of it, and the declaration is saved with the query.
 - G34. Output All Fields, Unique Values and Unique Records are Yes/No drop-downs on the property sheet, and double-clicking one moves it to its next value.
 
 **Output panel** (`OutputTest`)
@@ -440,6 +441,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - R11. The SQL and Results tabs switch the output panel.
 - R12. A run starts on a page the browser gives no random UUIDs, as over plain HTTP.
 - R13. Run asks for parameters one at a time. A value the database refuses is reported and asked for again, and the query runs again; Cancel stops the run, also then; OK with nothing typed gives NULL; a run refused for another reason asks for nothing again.
+- R14. A parameter alone in a Field cell outputs the value entered, as text unless the Parameters dialog declares its type.
 
 **Saving and opening queries** (`SavingTest`)
 
@@ -478,7 +480,5 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G31. A selected column's Description, Format, Decimal Places and Caption are set on the property sheet and saved with the query. The results preview shows the caption as the heading, the formatted values, and the description on pointing; the SQL does not change (`GridTest`).
 - G35. *Crosstab* adds the Crosstab row. A crosstab with one row heading, one column heading and one value shows a column per heading value, and the Column Headings property fixes the columns and their order. Without Column Headings, the headings are filled in from the data, and *Read headings again* refreshes them. A crosstab without exactly one column heading and one value says what is missing, and *Crosstab* again turns it back into a totals query (`GridTest`).
 - G36. Unique Records, with the shown fields from one source and another source filtering, returns each row of that source once; setting it clears Unique Values, and setting Unique Values clears it (`GridTest`).
-- G37. The Parameters dialog declares a type for a parameter. The type is saved with the query and shown as a `CAST` in the SQL, and Run refuses a value that is not of that type (`GridTest`).
-- R14. A parameter alone in a Field cell outputs the value entered, as text unless the Parameters dialog declares its type (`OutputTest`).
 
 **Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
