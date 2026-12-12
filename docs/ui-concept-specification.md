@@ -125,9 +125,9 @@ The grid sits below the canvas with one column per query field and one row per p
 - *Insert column* (beside *Insert row*, or the cell's shortcut menu) adds an empty column before the selected one, or at the end when none is selected, as Access's Insert Columns does. An empty column is left out of the SQL and of the field count until a field is typed into it. *Delete column* removes the selected column, as Access's Delete Columns does; it is disabled while no column is selected.
 - Ctrl+Space selects the column of the focused cell, as in Access; Delete then removes it.
 - A column is made wider or narrower at its header's right edge, by dragging or with the arrow keys on the edge (10 px a step), as results columns are; double-clicking the edge fits the column to its contents, as in Access. Widths are saved with the layout.
-- *Table Names* in the toolbar hides or shows the Table row, as Access's Table Names button does. Whether a new query shows it is a designer option (*Planned*).
+- *Table Names* in the toolbar hides or shows the Table row, as Access's Table Names button does. Whether a new query shows it is a designer option.
 
-**Designer options** (*Planned*). An *Options* dialog, opened from the top bar, holds three settings that apply to new queries, as Access's Tables/Queries options do. Each user's choices are kept:
+**Designer options.** An *Options* dialog, opened from the top bar, holds three settings that apply to new queries, as Access's Tables/Queries options do (*Enable AutoJoin* to every source added). Each user's choices are kept in the browser; Cancel changes nothing:
 
 - *Show Table Names*: on by default.
 - *Enable AutoJoin*: on by default. When it is off, only foreign keys draw join lines when a source is added.
@@ -412,6 +412,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G29. Sorts take priority from left to right: moving a sorted column changes the ORDER BY.
 - G26. *Table Names* hides and shows the Table row.
 - G32. The Zoom box's *Font* button changes its font and size, and the choice is kept for the next Zoom, also after a reload.
+- G33. The *Options* dialog's *Show Table Names* and *Output All Fields* apply to new queries, and *Enable AutoJoin* to every source added (off: only foreign keys draw joins); the choices are kept for the user, and Cancel changes nothing.
 - G34. Output All Fields, Unique Values and Unique Records are Yes/No drop-downs on the property sheet, and double-clicking one moves it to its next value.
 
 **Output panel** (`OutputTest`)
@@ -475,7 +476,6 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G27. *Builder* and Ctrl+F2 open Expression Builder with its three lists. Choosing an element fills the categories, choosing a category fills the values, double-clicking a field, function, constant or operator inserts it at the cursor, and OK puts the expression into the cell and updates the SQL. The operator buttons insert their operator; a function comes with its argument placeholders, and a field comes qualified by its source (`GridTest`).
 - G30. Top Values takes a percentage (5%, 25%, typed, or a decimal between 0 and 1) and returns that share of the rows in sort order (`GridTest`).
 - G31. A selected column's Description, Format, Decimal Places and Caption are set on the property sheet and saved with the query. The results preview shows the caption as the heading, the formatted values, and the description on pointing; the SQL does not change (`GridTest`).
-- G33. The *Options* dialog's *Show Table Names*, *Enable AutoJoin* and *Output All Fields* apply to new queries and are kept for the user (`GridTest`).
 - G35. *Crosstab* adds the Crosstab row. A crosstab with one row heading, one column heading and one value shows a column per heading value, and the Column Headings property fixes the columns and their order. Without Column Headings, the headings are filled in from the data, and *Read headings again* refreshes them. A crosstab without exactly one column heading and one value says what is missing, and *Crosstab* again turns it back into a totals query (`GridTest`).
 - G36. Unique Records, with the shown fields from one source and another source filtering, returns each row of that source once; setting it clears Unique Values, and setting Unique Values clears it (`GridTest`).
 - G37. The Parameters dialog declares a type for a parameter. The type is saved with the query and shown as a `CAST` in the SQL, and Run refuses a value that is not of that type (`GridTest`).
