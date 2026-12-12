@@ -59,6 +59,19 @@ class QueryRunnerTest {
     }
 
     @Test
+    void anAverageOfWholeNumbersIsShownAsTheDatabaseGivesIt_notCutToAWholeNumber() throws Exception {
+        // Calcite types AVG of an INTEGER column as INTEGER; SQLite and PostgreSQL return the fraction.
+        CompiledQuery q = compiler.compile("SELECT AVG(\"quantity\") AS \"a\" FROM \"OrderItems\"");
+        try (Connection c = connect(); var s = c.createStatement(); var rs = s.executeQuery("SELECT AVG(quantity) FROM OrderItems")) {
+            rs.next();
+            double database = rs.getDouble(1);
+            assertThat(database % 1).as("the sample's average has a fraction").isNotZero();
+            Object shown = runner.run(c, q, 100, GENEROUS).rows().getFirst().getFirst();
+            assertThat(((Number) shown).doubleValue()).isEqualTo(database);
+        }
+    }
+
+    @Test
     void booleansStoredAsIntegersComeBackAsBooleans() throws Exception {
         CompiledQuery q = compiler.compile("SELECT \"in_stock\" FROM \"Products\" ORDER BY \"product_id\"");
         try (Connection c = connect()) {
