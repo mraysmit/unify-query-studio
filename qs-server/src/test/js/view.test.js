@@ -134,7 +134,8 @@ test('a column shows its field, table, alias, sort, Show and criteria', () => {
   const {html} = view.gridHtml(q, null);
   assert.match(html, /<span class="column-name"[^>]*>Amount<\/span>/);
   assert.match(html, /data-prop="field" value="total"/);
-  assert.match(html, /<span class="table-value">Orders<\/span>/);
+  assert.match(html, /<select data-prop="table" aria-label="Table of total" ><option value="Orders" selected>Orders<\/option><\/select>/);
+  assert.match(html, /<button class="field-drop" tabindex="-1" aria-label="List the fields" title="List the fields \(Alt\+Down\)">▾<\/button>/);
   assert.match(html, /<option value="DESC" selected>Descending/);
   assert.match(html, /data-prop="show" aria-label="Show total" >/);
   assert.match(html, /data-criteria="1" value="&gt; &#39;a&amp;b&#39;"/);
@@ -162,10 +163,12 @@ test('a Table.* column has no alias, sort, total or criteria', () => {
   assert.match(html, /placeholder="Add the field separately"/);
 });
 
-test('an expression column has no table', () => {
+test('an expression column has no table, and an empty column can choose one', () => {
   const q = query(ORDERS);
   design.addTypedColumn(q, 'total * 2');
-  assert.match(view.gridHtml(q, null).html, /<span class="table-value"><\/span>/);
+  assert.match(view.gridHtml(q, null).html, /<select data-prop="table" aria-label="Table of total \* 2" disabled><option value="" selected><\/option><option value="Orders" >Orders<\/option><\/select>/);
+  design.insertColumn(q, null);
+  assert.match(view.gridHtml(q, null).html, /<select data-prop="table" aria-label="Table of " ><option value="" selected><\/option><option value="Orders" >Orders<\/option><\/select>/);
 });
 
 // ---- Results

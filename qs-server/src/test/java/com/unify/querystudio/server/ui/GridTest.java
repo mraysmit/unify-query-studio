@@ -789,8 +789,7 @@ class GridTest extends BrowserTest {
         assertThat(fieldList()).isVisible();
         // The Table row names Customers, so only its fields, with Customers.* first, as in Access.
         assertThat(fieldList().locator("[role=option]")).hasText(new String[] {"Customers.*", "customer_id", "name", "email", "city", "country"});
-        page.keyboard().press("ArrowDown");
-        page.keyboard().press("ArrowDown");
+        // The list opens on the cell's own field, as in Access: two down from name is city.
         page.keyboard().press("ArrowDown");
         page.keyboard().press("ArrowDown");
         page.keyboard().press("Enter");
@@ -830,6 +829,14 @@ class GridTest extends BrowserTest {
         table.selectOption("Orders");
         // The empty column lists every source's fields, each named with its source.
         Locator blank = page.locator(".grid-column.blank input");
+        blank.focus();
+        page.keyboard().press("Alt+ArrowDown");
+        page.keyboard().press("Enter"); // nothing highlighted yet: Enter only closes the list
+        assertThat(fieldList()).isHidden();
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(1);
+        page.locator(".grid-column.blank .field-drop").click();
+        page.locator("#canvasViewport").click(new Locator.ClickOptions().setPosition(5, 5)); // a click elsewhere closes it
+        assertThat(fieldList()).isHidden();
         blank.focus();
         page.keyboard().press("Alt+ArrowDown");
         assertThat(fieldList().locator("[role=option]").first()).hasText("Customers.*");

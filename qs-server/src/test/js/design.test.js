@@ -361,6 +361,29 @@ test('Shift-click selects the range from the anchor, which stays, as in Access',
     {source: 'Orders', fields: ['total'], anchor: 'total'});
 });
 
+// ---- The Field and Table drop-downs
+
+test('the Field list is Table.* and the fields of the column\'s source, or of every source, each named with it', () => {
+  const q = query(CUSTOMERS, ORDERS);
+  const [name] = design.addColumns(q, 'Customers', ['name']);
+  assert.deepEqual(design.fieldChoices(q, name), ['Customers.*', 'customer_id', 'name', 'city']);
+  assert.deepEqual(design.fieldChoices(q, null), ['Customers.*', 'Customers.customer_id', 'Customers.name', 'Customers.city',
+    'Orders.*', 'Orders.order_id', 'Orders.customer_id', 'Orders.total']);
+  assert.deepEqual(design.fieldChoices(q, design.addTypedColumn(q, 'total * 2')), design.fieldChoices(q, null));
+});
+
+test('the Table row changes a column\'s source, keeping its field if the source has it, as in Access', () => {
+  const q = query(CUSTOMERS, ORDERS, {...ORDERS, alias: 'Orders_1'});
+  const [id, total, all] = [...design.addColumns(q, 'Customers', ['customer_id']), ...design.addColumns(q, 'Orders', ['total', '*'])];
+  design.setTable(q, id, 'Orders');
+  assert.deepEqual([id.table, id.field], ['Orders', 'customer_id']);
+  design.setTable(q, total, 'Customers');
+  assert.deepEqual([total.table, total.field, design.isEmpty(total)], ['Customers', null, true]);
+  assert.deepEqual(design.fieldChoices(q, total)[0], 'Customers.*');
+  design.setTable(q, all, 'Orders_1');
+  assert.deepEqual([all.table, all.field], ['Orders_1', '*']);
+});
+
 // ---- Moving between grid cells
 
 // Three columns of four rows; the middle column has no cell in row 1, and the last has only row 0 (the empty column).
