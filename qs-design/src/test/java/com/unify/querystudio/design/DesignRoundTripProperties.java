@@ -136,6 +136,11 @@ class DesignRoundTripProperties {
 
     @Property(tries = 300)
     void designSqlRoundTripsThroughTheDesignView(@ForAll("designs") DesignView original) {
+        // Unique Records (G36) only matters with several sources; enough such designs must come up.
+        net.jqwik.api.statistics.Statistics.label("Unique Records over several sources")
+                .collect(original.uniqueRecords() && original.sources().size() > 1);
+        net.jqwik.api.statistics.Statistics.label("Unique Records over several sources")
+                .coverage(c -> c.check(true).percentage(p -> p >= 3));
         String sql = DesignCompiler.compile(original, compiler).canonicalSql();
         SqlToDesign.Result back = SqlToDesign.toDesign(sql);
         assertThat(back).as("SQL the designer wrote is representable:%n%s", sql).isInstanceOf(SqlToDesign.Representable.class);
@@ -148,7 +153,8 @@ class DesignRoundTripProperties {
     Arbitrary<DesignView> designs() {
         return canvases().flatMap(canvas -> Arbitraries.of(false, true).flatMap(totals -> Combinators.combine(
                         column(canvas, totals).list().ofMinSize(1).ofMaxSize(5),
-                        Arbitraries.of(false, true),
+                        // Neither, Unique Values or Unique Records (G36).
+                        Arbitraries.of(Unique.NEITHER, Unique.VALUES, Unique.RECORDS, Unique.RECORDS),
                         Arbitraries.integers().between(1, 10).injectNull(0.7),
                         Arbitraries.of(false, false, false, true),
                         // Top Values as a percentage (G30), in place of a number of rows when both come up.
@@ -157,9 +163,18 @@ class DesignRoundTripProperties {
                 .filter(DesignRoundTripProperties::writable);
     }
 
-    /** Access's grid rules the generator leaves to here: a Where column is hidden and unsorted, and so on. */
-    private static DesignView design(Canvas canvas, boolean totals, List<GridColumn> generated, boolean unique,
+    private enum Unique { NEITHER, VALUES, RECORDS }
+
+    /**
+     * Access's grid rules the generator leaves to here: a Where column is hidden and unsorted, and so on. With Unique
+     * Records, only the fields of the first field's source stay shown or sorted, and its joins are inner, so that most such
+     * designs can be written.
+     */
+    private static DesignView design(Canvas canvas, boolean totals, List<GridColumn> generated, Unique uniqueness,
                                      Integer top, boolean outputAllFields, java.math.BigDecimal percent) {
+        boolean unique = uniqueness == Unique.VALUES;
+        boolean records = uniqueness == Unique.RECORDS && !totals && !outputAllFields;
+        String shownSource = generated.stream().filter(c -> c.expression() == null).map(GridColumn::table).findFirst().orElse(null);
         List<GridColumn> columns = new ArrayList<>();
         for (int i = 0; i < generated.size(); i++) {
             GridColumn c = generated.get(i);
@@ -169,12 +184,18 @@ class DesignRoundTripProperties {
             if (totals && c.total() instanceof Total.Where) {
                 c = c.show(false).sort(null);
             }
+            if (records && (c.expression() != null || !c.table().equals(shownSource))) {
+                c = c.show(false).sort(null);
+            }
             if (unique && c.sort() != null) {
                 c = c.show(true); // with DISTINCT, ORDER BY may only use what is output
             }
             columns.add(c);
         }
-        return new DesignView(canvas.sources(), canvas.joins(), columns, totals, unique, percent == null ? top : null, outputAllFields, percent);
+        List<JoinLine> joins = canvas.joins().stream().map(j -> records && j.touches(shownSource)
+                ? new JoinLine(j.leftSource(), j.leftColumn(), j.rightSource(), j.rightColumn(), JoinType.INNER) : j).toList();
+        return new DesignView(canvas.sources(), joins, columns, totals, unique, percent == null ? top : null, outputAllFields,
+                percent, records);
     }
 
     /** Designs the designer itself would refuse (an ambiguous outer join, nothing to output) are not generated. */

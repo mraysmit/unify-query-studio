@@ -14,10 +14,19 @@ import java.util.List;
  *                     ({@code SELECT *}), before the grid's shown fields
  * @param topPercent   the Top Values property as a percentage: the first ceil(rows × p / 100) rows in sort
  *                     order, more than 0 and at most 100; null unless Top Values is a percentage
+ * @param uniqueRecords the Unique Records property: each row of the one source the shown fields come from,
+ *                     once, the other sources only filtering (a correlated {@code EXISTS}, not Access's
+ *                     {@code DISTINCTROW}); with one source it changes nothing, as in Access
  */
 public record DesignView(List<Source> sources, List<JoinLine> joins, List<GridColumn> columns,
                          boolean totals, boolean uniqueValues, Integer topValues, boolean outputAllFields,
-                         java.math.BigDecimal topPercent) {
+                         java.math.BigDecimal topPercent, boolean uniqueRecords) {
+
+    public DesignView(List<Source> sources, List<JoinLine> joins, List<GridColumn> columns,
+                      boolean totals, boolean uniqueValues, Integer topValues, boolean outputAllFields,
+                      java.math.BigDecimal topPercent) {
+        this(sources, joins, columns, totals, uniqueValues, topValues, outputAllFields, topPercent, false);
+    }
 
     public DesignView(List<Source> sources, List<JoinLine> joins, List<GridColumn> columns,
                       boolean totals, boolean uniqueValues, Integer topValues, boolean outputAllFields) {
@@ -39,6 +48,9 @@ public record DesignView(List<Source> sources, List<JoinLine> joins, List<GridCo
         if (topValues != null && topPercent != null) {
             throw new IllegalArgumentException("Top Values is a number of rows or a percentage, not both.");
         }
+        if (uniqueValues && uniqueRecords) {
+            throw new IllegalArgumentException("Unique Values and Unique Records can't both be Yes.");
+        }
         sources = List.copyOf(sources);
         joins = List.copyOf(joins);
         columns = List.copyOf(columns);
@@ -49,24 +61,32 @@ public record DesignView(List<Source> sources, List<JoinLine> joins, List<GridCo
     }
 
     public DesignView withTotals(boolean totals) {
-        return new DesignView(sources, joins, columns, totals, uniqueValues, topValues, outputAllFields, topPercent);
+        return new DesignView(sources, joins, columns, totals, uniqueValues, topValues, outputAllFields, topPercent, uniqueRecords);
     }
 
+    /** Unique Values; setting it clears Unique Records, as in Access. */
     public DesignView withUniqueValues(boolean uniqueValues) {
-        return new DesignView(sources, joins, columns, totals, uniqueValues, topValues, outputAllFields, topPercent);
+        return new DesignView(sources, joins, columns, totals, uniqueValues, topValues, outputAllFields, topPercent,
+                uniqueRecords && !uniqueValues);
+    }
+
+    /** Unique Records; setting it clears Unique Values, as in Access. */
+    public DesignView withUniqueRecords(boolean uniqueRecords) {
+        return new DesignView(sources, joins, columns, totals, uniqueValues && !uniqueRecords, topValues, outputAllFields,
+                topPercent, uniqueRecords);
     }
 
     /** Top Values as a number of rows; it replaces a percentage. */
     public DesignView withTopValues(Integer topValues) {
-        return new DesignView(sources, joins, columns, totals, uniqueValues, topValues, outputAllFields, null);
+        return new DesignView(sources, joins, columns, totals, uniqueValues, topValues, outputAllFields, null, uniqueRecords);
     }
 
     /** Top Values as a percentage; it replaces a number of rows. */
     public DesignView withTopPercent(java.math.BigDecimal topPercent) {
-        return new DesignView(sources, joins, columns, totals, uniqueValues, null, outputAllFields, topPercent);
+        return new DesignView(sources, joins, columns, totals, uniqueValues, null, outputAllFields, topPercent, uniqueRecords);
     }
 
     public DesignView withOutputAllFields(boolean outputAllFields) {
-        return new DesignView(sources, joins, columns, totals, uniqueValues, topValues, outputAllFields, topPercent);
+        return new DesignView(sources, joins, columns, totals, uniqueValues, topValues, outputAllFields, topPercent, uniqueRecords);
     }
 }

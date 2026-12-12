@@ -146,6 +146,16 @@ class SqlToDesignTest {
                         List.of(new JoinLine("Buyers", "customer_id", "Orders", "customer_id", JoinType.INNER)), List.of(
                         field("Buyers", "name").criteria("<> \"Buyers\".\"city\""),
                         GridColumn.expression("UPPER(\"Buyers\".\"name\")"))),
+                // Unique Records (G36): one source shown, the others in EXISTS, with OR rows, a third source
+                // and a sort.
+                DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(CUSTOMER_ORDERS), List.of(
+                        field("Customers", "country").sort(Direction.ASCENDING),
+                        field("Orders", "total").show(false).criteria("> 100", "< 10"),
+                        field("Customers", "city").show(false).criteria("'Paris'"))).withUniqueRecords(true),
+                DesignView.of(List.of(CUSTOMERS, ORDERS, ITEMS), List.of(CUSTOMER_ORDERS,
+                        new JoinLine("Orders", "order_id", "OrderItems", "order_id", JoinType.LEFT)), List.of(
+                        GridColumn.allFields("Customers"),
+                        field("OrderItems", "quantity").show(false).criteria("IS NULL"))).withUniqueRecords(true),
                 // Found by DesignRoundTripProperties: a hidden Group By copy of a field shown later
                 // groups first.
                 DesignView.of(List.of(CUSTOMERS, new Source("Customers_1", List.of("Customers"))), List.of(), List.of(
@@ -271,6 +281,26 @@ class SqlToDesignTest {
         // The row numbers must follow the query's own sort.
         sqlOnly("SELECT \"name\" FROM \"Customers\" QUALIFY (ROW_NUMBER() OVER (ORDER BY \"city\") - 1) * 100 < COUNT(*) OVER () * 10 ORDER BY \"name\"");
         sqlOnly("SELECT \"name\" FROM \"Customers\" QUALIFY (ROW_NUMBER() OVER () - 1) * 100 < COUNT(*) OVER () * 250");
+    }
+
+    @Test
+    void anExistsOnTheOtherSourcesIsUniqueRecords_itsEqualitiesWithTheShownSourceJoins() {
+        DesignView d = design("""
+                SELECT "Customers"."name" FROM "Customers"
+                WHERE EXISTS (SELECT * FROM "Orders" WHERE "Orders"."customer_id" = "Customers"."customer_id" AND "Orders"."status" = 'Open')""");
+        assertThat(d.uniqueRecords()).isTrue();
+        assertThat(d.sources()).containsExactly(CUSTOMERS, ORDERS);
+        assertThat(d.joins()).containsExactly(new JoinLine("Orders", "customer_id", "Customers", "customer_id", JoinType.INNER));
+        assertThat(d.columns()).containsExactly(field("Customers", "name"),
+                field("Orders", "status").show(false).criteria("'Open'"));
+    }
+
+    @Test
+    void otherSubqueriesInWhereStaySqlOnly() {
+        sqlOnly("SELECT \"name\" FROM \"Customers\" WHERE EXISTS (SELECT \"order_id\" FROM \"Orders\")");
+        sqlOnly("SELECT DISTINCT \"Customers\".\"name\" FROM \"Customers\" WHERE EXISTS (SELECT * FROM \"Orders\")");
+        sqlOnly("SELECT \"Customers\".\"name\" FROM \"Customers\" WHERE EXISTS (SELECT * FROM \"Orders\" GROUP BY \"Orders\".\"status\")");
+        sqlOnly("SELECT \"Customers\".\"name\" FROM \"Customers\" WHERE EXISTS (SELECT * FROM \"Customers\")");
     }
 
     @Test

@@ -82,7 +82,7 @@ public final class Canvas {
             }
         }
         return new DesignView(sources, joins, design.columns(), design.totals(), design.uniqueValues(),
-                design.topValues(), design.outputAllFields(), design.topPercent());
+                design.topValues(), design.outputAllFields(), design.topPercent(), design.uniqueRecords());
     }
 
     /**
@@ -112,7 +112,7 @@ public final class Canvas {
                 CellSql.renameSource(c.expression(), false, from, to), c.alias(), c.total(), c.sort(), c.show(),
                 c.criteria().stream().map(cell -> CellSql.renameSource(cell, true, from, to)).toList())).toList();
         return new DesignView(sources, joins, columns, design.totals(), design.uniqueValues(), design.topValues(),
-                design.outputAllFields(), design.topPercent());
+                design.outputAllFields(), design.topPercent(), design.uniqueRecords());
     }
 
     /** Adds a table of a database without schemas, by its name. */
@@ -152,7 +152,7 @@ public final class Canvas {
         List<Source> sources = new ArrayList<>(design.sources());
         sources.add(new Source(freeAlias(design, name), List.of(SavedQuerySchema.NAME, id)));
         return new DesignView(sources, design.joins(), design.columns(), design.totals(), design.uniqueValues(),
-                design.topValues(), design.outputAllFields(), design.topPercent());
+                design.topValues(), design.outputAllFields(), design.topPercent(), design.uniqueRecords());
     }
 
     /** The name itself, or the first free one of {@code name_1}, {@code name_2}… */

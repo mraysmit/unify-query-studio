@@ -122,8 +122,16 @@ public final class DesignToSql {
 
         SqlNodeList keywords = design.uniqueValues()
                 ? SqlNodeList.of(SqlSelectKeyword.DISTINCT.symbol(POS)) : SqlNodeList.EMPTY;
-        return new SqlSelect(POS, keywords, select, JoinTree.from(design.sources(), design.joins()),
-                criteria.where(), groupBy, criteria.having(), null,
+        SqlNode from = JoinTree.from(design.sources(), design.joins());
+        SqlNode where = criteria.where();
+        if (design.uniqueRecords() && design.sources().size() > 1) {
+            String shown = shownSource(design);
+            if (shown != null) {
+                from = JoinTree.from(design.sources().stream().filter(s -> s.alias().equals(shown)).toList(), List.of());
+                where = exists(design, shown, where);
+            }
+        }
+        return new SqlSelect(POS, keywords, select, from, where, groupBy, criteria.having(), null,
                 design.topPercent() == null ? null : topPercent(orderBy, design.topPercent()),
                 orderBy.isEmpty() ? null : orderBy, null,
                 design.topValues() == null ? null : SqlLiteral.createExactNumeric(design.topValues().toString(), POS), null);
@@ -145,6 +153,67 @@ public final class DesignToSql {
         } catch (SqlParseException e) {
             throw new IllegalStateException("Top Values' own SQL must parse", e);
         }
+    }
+
+    /**
+     * The one source Unique Records returns rows of: the source of every shown or sorted field (null if there is none).
+     * Refused, with the reason, where Unique Records can't be written as an {@code EXISTS}.
+     */
+    private static String shownSource(DesignView design) {
+        if (design.totals()) {
+            throw new DesignException("Unique Records can't be used in a totals query.", null);
+        }
+        if (design.outputAllFields()) {
+            throw new DesignException("Unique Records can't be used with Output All Fields, which outputs the fields of "
+                    + "every source.", null);
+        }
+        java.util.TreeSet<String> shown = new java.util.TreeSet<>();
+        for (int i = 0; i < design.columns().size(); i++) {
+            GridColumn c = design.columns().get(i);
+            if (!c.show() && c.sort() == null) {
+                continue;
+            }
+            if (c.expression() != null) {
+                throw new DesignException("Unique Records needs every shown or sorted column to be a field, not an expression.", i);
+            }
+            shown.add(c.table());
+        }
+        if (shown.size() > 1) {
+            List<String> names = List.copyOf(shown);
+            throw new DesignException("Unique Records needs every shown or sorted field to come from one source; this query "
+                    + "has fields from " + String.join(", ", names.subList(0, names.size() - 1)) + " and " + names.getLast() + ".",
+                    null);
+        }
+        return shown.isEmpty() ? null : shown.getFirst();
+    }
+
+    /**
+     * Unique Records' WHERE (decided after a phase 6 spike): {@code EXISTS} of the other sources, joined among themselves,
+     * with the shown source's joins to them as equalities and then the criteria. Each row of the shown source comes
+     * once, as with Access's {@code DISTINCTROW}.
+     */
+    private static SqlNode exists(DesignView design, String shown, SqlNode criteria) {
+        List<SqlNode> conditions = new ArrayList<>();
+        List<JoinLine> among = new ArrayList<>();
+        for (JoinLine line : design.joins()) {
+            if (!line.touches(shown)) {
+                among.add(line);
+            } else if (line.outer()) {
+                throw new DesignException("Unique Records needs the joins to " + shown + " to be inner joins.", null);
+            } else {
+                conditions.add(SqlStdOperatorTable.EQUALS.createCall(POS,
+                        new SqlIdentifier(List.of(line.leftSource(), line.leftColumn()), POS),
+                        new SqlIdentifier(List.of(line.rightSource(), line.rightColumn()), POS)));
+            }
+        }
+        if (criteria != null) {
+            conjuncts(criteria, conditions);
+        }
+        List<Source> others = design.sources().stream().filter(s -> !s.alias().equals(shown)).toList();
+        SqlSelect subquery = new SqlSelect(POS, SqlNodeList.EMPTY, SqlNodeList.of(SqlIdentifier.star(POS)),
+                JoinTree.from(others, among), conditions.isEmpty() ? null : and(conditions), null, null, null, null, null,
+                null, null, null);
+        return SqlStdOperatorTable.EXISTS.createCall(POS, subquery);
     }
 
     /**

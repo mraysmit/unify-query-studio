@@ -167,6 +167,7 @@ public final class SqlToDesign {
             }
             rejectWindows(select.getSelectList());
 
+            SqlSelect uniqueRecords = uniqueRecordsSubquery(select);
             from(select.getFrom());
             totals = select.getGroup() != null || select.getHaving() != null
                     || select.getSelectList().stream().anyMatch(Builder::containsAggregate);
@@ -177,7 +178,8 @@ public final class SqlToDesign {
             if (select.getGroup() != null) {
                 groupBy(select.getGroup());
             }
-            List<List<SqlNode>> whereRows = rows(select.getWhere());
+            // Unique Records' other sources join after the select list, which shows only the one source.
+            List<List<SqlNode>> whereRows = rows(uniqueRecords == null ? select.getWhere() : uniqueRecords(uniqueRecords));
             List<List<SqlNode>> havingRows = rows(select.getHaving());
             // As Access lays them out: WHERE's rows and HAVING's rows each start at the first criteria row.
             criteria(whereRows, true);
@@ -199,7 +201,61 @@ public final class SqlToDesign {
                 }
                 withCriteria.add(columns.get(i).criteria(cellsInOrder));
             }
-            return new DesignView(sources, joins, withCriteria, totals, select.isDistinct(), topValues, false, topPercent);
+            return new DesignView(sources, joins, withCriteria, totals, select.isDistinct(), topValues, false, topPercent,
+                    uniqueRecords != null);
+        }
+
+        // ---------------------------------------------------------------- Unique Records
+
+        /**
+         * The subquery of the {@code EXISTS} that {@link DesignToSql} writes for Unique Records: the query's one source,
+         * not distinct and not totalled, filtered only by {@code EXISTS (SELECT * FROM …)} of a plain subquery; null for
+         * any other query.
+         */
+        private static SqlSelect uniqueRecordsSubquery(SqlSelect select) {
+            if (select.getFrom() instanceof SqlJoin || select.isDistinct() || select.getGroup() != null
+                    || select.getHaving() != null || select.getSelectList().stream().anyMatch(Builder::containsAggregate)
+                    || !(select.getWhere() instanceof SqlCall exists) || exists.getKind() != SqlKind.EXISTS
+                    || !(exists.operand(0) instanceof SqlSelect subquery)) {
+                return null;
+            }
+            boolean plain = !subquery.isDistinct() && subquery.getGroup() == null && subquery.getHaving() == null
+                    && subquery.getOrderList() == null && subquery.getFetch() == null && subquery.getOffset() == null
+                    && subquery.getQualify() == null && subquery.getFrom() != null
+                    && subquery.getSelectList().size() == 1 && subquery.getSelectList().get(0) instanceof SqlIdentifier star
+                    && star.isStar() && star.names.size() == 1;
+            return plain ? subquery : null;
+        }
+
+        /**
+         * Adds the subquery's sources, and its equalities between the shown source and them as inner joins; the rest of
+         * its condition, the criteria, is returned.
+         */
+        private SqlNode uniqueRecords(SqlSelect subquery) {
+            String shown = sources.getFirst().alias();
+            from(subquery.getFrom());
+            List<String> others = sources.stream().skip(1).map(Source::alias).toList();
+            if (others.contains(shown)) {
+                throw new NotRepresentable("A source in EXISTS named " + shown + ", as the query's own source is, "
+                        + "can only be shown in SQL view.");
+            }
+            List<SqlNode> criteria = new ArrayList<>();
+            for (SqlNode condition : subquery.getWhere() == null ? List.<SqlNode>of() : conjuncts(subquery.getWhere())) {
+                if (condition.getKind() == SqlKind.EQUALS
+                        && ((SqlCall) condition).operand(0) instanceof SqlIdentifier a && a.names.size() == 2
+                        && ((SqlCall) condition).operand(1) instanceof SqlIdentifier b && b.names.size() == 2
+                        && (a.names.getFirst().equals(shown) ? others.contains(b.names.getFirst())
+                            : b.names.getFirst().equals(shown) && others.contains(a.names.getFirst()))) {
+                    joins.add(new JoinLine(a.names.get(0), a.names.get(1), b.names.get(0), b.names.get(1), JoinType.INNER));
+                } else {
+                    criteria.add(condition);
+                }
+            }
+            SqlNode result = criteria.isEmpty() ? null : criteria.getFirst();
+            for (SqlNode condition : criteria.subList(Math.min(1, criteria.size()), criteria.size())) {
+                result = SqlStdOperatorTable.AND.createCall(SqlParserPos.ZERO, result, condition);
+            }
+            return result;
         }
 
         // ---------------------------------------------------------------- FROM
@@ -301,7 +357,8 @@ public final class SqlToDesign {
             if (node instanceof SqlIdentifier id && id.isSimple() && id.isComponentQuoted(0)) {
                 return new SqlIdentifier(List.of(onlySource(), id.getSimple()), SqlParserPos.ZERO);
             }
-            if (node instanceof SqlCall call) {
+            // A subquery has sources of its own; its names are left as written.
+            if (node instanceof SqlCall call && !node.getKind().belongsTo(SqlKind.QUERY)) {
                 List<SqlNode> operands = call.getOperandList();
                 for (int i = 0; i < operands.size(); i++) {
                     // COUNT(*) counts rows; its * belongs to no source.

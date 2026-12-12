@@ -297,6 +297,95 @@ class DesignToSqlTest {
         assertThat(design.withTopPercent(java.math.BigDecimal.TEN).withTopValues(5).topPercent()).isNull();
     }
 
+    // ---------------- Unique Records (G36) ----------------
+
+    @Test
+    void uniqueRecordsReturnsEachRowOfTheShownSourceOnce_theOtherSourcesFilteringInAnExists() throws Exception {
+        DesignView design = DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(CUSTOMER_ORDERS), List.of(
+                        field("Customers", "country").sort(Direction.ASCENDING),
+                        field("Orders", "total").show(false).criteria("> 100")))
+                .withUniqueRecords(true);
+        String sql = DesignToSql.toSql(design);
+        assertThat(oneLine(sql)).isEqualTo(oneLine("""
+                SELECT "Customers"."country"
+                FROM "Customers"
+                WHERE EXISTS (SELECT * FROM "Orders" WHERE "Customers"."customer_id" = "Orders"."customer_id" AND "Orders"."total" > 100)
+                ORDER BY "Customers"."country\""""));
+        int customers = run("""
+                SELECT DISTINCT "Customers"."customer_id" FROM "Customers"
+                INNER JOIN "Orders" ON "Customers"."customer_id" = "Orders"."customer_id" WHERE "Orders"."total" > 100""").size();
+        int countries = run(DesignToSql.toSql(design.withUniqueValues(true))).size();
+        assertThat(run(sql)).hasSize(customers);
+        assertThat(customers).as("one row per customer, not per country").isGreaterThan(countries);
+    }
+
+    @Test
+    void uniqueRecordsKeepsOrRowsTogether_andJoinsAmongTheOtherSourcesInsideTheExists() throws Exception {
+        DesignView design = DesignView.of(List.of(CUSTOMERS, ORDERS, Source.of("OrderItems")), List.of(CUSTOMER_ORDERS,
+                        new JoinLine("Orders", "order_id", "OrderItems", "order_id", JoinType.INNER)), List.of(
+                        field("Customers", "name"),
+                        field("OrderItems", "quantity").show(false).criteria("> 4", "< 0")))
+                .withUniqueRecords(true);
+        String sql = DesignToSql.toSql(design);
+        assertThat(oneLine(sql)).isEqualTo(oneLine("""
+                SELECT "Customers"."name"
+                FROM "Customers"
+                WHERE EXISTS (SELECT * FROM "OrderItems" INNER JOIN "Orders" ON "Orders"."order_id" = "OrderItems"."order_id"
+                WHERE "Customers"."customer_id" = "Orders"."customer_id" AND ("OrderItems"."quantity" > 4 OR "OrderItems"."quantity" < 0))"""));
+        assertThat(run(sql)).hasSize(run("""
+                SELECT DISTINCT "Customers"."customer_id" FROM "Customers"
+                INNER JOIN "Orders" ON "Customers"."customer_id" = "Orders"."customer_id"
+                INNER JOIN "OrderItems" ON "Orders"."order_id" = "OrderItems"."order_id"
+                WHERE "OrderItems"."quantity" > 4 OR "OrderItems"."quantity" < 0""").size());
+    }
+
+    @Test
+    void uniqueRecordsWithOneSourceChangesNothing_asInAccess() {
+        DesignView design = DesignView.of(List.of(CUSTOMERS), List.of(), List.of(field("Customers", "country")));
+        assertThat(DesignToSql.toSql(design.withUniqueRecords(true))).isEqualTo(DesignToSql.toSql(design));
+    }
+
+    @Test
+    void uniqueRecordsAndUniqueValuesClearEachOther() {
+        DesignView design = DesignView.of(List.of(CUSTOMERS), List.of(), List.of(field("Customers", "name")));
+        assertThat(design.withUniqueValues(true).withUniqueRecords(true).uniqueValues()).isFalse();
+        assertThat(design.withUniqueRecords(true).withUniqueValues(true).uniqueRecords()).isFalse();
+        assertThat(design.withUniqueRecords(true).withUniqueValues(false).uniqueRecords()).isTrue();
+        assertThatThrownBy(() -> new DesignView(List.of(CUSTOMERS), List.of(), List.of(), false, true, null, false, null, true))
+                .isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void uniqueRecordsIsRefusedWhereItCannotBeWritten_withTheReason() {
+        DesignView fromBoth = DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(CUSTOMER_ORDERS), List.of(
+                field("Customers", "name"), field("Orders", "total"))).withUniqueRecords(true);
+        assertThatThrownBy(() -> DesignToSql.toSql(fromBoth)).isInstanceOf(DesignException.class)
+                .hasMessage("Unique Records needs every shown or sorted field to come from one source; "
+                        + "this query has fields from Customers and Orders.");
+        DesignView sortedByOther = DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(CUSTOMER_ORDERS), List.of(
+                field("Customers", "name"), field("Orders", "total").show(false).sort(Direction.ASCENDING))).withUniqueRecords(true);
+        assertThatThrownBy(() -> DesignToSql.toSql(sortedByOther)).isInstanceOf(DesignException.class)
+                .hasMessageContaining("this query has fields from Customers and Orders.");
+        DesignView expression = DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(CUSTOMER_ORDERS), List.of(
+                GridColumn.expression("UPPER(\"Customers\".\"name\")"))).withUniqueRecords(true);
+        assertThatThrownBy(() -> DesignToSql.toSql(expression)).isInstanceOf(DesignException.class)
+                .hasMessage("Unique Records needs every shown or sorted column to be a field, not an expression.")
+                .extracting(e -> ((DesignException) e).column()).isEqualTo(0);
+        DesignView outer = DesignView.of(List.of(CUSTOMERS, ORDERS),
+                List.of(new JoinLine("Customers", "customer_id", "Orders", "customer_id", JoinType.LEFT)),
+                List.of(field("Customers", "name"))).withUniqueRecords(true);
+        assertThatThrownBy(() -> DesignToSql.toSql(outer)).isInstanceOf(DesignException.class)
+                .hasMessage("Unique Records needs the joins to Customers to be inner joins.");
+        DesignView totals = DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(CUSTOMER_ORDERS),
+                List.of(field("Customers", "name"))).withTotals(true).withUniqueRecords(true);
+        assertThatThrownBy(() -> DesignToSql.toSql(totals)).isInstanceOf(DesignException.class)
+                .hasMessage("Unique Records can't be used in a totals query.");
+        DesignView allFields = DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(CUSTOMER_ORDERS),
+                List.of(field("Customers", "name"))).withOutputAllFields(true).withUniqueRecords(true);
+        assertThatThrownBy(() -> DesignToSql.toSql(allFields)).isInstanceOf(DesignException.class)
+                .hasMessage("Unique Records can't be used with Output All Fields, which outputs the fields of every source.");
+    }
+
     // ---------------- criteria rows mixing Where and grouped columns ----------------
 
     /**
