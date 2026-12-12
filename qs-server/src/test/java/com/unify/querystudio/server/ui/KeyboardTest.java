@@ -167,7 +167,9 @@ class KeyboardTest extends BrowserTest {
         page.keyboard().press("ArrowRight");
         assertThat(city).isFocused();
         org.assertj.core.api.Assertions.assertThat(selectedWhole(city)).isTrue();
-        page.keyboard().press("ArrowDown"); // the Table row has nothing to edit: on to Alias
+        page.keyboard().press("ArrowDown"); // the Table row's drop-down
+        assertThat(cell(1, "table").locator("select")).isFocused();
+        page.keyboard().press("ArrowDown");
         assertThat(cell(1, "alias").locator("input")).isFocused();
         page.keyboard().press("ArrowLeft");
         assertThat(cell(0, "alias").locator("input")).isFocused();
@@ -182,6 +184,7 @@ class KeyboardTest extends BrowserTest {
         page.keyboard().press("F2"); // a check box and a list switch too
         page.keyboard().press("F2");
         assertThat(cell(0, "sort").locator("select")).hasValue("");
+        page.keyboard().press("ArrowUp");
         page.keyboard().press("ArrowUp");
         page.keyboard().press("ArrowUp");
         page.keyboard().press("ArrowUp");
@@ -208,8 +211,8 @@ class KeyboardTest extends BrowserTest {
         org.assertj.core.api.Assertions.assertThat(selectedWhole(cell(1, "field").locator("input"))).isTrue();
         page.keyboard().press("Tab");
         assertThat(page.locator(".grid-column.blank input")).isFocused();
-        page.keyboard().press("Tab"); // past the empty column, on to the next row that has cells
-        assertThat(cell(0, "alias").locator("input")).isFocused();
+        page.keyboard().press("Tab"); // past the empty column, on to the next row: Table
+        assertThat(cell(0, "table").locator("select")).isFocused();
         page.keyboard().press("Shift+Tab");
         assertThat(page.locator(".grid-column.blank input")).isFocused();
         page.keyboard().press("Shift+Tab");

@@ -308,20 +308,20 @@ class GridTest extends BrowserTest {
         addField("Customers", "name");
         Locator field = cell(0, "field").locator("input");
         enter(field, "city");
-        assertThat(cell(0, "table")).hasText("Customers");
+        assertThat(cell(0, "table").locator("select")).hasValue("Customers");
         assertThat(sql()).containsText("SELECT \"Customers\".\"city\"");
         // Both tables have customer_id: the column's own table is meant.
         enter(field, "customer_id");
-        assertThat(cell(0, "table")).hasText("Customers");
+        assertThat(cell(0, "table").locator("select")).hasValue("Customers");
         assertThat(sql()).containsText("SELECT \"Customers\".\"customer_id\"");
         enter(field, "Orders.total");
-        assertThat(cell(0, "table")).hasText("Orders");
+        assertThat(cell(0, "table").locator("select")).hasValue("Orders");
         assertThat(sql()).containsText("SELECT \"Orders\".\"total\"");
         enter(field, "Customers.*");
         assertThat(cell(0, "sort").locator("select")).isDisabled();
         enter(cell(0, "field").locator("input"), "Doubled: \"total\" * 2");
         assertThat(cell(0, "alias").locator("input")).hasValue("Doubled");
-        assertThat(cell(0, "table")).hasText("");
+        assertThat(cell(0, "table").locator("select")).hasValue("");
         assertThat(sql()).containsText("\"total\" * 2 AS \"Doubled\"");
         // Emptying the cell changes nothing.
         enter(cell(0, "field").locator("input"), "");
