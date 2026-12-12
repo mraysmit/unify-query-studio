@@ -86,7 +86,7 @@ class LayoutTest extends BrowserTest {
         page.keyboard().press("ArrowDown");
         org.assertj.core.api.Assertions.assertThat(height("gridScroll")).isCloseTo(grid + 30, within(1.0));
         assertThat(bar("gridScroll")).hasAttribute("aria-valuenow", String.valueOf(Math.round(grid + 30)));
-        page.reload();
+        reload();
         assertThat(page.locator("#gridSection")).isVisible();
         org.assertj.core.api.Assertions.assertThat(height("gridScroll")).isCloseTo(grid + 30, within(1.0));
     }

@@ -37,7 +37,7 @@ class ConnectingTest extends BrowserTest {
     @Test
     void c3_theLastConnectionOpensAutomaticallyOnTheNextVisit() {
         openNorthstar();
-        page.reload();
+        reload();
         assertThat(page.locator("#databaseName")).hasText("Northstar sample");
         assertThat(page.locator("#startCard")).isHidden();
     }

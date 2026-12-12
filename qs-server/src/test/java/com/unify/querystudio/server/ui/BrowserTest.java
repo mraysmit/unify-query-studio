@@ -46,6 +46,8 @@ abstract class BrowserTest {
      */
     static final String JS_COVERAGE = System.getProperty("ui.js-coverage");
     CDPSession coverage;
+    /** Coverage taken before each reload: a reload discards what the page's scripts ran until then. */
+    final java.util.List<String> coverageBeforeReload = new java.util.ArrayList<>();
 
     @BeforeAll
     static void launch() {
@@ -80,10 +82,21 @@ abstract class BrowserTest {
     void closeContext(TestInfo test) throws IOException {
         if (coverage != null) {
             Path dir = Files.createDirectories(Path.of(JS_COVERAGE));
-            Files.writeString(dir.resolve(getClass().getSimpleName() + "-" + test.getTestMethod().orElseThrow().getName() + ".json"),
-                    coverage.send("Profiler.takePreciseCoverage").toString());
+            String name = getClass().getSimpleName() + "-" + test.getTestMethod().orElseThrow().getName();
+            coverageBeforeReload.add(coverage.send("Profiler.takePreciseCoverage").toString());
+            for (int i = 0; i < coverageBeforeReload.size(); i++) {
+                Files.writeString(dir.resolve(name + (i == 0 ? "" : "-" + i) + ".json"), coverageBeforeReload.get(i));
+            }
         }
         context.close();
+    }
+
+    /** Reloads the page, as a user would; with coverage on, what the page ran until now is kept first. */
+    void reload() {
+        if (coverage != null) {
+            coverageBeforeReload.add(coverage.send("Profiler.takePreciseCoverage").toString());
+        }
+        page.reload();
     }
 
     /** Opens the designer and signs in on the identity provider's page; the start card shows. */

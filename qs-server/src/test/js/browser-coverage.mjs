@@ -54,4 +54,23 @@ for (const [module, {source, covered}] of [...files].sort()) {
     if (last && n === last[1] + 1) last[1] = n; else ranges.push([n, n]);
   }
   for (const [a, b] of ranges) console.log(`  ${a === b ? a : `${a}-${b}`}: ${lines[a - 1].trim().slice(0, 100)}`);
+  if (process.argv.includes('--parts')) {
+    // Lines that ran in part: the code on them that no test ran, such as an untaken branch.
+    offset = 0;
+    lines.forEach((line, n) => {
+      const parts = [];
+      let part = '';
+      [...line].forEach((ch, i) => {
+        const at = offset + i;
+        if (!/\s/.test(ch) && !covered[at]) part += ch;
+        else if (/\s/.test(ch) && part && !covered[at + 1]) part += ch;
+        else if (part) { parts.push(part.trim()); part = ''; }
+      });
+      if (part) parts.push(part.trim());
+      const comment = /^\s*(\/\/|\/\*|\*)/.test(line);
+      if (parts.length && !comment && !unrun.includes(n + 1)) console.log(`  ${n + 1} in part: ${parts.map(p => p.slice(0, 80)).join(' | ')}`);
+      offset += line.length + 1;
+    });
+  }
 }
+

@@ -69,7 +69,7 @@ class SavingTest extends BrowserTest {
         String style = card("Orders").getAttribute("style");
         String name = unique("Layout");
         saveAs(page, name);
-        page.reload();
+        reload();
         savedQuery(name).click();
         assertThat(card("Orders")).hasAttribute("style", style);
         assertThat(cell(1, "c0").locator("input")).hasValue("> 100");
@@ -126,7 +126,7 @@ class SavingTest extends BrowserTest {
         String name = unique("Drifting");
         saveAs(page, name);
         execute("DROP TABLE \"" + table + "\"", "CREATE TABLE \"" + table + "\" (a INTEGER, c TEXT)");
-        page.reload();
+        reload();
         savedQuery(name).click();
         assertThat(column(1)).hasClass(Pattern.compile("drift"));
         assertThat(column(1)).hasAttribute("title", Pattern.compile("no longer exists"));
@@ -142,7 +142,7 @@ class SavingTest extends BrowserTest {
         page.keyboard().press("F4");
         String name = unique("Described");
         saveAs(page, name);
-        page.reload();
+        reload();
         savedQuery(name).click();
         page.keyboard().press("F4");
         assertThat(page.locator("#propDescription")).hasValue("Customers with big orders");
