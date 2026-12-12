@@ -47,7 +47,7 @@ The user picks a database first; its tables, views and saved queries then fill t
 - Opened from the toolbar's *Add table* and automatically for a new query.
 - Tabs as in Access: *Tables*, *Queries*, *All*, with a search box.
 - Several sources can be chosen at once; each is added to the canvas, and foreign keys draw their join lines automatically.
-- Double-clicking a source in the pane adds it at once, as in Access's Show Table dialog, and the pane stays open for more. *Planned.*
+- Double-clicking a source in the pane adds it at once, as in Access's Show Table dialog, and the pane stays open for more.
 - Adding a source that is already on the canvas adds a second copy named `Customers_1`, as in Access.
 
 ## Relationships canvas
@@ -61,8 +61,8 @@ The canvas shows each source as a card with its field list, and each join as a l
 - Fields already in the grid show a small dot.
 - Cards are moved by dragging the header, or with the arrow keys when the header has focus (10 px a step). The pointer is a grab hand over the header and the normal arrow over the fields. *Arrange* lays cards out in rows of three.
 - The canvas scrolls when cards extend beyond it. Card positions are saved with the query but never change its meaning.
-- A card is resized by dragging its edges or its lower-right corner, as Access's field lists are, so a long field list shows more fields; it scrolls when it is too short. Sizes are saved with the layout. *Planned.*
-- Clicking a card's header selects the card; Delete then removes the source, as the × does and as Delete does in Access. *Planned.*
+- A card is resized by dragging its right edge, bottom edge or lower-right corner, as Access's field lists are, or with Shift and the arrow keys on its focused header (10 px a step). A long field list then shows more fields; one too short for its fields scrolls, and join lines follow it. Sizes are saved with the layout.
+- Clicking a card's header selects the card; Delete then removes the source, as the × does and as Delete does in Access. Selecting a join line or a grid column lets go of it.
 - **Renaming a source.** A source's *Alias* property renames it in the query, as Access's field list property sheet does: `Customers_1` can become `Buyers`. The SQL says `Customers AS Buyers`, and the card, the grid's Table row and every criteria cell that names it follow. An alias already used by another source, or not a valid name, is refused. *Planned.*
 
 **Adding fields to the grid**
@@ -271,7 +271,8 @@ Everything the mouse can do has a keyboard route, using Access's keys where Acce
 | Ctrl+F2 | Builder for the current cell (*Planned*) | Access, *unverified*: recorded on 2026-11-28 from Microsoft's keyboard page, which no longer lists it on 2026-12-12; no other source read confirms it |
 | F2 | Switch a grid cell between editing and moving between cells (*Planned*) | Access |
 | Ctrl+Space | Select the focused cell's grid column (*Planned*) | Access |
-| Delete on a selected card | Remove the source (*Planned*) | Access |
+| Delete on a selected card | Remove the source | Access |
+| Shift+arrow keys on a card header | Resize the card 10 px | Query Studio |
 | Ctrl-click on a field | Add the field to the selection or take it out | Access |
 | Shift-click on a field | Select the fields from the last one clicked | Access |
 
@@ -371,7 +372,10 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V19. A database view is marked as a view in the table list, in the Add Tables pane and on its card.
 - V20. A source the server cannot add is reported, and no card is drawn.
 - V21. *Help*, and the link on the empty canvas, show the quick guide.
+- V25. A card is resized by its right edge, bottom edge and corner, or with Shift+arrow keys on its header, and keeps its size when the query is saved and opened again; a click or the right button on a handle changes nothing.
+- V26. Clicking a card's header selects the card, and Delete removes the source with its columns and joins; selecting a column lets go of the card.
 - V27. Ctrl-click adds a field to the selection or takes it out, Shift-click selects a range of fields and joins nothing, and dragging the selection adds all its fields in card order. Dragging it onto another source's field joins only the field dragged. (V12, the prototype's Shift-click join, was removed for it on 2026-12-12.)
+- V28. Double-clicking a source in the Add Tables pane adds it, and the pane stays open.
 
 **Query design grid and properties** (`GridTest`)
 
@@ -455,9 +459,6 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V22. Right-clicking a join line, or Shift+F10 on a focused line, opens a menu with *Join Properties…* and *Delete*. *Join Properties…* opens the dialog with the line's join type chosen, and *Delete* removes the line (`CanvasTest`).
 - V23. Right-clicking a card's header offers *Properties* and *Remove table*; right-clicking a field offers *Add to grid* and *Properties*; right-clicking the empty canvas offers *Add table…*, *Parameters…*, *Properties* and *SQL*. Each item does what its button does, and Esc closes the menu (`CanvasTest`).
 - V24. A selected card's Alias property renames the source. The SQL, the card and the Table row follow, and a duplicate or invalid alias is refused (`CanvasTest`).
-- V25. A card is resized by its edges and corner, and keeps its size when the query is saved and opened again (`CanvasTest`).
-- V26. Delete on a selected card removes the source with its columns and joins (`CanvasTest`).
-- V28. Double-clicking a source in the Add Tables pane adds it, and the pane stays open (`CanvasTest`).
 - V29. Join Properties' *New…* picks two sources and fields and adds a join; picking two sources already joined adds a field pair to their compound join (`CanvasTest`).
 - G22. Right-clicking a grid cell, or Shift+F10 in it, opens its menu. *Zoom…* and *Builder…* open on that cell, *Totals* and *Table Names* toggle, and the row and column items act on the cell's row and column (`GridTest`).
 - G23. The Field cell's drop-down lists `Table.*` and the fields of every source, or only of the source the Table row names; Alt+Down Arrow opens it and Enter chooses (`GridTest`).
