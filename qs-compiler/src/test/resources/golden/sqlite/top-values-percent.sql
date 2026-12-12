@@ -1,0 +1,5 @@
+SELECT "order_id", "total"
+FROM (SELECT "order_id", "total", ((ROW_NUMBER() OVER (ORDER BY "total" DESC, "order_id")) - 1) * 100 < (COUNT(*) OVER (RANGE BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING)) * 12 AS "QualifyExpression"
+FROM "Orders") AS "t"
+WHERE "QualifyExpression"
+ORDER BY "total" DESC, "order_id"

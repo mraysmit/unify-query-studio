@@ -150,6 +150,11 @@ class SharedSuiteTest {
                     FETCH NEXT 3 ROWS ONLY""", """
                     SELECT c.country, COUNT(o.order_id) FROM {Customers} c JOIN {Orders} o ON o.customer_id = c.customer_id
                     GROUP BY c.country ORDER BY COUNT(o.order_id) DESC, c.country LIMIT 3"""),
+            new Case("top-values-percent", """
+                    SELECT "Orders"."order_id", "Orders"."total" FROM {Orders}
+                    QUALIFY (ROW_NUMBER() OVER (ORDER BY "Orders"."total" DESC, "Orders"."order_id") - 1) * 100 < COUNT(*) OVER () * 12
+                    ORDER BY "Orders"."total" DESC, "Orders"."order_id\"""", """
+                    SELECT order_id, total FROM {Orders} ORDER BY total DESC, order_id LIMIT 3"""),
             new Case("unique-values", """
                     SELECT DISTINCT "Customers"."country" FROM {Customers} ORDER BY "Customers"."country\"""", """
                     SELECT country FROM {Customers} GROUP BY country ORDER BY country"""),
