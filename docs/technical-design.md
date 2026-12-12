@@ -38,7 +38,7 @@ The functional scope follows the prototype's UI concept; the non-functional requ
 | F2 | Load the catalog: schemas, tables, views, columns with full types, primary keys, foreign keys | Large schemas load lazily and are searchable: the table list reads names only, and a table's details are read when a query or the canvas uses it; *Find a table* filters the list |
 | F3 | Add tables and saved queries to a canvas; foreign keys and Access's AutoJoin rule draw join lines automatically; rename a source through its Alias property | A second copy of a table is named Table\_1, as in Access. Renaming, resizable cards and Ctrl-click field selection are planned (2026-12-12) |
 | F4 | Create, edit and remove join lines; choose one of Access's three Join Properties options, from a double-click or the line's shortcut menu | Join meaning must not depend on canvas position. The shortcut menu (*Join Properties…*, *Delete*) is planned (2026-12-12) |
-| F5 | Design grid as in Access: Field, Table, Total, Sort, Show, Criteria and any number of or rows; Unique Values, Unique Records and Top Values; parameter prompts; Access's grid controls: Field and Table drop-downs, Insert Columns, Table Names, the Expression Builder, shortcut menus and keys | Cells hold standard SQL, parsed by Calcite; a criteria cell may leave out its column. The grid controls are planned (2026-12-12): UI concept specification, checklist items V22–V29, G22–G36, K5, R13 and R14. Top Values as a percentage, Unique Records, column properties, designer options, one-at-a-time parameter prompts and crosstab queries are planned as well (2026-12-12), as Access has them, with their open SQL questions in *Decisions needed and risks*; Shift-click selects a range of fields, as in Access, and no longer joins |
+| F5 | Design grid as in Access: Field, Table, Total, Sort, Show, Criteria and any number of or rows; Unique Values, Unique Records and Top Values; parameter prompts; Access's grid controls: Field and Table drop-downs, Insert Columns, Table Names, the Expression Builder, shortcut menus and keys | Cells hold standard SQL, parsed by Calcite; a criteria cell may leave out its column. The grid controls are planned (2026-12-12): UI concept specification, checklist items V22–V29, G22–G37, K5, R13 and R14. Top Values as a percentage, Unique Records, column properties, designer options, one-at-a-time parameter prompts and crosstab queries are planned as well (2026-12-12), as Access has them, with their open SQL questions in *Decisions needed and risks*; Shift-click selects a range of fields, as in Access, and no longer joins |
 | F6 | SQL view that updates as the design changes, and a design view rebuilt from edited SQL where representable | Unrepresentable SQL stays in SQL view only |
 | F7 | Run a query and see a typed result preview, to check the design | Preview only; result exports are dropped (2026-11-28): other systems run the SQL |
 | F8 | Save, open, rename and share queries | Stored on the server, not in the browser |
@@ -409,15 +409,16 @@ All decisions are made. On 2026-11-28 Microsoft Access SQL syntax and semantics 
 | Where Quarkus is used | Only in `qs-server`, the REST layer; every other module is plain Java and Calcite | Decided |
 | Frontend technology | Chosen in the UI design, after the UI concept specification | Decided |
 | First and Last totals | Access returns an arbitrary row of the group (stored order); its own docs call the result arbitrary, and the query's sort does not control it, because in a totals query the sort orders groups, not the rows inside one | Decided 2026-11-28: left out. The earlier "explicit order required" had no order to use, because the query's sort cannot supply it. Min and Max cover the reliable uses, as Access experts advise |
-| Unique Records (`DISTINCTROW`) | Jet-only. Options: leave it out with the property shown disabled and explained, or emulate with a semi-join where the shown fields come from one source | Decided 2026-11-28: left out at first. Reopened 2026-12-12: planned (G36), because copying the Access designer is the core requirement; the semi-join form is still to be settled |
+| Unique Records (`DISTINCTROW`) | Jet-only. Options: leave it out with the property shown disabled and explained, or emulate with a semi-join where the shown fields come from one source | Decided 2026-11-28: left out at first. Reopened 2026-12-12 and decided after a spike: the shown source is the only source in FROM, and the others go in a correlated `EXISTS` with their joins to it and all the criteria (`SELECT … FROM A WHERE EXISTS (SELECT * FROM B … WHERE B.k = A.k AND …)`). Calcite writes it as written. Only when every shown field comes from one source and its joins to the others are inner; otherwise refused with the reason. SQL view reads the form back as Unique Records (G36) |
 | Case of text comparisons | Follow the target database (changed 2026-11-28 from "emulate Access") | Decided |
 | A database schema named `queries` | Not shown and not usable, with a notice saying why; in SQL `queries` means the user's saved queries | Decided 2026-12-06 |
 | Tables in a database with schemas | Named by schema and table, `"public"."Orders"`, one Calcite sub-schema per schema; not bare names in a default schema, whose meaning would change with the default | Decided 2026-12-05 |
-| Types of undeclared parameters | Standard SQL types a parameter from its use; Access makes every undeclared parameter text. Typed by use, as built (G12); a parameter with no typing use, such as one alone in a Field cell, is text (R14) | Decided (recorded 2026-12-12) |
+| Types of parameters | Standard SQL types a parameter from its use; Access makes every undeclared parameter text and lets the Query Parameters dialog declare a type. Decided 2026-12-12 after a spike: a parameter is typed by its use, as built (G12), unless the Parameters dialog declares a type (G37). A parameter with no typing use, such as one alone in a Field cell, is VARCHAR (R14). Declared types are saved beside the SQL in the layout, not in it; the compiler applies them as a `CAST` at each use, so the canonical SQL keeps `:name` as typed and the target SQL shows each type | Decided 2026-12-12 |
 | Order of a totals query's results | Access's engine returns groups sorted by the Group By columns even without a sort; standard SQL promises no order. No sort is added that the design does not ask for | Decided (recorded 2026-12-12) |
-| Top Values as a percentage (G30) | Calcite does not write `FETCH … PERCENT`, and Access does not say how a share becomes a row count. Options include a window function (`ROW_NUMBER()` against `COUNT(*) OVER ()`) in a subquery, and rounding up, down or to nearest | Open (2026-12-12) |
-| Crosstab SQL (G35) | No standard `PIVOT`. With Column Headings: one conditional aggregate per heading. Without them, Access finds the columns at each run, but Query Studio hands on one fixed statement: write in the headings found at design time, or require Column Headings | Open (2026-12-12) |
-| Column properties (G31) | Description, Format, Decimal Places and Caption are not SQL; they are saved beside the SQL, like the layout, and the results preview applies them. How a Format is written (Access's format strings or our own) is to be settled | Open (2026-12-12) |
+| Top Values as a percentage (G30) | Decided 2026-12-12 after a spike. Canonical SQL: `QUALIFY (ROW_NUMBER() OVER (sort) - 1) * 100 < COUNT(*) OVER () * p`, with the query's own ORDER BY as the window's. Calcite writes it as a subquery for SQLite and PostgreSQL. It returns ceil(rows × p / 100) rows: rounding up, as Microsoft's SQL Server documents for `TOP … PERCENT`, since Access documents none. The integer comparison needs no `CEIL`. *p* may have decimals; Access's 0–1 form is converted to a percentage when typed. SQL view reads exactly this form back as Top Values *p*%; any other `QUALIFY` stays SQL only | Decided 2026-12-12 |
+| Crosstab SQL (G35) | Decided 2026-12-12 after a spike. Canonical SQL: the row headings, then one `AGG(CASE WHEN heading = 'v' THEN value END) AS "v"` per column heading, grouped by the row headings; Calcite keeps it. SQL view reads it back as a crosstab when every column after the row headings has that form with the same heading and value. The SQL is fixed, so its columns are too. When a crosstab is complete and has no Column Headings, the designer reads the heading's distinct values (one `SELECT DISTINCT`, sorted) and fills Column Headings with them, where the user sees and can change them; *Read headings again* refreshes them. New values in the data add no column until then, unlike Access. Count leaves 0 in an empty cell where Access leaves it blank | Decided 2026-12-12 |
+| Column properties (G31) | Description, Format, Decimal Places and Caption are not SQL. They are saved in the layout map with the card places, keyed by column, and the results preview applies them; the SQL does not change. Format offers Access's named formats first (General Number, Currency, Fixed, Standard, Percent, Scientific; General Date, Long Date, Medium Date, Short Date, Long Time, Medium Time, Short Time; Yes/No, True/False, On/Off); Access's custom format strings come later | Decided 2026-12-12 |
+| Expression Builder's functions (G27) | Decided 2026-12-12 after a spike. The Builder offers standard functions in groups: Text, Numbers, Dates and times, Conversion and conditions, and Aggregates. Each dialect bundle lists the ones its database cannot run, and a test runs every function the Builder offers on each database. The SQLite dialect writes VARCHAR casts as `TEXT`, which fixes CAST and COALESCE everywhere (a bug), and EXTRACT as `strftime`; OVERLAY is not offered on SQLite. The list comes from a `GET …/functions` endpoint per connection | Decided 2026-12-12 |
 
 **Top Values** is `FETCH NEXT n ROWS ONLY`: exactly n rows in sort order. Access's "including ties" and the saved-query property that carried it were removed on 2026-11-28 with the rest of Access's SQL semantics.
 
@@ -504,7 +505,7 @@ Unchanged for PostgreSQL: the compiler, design-to-SQL and SQL-to-design mapping 
 - The catalog lists tables and views only, not materialized views, partitioned tables or foreign tables.
 - Column types without a Calcite equivalent (uuid, json, arrays, bit strings) are ANY: they can be selected and shown but not compared or joined.
 
-**Phase 6 (planned 2026-12-12): Access designer fidelity.** The core requirement is to copy the Access query designer (restated 2026-12-12). Comparing the UI concept specification with Access found 26 behaviours to build: checklist items V22–V29, G22–G36, K5, R13 and R14 under *Planned*. Two built behaviours also change: V12 (the Shift-click join) is removed, and R3 (all parameters in one dialog) becomes R13 (one at a time). Sources are in the Access reference.
+**Phase 6 (planned 2026-12-12): Access designer fidelity.** The core requirement is to copy the Access query designer (restated 2026-12-12). Comparing the UI concept specification with Access found 27 behaviours to build: checklist items V22–V29, G22–G37, K5, R13 and R14 under *Planned* (G37 was added by step 1). Two built behaviours also change: V12 (the Shift-click join) is removed, and R3 (all parameters in one dialog) becomes R13 (one at a time). Sources are in the Access reference.
 
 *How each item is built.* The rules above apply unchanged:
 
@@ -514,7 +515,7 @@ Unchanged for PostgreSQL: the compiler, design-to-SQL and SQL-to-design mapping 
 4. When the item passes, it moves from *Planned* into its class's list in the checklist.
 5. `npm run browser-coverage` stays at 100%.
 
-*Step 1: decisions and spikes.* Five planned items depend on questions in *Decisions needed and risks*. Each is answered before its item starts, with throwaway spike code and learning tests kept, as in phase 1:
+*Step 1: decisions and spikes* (done 2026-12-12). Five planned items depended on questions in *Decisions needed and risks*. Each was answered with throwaway spike code, and the learning tests were kept, as in phase 1. The results are in [spike results](spike-results.md), and each question is now a decision:
 
 | Question | Spike | Blocks |
 | --- | --- | --- |
@@ -524,7 +525,11 @@ Unchanged for PostgreSQL: the compiler, design-to-SQL and SQL-to-design mapping 
 | A parameter alone in a Field cell | A learning test: how Calcite's validator types `SELECT :p` with no typing use. Then the cast that makes it text unless declared | R14 |
 | Expression Builder's functions | Where the list of standard SQL functions a database supports comes from: Calcite's operator table, narrowed by each dialect bundle's `DialectSupport`. Then the shape of the API that serves it | G27 |
 
-Column properties (G31) need a decision but no spike: they are saved in the layout map with the card places, since the saved-query API keeps the layout as it is sent. The decision left is how a Format is written.
+Column properties (G31) needed a decision but no spike: they are saved in the layout map with the card places, since the saved-query API keeps the layout as it is sent, and Format offers Access's named formats first.
+
+Step 1 found two more things. The Parameters dialog cannot declare a type, which Access's can and R14 needs, so G37 was added. And Query Studio's SQLite dialect writes VARCHAR casts with a character set SQLite rejects, and EXTRACT, which SQLite lacks, so COALESCE on text, CAST and EXTRACT in a cell fail when the query runs.
+
+*Step 1b: the SQLite bug.* Before the features, the bug is fixed test-first. A test runs each failing function through the production compiler on SQLite, and fails. Then the SQLite dialect writes VARCHAR as `TEXT` in casts and EXTRACT as `strftime`.
 
 *Step 2: page-only items.* No API change, in this order:
 
@@ -540,7 +545,7 @@ Column properties (G31) need a decision but no spike: they are saved in the layo
 
 1. G33, the *Options* dialog. *Show Table Names* and *Output All Fields* are the page's own. *Enable AutoJoin* adds an `autoJoin` flag to `design:add-source`, and `Canvas.addSource` honours it.
 2. V24, renaming a source. `qs-design` renames the alias in the canonical `SqlSelect`, including every identifier that names it in the grid's cells, so the cells are rewritten from the parse rather than as text. A duplicate or invalid alias is refused.
-3. R14, then G27 (the functions API and the Builder dialog).
+3. G37 (declared parameter types, applied as casts by the compiler), R14, then G27 (the functions API and the Builder dialog).
 4. G31, column properties, applied by the results preview.
 5. G30, G36, and G35 last, because crosstab is the largest item. It adds a Crosstab row to the design, the SQL decided in step 1, SQL view's recognition of it, and its result columns.
 
@@ -555,7 +560,7 @@ Each is checked in a copy of Access before its item closes, and the reference is
 
 *Gate.* The gate has three parts:
 
-- Every *Planned* item is in the checklist with a browser test passing on SQLite and PostgreSQL, and V12 and R3 are gone.
+- Every *Planned* item, G37 included, is in the checklist with a browser test passing on SQLite and PostgreSQL, and V12 and R3 are gone.
 - The round-trip property covers renamed sources, Top Values percentages, Unique Records and crosstabs, and the shared suite has golden SQL for each.
 - Page coverage is still 100%.
 

@@ -67,3 +67,55 @@ The tests that only check how Calcite, SQLite and the driver behave are kept as 
 | `CalciteSqlGenerationLearningTest` (11) | IN and BETWEEN arrive without `SEARCH`; long IN lists become `VALUES` joins unless the threshold is raised; `expandSearch` works; `?` markers and their order; ordinal ORDER BY and its conformance fix; ANSI date literals and the unparse fix; RIGHT JOIN rewritten as LEFT; NULL ordering from the connection config; platform line separators; no `WITH TIES`; `RANK() OVER` runs on SQLite |
 | `CalciteParserLearningTest` (10) | `[brackets]` quote identifiers; `"text"` does not parse with bracket quoting; bare words are unquoted identifiers; `CURRENT_DATE` parses as an identifier; `Date()` and `#date#` do not parse; operators parse once the column is in place; parse errors carry positions |
 | `SqliteDriverLearningTest` (6) | `BigDecimal` is bound as TEXT and breaks aggregate comparisons; SQLite rejects `DATE '…'` and compares ISO text dates; `=` is case-sensitive while LIKE is not for ASCII; the bundled SQLite has window functions and RIGHT JOIN; read-only connections refuse writes |
+
+## Phase 6 spikes (2026-12-12)
+
+Phase 6 (Access designer fidelity) began with five spikes, one for each open question in the technical design's *Decisions needed and risks*. Each ran with Calcite's stock dialects against the Northstar sample on SQLite and PostgreSQL. Each compared the rows with a query written by hand or worked out by hand. The 21 tests are kept as learning tests; no spike code went into production.
+
+| Spike | Question | Answer |
+| --- | --- | --- |
+| Top Values % (G30) | Can "the first *n*% of rows in sort order" be canonical SQL that Calcite writes for both databases? | Yes. `QUALIFY` parses in Calcite's standard parser, and Calcite writes it as a subquery that both databases run |
+| Crosstab (G35) | Does one conditional aggregate per heading survive Calcite and give a crosstab's cells? | Yes, kept as `SUM(CASE …)` and equal to a pivoted totals query on both databases |
+| Unique Records (G36) | Is there a standard form of `DISTINCTROW`? | Yes: the other sources in a correlated `EXISTS`, which Calcite keeps as written |
+| A parameter alone in a Field cell (R14) | Can Calcite type it? | Not alone, but a `CAST` gives it a type. The spike also found that the SQLite dialect writes casts that SQLite rejects |
+| Expression Builder's functions (G27) | Which standard functions run on each database? | All 24 candidates on PostgreSQL. On SQLite, four fail: CAST, COALESCE, EXTRACT and OVERLAY |
+
+**Top Values %.** `SELECT … QUALIFY (ROW_NUMBER() OVER (sort) - 1) * 100 < COUNT(*) OVER () * p ORDER BY sort` returns the first ceil(rows × p / 100) rows. The integer comparison gives the ceiling without `CEIL`, which SQLite has only when built with its math functions.
+
+- Calcite has no `FETCH … PERCENT`, and its parser refuses one.
+- For dialects without `QUALIFY`, `RelToSqlConverter` writes a subquery with a boolean `"QualifyExpression"` column and filters on it. It does this for a totals query too.
+- Of the 20 orders, 25% returns 5 rows, 12% returns 3 (2.4 rounded up), 1% returns 1 and 100% returns all 20.
+
+**Crosstab.** `SELECT row headings, AGG(CASE WHEN heading = 'v' THEN value END) AS "v", … GROUP BY row headings`:
+
+- Calcite keeps the `CASE`. With no planner rules it does not turn it into `FILTER`.
+- Calcite's standard parser refuses Access's `TRANSFORM … PIVOT`.
+- A heading that is not a name, such as `1`, is a quoted column name.
+- The headings themselves are one `SELECT DISTINCT … ORDER BY` away.
+- An empty cell is NULL for Sum, as in Access, but 0 for Count, where Access leaves the cell blank.
+
+**Unique Records.** `SELECT shown fields FROM source WHERE EXISTS (SELECT * FROM the other sources WHERE their joins to source AND their criteria)`:
+
+- Calcite writes the correlated `EXISTS` as written, with no join and no aggregate.
+- It returns each matching row of the source once, where the join repeats it.
+- Two source rows with the same shown values stay two rows, unlike `SELECT DISTINCT`, which is what tells Unique Records from Unique Values.
+
+**Parameter typing.** On types:
+
+- Calcite refuses `SELECT ?` ("Illegal use of dynamic parameter"); `CAST(? AS VARCHAR)` or a declared type validates.
+- PostgreSQL itself runs an untyped select-list parameter as text, so only Calcite needs the cast.
+- **Finding:** the stock SQLite dialect writes `CAST(x AS VARCHAR CHARACTER SET "ISO-8859-1")`, which SQLite cannot parse; SQLite takes `CAST(x AS TEXT)`.
+
+**Functions.** 24 candidates were tried, in four groups: text, numbers, dates and times, and conversion and conditions. Each was compiled by Calcite with the stock dialect and run.
+
+- On PostgreSQL every one runs.
+- On SQLite, CAST and COALESCE fail with the character-set cast above; Calcite rewrites COALESCE on text into a `CASE` with that cast. EXTRACT and OVERLAY fail because SQLite has no syntax for them.
+- Query Studio's SQLite dialect corrects none of these, so a Field or criteria cell using COALESCE on text, CAST to VARCHAR, or EXTRACT fails today on SQLite when the query runs. This is a bug in built code, fixed test-first before phase 6's features.
+
+| Test class | What it pins |
+| --- | --- |
+| `CalciteTopPercentLearningTest` (5) | No `FETCH … PERCENT`; `QUALIFY` parses and is written as a subquery; the ceiling share on SQLite and PostgreSQL; over a totals query |
+| `CalciteCrosstabLearningTest` (6) | No `TRANSFORM … PIVOT`; conditional aggregates kept as `CASE`; cells equal a pivoted totals query on both databases; headings from one distinct query; numeric headings quoted; Count 0 and Sum NULL for an empty cell |
+| `CalciteUniqueRecordsLearningTest` (4) | The correlated `EXISTS` gives each source row once on both databases, is written as written, and keeps source rows whose shown values are equal |
+| `CalciteParameterTypingLearningTest` (4) | A lone parameter is refused; a CAST types it; the stock SQLite dialect writes a character set SQLite rejects; PostgreSQL runs an untyped one as text |
+| `CalciteFunctionsLearningTest` (2) | Which of the 24 candidate functions fail on each database with the stock dialects |

@@ -166,9 +166,9 @@ Query-wide settings live in the toolbar for the common ones and in a property sh
 | --- | --- | --- |
 | Totals | Toolbar toggle (Σ) | Shows the Total row |
 | Unique Values | Toolbar toggle (the prototype's *Distinct*) and property sheet | Removes duplicate rows over the shown fields |
-| Unique Records | Property sheet, shown disabled | Not available yet; the sheet explains that Unique Values covers most needs. *Planned* (2026-12-12), as in Access: it returns each source row once when the shown fields come from one source, the other sources only filtering; setting it clears Unique Values, and setting Unique Values clears it. The SQL is standard, not Access's `DISTINCTROW`; the technical design settles it |
+| Unique Records | Property sheet, shown disabled | Not available yet; the sheet explains that Unique Values covers most needs. *Planned* (2026-12-12), as in Access: it returns each source row once when the shown fields come from one source, the other sources only filtering; setting it clears Unique Values, and setting Unique Values clears it. The SQL is standard, not Access's `DISTINCTROW`: the other sources move into a correlated `EXISTS`. It is offered only when every shown field comes from one source joined to the others by inner joins; otherwise the sheet says why |
 | Column Headings | Property sheet, crosstab queries only (*Planned*) | Fixes which column headings a crosstab shows and in what order |
-| Top Values | Toolbar box (*Return*: 5, 25, 100, All, or typed) and property sheet | Returns the first *n* rows in sort order (`FETCH NEXT n ROWS ONLY`). *Planned:* *n*% as well, returning that share of the rows in sort order, as Access's Return box does; as in Access, a decimal between 0 and 1 also means a share (0.2 is 20%). Calcite does not write `FETCH … PERCENT`, and Access does not document how a share becomes a row count, so the technical design will settle the SQL and the rounding |
+| Top Values | Toolbar box (*Return*: 5, 25, 100, All, or typed) and property sheet | Returns the first *n* rows in sort order (`FETCH NEXT n ROWS ONLY`). *Planned:* *n*% as well, returning that share of the rows in sort order, as Access's Return box does; as in Access, a decimal between 0 and 1 also means a share (0.2 is 20%). The share is rounded up, as Microsoft's SQL Server does, because Access documents no rule: 12% of 20 rows is 3 rows. The SQL is decided in the technical design |
 | Output All Fields | Property sheet | Outputs every field of every source, so the grid needs only sort and criteria columns |
 | Description | Property sheet | Free text shown with the saved query |
 | Alias of a source | Property sheet, while a card is selected (*Planned*) | Renames the source in the query, as a field list's Alias property does in Access; see *Renaming a source* |
@@ -177,7 +177,7 @@ Query-wide settings live in the toolbar for the common ones and in a property sh
 **Parameters**
 
 - A named parameter is written `:name` in a criteria cell or expression, for example `>= :MinTotal` (decided 2026-11-28), and is prompted for at Run. The same parameter used twice asks once. The SQL Query Studio hands on keeps `:MinTotal`. A saved query used as a source brings its parameters with it: Run asks for them after the query's own, and a name used in both asks once.
-- *Parameters* in the toolbar opens a dialog listing each prompt with its data type, as Access's Query Parameters dialog does. Declaring a type lets Run reject an invalid value with a clear message.
+- *Parameters* in the toolbar opens a dialog listing each prompt with its data type, as Access's Query Parameters dialog does. Today it shows the type the criteria give each parameter. *Planned* (G37): as in Access, a type can be declared there for each parameter, and Run then refuses a value that is not of that type. Declared types are saved with the query, and the SQL Query Studio hands on shows each as a `CAST`.
 - On Run, a dialog asks for each parameter in turn, one at a time, as Access's Enter Parameter Value does. The values are remembered for the session and offered again next time. *Planned,* as in Access:
   - Today all the prompts are in one dialog; they become one at a time.
   - A value of the wrong type is reported and asked for again.
@@ -195,7 +195,8 @@ Query-wide settings live in the toolbar for the common ones and in a property sh
 - The results have the row headings down the left, a column for each value of the column heading in sorted order, and the value where they meet.
 - The *Column Headings* property fixes which headings appear and in what order, as in Access, where a heading left out or misspelt is silently not shown.
 - Standard SQL has no crosstab, so the technical design settles the SQL. With Column Headings set, the crosstab is one aggregate per heading (`SUM(CASE WHEN … THEN … END)`).
-- **Open question.** In Access, a crosstab without Column Headings gets its columns from the data each time it runs. Query Studio's output is one SQL statement that other systems run, so its columns are fixed when the SQL is written. Without Column Headings, the headings found when the query is designed would be written into the SQL, and values that appear in the data later would add no columns. The technical design settles whether to do that or to require Column Headings.
+- In Access, a crosstab without Column Headings gets its columns from the data each time it runs. Query Studio's output is one SQL statement that other systems run, so its columns are fixed when the SQL is written (decided 2026-12-12). When a crosstab is complete and Column Headings is empty, the designer fills it with the heading's values found in the data, sorted, so the user sees the columns the SQL will have. *Read headings again* on the property sheet refreshes them. A value that appears in the data later adds no column until then.
+- A Count cell with no rows shows 0, where Access leaves it blank; a Sum, Avg, Min or Max cell is empty, as in Access.
 - *Crosstab* again turns it back into a totals query.
 
 ## Output panel
@@ -471,8 +472,9 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G32. The Zoom box's *Font* button changes its font and size, and the choice is kept for the next Zoom (`GridTest`).
 - G33. The *Options* dialog's *Show Table Names*, *Enable AutoJoin* and *Output All Fields* apply to new queries and are kept for the user (`GridTest`).
 - G34. Double-clicking a property sheet value that has a drop-down list moves it to the list's next value (`GridTest`).
-- G35. *Crosstab* adds the Crosstab row. A crosstab with one row heading, one column heading and one value shows a column per heading value, and the Column Headings property fixes the columns and their order. A crosstab without exactly one column heading and one value says what is missing, and *Crosstab* again turns it back into a totals query (`GridTest`).
+- G35. *Crosstab* adds the Crosstab row. A crosstab with one row heading, one column heading and one value shows a column per heading value, and the Column Headings property fixes the columns and their order. Without Column Headings, the headings are filled in from the data, and *Read headings again* refreshes them. A crosstab without exactly one column heading and one value says what is missing, and *Crosstab* again turns it back into a totals query (`GridTest`).
 - G36. Unique Records, with the shown fields from one source and another source filtering, returns each row of that source once; setting it clears Unique Values, and setting Unique Values clears it (`GridTest`).
+- G37. The Parameters dialog declares a type for a parameter. The type is saved with the query and shown as a `CAST` in the SQL, and Run refuses a value that is not of that type (`GridTest`).
 - R13. Run asks for parameters one at a time. A value of the wrong type is reported and asked for again, Cancel stops the run, and OK with nothing typed gives NULL (`OutputTest`).
 - R14. A parameter alone in a Field cell outputs the value entered, as text unless the Parameters dialog declares its type (`OutputTest`).
 - K5. In the grid, F2 switches between editing and moving between cells, the arrow keys move between cells while moving, Tab and Shift+Tab go to the next and previous cell, and Ctrl+Space selects the column (`KeyboardTest`).
