@@ -36,9 +36,9 @@ The functional scope follows the prototype's UI concept; the non-functional requ
 | --- | --- | --- |
 | F1 | Choose a connection from those an administrator configured | Users never enter JDBC URLs or file paths |
 | F2 | Load the catalog: schemas, tables, views, columns with full types, primary keys, foreign keys | Large schemas load lazily and are searchable: the table list reads names only, and a table's details are read when a query or the canvas uses it; *Find a table* filters the list |
-| F3 | Add tables and saved queries to a canvas; foreign keys and Access's AutoJoin rule draw join lines automatically | A second copy of a table is named Table\_1, as in Access |
-| F4 | Create, edit and remove join lines; choose one of Access's three Join Properties options | Join meaning must not depend on canvas position |
-| F5 | Design grid as in Access: Field, Table, Total, Sort, Show, Criteria and any number of or rows; Unique Values, Unique Records and Top Values; parameter prompts | Cells hold standard SQL, parsed by Calcite; a criteria cell may leave out its column |
+| F3 | Add tables and saved queries to a canvas; foreign keys and Access's AutoJoin rule draw join lines automatically; rename a source through its Alias property | A second copy of a table is named Table\_1, as in Access. Renaming, resizable cards and Ctrl-click field selection are planned (2026-12-12) |
+| F4 | Create, edit and remove join lines; choose one of Access's three Join Properties options, from a double-click or the line's shortcut menu | Join meaning must not depend on canvas position. The shortcut menu (*Join Properties…*, *Delete*) is planned (2026-12-12) |
+| F5 | Design grid as in Access: Field, Table, Total, Sort, Show, Criteria and any number of or rows; Unique Values, Unique Records and Top Values; parameter prompts; Access's grid controls: Field and Table drop-downs, Insert Columns, Table Names, the Expression Builder, shortcut menus and keys | Cells hold standard SQL, parsed by Calcite; a criteria cell may leave out its column. The grid controls are planned (2026-12-12): UI concept specification, checklist items V22–V28, G22–G29 and K5 |
 | F6 | SQL view that updates as the design changes, and a design view rebuilt from edited SQL where representable | Unrepresentable SQL stays in SQL view only |
 | F7 | Run a query and see a typed result preview, to check the design | Preview only; result exports are dropped (2026-11-28): other systems run the SQL |
 | F8 | Save, open, rename and share queries | Stored on the server, not in the browser |
