@@ -628,4 +628,19 @@ class OutputTest extends BrowserTest {
         assertThat(page.locator("#resultsView")).containsText("The database is down.");
         assertThat(page.locator("#dialog")).isHidden();
     }
+    @Test
+    void r14_aParameterAloneInAFieldCellOutputsTheValueEntered_asText() {
+        emptyDesign();
+        addTable("Orders");
+        addField("Orders", "order_id");
+        Locator blank = page.locator(".grid-column.blank input");
+        blank.fill("Note: :Note");
+        blank.press("Enter");
+        assertThat(sql()).containsText(":Note");
+        page.locator("#runQuery").click();
+        assertThat(page.locator("#dialog")).containsText("VARCHAR");
+        page.locator("#dialog [data-param]").fill("hello");
+        page.locator("#confirmParameter").click();
+        assertThat(page.locator("#resultsView tbody tr").first()).containsText("hello");
+    }
 }
