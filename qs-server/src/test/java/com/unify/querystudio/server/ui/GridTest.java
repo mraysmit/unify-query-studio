@@ -1217,6 +1217,7 @@ class GridTest extends BrowserTest {
         column(1).locator(".column-name").click();
         assertThat(props).isVisible();
         assertThat(page.locator("#propFormat option")).hasText(new String[] {"None", "General Number", "Currency", "Fixed", "Standard", "Percent", "Scientific"});
+        assertThat(sql()).containsText("\"order_date\""); // the SQL of all three columns has come back
         String before = sql().textContent();
         page.locator("#propCaption").fill("Amount");
         page.locator("#propCaption").press("Tab");

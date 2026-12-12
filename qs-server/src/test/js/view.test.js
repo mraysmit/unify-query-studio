@@ -55,7 +55,7 @@ test('a card shows * first, then each field with a key on the primary key, a typ
   assert.deepEqual([...html.matchAll(/data-field="([^"]+)"/g)].map(m => m[1]), ['*', 'order_id', 'status', 'total']);
   assert.match(part(html, 'data-field="*"', 'div'), /title="All fields"/);
   assert.match(part(html, 'data-field="order_id"', 'div'), /title="INTEGER · required".*#i-key.*<span class="datatype">123<\/span>/s);
-  assert.match(part(html, 'data-field="status"', 'div'), /title="VARCHAR".*<span class="field-key">·<\/span>.*abc/s);
+  assert.match(part(html, 'data-field="status"', 'div'), /title="VARCHAR".*<span class="field-key" aria-hidden="true">·<\/span>.*abc/s);
 });
 
 test('a card has handles on its right edge, bottom edge and corner, and a resized card its size', () => {
