@@ -232,6 +232,7 @@ class OutputTest extends BrowserTest {
         Locator handle = headers.nth(2).locator(".col-resize");
         assertThat(handle).hasAttribute("aria-label", "Resize the column name");
         double before = headers.nth(2).boundingBox().width;
+        handle.scrollIntoViewIfNeeded(); // the page may be long: the sidebar lists every saved query
         com.microsoft.playwright.options.BoundingBox b = handle.boundingBox();
         page.mouse().move(b.x + b.width / 2, b.y + b.height / 2);
         page.mouse().down();
