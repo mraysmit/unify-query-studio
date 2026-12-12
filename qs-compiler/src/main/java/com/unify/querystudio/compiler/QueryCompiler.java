@@ -40,6 +40,7 @@ import org.apache.calcite.rex.RexDynamicParam;
 import org.apache.calcite.rex.RexLiteral;
 import org.apache.calcite.rex.RexNode;
 import org.apache.calcite.rex.RexShuttle;
+import org.apache.calcite.rex.RexSubQuery;
 import org.apache.calcite.rex.RexUtil;
 import org.apache.calcite.runtime.CalciteContextException;
 import org.apache.calcite.schema.SchemaPlus;
@@ -270,11 +271,19 @@ public final class QueryCompiler {
         rel.accept(new RelHomogeneousShuttle() {
             @Override
             public RelNode visit(RelNode other) {
+                RelHomogeneousShuttle rels = this;
                 other.accept(new RexShuttle() {
                     @Override
                     public RexNode visitDynamicParam(RexDynamicParam param) {
                         types.putIfAbsent(param.getIndex(), param.getType());
                         return param;
+                    }
+
+                    /** An EXISTS (Unique Records) holds a query of its own. */
+                    @Override
+                    public RexNode visitSubQuery(RexSubQuery subQuery) {
+                        subQuery.rel.accept(rels);
+                        return super.visitSubQuery(subQuery);
                     }
                 });
                 return super.visit(other);
@@ -304,7 +313,8 @@ public final class QueryCompiler {
      * scan left without one uses every field. Saved queries are views, so their tables count too.
      */
     private static List<FieldReference> references(RelNode rel) {
-        RelNode trimmed = new RelFieldTrimmer(null, RelFactories.LOGICAL_BUILDER.create(rel.getCluster(), null)).trim(rel);
+        RelNode trimmed = new RelFieldTrimmer(null, RelFactories.LOGICAL_BUILDER.create(rel.getCluster(), null))
+                .trim(withoutSubQueries(rel));
         Set<FieldReference> refs = new LinkedHashSet<>();
         new RelVisitor() {
             @Override
@@ -324,6 +334,20 @@ public final class QueryCompiler {
             }
         }.go(trimmed);
         return List.copyOf(refs);
+    }
+
+    /**
+     * The query with its subqueries (Unique Records' EXISTS) made joins, by Calcite's {@code SubQueryRemoveRule} and
+     * decorrelator, so the field trimmer sees every field read, those the subquery correlates on too.
+     */
+    private static RelNode withoutSubQueries(RelNode rel) {
+        HepPlanner planner = new HepPlanner(new HepProgramBuilder()
+                .addRuleInstance(org.apache.calcite.rel.rules.CoreRules.FILTER_SUB_QUERY_TO_CORRELATE)
+                .addRuleInstance(org.apache.calcite.rel.rules.CoreRules.PROJECT_SUB_QUERY_TO_CORRELATE)
+                .build());
+        planner.setRoot(rel);
+        return org.apache.calcite.sql2rel.RelDecorrelator.decorrelateQuery(planner.findBestExp(),
+                RelFactories.LOGICAL_BUILDER.create(rel.getCluster(), null));
     }
 
     /** Target SQL, one clause per line; the dialect writes and escapes every literal. */
@@ -405,6 +429,13 @@ public final class QueryCompiler {
                     ? RexUtil.expandSearch(rex, null, call).accept(this)
                     : super.visitCall(call);
             return RexUtil.flatten(rex, visited);
+        }
+
+        /** The conditions of a subquery (Unique Records' EXISTS) bind their values too. */
+        @Override
+        public RexNode visitSubQuery(RexSubQuery subQuery) {
+            RexSubQuery visited = (RexSubQuery) super.visitSubQuery(subQuery);
+            return visited.clone(conditions(visited.rel, this));
         }
 
         @Override

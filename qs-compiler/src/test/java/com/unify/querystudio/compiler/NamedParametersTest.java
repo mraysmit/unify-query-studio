@@ -150,6 +150,27 @@ class NamedParametersTest {
     }
 
     @Test
+    void anExistsSubqueryPromptsForItsParametersAndBindsItsValues_asTheQueryItselfDoes() throws Exception {
+        // Unique Records (G36) puts the other sources and the criteria in a correlated EXISTS. Found by
+        // DesignRoundTripProperties.
+        CompiledQuery q = compiler.compile("""
+                SELECT "Customers"."name" FROM "Customers"
+                WHERE EXISTS (SELECT * FROM "Orders" WHERE "Customers"."customer_id" = "Orders"."customer_id"
+                AND "Orders"."total" >= :MinTotal AND "Orders"."status" = 'Completed')
+                ORDER BY "Customers"."name\"""");
+        assertThat(q.queryParameters()).extracting(QueryParameter::name).containsExactly("MinTotal");
+        assertThat(q.targetSql()).doesNotContain("Completed");
+        // Saved queries record the fields they read, for drift: those in EXISTS too.
+        assertThat(q.references()).extracting(r -> r.table().getLast() + "." + r.column()).contains(
+                "Customers.name", "Customers.customer_id", "Orders.customer_id", "Orders.total", "Orders.status");
+        assertThat(run(q.bind(java.util.Map.of("MinTotal", 100)))).isNotEmpty().isEqualTo(run(compiler.compile("""
+                SELECT DISTINCT "Customers"."name" FROM "Customers"
+                INNER JOIN "Orders" ON "Customers"."customer_id" = "Orders"."customer_id"
+                WHERE "Orders"."total" >= 100 AND "Orders"."status" = 'Completed'
+                ORDER BY "Customers"."name\"""")));
+    }
+
+    @Test
     void valuesAreCheckedAgainstTheParameterTypes() throws Exception {
         CompiledQuery q = compiler.compile(BY_TOTAL_AND_STATUS);
         assertThatThrownBy(() -> q.bind(java.util.Map.of("Status", "Completed")))
