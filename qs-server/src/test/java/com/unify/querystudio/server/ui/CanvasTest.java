@@ -269,6 +269,52 @@ class CanvasTest extends BrowserTest {
         assertThat(field("Customers", "name")).hasClass(Pattern.compile("picked"));
     }
 
+    static final Locator.ClickOptions CTRL = new Locator.ClickOptions()
+            .setModifiers(java.util.List.of(com.microsoft.playwright.options.KeyboardModifier.CONTROL));
+    static final Locator.ClickOptions SHIFT = new Locator.ClickOptions()
+            .setModifiers(java.util.List.of(com.microsoft.playwright.options.KeyboardModifier.SHIFT));
+
+    @Test
+    void v27_ctrlClickTogglesAField_shiftClickSelectsARange_andDraggingTheSelectionAddsThemInCardOrder() {
+        emptyDesign();
+        addTable("Customers");
+        field("Customers", "name").click();
+        field("Customers", "country").click(CTRL);
+        assertThat(picked("Customers")).hasCount(2);
+        field("Customers", "name").click(CTRL);
+        assertThat(picked("Customers")).hasCount(1);
+        assertThat(field("Customers", "country")).hasClass(Pattern.compile("picked"));
+        field("Customers", "email").click();
+        field("Customers", "country").click(SHIFT);
+        assertThat(picked("Customers")).hasCount(3);
+        field("Customers", "customer_id").click(SHIFT);
+        assertThat(picked("Customers")).hasCount(2); // the range runs from the last field clicked, email
+        field("Customers", "country").click(SHIFT);
+        field("Customers", "city").dragTo(page.locator(".grid-column.blank"));
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(3);
+        assertThat(cell(0, "field").locator("input")).hasValue("email");
+        assertThat(cell(1, "field").locator("input")).hasValue("city");
+        assertThat(cell(2, "field").locator("input")).hasValue("country");
+    }
+
+    @Test
+    void v27_shiftClickJoinsNothing_andDraggingASelectionOntoAnotherSourcesFieldJoinsOnlyTheFieldDragged() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Products");
+        field("Customers", "name").click(SHIFT);
+        field("Products", "name").click(SHIFT);
+        assertThat(joins()).hasCount(0);
+        assertThat(page.locator("#cancelJoin")).hasCount(0);
+        addField("Products", "category");
+        field("Customers", "name").click();
+        field("Customers", "city").click(CTRL);
+        field("Customers", "city").dragTo(field("Products", "name"));
+        assertThat(joins()).hasCount(1);
+        assertThat(sql()).containsText(Pattern.compile("\"city\" = \\S*\"name\""));
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(1);
+    }
+
     @Test
     void v15_pointingAtACardShowsTheArrowOverItsFields_andTheGrabHandOverItsHeader() {
         emptyDesign();
