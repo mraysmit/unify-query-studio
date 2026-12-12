@@ -136,11 +136,14 @@ class DesignRoundTripProperties {
 
     @Property(tries = 300)
     void designSqlRoundTripsThroughTheDesignView(@ForAll("designs") DesignView original) {
-        // Unique Records (G36) only matters with several sources; enough such designs must come up.
+        // Unique Records (G36) only matters with several sources, and crosstabs (G35) need their parts: some such
+        // designs must come up (about 5% of each is usual).
         net.jqwik.api.statistics.Statistics.label("Unique Records over several sources")
                 .collect(original.uniqueRecords() && original.sources().size() > 1);
         net.jqwik.api.statistics.Statistics.label("Unique Records over several sources")
-                .coverage(c -> c.check(true).percentage(p -> p >= 3));
+                .coverage(c -> c.check(true).percentage(p -> p >= 1));
+        net.jqwik.api.statistics.Statistics.label("Crosstab").collect(original.crosstab());
+        net.jqwik.api.statistics.Statistics.label("Crosstab").coverage(c -> c.check(true).percentage(p -> p >= 1));
         String sql = DesignCompiler.compile(original, compiler).canonicalSql();
         SqlToDesign.Result back = SqlToDesign.toDesign(sql);
         assertThat(back).as("SQL the designer wrote is representable:%n%s", sql).isInstanceOf(SqlToDesign.Representable.class);
@@ -158,8 +161,14 @@ class DesignRoundTripProperties {
                         Arbitraries.integers().between(1, 10).injectNull(0.7),
                         Arbitraries.of(false, false, false, true),
                         // Top Values as a percentage (G30), in place of a number of rows when both come up.
-                        Arbitraries.of("1", "12.5", "25", "50", "100").map(java.math.BigDecimal::new).injectNull(0.8))
-                .as((columns, unique, top, all, percent) -> design(canvas, totals, columns, unique, top, all && !totals, percent))))
+                        Arbitraries.of("1", "12.5", "25", "50", "100").map(java.math.BigDecimal::new).injectNull(0.8),
+                        // A crosstab (G35), when a totals query has the parts for one, with these of its heading's values.
+                        Arbitraries.of(false, true, true),
+                        Arbitraries.integers().between(0, 999))
+                .as((columns, unique, top, all, percent, crosstab, headings) -> {
+                    DesignView design = design(canvas, totals, columns, unique, top, all && !totals, percent);
+                    return crosstab && totals ? crosstab(canvas, design, headings) : design;
+                })))
                 .filter(DesignRoundTripProperties::writable);
     }
 
@@ -196,6 +205,57 @@ class DesignRoundTripProperties {
                 ? new JoinLine(j.leftSource(), j.leftColumn(), j.rightSource(), j.rightColumn(), JoinType.INNER) : j).toList();
         return new DesignView(canvas.sources(), joins, columns, totals, unique, percent == null ? top : null, outputAllFields,
                 percent, records);
+    }
+
+    /** Literal values of each kind, for a crosstab's Column Headings. */
+    private static final Map<Kind, List<String>> HEADINGS = Map.of(
+            Kind.NUMBER, List.of("1", "2", "-3", "4.5"),
+            Kind.TEXT, List.of("'Completed'", "'Shipped'", "'It''s'", "'UK'"),
+            Kind.DATE, List.of("DATE '2026-11-01'", "DATE '2026-10-15'"),
+            Kind.BOOLEAN, List.of("TRUE", "FALSE"));
+
+    /**
+     * The totals design made a crosstab, as Access's rules allow one: the first field grouped is the Column Heading, the
+     * first total such as Sum the Value, and the other output columns the Row Headings. Unchanged without those parts.
+     */
+    private static DesignView crosstab(Canvas canvas, DesignView design, int seed) {
+        List<GridColumn> columns = new ArrayList<>(design.columns());
+        int heading = -1;
+        int value = -1;
+        for (int i = 0; i < columns.size(); i++) {
+            GridColumn c = columns.get(i);
+            if (heading < 0 && c.total() instanceof Total.GroupBy && c.expression() == null) heading = i;
+            if (value < 0 && c.total() instanceof Total.Aggregate) value = i;
+        }
+        if (heading < 0 || value < 0) {
+            return design;
+        }
+        boolean rows = false;
+        for (int i = 0; i < columns.size(); i++) {
+            GridColumn c = columns.get(i);
+            if (i == heading) {
+                c = c.crosstab(Crosstab.COLUMN_HEADING).sort(null);
+            } else if (i == value) {
+                c = c.crosstab(Crosstab.VALUE).sort(null).criteria(new String[0]);
+            } else if (!(c.total() instanceof Total.Where) && (c.show() || design.uniqueValues() && c.sort() != null)) {
+                c = c.crosstab(Crosstab.ROW_HEADING); // with DISTINCT, ORDER BY may only use what is output
+                rows = true;
+            }
+            columns.set(i, c);
+        }
+        if (!rows) {
+            return design;
+        }
+        GridColumn h = columns.get(heading);
+        String table = canvas.sources().stream().filter(s -> s.alias().equals(h.table())).findFirst().orElseThrow().table().getLast();
+        Kind kind = TABLES.get(table).stream().filter(f -> f.name().equals(h.field())).findFirst().orElseThrow().kind();
+        List<String> values = HEADINGS.get(kind);
+        List<String> headings = new ArrayList<>();
+        for (int i = 0; i < values.size(); i++) {
+            if ((seed >> i & 1) == 1 || i == seed % values.size()) headings.add(values.get(i));
+        }
+        return new DesignView(design.sources(), design.joins(), columns, true, design.uniqueValues(), design.topValues(),
+                false, design.topPercent(), false, true, headings);
     }
 
     /** Designs the designer itself would refuse (an ambiguous outer join, nothing to output) are not generated. */

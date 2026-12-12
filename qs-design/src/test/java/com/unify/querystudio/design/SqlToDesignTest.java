@@ -156,7 +156,35 @@ class SqlToDesignTest {
                         new JoinLine("Orders", "order_id", "OrderItems", "order_id", JoinType.LEFT)), List.of(
                         GridColumn.allFields("Customers"),
                         field("OrderItems", "quantity").show(false).criteria("IS NULL"))).withUniqueRecords(true),
-                // Found by DesignRoundTripProperties: a hidden Group By copy of a field shown later
+                // Crosstabs (G35): a row per country and a column per status; with a row total, a second row
+                // heading, numbers as headings, Count, criteria on each kind of column and a column grouped but not shown.
+                DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(CUSTOMER_ORDERS), List.of(
+                        field("Customers", "country").crosstab(Crosstab.ROW_HEADING).sort(Direction.ASCENDING),
+                        field("Orders", "status").crosstab(Crosstab.COLUMN_HEADING),
+                        field("Orders", "total").total(Total.aggregate(SqlStdOperatorTable.SUM)).crosstab(Crosstab.VALUE)))
+                        .withCrosstab(true).withColumnHeadings(List.of("'Completed'", "'Shipped'", "'It''s'")),
+                DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(CUSTOMER_ORDERS), List.of(
+                        field("Customers", "country").crosstab(Crosstab.ROW_HEADING).criteria("<> 'Italy'"),
+                        field("Orders", "total").total(Total.aggregate(SqlStdOperatorTable.SUM)).alias("Total")
+                                .crosstab(Crosstab.ROW_HEADING).sort(Direction.DESCENDING),
+                        field("Customers", "city"),
+                        field("Orders", "customer_id").crosstab(Crosstab.COLUMN_HEADING).criteria("< 5"),
+                        field("Orders", "order_id").total(Total.aggregate(SqlStdOperatorTable.COUNT)).crosstab(Crosstab.VALUE),
+                        field("Orders", "status").total(Total.WHERE).criteria("'Completed'")))
+                        .withCrosstab(true).withColumnHeadings(List.of("1", "2", "-3", "4.5")),
+                // Found by DesignRoundTripProperties: a crosstab whose only row heading is a total has no GROUP BY.
+                DesignView.of(List.of(ORDERS), List.of(), List.of(
+                        GridColumn.expression("SUM(\"Orders\".\"total\") * 2").total(Total.EXPRESSION).crosstab(Crosstab.ROW_HEADING),
+                        field("Orders", "customer_id").crosstab(Crosstab.COLUMN_HEADING).criteria("> 0"),
+                        field("Orders", "order_id").total(Total.aggregate(SqlStdOperatorTable.MIN)).crosstab(Crosstab.VALUE)))
+                        .withCrosstab(true).withColumnHeadings(List.of("1")),
+                // Found by DesignRoundTripProperties: the Column Heading's field is a Row Heading too, so it is grouped.
+                DesignView.of(List.of(ORDERS), List.of(), List.of(
+                        field("Orders", "order_id").alias("A4").crosstab(Crosstab.ROW_HEADING).sort(Direction.ASCENDING),
+                        field("Orders", "order_id").crosstab(Crosstab.COLUMN_HEADING),
+                        field("Orders", "order_date").total(Total.aggregate(SqlStdOperatorTable.COUNT)).crosstab(Crosstab.VALUE)))
+                        .withCrosstab(true).withColumnHeadings(List.of("1", "-3")),
+
                 // groups first.
                 DesignView.of(List.of(CUSTOMERS, new Source("Customers_1", List.of("Customers"))), List.of(), List.of(
                         field("Customers_1", "customer_id").show(false),
@@ -293,6 +321,37 @@ class SqlToDesignTest {
         assertThat(d.joins()).containsExactly(new JoinLine("Orders", "customer_id", "Customers", "customer_id", JoinType.INNER));
         assertThat(d.columns()).containsExactly(field("Customers", "name"),
                 field("Orders", "status").show(false).criteria("'Open'"));
+    }
+
+    @Test
+    void aConditionalAggregatePerHeadingReadsBackAsACrosstab() {
+        DesignView d = design("""
+                SELECT "Customers"."country", SUM(CASE WHEN "Orders"."status" = 'Completed' THEN "Orders"."total" END) AS "Completed",
+                SUM(CASE WHEN "Orders"."status" = 'Shipped' THEN "Orders"."total" END) AS "Shipped"
+                FROM "Customers" INNER JOIN "Orders" ON "Customers"."customer_id" = "Orders"."customer_id"
+                GROUP BY "Customers"."country\"""");
+        assertThat(d.crosstab()).isTrue();
+        assertThat(d.totals()).isTrue();
+        assertThat(d.columnHeadings()).containsExactly("'Completed'", "'Shipped'");
+        assertThat(d.columns()).containsExactly(
+                field("Customers", "country").crosstab(Crosstab.ROW_HEADING),
+                field("Orders", "status").crosstab(Crosstab.COLUMN_HEADING),
+                field("Orders", "total").total(Total.aggregate(SqlStdOperatorTable.SUM)).crosstab(Crosstab.VALUE));
+    }
+
+    @Test
+    void conditionalAggregatesThatAreNotOneHeadingsValuesStayExpressionsOfATotalsQuery() {
+        // Named otherwise than its heading, with an ELSE, or on another heading: each is an expression.
+        for (String pivots : List.of(
+                "SUM(CASE WHEN \"Orders\".\"status\" = 'Completed' THEN \"Orders\".\"total\" END) AS \"Done\"",
+                "SUM(CASE WHEN \"Orders\".\"status\" = 'Completed' THEN \"Orders\".\"total\" ELSE 0 END) AS \"Completed\"",
+                "SUM(CASE WHEN \"Orders\".\"status\" = 'Completed' THEN \"Orders\".\"total\" END) AS \"Completed\", "
+                        + "SUM(CASE WHEN \"Orders\".\"customer_id\" = 1 THEN \"Orders\".\"total\" END) AS \"1\"")) {
+            DesignView d = design("SELECT \"Orders\".\"order_date\", " + pivots + " FROM \"Orders\" GROUP BY \"Orders\".\"order_date\"");
+            assertThat(d.crosstab()).as(pivots).isFalse();
+            assertThat(d.totals()).isTrue();
+            assertThat(d.columns().get(1).total()).isEqualTo(Total.EXPRESSION);
+        }
     }
 
     @Test

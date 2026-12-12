@@ -44,8 +44,11 @@ public final class DesignToSql {
     public static SqlSelect toSelect(DesignView design) {
         List<GridColumn> columns = design.columns();
         List<SqlNode> values = new ArrayList<>();
+        /** Each column's expression before its total: a crosstab's Value is totalled per column heading. */
+        List<SqlNode> totalled = new ArrayList<>();
         List<String> names = new ArrayList<>();
         int unnamedExpressions = 0;
+        Pivot pivot = design.crosstab() ? pivot(design) : null;
 
         for (int i = 0; i < columns.size(); i++) {
             GridColumn c = columns.get(i);
@@ -58,7 +61,7 @@ public final class DesignToSql {
                 } catch (CriteriaException e) {
                     throw DesignException.inCell(e, i, null);
                 }
-                if (name == null && c.show()) {
+                if (name == null && output(design, c)) {
                     // Only output names appear in the SQL, so only shown expressions are numbered.
                     name = "Expr" + (++unnamedExpressions);
                 }
@@ -67,6 +70,7 @@ public final class DesignToSql {
             } else {
                 expression = new SqlIdentifier(List.of(c.table(), c.field()), POS);
             }
+            totalled.add(expression);
             if (design.totals() && c.total() instanceof Total.Aggregate aggregate) {
                 expression = aggregate.function().createCall(POS, expression);
                 if (name == null) {
@@ -90,9 +94,19 @@ public final class DesignToSql {
             }
         }
         for (int i = 0; i < columns.size(); i++) {
-            if (columns.get(i).show()) {
+            if (output(design, columns.get(i))) {
                 select.add(names.get(i) == null ? values.get(i)
                         : SqlStdOperatorTable.AS.createCall(POS, values.get(i), new SqlIdentifier(names.get(i), POS)));
+            }
+        }
+        if (pivot != null) {
+            org.apache.calcite.sql.SqlAggFunction aggregate = ((Total.Aggregate) columns.get(pivot.value()).total()).function();
+            for (String text : design.columnHeadings()) {
+                Heading heading = heading(text);
+                SqlNode when = SqlStdOperatorTable.EQUALS.createCall(POS, values.get(pivot.heading()), heading.value());
+                SqlNode cell = new org.apache.calcite.sql.fun.SqlCase(POS, null, SqlNodeList.of(when),
+                        SqlNodeList.of(totalled.get(pivot.value())), null);
+                select.add(SqlStdOperatorTable.AS.createCall(POS, aggregate.createCall(POS, cell), new SqlIdentifier(heading.name(), POS)));
             }
         }
 
@@ -103,7 +117,9 @@ public final class DesignToSql {
             Set<String> seen = new LinkedHashSet<>();
             groupBy = new SqlNodeList(POS);
             for (int i = 0; i < columns.size(); i++) {
-                if (columns.get(i).total() instanceof Total.GroupBy && seen.add(values.get(i).toString())) {
+                // A crosstab's Column Heading makes columns, not groups.
+                if (columns.get(i).total() instanceof Total.GroupBy && columns.get(i).crosstab() != Crosstab.COLUMN_HEADING
+                        && seen.add(values.get(i).toString())) {
                     groupBy.add(values.get(i));
                 }
             }
@@ -234,8 +250,91 @@ public final class DesignToSql {
                 .replace("\r\n", "\n").strip();
     }
 
+    /** Whether a column is output: shown, or in a crosstab a Row Heading. */
+    private static boolean output(DesignView design, GridColumn c) {
+        return design.crosstab() ? c.crosstab() == Crosstab.ROW_HEADING : c.show();
+    }
+
+    /** A crosstab's Column Heading and Value columns. */
+    private record Pivot(int heading, int value) {
+    }
+
+    /** A crosstab's parts, as Access requires them, with the reason when one is missing or wrong. */
+    private static Pivot pivot(DesignView design) {
+        List<GridColumn> columns = design.columns();
+        int rows = 0;
+        List<Integer> headings = new ArrayList<>();
+        List<Integer> values = new ArrayList<>();
+        for (int i = 0; i < columns.size(); i++) {
+            Crosstab role = columns.get(i).crosstab();
+            if (role == Crosstab.ROW_HEADING) rows++;
+            if (role == Crosstab.COLUMN_HEADING) headings.add(i);
+            if (role == Crosstab.VALUE) values.add(i);
+        }
+        if (rows == 0 || headings.size() != 1 || values.size() != 1) {
+            throw new DesignException("A crosstab needs at least one Row Heading, one Column Heading and one Value.", null);
+        }
+        int h = headings.getFirst();
+        int v = values.getFirst();
+        if (!(columns.get(v).total() instanceof Total.Aggregate)) {
+            throw new DesignException("A crosstab's Value must be a total such as Sum or Count.", v);
+        }
+        if (!(columns.get(h).total() instanceof Total.GroupBy)) {
+            throw new DesignException("A crosstab's Column Heading must be Group By.", h);
+        }
+        if (columns.get(v).criteria().stream().anyMatch(cell -> cell != null && !cell.isBlank())) {
+            throw new DesignException("A crosstab's Value can't have criteria.", v);
+        }
+        for (int i : List.of(h, v)) {
+            if (columns.get(i).sort() != null) {
+                throw new DesignException("A crosstab is sorted by its row headings; Column Headings sets the order of its columns.", i);
+            }
+        }
+        if (design.columnHeadings().isEmpty()) {
+            throw new DesignException("A crosstab needs its Column Headings: the values of its Column Heading to show, such as "
+                    + "'Shipped' or 3.", null);
+        }
+        return new Pivot(h, v);
+    }
+
+    /** A column heading: its value in SQL, and the name of its column, which is that value as text. */
+    public record Heading(SqlNode value, String name) {
+    }
+
+    /**
+     * One of the Column Headings, a SQL literal ({@code 'Shipped'}, {@code 3}, {@code -1.5}, {@code DATE '2026-11-01'});
+     * its column is named by its value, as in Access.
+     */
+    public static Heading heading(String text) {
+        SqlNode node;
+        try {
+            node = SqlParser.create(text, QueryCompiler.CANONICAL).parseExpression();
+        } catch (SqlParseException e) {
+            node = null;
+        }
+        String name = node == null ? null : headingName(node);
+        if (name == null) {
+            throw new DesignException("A column heading is a value, such as 'Shipped' or 3; " + text + " is not.", null);
+        }
+        return new Heading(node, name);
+    }
+
+    /** The column name of a heading value, or null if the node is not a literal heading. */
+    public static String headingName(SqlNode node) {
+        if (node.getKind() == SqlKind.MINUS_PREFIX && ((SqlCall) node).operand(0) instanceof org.apache.calcite.sql.SqlNumericLiteral n) {
+            return "-" + n.toValue();
+        }
+        if (node instanceof org.apache.calcite.sql.SqlCharStringLiteral text) {
+            return text.getValueAs(String.class);
+        }
+        if (node instanceof SqlLiteral literal && literal.getTypeName() != org.apache.calcite.sql.type.SqlTypeName.NULL) {
+            return literal.toValue();
+        }
+        return null;
+    }
+
     private static void check(DesignView design, GridColumn c, int index) {
-        if (design.totals() && c.total() instanceof Total.Where && c.show()) {
+        if (design.totals() && c.total() instanceof Total.Where && (design.crosstab() ? c.crosstab() != null : c.show())) {
             throw new DesignException("Query Studio can't display the field for which you entered Where in the Total row.", index);
         }
         if (c.allFields()) {
@@ -281,7 +380,8 @@ public final class DesignToSql {
                 if (predicate == null) {
                     continue;
                 }
-                boolean toWhere = !design.totals() || c.total() instanceof Total.Where;
+                // A crosstab's Column Heading is not grouped: its criteria choose rows.
+                boolean toWhere = !design.totals() || c.total() instanceof Total.Where || design.crosstab() && c.crosstab() == Crosstab.COLUMN_HEADING;
                 conjuncts(predicate, toWhere ? where : having);
             }
             if (!where.isEmpty()) whereRows.add(and(where));

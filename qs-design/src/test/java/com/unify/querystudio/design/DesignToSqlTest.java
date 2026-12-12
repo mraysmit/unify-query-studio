@@ -8,6 +8,7 @@ import com.unify.querystudio.dialects.DialectSupport;
 import com.unify.querystudio.testkit.NorthstarDatabase;
 import org.apache.calcite.rel.RelFieldCollation.Direction;
 import org.apache.calcite.sql.JoinType;
+import org.apache.calcite.sql.SqlAggFunction;
 import org.apache.calcite.sql.fun.SqlStdOperatorTable;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,7 @@ import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -384,6 +386,124 @@ class DesignToSqlTest {
                 List.of(field("Customers", "name"))).withOutputAllFields(true).withUniqueRecords(true);
         assertThatThrownBy(() -> DesignToSql.toSql(allFields)).isInstanceOf(DesignException.class)
                 .hasMessage("Unique Records can't be used with Output All Fields, which outputs the fields of every source.");
+    }
+
+    // ---------------- Crosstab (G35) ----------------
+
+    static final SqlAggFunction SUM = SqlStdOperatorTable.SUM;
+
+    /** The design a crosstab of order totals: a row per country, a column per status. */
+    static DesignView totalsByCountryAndStatus(String... headings) {
+        return DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(CUSTOMER_ORDERS), List.of(
+                        field("Customers", "country").crosstab(Crosstab.ROW_HEADING).sort(Direction.ASCENDING),
+                        field("Orders", "status").crosstab(Crosstab.COLUMN_HEADING),
+                        field("Orders", "total").total(Total.aggregate(SUM)).crosstab(Crosstab.VALUE)))
+                .withCrosstab(true).withColumnHeadings(List.of(headings));
+    }
+
+    @Test
+    void aCrosstabIsAConditionalAggregatePerColumnHeading_groupedByTheRowHeadings() throws Exception {
+        DesignView design = totalsByCountryAndStatus("'Completed'", "'Shipped'");
+        assertThat(design.totals()).as("a crosstab is a totals query").isTrue();
+        String sql = DesignToSql.toSql(design);
+        assertThat(oneLine(sql)).isEqualTo(oneLine("""
+                SELECT "Customers"."country",
+                SUM(CASE WHEN "Orders"."status" = 'Completed' THEN "Orders"."total" END) AS "Completed",
+                SUM(CASE WHEN "Orders"."status" = 'Shipped' THEN "Orders"."total" END) AS "Shipped"
+                FROM "Customers" INNER JOIN "Orders" ON "Customers"."customer_id" = "Orders"."customer_id"
+                GROUP BY "Customers"."country"
+                ORDER BY "Customers"."country\""""));
+        // Each cell is the totals query's figure for its row and column heading, or empty where it has none.
+        Map<String, Map<String, Object>> pivot = new java.util.TreeMap<>();
+        for (List<Object> r : run("""
+                SELECT "Customers"."country", "Orders"."status", SUM("Orders"."total") FROM "Customers"
+                INNER JOIN "Orders" ON "Customers"."customer_id" = "Orders"."customer_id"
+                GROUP BY "Customers"."country", "Orders"."status\"""")) {
+            pivot.computeIfAbsent((String) r.get(0), k -> new java.util.HashMap<>()).put((String) r.get(1), r.get(2));
+        }
+        List<List<Object>> expected = new ArrayList<>();
+        pivot.forEach((country, cells) -> expected.add(java.util.Arrays.asList(country,
+                number(cells.get("Completed")), number(cells.get("Shipped")))));
+        assertThat(run(sql).stream().map(r -> java.util.Arrays.asList(r.get(0), number(r.get(1)), number(r.get(2)))).toList())
+                .isEqualTo(expected);
+    }
+
+    static Double number(Object value) {
+        return value == null ? null : ((Number) value).doubleValue();
+    }
+
+    @Test
+    void aCrosstabCountsZeroWhereItHasNoRows_andTakesNumbersAsHeadings() throws Exception {
+        DesignView design = DesignView.of(List.of(ORDERS), List.of(), List.of(
+                        field("Orders", "status").crosstab(Crosstab.ROW_HEADING),
+                        field("Orders", "customer_id").crosstab(Crosstab.COLUMN_HEADING),
+                        field("Orders", "order_id").total(Total.aggregate(SqlStdOperatorTable.COUNT)).crosstab(Crosstab.VALUE)))
+                .withCrosstab(true).withColumnHeadings(List.of("1", "999"));
+        String sql = DesignToSql.toSql(design);
+        assertThat(sql).contains("COUNT(CASE WHEN \"Orders\".\"customer_id\" = 999 THEN \"Orders\".\"order_id\" END) AS \"999\"");
+        assertThat(run(sql)).isNotEmpty().allSatisfy(r -> assertThat(((Number) r.get(2)).intValue()).isZero());
+    }
+
+    @Test
+    void criteriaOnTheColumnHeadingFilterRows_andOtherGroupByColumnsStillGroup() {
+        DesignView design = DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(CUSTOMER_ORDERS), List.of(
+                        field("Customers", "country").crosstab(Crosstab.ROW_HEADING),
+                        field("Customers", "city"),
+                        field("Orders", "status").crosstab(Crosstab.COLUMN_HEADING).criteria("<> 'Cancelled'"),
+                        field("Orders", "total").total(Total.aggregate(SUM)).crosstab(Crosstab.VALUE),
+                        field("Orders", "order_date").total(Total.WHERE).show(false).criteria(">= DATE '2026-01-01'")))
+                .withCrosstab(true).withColumnHeadings(List.of("'Completed'"));
+        assertThat(oneLine(DesignToSql.toSql(design))).isEqualTo(oneLine("""
+                SELECT "Customers"."country", SUM(CASE WHEN "Orders"."status" = 'Completed' THEN "Orders"."total" END) AS "Completed"
+                FROM "Customers" INNER JOIN "Orders" ON "Customers"."customer_id" = "Orders"."customer_id"
+                WHERE "Orders"."status" <> 'Cancelled' AND "Orders"."order_date" >= DATE '2026-01-01'
+                GROUP BY "Customers"."country", "Customers"."city\""""));
+    }
+
+    @Test
+    void crosstabIsATotalsQuery_andTurningTotalsOffEndsIt() {
+        DesignView design = totalsByCountryAndStatus("'Completed'");
+        assertThat(design.withTotals(false).crosstab()).isFalse();
+        assertThat(design.withCrosstab(false).totals()).isTrue();
+        assertThatThrownBy(() -> new DesignView(design.sources(), design.joins(), design.columns(), false, false, null, false,
+                null, false, true, List.of())).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void aCrosstabSaysWhatItIsMissingOrHasWrong() {
+        GridColumn row = field("Customers", "country").crosstab(Crosstab.ROW_HEADING);
+        GridColumn heading = field("Orders", "status").crosstab(Crosstab.COLUMN_HEADING);
+        GridColumn value = field("Orders", "total").total(Total.aggregate(SUM)).crosstab(Crosstab.VALUE);
+        String parts = "A crosstab needs at least one Row Heading, one Column Heading and one Value.";
+        assertThat(refusal(List.of(row, value), "'A'")).isEqualTo(parts);
+        assertThat(refusal(List.of(heading, value), "'A'")).isEqualTo(parts);
+        assertThat(refusal(List.of(row, heading, heading, value), "'A'")).isEqualTo(parts);
+        assertThat(refusal(List.of(row, heading), "'A'")).isEqualTo(parts);
+        assertThat(refusal(List.of(row, heading, value.total(Total.GROUP_BY)), "'A'"))
+                .isEqualTo("A crosstab's Value must be a total such as Sum or Count.");
+        assertThat(refusal(List.of(row, heading.total(Total.aggregate(SUM)), value), "'A'"))
+                .isEqualTo("A crosstab's Column Heading must be Group By.");
+        assertThat(refusal(List.of(row, heading, value.criteria("> 1")), "'A'"))
+                .isEqualTo("A crosstab's Value can't have criteria.");
+        assertThat(refusal(List.of(row, heading.sort(Direction.ASCENDING), value), "'A'"))
+                .isEqualTo("A crosstab is sorted by its row headings; Column Headings sets the order of its columns.");
+        assertThat(refusal(List.of(row, heading, value, field("Orders", "order_date").total(Total.WHERE).crosstab(Crosstab.ROW_HEADING)), "'A'"))
+                .isEqualTo("Query Studio can't display the field for which you entered Where in the Total row.");
+        assertThat(refusal(List.of(row, heading, value)))
+                .isEqualTo("A crosstab needs its Column Headings: the values of its Column Heading to show, such as 'Shipped' or 3.");
+        assertThat(refusal(List.of(row, heading, value), "'A'", "\"Orders\".\"status\""))
+                .isEqualTo("A column heading is a value, such as 'Shipped' or 3; \"Orders\".\"status\" is not.");
+    }
+
+    static String refusal(List<GridColumn> columns, String... headings) {
+        DesignView design = DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(CUSTOMER_ORDERS), columns)
+                .withCrosstab(true).withColumnHeadings(List.of(headings));
+        try {
+            DesignToSql.toSql(design);
+            throw new AssertionError("expected a refusal");
+        } catch (DesignException e) {
+            return e.getMessage();
+        }
     }
 
     // ---------------- criteria rows mixing Where and grouped columns ----------------

@@ -172,9 +172,15 @@ public final class SqlToDesign {
             totals = select.getGroup() != null || select.getHaving() != null
                     || select.getSelectList().stream().anyMatch(Builder::containsAggregate);
 
-            for (SqlNode item : select.getSelectList()) {
+            int pivots = pivotStart(select);
+            List<SqlNode> items = select.getSelectList().getList();
+            for (SqlNode item : pivots < 0 ? items : items.subList(0, pivots)) {
                 selectItem(item);
+                if (pivots >= 0) {
+                    columns.set(columns.size() - 1, columns.getLast().crosstab(Crosstab.ROW_HEADING));
+                }
             }
+            List<String> headings = pivots < 0 ? List.of() : pivot(items.subList(pivots, items.size()));
             if (select.getGroup() != null) {
                 groupBy(select.getGroup());
             }
@@ -202,7 +208,73 @@ public final class SqlToDesign {
                 withCriteria.add(columns.get(i).criteria(cellsInOrder));
             }
             return new DesignView(sources, joins, withCriteria, totals, select.isDistinct(), topValues, false, topPercent,
-                    uniqueRecords != null);
+                    uniqueRecords != null, pivots >= 0, headings);
+        }
+
+        // ---------------------------------------------------------------- Crosstab
+
+        /** One crosstab column: {@code AGG(CASE WHEN heading = value THEN total END) AS "value"}. */
+        private record PivotItem(String aggregate, SqlNode heading, SqlNode value, SqlNode total) {
+        }
+
+        /**
+         * Where a crosstab's columns start in the select list, as {@link DesignToSql} writes them: after at least one row
+         * heading, every item is a conditional aggregate of one heading and total, named by its heading value. -1 for any
+         * other query, whose conditional aggregates are expressions. A crosstab's row headings may all be totals, leaving
+         * nothing to group by.
+         */
+        private static int pivotStart(SqlSelect select) {
+            List<SqlNode> items = select.getSelectList().getList();
+            int start = items.size();
+            while (start > 0 && pivotItem(items.get(start - 1)) != null) {
+                start--;
+            }
+            if (start == 0 || start == items.size()) {
+                return -1;
+            }
+            PivotItem first = pivotItem(items.get(start));
+            for (SqlNode item : items.subList(start, items.size())) {
+                PivotItem p = pivotItem(item);
+                if (!p.aggregate().equals(first.aggregate()) || !text(p.heading()).equals(text(first.heading()))
+                        || !text(p.total()).equals(text(first.total()))) {
+                    return -1;
+                }
+            }
+            return start;
+        }
+
+        private static PivotItem pivotItem(SqlNode item) {
+            if (item.getKind() != SqlKind.AS || !(((SqlCall) item).operand(0) instanceof SqlBasicCall call)
+                    || call.operandCount() != 1 || call.getFunctionQuantifier() != null
+                    || !AGGREGATES.containsKey(call.getOperator().getName().toUpperCase(Locale.ROOT))
+                    || !(call.operand(0) instanceof org.apache.calcite.sql.fun.SqlCase kase) || kase.getValueOperand() != null
+                    || kase.getWhenOperands().size() != 1
+                    || kase.getElseOperand() != null && !org.apache.calcite.sql.SqlUtil.isNullLiteral(kase.getElseOperand(), false)
+                    || kase.getWhenOperands().get(0).getKind() != SqlKind.EQUALS) {
+                return null;
+            }
+            SqlCall when = (SqlCall) kase.getWhenOperands().get(0);
+            String name = DesignToSql.headingName(when.operand(1));
+            if (name == null || !name.equals(((SqlIdentifier) ((SqlCall) item).operand(1)).getSimple())) {
+                return null;
+            }
+            return new PivotItem(call.getOperator().getName().toUpperCase(Locale.ROOT), when.operand(0), when.operand(1),
+                    kase.getThenOperands().get(0));
+        }
+
+        /** Adds the Column Heading and Value columns of a crosstab's columns, and returns its Column Headings. */
+        private List<String> pivot(List<SqlNode> items) {
+            PivotItem first = pivotItem(items.getFirst());
+            SqlNode heading = qualify(first.heading());
+            columns.add((heading instanceof SqlIdentifier id && id.names.size() == 2 ? GridColumn.field(id.names.get(0), id.names.get(1))
+                    : GridColumn.expression(CellSql.text(heading))).crosstab(Crosstab.COLUMN_HEADING));
+            values.add(text(heading));
+            SqlNode total = qualify(first.total());
+            SqlAggFunction aggregate = AGGREGATES.get(first.aggregate());
+            columns.add((total instanceof SqlIdentifier id && id.names.size() == 2 ? GridColumn.field(id.names.get(0), id.names.get(1))
+                    : GridColumn.expression(CellSql.text(total))).total(Total.aggregate(aggregate)).crosstab(Crosstab.VALUE));
+            values.add(text(aggregate.createCall(SqlParserPos.ZERO, total)));
+            return items.stream().map(item -> CellSql.text(pivotItem(item).value())).toList();
         }
 
         // ---------------------------------------------------------------- Unique Records
@@ -480,7 +552,7 @@ public final class SqlToDesign {
                 GridColumn c = columns.get(i);
                 boolean free = !cells.containsKey(i) || !cells.get(i).containsKey(row) || (i == last && joinLast);
                 boolean kind = !totals || (where == c.total() instanceof Total.Where);
-                if (free && kind && values.get(i).equals(value) && !c.allFields()) {
+                if (free && kind && values.get(i).equals(value) && !c.allFields() && !pivoting(c)) {
                     return i;
                 }
             }
@@ -517,7 +589,7 @@ public final class SqlToDesign {
         }
 
         private int groupColumn(SqlNode item) {
-            return indexOf(text(item), c -> !(c.total() instanceof Total.Aggregate));
+            return indexOf(text(item), c -> !(c.total() instanceof Total.Aggregate) && !pivoting(c));
         }
 
         private int addHidden(SqlNode target, Total total) {
@@ -614,7 +686,7 @@ public final class SqlToDesign {
                     throw new NotRepresentable("NULLS FIRST and NULLS LAST can only be shown in SQL view.");
                 }
                 key = qualify(key);
-                int index = indexOf(text(key), c -> true);
+                int index = indexOf(text(key), c -> !pivoting(c));
                 if (index < 0 && key instanceof SqlIdentifier id && id.isSimple()) {
                     index = indexOfName(id.getSimple());
                 }
@@ -633,6 +705,14 @@ public final class SqlToDesign {
                 }
                 columns.set(index, columns.get(index).sort(directions.get(k)));
             }
+        }
+
+        /**
+         * A crosstab's Column Heading or Value column: it makes the crosstab's columns, so a GROUP BY item, a sort or a
+         * criterion on the same expression belongs to a column of its own.
+         */
+        private static boolean pivoting(GridColumn c) {
+            return c.crosstab() == Crosstab.COLUMN_HEADING || c.crosstab() == Crosstab.VALUE;
         }
 
         private int indexOf(String value, java.util.function.Predicate<GridColumn> accept) {

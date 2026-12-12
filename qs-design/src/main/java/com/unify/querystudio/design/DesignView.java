@@ -17,10 +17,20 @@ import java.util.List;
  * @param uniqueRecords the Unique Records property: each row of the one source the shown fields come from,
  *                     once, the other sources only filtering (a correlated {@code EXISTS}, not Access's
  *                     {@code DISTINCTROW}); with one source it changes nothing, as in Access
+ * @param crosstab     a crosstab query: a totals query whose grid columns have Crosstab roles ({@link Crosstab})
+ * @param columnHeadings the Column Headings property: the column heading's values a crosstab shows, in order, each a
+ *                     SQL literal ({@code 'Shipped'}, {@code 3})
  */
 public record DesignView(List<Source> sources, List<JoinLine> joins, List<GridColumn> columns,
                          boolean totals, boolean uniqueValues, Integer topValues, boolean outputAllFields,
-                         java.math.BigDecimal topPercent, boolean uniqueRecords) {
+                         java.math.BigDecimal topPercent, boolean uniqueRecords, boolean crosstab,
+                         List<String> columnHeadings) {
+
+    public DesignView(List<Source> sources, List<JoinLine> joins, List<GridColumn> columns,
+                      boolean totals, boolean uniqueValues, Integer topValues, boolean outputAllFields,
+                      java.math.BigDecimal topPercent, boolean uniqueRecords) {
+        this(sources, joins, columns, totals, uniqueValues, topValues, outputAllFields, topPercent, uniqueRecords, false, List.of());
+    }
 
     public DesignView(List<Source> sources, List<JoinLine> joins, List<GridColumn> columns,
                       boolean totals, boolean uniqueValues, Integer topValues, boolean outputAllFields,
@@ -51,6 +61,10 @@ public record DesignView(List<Source> sources, List<JoinLine> joins, List<GridCo
         if (uniqueValues && uniqueRecords) {
             throw new IllegalArgumentException("Unique Values and Unique Records can't both be Yes.");
         }
+        if (crosstab && !totals) {
+            throw new IllegalArgumentException("A crosstab is a totals query.");
+        }
+        columnHeadings = columnHeadings == null ? List.of() : List.copyOf(columnHeadings);
         sources = List.copyOf(sources);
         joins = List.copyOf(joins);
         columns = List.copyOf(columns);
@@ -60,33 +74,46 @@ public record DesignView(List<Source> sources, List<JoinLine> joins, List<GridCo
         return new DesignView(sources, joins, columns, false, false, null);
     }
 
+    /** Totals; turning it off ends a crosstab, which is a totals query. */
     public DesignView withTotals(boolean totals) {
-        return new DesignView(sources, joins, columns, totals, uniqueValues, topValues, outputAllFields, topPercent, uniqueRecords);
+        return new DesignView(sources, joins, columns, totals, uniqueValues, topValues, outputAllFields, topPercent, uniqueRecords,
+                crosstab && totals, columnHeadings);
+    }
+
+    /** A crosstab query, as Access's Crosstab button makes one: it turns Totals on, and off again leaves a totals query. */
+    public DesignView withCrosstab(boolean crosstab) {
+        return new DesignView(sources, joins, columns, totals || crosstab, uniqueValues, topValues, outputAllFields, topPercent,
+                uniqueRecords, crosstab, columnHeadings);
+    }
+
+    public DesignView withColumnHeadings(List<String> columnHeadings) {
+        return new DesignView(sources, joins, columns, totals, uniqueValues, topValues, outputAllFields, topPercent, uniqueRecords,
+                crosstab, columnHeadings);
     }
 
     /** Unique Values; setting it clears Unique Records, as in Access. */
     public DesignView withUniqueValues(boolean uniqueValues) {
         return new DesignView(sources, joins, columns, totals, uniqueValues, topValues, outputAllFields, topPercent,
-                uniqueRecords && !uniqueValues);
+                uniqueRecords && !uniqueValues, crosstab, columnHeadings);
     }
 
     /** Unique Records; setting it clears Unique Values, as in Access. */
     public DesignView withUniqueRecords(boolean uniqueRecords) {
         return new DesignView(sources, joins, columns, totals, uniqueValues && !uniqueRecords, topValues, outputAllFields,
-                topPercent, uniqueRecords);
+                topPercent, uniqueRecords, crosstab, columnHeadings);
     }
 
     /** Top Values as a number of rows; it replaces a percentage. */
     public DesignView withTopValues(Integer topValues) {
-        return new DesignView(sources, joins, columns, totals, uniqueValues, topValues, outputAllFields, null, uniqueRecords);
+        return new DesignView(sources, joins, columns, totals, uniqueValues, topValues, outputAllFields, null, uniqueRecords, crosstab, columnHeadings);
     }
 
     /** Top Values as a percentage; it replaces a number of rows. */
     public DesignView withTopPercent(java.math.BigDecimal topPercent) {
-        return new DesignView(sources, joins, columns, totals, uniqueValues, null, outputAllFields, topPercent, uniqueRecords);
+        return new DesignView(sources, joins, columns, totals, uniqueValues, null, outputAllFields, topPercent, uniqueRecords, crosstab, columnHeadings);
     }
 
     public DesignView withOutputAllFields(boolean outputAllFields) {
-        return new DesignView(sources, joins, columns, totals, uniqueValues, topValues, outputAllFields, topPercent, uniqueRecords);
+        return new DesignView(sources, joins, columns, totals, uniqueValues, topValues, outputAllFields, topPercent, uniqueRecords, crosstab, columnHeadings);
     }
 }
