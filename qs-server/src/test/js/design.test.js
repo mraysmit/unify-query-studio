@@ -290,6 +290,21 @@ test('a resized card keeps its size in the layout, and placeCards puts it back',
   assert.deepEqual([other.sources[0].w, other.sources[0].h, other.sources[1].w], [300, 200, undefined]);
 });
 
+test('placeCards takes only numbers from a saved layout: a place, size or width that is anything else is left out', () => {
+  const q = query(CUSTOMERS, ORDERS);
+  design.arrange(q);
+  const fields = q.sources[0].fields;
+  q.columns.push({id: 'c1', table: 'Customers', field: 'name'});
+  design.placeCards(q, {
+    sources: {
+      Customers: {x: '0"><img src=x onerror=alert(1)>', y: 12, w: 'wide', h: 200, alias: 'Hacked', fields: []},
+      Orders: {x: '15', y: Infinity}},
+    columns: ['1px"><script>'], parameters: {}});
+  assert.deepEqual([q.sources[0].alias, q.sources[0].fields, q.sources[0].x, q.sources[0].y, q.sources[0].w, q.sources[0].h], ['Customers', fields, 40, 12, undefined, undefined]);
+  assert.deepEqual([q.sources[1].x, q.sources[1].y], [15, 30]);
+  assert.equal(q.columns[0].width, undefined);
+});
+
 test('Size to Fit gives a resized card back the size that shows all its fields, as Access does', () => {
   const q = query(CUSTOMERS);
   design.arrange(q);
