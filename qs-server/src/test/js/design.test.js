@@ -361,6 +361,23 @@ test('Shift-click selects the range from the anchor, which stays, as in Access',
     {source: 'Orders', fields: ['total'], anchor: 'total'});
 });
 
+test('declared parameter types go with the design and are saved in the layout', () => {
+  const q = query(ORDERS);
+  design.arrange(q);
+  assert.deepEqual(q.parameterTypes, {});
+  assert.equal(design.layout(q).parameters, undefined);
+  design.declareParameter(q, 'MinTotal', 'DECIMAL');
+  design.declareParameter(q, 'From', 'DATE');
+  design.declareParameter(q, 'From', ''); // as used again
+  assert.deepEqual(design.designJson(q).parameterTypes, {MinTotal: 'DECIMAL'});
+  assert.deepEqual(design.layout(q).parameters, {MinTotal: 'DECIMAL'});
+  const other = query(ORDERS);
+  design.placeCards(other, design.layout(q));
+  assert.deepEqual(other.parameterTypes, {MinTotal: 'DECIMAL'});
+  design.placeCards(other, {sources: {}});
+  assert.deepEqual(other.parameterTypes, {MinTotal: 'DECIMAL'}); // a layout without types changes nothing
+});
+
 // ---- Renaming a source
 
 test('renameSource applies the server\'s renamed design, keeping the columns, their ids and the card', () => {
@@ -500,7 +517,7 @@ test('designJson sends the design without card positions, with Total only in a t
   assert.deepEqual(design.designJson(q), {
     sources: [{alias: 'Orders', table: ['Orders']}], joins: [],
     columns: [{id: c.id, table: 'Orders', field: 'total', expression: null, alias: null, total: null, sort: null, show: true}],
-    criteria: [{[c.id]: '>= 100'}, {}], totals: false, uniqueValues: false, topValues: null, outputAllFields: false});
+    criteria: [{[c.id]: '>= 100'}, {}], totals: false, uniqueValues: false, topValues: null, outputAllFields: false, parameterTypes: {}});
   design.toggleTotals(q);
   c.total = 'SUM';
   assert.equal(design.designJson(q).columns[0].total, 'SUM');

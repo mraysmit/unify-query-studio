@@ -14,7 +14,7 @@ function columnId() { return 'k' + (nextId++); }
 
 export function blank() {
   return {id: null, version: null, name: 'Untitled query', description: '', sources: [], joins: [], columns: [], criteria: [{}, {}],
-    totals: false, uniqueValues: false, topValues: null, outputAllFields: false, sqlOnly: null, drift: []};
+    totals: false, uniqueValues: false, topValues: null, outputAllFields: false, sqlOnly: null, drift: [], parameterTypes: {}};
 }
 
 // ---- Names
@@ -179,12 +179,18 @@ export function layout(q) {
   const saved = {sources: Object.fromEntries(q.sources.map(s => [s.alias, s.w ? {x: s.x, y: s.y, w: s.w, h: s.h} : {x: s.x, y: s.y}]))};
   const columns = q.columns.filter(c => !isEmpty(c));
   if (columns.some(c => c.width)) saved.columns = columns.map(c => c.width ?? null);
+  if (Object.keys(q.parameterTypes).length) saved.parameters = {...q.parameterTypes};
   return saved;
 }
 /** Puts cards back where a saved layout has them, at their saved size, and the grid's columns at their widths. */
 export function placeCards(q, saved) {
   for (const s of q.sources) { const p = saved?.sources?.[s.alias]; if (p) Object.assign(s, p); }
   q.columns.forEach((c, i) => { const w = saved?.columns?.[i]; if (w) c.width = w; });
+  if (saved?.parameters) q.parameterTypes = {...saved.parameters};
+}
+/** The Parameters dialog declared a type for a parameter, as Access's Query Parameters does; '' is as used. */
+export function declareParameter(q, name, type) {
+  if (type) q.parameterTypes[name] = type; else delete q.parameterTypes[name];
 }
 /** Resizes a card, as Access's field lists are resized: never smaller than a header and a field, nor off the canvas. */
 export function resizeCard(q, alias, w, h) {
@@ -287,7 +293,8 @@ export function designJson(q) {
     columns: q.columns.filter(c => !isEmpty(c)).map(c => ({id: c.id, table: c.table ?? null, field: c.field ?? null, expression: c.expression ?? null,
       alias: c.alias || null, total: q.totals ? (c.total || 'GROUP_BY') : null, sort: c.sort || null, show: c.show})),
     criteria: q.criteria.map(row => Object.fromEntries(Object.entries(row).filter(([id]) => !isEmpty(q.columns.find(c => c.id === id) ?? {})))),
-    totals: q.totals, uniqueValues: q.uniqueValues, topValues: q.topValues, outputAllFields: q.outputAllFields
+    totals: q.totals, uniqueValues: q.uniqueValues, topValues: q.topValues, outputAllFields: q.outputAllFields,
+    parameterTypes: q.parameterTypes
   };
 }
 /**

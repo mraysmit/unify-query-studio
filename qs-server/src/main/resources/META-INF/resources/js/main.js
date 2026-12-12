@@ -452,7 +452,7 @@ function askParameter(p, problem = null) {
 async function execute(sql, values) {
   const runId = uuid();
   running = runId; $('runLabel').textContent = 'Cancel'; $('queryStatus').innerHTML = ico('info') + ' Running…';
-  const r = await server.run(conn.id, {runId, sql, maxRows: 100, parameterValues: values});
+  const r = await server.run(conn.id, {runId, sql, maxRows: 100, parameterValues: values, parameterTypes: q.parameterTypes});
   running = null; $('runLabel').textContent = 'Run query';
   if (!r.ok) { showRunError(messageOf(r)); return messageOf(r); }
   result = r.data;
@@ -596,7 +596,7 @@ function showOptions() {
 
 // ---- Dialogs ----
 function dialog(title, body, foot) {
-  $('dialogTitle').textContent = title; $('dialogBody').innerHTML = body; $('dialogBody').onclick = null;
+  $('dialogTitle').textContent = title; $('dialogBody').innerHTML = body; $('dialogBody').onclick = null; $('dialogBody').onchange = null;
   $('dialogFoot').innerHTML = foot || '<button class="btn primary" data-close>OK</button>';
   if (!$('dialog').open) $('dialog').showModal();
 }
@@ -615,11 +615,16 @@ async function addPicked() {
   $('addTables').close();
   for (const p of picks) await addSource(pickSource(p));
 }
+const PARAMETER_TYPES = [['', 'As used'], ['VARCHAR', 'Text'], ['INTEGER', 'Whole number'], ['BIGINT', 'Big whole number'],
+  ['DECIMAL', 'Decimal number'], ['DOUBLE', 'Floating-point number'], ['DATE', 'Date'], ['TIME', 'Time'], ['TIMESTAMP', 'Date and time'], ['BOOLEAN', 'Yes/No']];
+/** As Access's Query Parameters dialog: each parameter with its type, which can be declared; as used, the criteria give it. */
 function showParameters() {
   const params = compiled?.parameters || [];
+  const choice = p => `<select data-param-type="${esc(p.name)}" aria-label="Declared type of ${esc(p.name)}">${PARAMETER_TYPES.map(([v, l]) => `<option value="${v}" ${(q.parameterTypes[p.name] ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   dialog('Query Parameters', params.length
-    ? `<p>Values are asked for when the query runs. Each type is the one the criteria give the parameter.</p><table class="result-table"><thead><tr><th>Parameter</th><th>Data type</th></tr></thead><tbody>${params.map(p => `<tr><td>:${esc(p.name)}</td><td>${esc(p.type)}</td></tr>`).join('')}</tbody></table>`
+    ? `<p>Values are asked for when the query runs. As used, a parameter has the type the criteria give it; declare one to have Run refuse a value of another type.</p><table class="result-table"><thead><tr><th>Parameter</th><th>Type now</th><th>Declared</th></tr></thead><tbody>${params.map(p => `<tr><td>:${esc(p.name)}</td><td>${esc(p.type)}</td><td>${choice(p)}</td></tr>`).join('')}</tbody></table>`
     : '<p>This query has no parameters. Write one as <b>:name</b> in a criteria cell, for example <b>&gt;= :MinTotal</b>.</p>');
+  $('dialogBody').onchange = e => { Design.declareParameter(q, e.target.dataset.paramType, e.target.value); changed(false); };
 }
 function toggleSheet(show = $('propertySheet').hidden) { $('propertySheet').hidden = !show; if (show) $('propDescription').focus(); }
 function help() {

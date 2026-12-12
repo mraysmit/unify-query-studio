@@ -973,33 +973,30 @@ class GridTest extends BrowserTest {
         emptyDesign();
         addTable("Orders");
         addField("Orders", "order_id");
-        addField("Orders", "total");
-        cell(1, "c0").locator("input").fill(">= :MinTotal");
-        assertThat(sql()).containsText(":MinTotal");
+        Locator blank = page.locator(".grid-column.blank input");
+        blank.fill("Note: :Note");
+        blank.press("Enter");
+        assertThat(sql()).containsText(":Note");
         page.locator("#parametersButton").click();
-        Locator type = page.locator("#dialog [data-param-type='MinTotal']");
-        assertThat(type).hasValue(""); // as used: the criteria make it a whole number
-        assertThat(page.locator("#dialog")).containsText(onEach("BIGINT", "INTEGER"));
-        type.selectOption("DATE");
-        assertThat(sql()).containsText("CAST(:MinTotal AS DATE)");
+        Locator type = page.locator("#dialog [data-param-type='Note']");
+        assertThat(type).hasValue(""); // as used: alone in the Field cell, it is text
+        assertThat(page.locator("#dialog")).containsText("VARCHAR");
+        type.selectOption("INTEGER");
+        assertThat(sql()).containsText("CAST(:Note AS INTEGER)");
         page.keyboard().press("Escape");
         page.locator("#runQuery").click();
-        page.locator("#dialog [data-param]").fill("300");
+        page.locator("#dialog [data-param]").fill("abc");
         page.locator("#confirmParameter").click();
-        assertThat(page.locator("#dialog")).containsText("The value for :MinTotal must be a date such as 2026-11-01.");
-        page.keyboard().press("Escape");
-        page.locator("#parametersButton").click();
-        type.selectOption("DECIMAL");
-        assertThat(sql()).containsText("CAST(:MinTotal AS DECIMAL");
+        assertThat(page.locator("#dialog")).containsText("The value for :Note must be a number.");
         page.keyboard().press("Escape");
         String name = unique("Typed");
         SavingTest.saveAs(page, name);
         reload();
         page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).click();
-        assertThat(sql()).containsText("CAST(:MinTotal AS DECIMAL");
+        assertThat(sql()).containsText("CAST(:Note AS INTEGER)");
         page.locator("#parametersButton").click();
-        assertThat(type).hasValue("DECIMAL");
-        type.selectOption(""); // as used again
-        assertThat(sql()).not().containsText("CAST(:MinTotal");
+        assertThat(type).hasValue("INTEGER");
+        type.selectOption(""); // as used again: text
+        assertThat(sql()).containsText(onEach("CAST(:Note AS TEXT)", "CAST(:Note AS VARCHAR)"));
     }
 }
