@@ -378,6 +378,37 @@ test('declared parameter types go with the design and are saved in the layout', 
   assert.deepEqual(other.parameterTypes, {MinTotal: 'DECIMAL'}); // a layout without types changes nothing
 });
 
+// ---- A column's properties (G31)
+
+test('a column\'s properties are set one at a time, an empty one removed, and saved in the layout by position', () => {
+  const q = query(ORDERS);
+  design.arrange(q);
+  const [status, total] = design.addColumns(q, 'Orders', ['status', 'total']);
+  assert.equal(design.layout(q).columnProps, undefined);
+  design.setColumnProp(total, 'caption', 'Amount');
+  design.setColumnProp(total, 'format', 'Currency');
+  design.setColumnProp(total, 'decimals', 0);
+  design.setColumnProp(total, 'format', '');
+  assert.deepEqual(total.props, {caption: 'Amount', decimals: 0});
+  design.insertColumn(q, status.id); // empty columns are not saved
+  assert.deepEqual(design.layout(q).columnProps, [null, {caption: 'Amount', decimals: 0}]);
+  const other = query(ORDERS);
+  design.addColumns(other, 'Orders', ['status', 'total']);
+  design.placeCards(other, design.layout(q));
+  assert.deepEqual(other.columns.map(c => c.props), [undefined, {caption: 'Amount', decimals: 0}]);
+});
+
+test('the result\'s columns take the properties of the grid\'s shown columns, after Output All Fields\' own', () => {
+  const q = query(ORDERS);
+  const [status, hidden, total] = design.addColumns(q, 'Orders', ['status', 'order_id', 'total']);
+  hidden.show = false;
+  design.insertColumn(q, null);
+  design.setColumnProp(total, 'caption', 'Amount');
+  assert.deepEqual(design.resultProps(q, 2), [{}, {caption: 'Amount'}]);
+  assert.deepEqual(design.resultProps(q, 4), [{}, {}, {}, {caption: 'Amount'}]); // two fields of Output All Fields first
+  status.props = undefined;
+});
+
 // ---- Expression Builder
 
 const FUNCTIONS = [{name: 'Text', functions: [{name: 'UPPER', template: 'UPPER(«text»)'}]},

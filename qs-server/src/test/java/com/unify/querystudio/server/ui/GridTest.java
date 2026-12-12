@@ -1102,4 +1102,60 @@ class GridTest extends BrowserTest {
         page.keyboard().press("Escape");
         assertThat(page.locator(".grid-column.blank input")).isFocused();
     }
+    @Test
+    void g31_aSelectedColumnsPropertiesShowInTheResults_areSaved_andLeaveTheSqlAsItIs() {
+        emptyDesign();
+        addTable("Orders");
+        addField("Orders", "status");
+        addField("Orders", "total");
+        addField("Orders", "order_date");
+        page.keyboard().press("F4");
+        Locator props = page.locator("#columnProps");
+        assertThat(props).isHidden();
+        column(1).locator(".column-name").click();
+        assertThat(props).isVisible();
+        assertThat(page.locator("#propFormat option")).hasText(new String[] {"None", "General Number", "Currency", "Fixed", "Standard", "Percent", "Scientific"});
+        String before = sql().textContent();
+        page.locator("#propCaption").fill("Amount");
+        page.locator("#propCaption").press("Tab");
+        page.locator("#propColumnDescription").fill("What they paid");
+        page.locator("#propColumnDescription").press("Tab");
+        page.locator("#propFormat").selectOption("Standard");
+        page.locator("#propDecimals").selectOption("0");
+        assertThat(sql()).hasText(before); // the SQL does not change
+        column(2).locator(".column-name").click();
+        page.locator("#propFormat").selectOption("Medium Date");
+        column(0).locator(".column-name").click();
+        assertThat(page.locator("#propFormat")).isDisabled(); // text has no format
+        page.locator("#closeSheet").click();
+        page.locator("#runQuery").click();
+        Locator amount = page.locator("#resultsView thead th[data-name='total']");
+        assertThat(amount).hasText("Amount");
+        assertThat(amount).hasAttribute("title", "What they paid");
+        assertThat(page.locator("#resultsView tbody")).containsText("03-Oct-26");
+        assertThat(page.locator("#resultsView tbody td.num", new Page.LocatorOptions().setHasText(Pattern.compile("^248$")))).hasCount(1);
+        // A change shows at once in the results; saved and opened again, the properties are kept.
+        page.keyboard().press("F4");
+        column(1).locator(".column-name").click();
+        page.locator("#propCaption").fill("Paid");
+        page.locator("#propCaption").press("Tab");
+        assertThat(amount).hasText("Paid");
+        page.locator("#closeSheet").click();
+        String name = unique("Formatted");
+        SavingTest.saveAs(page, name);
+        reload();
+        page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).click();
+        page.locator("#runQuery").click();
+        assertThat(amount).hasText("Paid");
+        page.keyboard().press("F4");
+        column(1).locator(".column-name").click();
+        assertThat(page.locator("#propDecimals")).hasValue("0");
+        // An expression may take any format.
+        Locator blank = page.locator(".grid-column.blank input");
+        blank.fill("Twice: \"Orders\".\"total\" * 2");
+        blank.press("Enter");
+        column(3).locator(".column-name").click();
+        assertThat(page.locator("#propFormat option", new Page.LocatorOptions().setHasText("Yes/No"))).hasCount(1);
+        assertThat(page.locator("#propFormat option", new Page.LocatorOptions().setHasText("Currency"))).hasCount(1);
+    }
 }

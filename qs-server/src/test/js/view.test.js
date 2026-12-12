@@ -175,10 +175,19 @@ test('an expression column has no table, and an empty column can choose one', ()
 
 test('results have a row number, the columns by name, numbers right-aligned and NULL in grey', () => {
   const html = view.resultsHtml({columns: [{name: 'name', type: 'VARCHAR'}, {name: 'total', type: 'DECIMAL'}], rows: [['A <b>', 10], [null, null]]});
-  assert.match(html, /<th class="row-index" scope="col">#<\/th><th class="" scope="col" data-name="name">name<span class="col-resize"/);
-  assert.match(html, /<th class="num" scope="col" data-name="total">/);
+  assert.match(html, /<th class="row-index" scope="col">#<\/th><th class="" scope="col" data-name="name" title="">name<span class="col-resize"/);
+  assert.match(html, /<th class="num" scope="col" data-name="total" title="">/);
   assert.match(html, /<td class="row-index">1<\/td><td class="">A &lt;b&gt;<\/td><td class="num">10<\/td>/);
   assert.equal(count(html, '<span class="null-value">NULL</span>'), 2);
+});
+
+test('a column\'s Caption heads it, its Description is shown on pointing, and its Format and Decimal Places show its values', () => {
+  const result = {columns: [{name: 'status', type: 'VARCHAR'}, {name: 'total', type: 'DECIMAL'}], rows: [['Completed', 248.5], ['Shipped', null]]};
+  const html = view.resultsHtml(result, [{}, {caption: 'Amount', description: 'What they paid', format: 'Standard', decimals: 0}], 'en-US');
+  assert.match(html, /<th class="num" scope="col" data-name="total" title="What they paid">Amount<span class="col-resize"/);
+  assert.match(html, /<th class="" scope="col" data-name="status" title="">status<span class="col-resize"/);
+  assert.match(html, /<td class="num">249<\/td>/);
+  assert.match(html, /<span class="null-value">NULL<\/span>/);
 });
 
 test('results with no rows say so', () => {
