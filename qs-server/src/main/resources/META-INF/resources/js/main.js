@@ -686,7 +686,6 @@ $('canvasViewport').addEventListener('drop', e => {
 });
 // A column is moved by dragging its header onto another column; it takes that column's place, as in Access.
 $('designGrid').addEventListener('dragstart', e => {
-  if (gridColumnDrag) { e.preventDefault(); return; } // the header's edge is being dragged: a resize, not a move
   const head = e.target.closest('.grid-cell.head[draggable]'); if (!head) return;
   e.dataTransfer.setData('application/x-qs-column', head.closest('[data-column]').dataset.column);
   e.dataTransfer.effectAllowed = 'move';
