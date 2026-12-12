@@ -188,6 +188,7 @@ class KeyboardTest extends BrowserTest {
         assertThat(name).isFocused();
         page.keyboard().press("ArrowUp"); // nowhere to go
         assertThat(name).isFocused();
+        org.assertj.core.api.Assertions.assertThat(selectedWhole(name)).isTrue(); // and the text stays selected
         page.keyboard().press("F2");
         org.assertj.core.api.Assertions.assertThat((Boolean) name.evaluate("el => el.selectionStart === el.value.length && el.selectionEnd === el.value.length")).isTrue();
         page.keyboard().press("ArrowRight");
