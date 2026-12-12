@@ -63,7 +63,7 @@ The canvas shows each source as a card with its field list, and each join as a l
 - The canvas scrolls when cards extend beyond it. Card positions are saved with the query but never change its meaning.
 - A card is resized by dragging its right edge, bottom edge or lower-right corner, as Access's field lists are, or with Shift and the arrow keys on its focused header (10 px a step). A long field list then shows more fields; one too short for its fields scrolls, and join lines follow it. Sizes are saved with the layout.
 - Clicking a card's header selects the card; Delete then removes the source, as the × does and as Delete does in Access. Selecting a join line or a grid column lets go of it.
-- **Renaming a source.** A source's *Alias* property renames it in the query, as Access's field list property sheet does: `Customers_1` can become `Buyers`. The SQL says `Customers AS Buyers`, and the card, the grid's Table row and every criteria cell that names it follow. An alias already used by another source, or not a valid name, is refused. *Planned.*
+- **Renaming a source.** A source's *Alias* property renames it in the query, as Access's field list property sheet does: `Customers_1` can become `Buyers`. The SQL says `Customers AS Buyers`, and the card (in its place), its joins, the grid's Table row and every criteria cell and expression that names it follow; the server rewrites a cell where its parse names the source, and leaves the rest as typed. An alias already used by another source, or not a name (empty, with a dot or a double quote, or spaces at either end), is refused with the reason, and the alias stays.
 
 **Adding fields to the grid**
 
@@ -171,7 +171,7 @@ Query-wide settings live in the toolbar for the common ones and in a property sh
 | Top Values | Toolbar box (*Return*: 5, 25, 100, All, or typed) and property sheet | Returns the first *n* rows in sort order (`FETCH NEXT n ROWS ONLY`). *Planned:* *n*% as well, returning that share of the rows in sort order, as Access's Return box does; as in Access, a decimal between 0 and 1 also means a share (0.2 is 20%). The share is rounded up, as Microsoft's SQL Server does, because Access documents no rule: 12% of 20 rows is 3 rows. The SQL is decided in the technical design |
 | Output All Fields | Property sheet | Outputs every field of every source, so the grid needs only sort and criteria columns |
 | Description | Property sheet | Free text shown with the saved query |
-| Alias of a source | Property sheet, while a card is selected (*Planned*) | Renames the source in the query, as a field list's Alias property does in Access; see *Renaming a source* |
+| Alias of a source | Property sheet, while a card is selected | Renames the source in the query, as a field list's Alias property does in Access; see *Renaming a source* |
 | A column's properties | Property sheet, while a grid column is selected (*Planned*) | As Access's field properties in a query: Description (shown when pointing at the results column's heading, where Access uses the status bar), Format, Decimal Places and Caption (the results column's heading; the field's name and the SQL do not change). They are saved with the query and do not change its SQL. Access's Input Mask, Smart Tags and Lookup properties are left out: they act on editing, and the preview is read-only |
 
 **Parameters**
@@ -375,6 +375,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V21. *Help*, and the link on the empty canvas, show the quick guide.
 - V22. Right-clicking a join line, or Shift+F10 or the Menu key on a focused line, opens a menu with *Join Properties…* and *Delete*; the arrow keys move round it, Enter chooses, and Esc closes it and gives the focus back.
 - V23. Right-clicking a card's header offers *Properties* and *Remove table*; a field *Add to grid* and *Properties* (`*` only *Add to grid*); the empty canvas *Add table…*, *Parameters…*, *Properties* and *SQL*, also from Shift+F10 on the canvas. A click elsewhere closes a menu.
+- V24. A selected card's Alias property renames the source: the card, its joins, the Table row and the criteria that name it follow, and the name survives saving and opening; a name in use or not a name is refused, and the alias stays. Without a selected card, the sheet shows no alias.
 - V25. A card is resized by its right edge, bottom edge and corner, or with Shift+arrow keys on its header, and keeps its size when the query is saved and opened again; a click or the right button on a handle changes nothing.
 - V26. Clicking a card's header selects the card, and Delete removes the source with its columns and joins; selecting a column lets go of the card.
 - V27. Ctrl-click adds a field to the selection or takes it out, Shift-click selects a range of fields and joins nothing, and dragging the selection adds all its fields in card order. Dragging it onto another source's field joins only the field dragged. (V12, the prototype's Shift-click join, was removed for it on 2026-12-12.)
@@ -472,7 +473,6 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 
 **Planned** (added 2026-12-12; no tests yet). These items come from comparing this specification with the Access query designer, and are phase 6 of the technical design's delivery plan, which sets their order. Each gets its browser test first, in the class named, and then moves into that class's list above.
 
-- V24. A selected card's Alias property renames the source. The SQL, the card and the Table row follow, and a duplicate or invalid alias is refused (`CanvasTest`).
 - G27. *Builder* and Ctrl+F2 open Expression Builder with its three lists. Choosing an element fills the categories, choosing a category fills the values, double-clicking a field, function, constant or operator inserts it at the cursor, and OK puts the expression into the cell and updates the SQL. The operator buttons insert their operator; a function comes with its argument placeholders, and a field comes qualified by its source (`GridTest`).
 - G30. Top Values takes a percentage (5%, 25%, typed, or a decimal between 0 and 1) and returns that share of the rows in sort order (`GridTest`).
 - G31. A selected column's Description, Format, Decimal Places and Caption are set on the property sheet and saved with the query. The results preview shows the caption as the heading, the formatted values, and the description on pointing; the SQL does not change (`GridTest`).
