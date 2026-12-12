@@ -575,4 +575,117 @@ class GridTest extends BrowserTest {
         assertThat(page.locator("#queryStatus")).not().containsText("Query changed");
         assertThat(criteria).isFocused();
     }
+    Locator fieldInput(int column) {
+        return cell(column, "field").locator("input");
+    }
+
+    @Test
+    void g25_aFieldDroppedOnAColumnIsInsertedBeforeIt_andOnTheEmptyColumnAtTheEnd() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        addField("Customers", "city");
+        field("Customers", "email").dragTo(column(1));
+        assertThat(fieldInput(0)).hasValue("name");
+        assertThat(fieldInput(1)).hasValue("email");
+        assertThat(fieldInput(2)).hasValue("city");
+        field("Customers", "country").dragTo(page.locator(".grid-column.blank"));
+        assertThat(fieldInput(3)).hasValue("country");
+        // A selection dropped on a column goes before it, in the card's order.
+        field("Customers", "customer_id").click();
+        field("Customers", "country").click(new Locator.ClickOptions().setModifiers(java.util.List.of(com.microsoft.playwright.options.KeyboardModifier.CONTROL)));
+        field("Customers", "country").dragTo(column(0));
+        assertThat(fieldInput(0)).hasValue("customer_id");
+        assertThat(fieldInput(1)).hasValue("country");
+        assertThat(fieldInput(2)).hasValue("name");
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(6);
+    }
+
+    @Test
+    void g24_insertColumnAddsAnEmptyColumnBeforeTheSelectedOne_andDeleteColumnRemovesTheSelectedColumn() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        addField("Customers", "city");
+        assertThat(page.locator("#deleteColumn")).isDisabled();
+        page.locator("#insertColumn").click(); // nothing selected: at the end
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(3);
+        assertThat(fieldInput(2)).hasValue("");
+        assertThat(page.locator("#fieldCount")).hasText("2 fields");
+        column(1).locator(".column-name").click();
+        assertThat(page.locator("#deleteColumn")).isEnabled();
+        page.locator("#insertColumn").click();
+        assertThat(fieldInput(1)).hasValue("");
+        assertThat(fieldInput(2)).hasValue("city");
+        // An empty column is left out of the SQL; typing a field fills it.
+        assertThat(sql()).containsText(Pattern.compile("SELECT \"name\", \"city\""));
+        fieldInput(1).fill("email");
+        fieldInput(1).press("Tab");
+        assertThat(sql()).containsText(Pattern.compile("SELECT \"name\", \"email\", \"city\""));
+        assertThat(page.locator("#fieldCount")).hasText("3 fields");
+        column(2).locator(".column-name").click();
+        page.locator("#deleteColumn").click();
+        assertThat(fieldInput(2)).hasValue("");
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(3);
+        assertThat(page.locator("#deleteColumn")).isDisabled();
+        assertThat(sql()).containsText(Pattern.compile("SELECT \"name\", \"email\"\n"));
+    }
+
+    @Test
+    void g24_aGridOfEmptyColumnsOnlyHasNoSqlYet() {
+        emptyDesign();
+        addTable("Customers");
+        page.locator("#insertColumn").click();
+        assertThat(page.locator("#fieldCount")).hasText("0 fields");
+        assertThat(sql()).containsText("Add fields to the grid");
+    }
+
+    @Test
+    void g29_sortsTakePriorityFromLeftToRight_soMovingASortedColumnChangesTheOrderBy() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "country");
+        addField("Customers", "name");
+        cell(0, "sort").locator("select").selectOption("DESC");
+        cell(1, "sort").locator("select").selectOption("ASC");
+        assertThat(sql()).containsText("ORDER BY \"country\" DESC, \"name\"");
+        column(1).locator("[data-move='-1']").click();
+        assertThat(sql()).containsText("ORDER BY \"name\", \"country\" DESC");
+    }
+
+    @Test
+    void g28_aGridColumnIsResizedAtItsHeadersEdge_fitsItsContentsOnADoubleClick_andKeepsItsWidth() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        addField("Customers", "city");
+        Locator edge = column(0).locator(".col-resize");
+        assertThat(edge).hasAttribute("aria-label", "Resize the column name");
+        double before = column(0).boundingBox().width;
+        var b = edge.boundingBox();
+        page.mouse().move(b.x + b.width / 2, b.y + b.height / 2);
+        page.mouse().down();
+        page.mouse().move(b.x + b.width / 2 + 60, b.y + b.height / 2, new com.microsoft.playwright.Mouse.MoveOptions().setSteps(4));
+        page.mouse().up();
+        org.assertj.core.api.Assertions.assertThat(column(0).boundingBox().width).isCloseTo(before + 60, org.assertj.core.api.Assertions.within(2.0));
+        edge.focus();
+        page.keyboard().press("ArrowLeft");
+        page.keyboard().press("ArrowLeft");
+        org.assertj.core.api.Assertions.assertThat(column(0).boundingBox().width).isCloseTo(before + 40, org.assertj.core.api.Assertions.within(2.0));
+        // Double-clicking the edge fits the column to its text.
+        fieldInput(1).fill("Place: UPPER(city) || ', ' || UPPER(country) || ' (customer address)'");
+        fieldInput(1).press("Tab");
+        Locator wide = cell(1, "field").locator("input");
+        org.assertj.core.api.Assertions.assertThat((Boolean) wide.evaluate("el => el.scrollWidth > el.clientWidth")).isTrue();
+        column(1).locator(".col-resize").dblclick();
+        org.assertj.core.api.Assertions.assertThat((Boolean) wide.evaluate("el => el.scrollWidth > el.clientWidth")).isFalse();
+        double fitted = column(1).boundingBox().width;
+        String name = unique("Widths");
+        SavingTest.saveAs(page, name);
+        reload();
+        page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).click();
+        assertThat(fieldInput(1)).hasValue(Pattern.compile("UPPER"));
+        org.assertj.core.api.Assertions.assertThat(column(0).boundingBox().width).isCloseTo(before + 40, org.assertj.core.api.Assertions.within(2.0));
+        org.assertj.core.api.Assertions.assertThat(column(1).boundingBox().width).isCloseTo(fitted, org.assertj.core.api.Assertions.within(2.0));
+    }
 }
