@@ -775,6 +775,48 @@ class GridTest extends BrowserTest {
     }
 
     @Test
+    void g35_aCrosstabShowsAColumnPerHeadingReadFromTheData_columnHeadingsFixesThem_andCrosstabAgainEndsIt() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        addField("Customers", "country");
+        addField("Orders", "status");
+        addField("Orders", "total");
+        page.locator("#toggleCrosstab").click();
+        assertThat(page.locator("#toggleCrosstab")).hasAttribute("aria-pressed", "true");
+        assertThat(page.locator("#toggleTotals")).hasAttribute("aria-pressed", "true");
+        assertThat(page.locator(".grid-label", new Page.LocatorOptions().setHasText("Crosstab"))).hasCount(1);
+        assertThat(cell(0, "show")).hasCount(0); // a crosstab has no Show row
+        assertThat(page.locator("#sqlNotice")).containsText("A crosstab needs at least one Row Heading, one Column Heading and one Value.");
+        cell(0, "crosstab").locator("select").selectOption("ROW_HEADING");
+        cell(1, "crosstab").locator("select").selectOption("COLUMN_HEADING");
+        cell(2, "total").locator("select").selectOption("SUM");
+        cell(2, "crosstab").locator("select").selectOption("VALUE");
+        // Complete, it reads its Column Headings from the data.
+        page.locator("#propertiesButton").click();
+        Locator headings = page.locator("#propColumnHeadings");
+        assertThat(headings).hasValue("'Cancelled', 'Completed', 'Processing', 'Shipped'");
+        assertThat(sql()).containsText("AS \"Shipped\"");
+        // Column Headings fixes which columns there are, and their order.
+        enter(headings, "'Shipped', 'Completed'");
+        page.locator("#closeSheet").click();
+        page.locator("#runQuery").click();
+        assertThat(page.locator("#resultsView thead th")).hasText(new String[]{"#", "country", "Shipped", "Completed"});
+        // Read headings again fills them from the data once more.
+        page.locator("#propertiesButton").click();
+        page.locator("#readHeadings").click();
+        assertThat(headings).hasValue("'Cancelled', 'Completed', 'Processing', 'Shipped'");
+        page.locator("#closeSheet").click();
+        // Crosstab again: a totals query, with the Show row back.
+        page.locator("#toggleCrosstab").click();
+        assertThat(page.locator("#toggleCrosstab")).hasAttribute("aria-pressed", "false");
+        assertThat(cell(0, "show")).hasCount(1);
+        assertThat(cell(0, "crosstab")).hasCount(0);
+        assertThat(sql()).not().containsText("CASE");
+        assertThat(sql()).containsText("GROUP BY");
+    }
+
+    @Test
     void g36_uniqueRecordsReturnsEachRowOfTheShownSourceOnce_andItAndUniqueValuesClearEachOther() {
         emptyDesign();
         addTable("Customers");

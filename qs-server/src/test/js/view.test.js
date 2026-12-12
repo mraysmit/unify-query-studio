@@ -151,6 +151,23 @@ test('the Total row appears only in a totals query, with number totals only for 
   assert.equal(count(html, '<option value="SUM"'), 1);
 });
 
+test('a crosstab has the Crosstab row below Total and no Show row, as in Access', () => {
+  const q = query(ORDERS);
+  const [status] = design.addColumns(q, 'Orders', ['status', 'total']);
+  design.toggleCrosstab(q);
+  status.crosstab = 'COLUMN_HEADING';
+  const {html} = view.gridHtml(q, null);
+  assert.equal(count(html, 'data-row="crosstab"'), 2);
+  assert.equal(count(html, 'data-row="show"'), 0);
+  assert.ok(html.indexOf('data-row="total"') < html.indexOf('data-row="crosstab"'));
+  assert.ok(html.indexOf('data-row="crosstab"') < html.indexOf('data-row="sort"'));
+  assert.match(html, /<option value="" >\(not shown\)<\/option><option value="ROW_HEADING" >Row Heading<\/option><option value="COLUMN_HEADING" selected>Column Heading<\/option><option value="VALUE" >Value<\/option>/);
+  // The empty column has a cell for each row the others have.
+  assert.equal(count(html.slice(html.indexOf('grid-column blank')), 'grid-cell'), design.rowLabels(q).length - 1);
+  design.toggleCrosstab(q);
+  assert.equal(count(view.gridHtml(q, null).html, 'data-row="crosstab"'), 0);
+});
+
 test('a Table.* column has no alias, sort, total or criteria', () => {
   const q = query(ORDERS);
   design.addColumns(q, 'Orders', ['*']);

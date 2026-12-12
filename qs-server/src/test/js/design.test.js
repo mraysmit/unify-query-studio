@@ -390,6 +390,69 @@ test('Top Values reads a number of rows, a percentage, or a decimal between 0 an
   for (const bad of ['lots', '-3', '150%', '0%', '1.5']) assert.equal(design.readTopValues(bad), null, bad);
 });
 
+test('Crosstab makes a totals query with the Crosstab row, and again a totals query without it; Totals off ends it', () => {
+  const q = query(ORDERS);
+  const [id, total] = design.addColumns(q, 'Orders', ['order_id', 'total']);
+  design.toggleCrosstab(q);
+  assert.deepEqual([q.crosstab, q.totals, id.total, id.crosstab], [true, true, 'GROUP_BY', '']);
+  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Alias', 'Total', 'Crosstab', 'Sort', 'Criteria', 'or']);
+  total.total = 'SUM';
+  design.toggleCrosstab(q);
+  assert.deepEqual([q.crosstab, q.totals, total.total], [false, true, 'SUM']);
+  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Alias', 'Total', 'Sort', 'Show', 'Criteria', 'or']);
+  design.toggleCrosstab(q);
+  design.toggleTotals(q);
+  assert.deepEqual([q.crosstab, q.totals], [false, false]);
+});
+
+test('Where takes a column out of a crosstab, as it clears Show', () => {
+  const q = query(ORDERS);
+  const [c] = design.addColumns(q, 'Orders', ['total']);
+  design.toggleCrosstab(q);
+  c.crosstab = 'ROW_HEADING';
+  design.setTotal(c, 'WHERE');
+  assert.deepEqual([c.show, c.crosstab], [false, '']);
+});
+
+test('a crosstab is complete with a Row Heading or more, one Column Heading and one Value', () => {
+  const q = query(ORDERS);
+  const [a, b, c] = design.addColumns(q, 'Orders', ['order_id', 'customer_id', 'total']);
+  design.toggleCrosstab(q);
+  assert.equal(design.crosstabComplete(q), false);
+  Object.assign(a, {crosstab: 'ROW_HEADING'}); Object.assign(b, {crosstab: 'COLUMN_HEADING'}); Object.assign(c, {crosstab: 'VALUE'});
+  assert.equal(design.crosstabComplete(q), true);
+  b.crosstab = 'VALUE';
+  assert.equal(design.crosstabComplete(q), false);
+  b.crosstab = 'COLUMN_HEADING';
+  design.toggleCrosstab(q);
+  assert.equal(design.crosstabComplete(q), false);
+});
+
+test('Column Headings are read as literals separated by commas, and written back so', () => {
+  assert.deepEqual(design.readColumnHeadings(" 'Completed', 'It''s, here',3 ,, DATE '2026-11-01' "),
+    ["'Completed'", "'It''s, here'", '3', "DATE '2026-11-01'"]);
+  assert.deepEqual(design.readColumnHeadings('  '), []);
+  const q = query(ORDERS);
+  q.columnHeadings = ["'A'", '3'];
+  assert.equal(design.columnHeadingsText(q), "'A', 3");
+});
+
+test('a crosstab is sent with its Crosstab row and Column Headings, and read back', () => {
+  const q = query(ORDERS);
+  const [c] = design.addColumns(q, 'Orders', ['status']);
+  c.crosstab = 'ROW_HEADING';
+  assert.equal(design.designJson(q).columns[0].crosstab, null); // not a crosstab: no roles
+  design.toggleCrosstab(q);
+  q.columnHeadings = ["'A'"];
+  const json = design.designJson(q);
+  assert.deepEqual([json.crosstab, json.columnHeadings, json.columns[0].crosstab], [true, ["'A'"], 'ROW_HEADING']);
+  design.applyDesign(q, {joins: [], columns: [{id: 'c1', table: 'Orders', field: 'status', crosstab: 'VALUE'}, {id: 'c2', table: 'Orders', field: 'total'}],
+    totals: true, crosstab: true, columnHeadings: ['1']}, q.sources);
+  assert.deepEqual([q.crosstab, q.columnHeadings, q.columns.map(x => x.crosstab)], [true, ['1'], ['VALUE', '']]);
+  design.applyDesign(q, {joins: [], columns: []}, q.sources);
+  assert.deepEqual([q.crosstab, q.columnHeadings], [false, []]);
+});
+
 test('Unique Values and Unique Records clear each other, as in Access; Unique Records is sent and read back', () => {
   const q = query(ORDERS);
   assert.equal(q.uniqueRecords, false);
@@ -627,7 +690,7 @@ test('designJson sends the design without card positions, with Total only in a t
     sources: [{alias: 'Orders', table: ['Orders']}], joins: [],
     columns: [{id: c.id, table: 'Orders', field: 'total', expression: null, alias: null, total: null, sort: null, show: true}],
     criteria: [{[c.id]: '>= 100'}, {}], totals: false, uniqueValues: false, uniqueRecords: false, topValues: null, topPercent: null,
-    outputAllFields: false, parameterTypes: {}});
+    outputAllFields: false, parameterTypes: {}, crosstab: false, columnHeadings: []});
   design.toggleTotals(q);
   c.total = 'SUM';
   assert.equal(design.designJson(q).columns[0].total, 'SUM');
