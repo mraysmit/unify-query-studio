@@ -143,6 +143,9 @@ class DesignRoundTripProperties {
         net.jqwik.api.statistics.Statistics.label("Unique Records over several sources")
                 .coverage(c -> c.check(true).percentage(p -> p >= 1));
         net.jqwik.api.statistics.Statistics.label("Crosstab").collect(original.crosstab());
+        net.jqwik.api.statistics.Statistics.label("A renamed source")
+                .collect(original.sources().stream().anyMatch(s -> s.alias().startsWith("My ")));
+        net.jqwik.api.statistics.Statistics.label("A renamed source").coverage(c -> c.check(true).percentage(p -> p >= 1));
         net.jqwik.api.statistics.Statistics.label("Crosstab").coverage(c -> c.check(true).percentage(p -> p >= 1));
         String sql = DesignCompiler.compile(original, compiler).canonicalSql();
         SqlToDesign.Result back = SqlToDesign.toDesign(sql);
@@ -280,6 +283,7 @@ class DesignRoundTripProperties {
                 .flatMap(start -> Arbitraries.integers().between(0, 3)
                         .flatMap(more -> grow(new Canvas(List.of(Source.of(start)), List.of()), more)))
                 .flatMap(DesignRoundTripProperties::maybeSecondCopy)
+                .flatMap(DesignRoundTripProperties::maybeRenamed)
                 .flatMap(DesignRoundTripProperties::maybeUnjoined);
     }
 
@@ -313,6 +317,21 @@ class DesignRoundTripProperties {
             Source copy = new Source(table + "_1", List.of(table));
             return new Canvas(append(canvas.sources(), copy),
                     append(canvas.joins(), new JoinLine(source.alias(), on, copy.alias(), on, type)));
+        });
+    }
+
+    /** Sometimes a source is renamed, as its Alias property renames it (V24), its join lines following. */
+    private static Arbitrary<Canvas> maybeRenamed(Canvas canvas) {
+        return Combinators.combine(Arbitraries.of(canvas.sources()), Arbitraries.integers().between(0, 3)).as((source, roll) -> {
+            if (roll > 0) {
+                return canvas;
+            }
+            String from = source.alias();
+            String to = "My " + from;
+            java.util.function.UnaryOperator<String> name = alias -> alias.equals(from) ? to : alias;
+            return new Canvas(canvas.sources().stream().map(s -> s == source ? new Source(to, s.table()) : s).toList(),
+                    canvas.joins().stream().map(j -> new JoinLine(name.apply(j.leftSource()), j.leftColumn(),
+                            name.apply(j.rightSource()), j.rightColumn(), j.type())).toList());
         });
     }
 

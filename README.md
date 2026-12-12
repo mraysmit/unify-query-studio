@@ -132,9 +132,9 @@ In production, also set the OIDC provider (`quarkus.oidc.auth-server-url`, `quar
 
 ## Project status
 
-Delivery phases 0 to 5 are complete: design sign-off, spikes, the Calcite core on SQLite, the server and two-way SQL, the designer UI, and PostgreSQL as a second database. The shared suite and the UI behaviour checklist pass on both databases.
+Delivery phases 0 to 6 are complete: design sign-off, spikes, the Calcite core on SQLite, the server and two-way SQL, the designer UI, PostgreSQL as a second database, and Access designer fidelity. The shared suite and the UI behaviour checklist pass on both databases.
 
-Phase 6, Access designer fidelity, is next (planned 2026-12-12). It covers 27 Access query designer behaviours that a comparison with Access found missing, listed under *Planned* in the [UI concept specification](docs/ui-concept-specification.md)'s checklist and ordered in the [technical design](docs/technical-design.md)'s delivery plan.
+Phase 6 (2026-12-12) added the 27 Access query designer behaviours that a comparison with Access found missing: shortcut menus read from Access itself, the grid's controls, Expression Builder, source aliases, one-at-a-time parameter prompts with declared types, column properties, designer options, Top Values as a percentage, Unique Records and crosstab queries. They are in the [UI concept specification](docs/ui-concept-specification.md)'s checklist; the [technical design](docs/technical-design.md) records how each is written in standard SQL.
 
 Still to do before other people use it: the security review (deferred by decision), sharing, table and column permissions, per-user rate limits, credentials from a secret store, and a WCAG 2.1 AA audit. The [latest handover](docs/handover-2026-12-07.md) lists the next steps and known limits.
 

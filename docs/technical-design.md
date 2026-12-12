@@ -508,7 +508,7 @@ Unchanged for PostgreSQL: the compiler, design-to-SQL and SQL-to-design mapping 
 - The catalog lists tables and views only, not materialized views, partitioned tables or foreign tables.
 - Column types without a Calcite equivalent (uuid, json, arrays, bit strings) are ANY: they can be selected and shown but not compared or joined.
 
-**Phase 6 (planned 2026-12-12): Access designer fidelity.** The core requirement is to copy the Access query designer (restated 2026-12-12). Comparing the UI concept specification with Access found 27 behaviours to build: checklist items V22–V29, G22–G37, K5, R13 and R14 under *Planned* (G37 was added by step 1). Two built behaviours also change: V12 (the Shift-click join) is removed, and R3 (all parameters in one dialog) becomes R13 (one at a time). Sources are in the Access reference.
+**Phase 6 (planned and done 2026-12-12): Access designer fidelity.** The core requirement is to copy the Access query designer (restated 2026-12-12). Comparing the UI concept specification with Access found 27 behaviours to build: checklist items V22–V29, G22–G37, K5, R13 and R14 under *Planned* (G37 was added by step 1). Two built behaviours also change: V12 (the Shift-click join) is removed, and R3 (all parameters in one dialog) becomes R13 (one at a time). Sources are in the Access reference.
 
 *How each item is built.* The rules above apply unchanged:
 
@@ -570,3 +570,5 @@ Each is checked in a copy of Access before its item closes, and the reference is
 - Page coverage is still 100%.
 
 The definition of done gains phase 6's items. The diagram shows phase 6 as current.
+
+**Phase 6 gate passed (2026-12-12).** Every item planned on 2026-12-12 is in the checklist with a browser test, and the 246 browser tests pass on SQLite and, for the connecting and grid classes, PostgreSQL, where every phase 6 grid item runs; V12 and R3 are gone. The round-trip property generates renamed sources, Top Values percentages, Unique Records and crosstabs, with coverage checks for the last two, and the shared suite has golden SQL for functions in cells, Top Values as a percentage, Unique Records and a crosstab. Page coverage is 100% of lines and code, and the full build passes (943 tests). The gate found that the build had not run the round-trip property, whose class name surefire does not pick up by default; `qs-design` now includes `*Properties` classes, so its 300 generated designs are checked in every build. All seven phases are done.
