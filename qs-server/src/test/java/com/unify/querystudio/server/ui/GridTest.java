@@ -217,7 +217,7 @@ class GridTest extends BrowserTest {
         Locator sheet = page.locator("#propertySheet");
         assertThat(sheet).isVisible();
         assertThat(sheet.locator("#propUniqueRecords")).isDisabled();
-        sheet.locator("#propOutputAll").check();
+        sheet.locator("#propOutputAll").selectOption("yes");
         // The output lists every field of the source before the grid's own.
         assertThat(sql()).containsText("SELECT \"customer_id\", \"name\", \"email\", \"city\", \"country\", \"name\" AS");
         page.keyboard().press("F4");
@@ -541,7 +541,7 @@ class GridTest extends BrowserTest {
         assertThat(page.locator("#topValues")).hasValue("3");
         enter(page.locator("#propTopValues"), "0");
         assertThat(sql()).not().containsText(onEach("LIMIT", "FETCH"));
-        page.locator("#propUnique").check();
+        page.locator("#propUnique").selectOption("yes");
         assertThat(page.locator("#toggleUnique")).hasAttribute("aria-pressed", "true");
         assertThat(sql()).containsText("GROUP BY \"country\"");
         page.locator("#closeSheet").click();
@@ -709,5 +709,68 @@ class GridTest extends BrowserTest {
         edge.focus();
         page.keyboard().press("ArrowRight");
         org.assertj.core.api.Assertions.assertThat(column(0).boundingBox().width).isCloseTo(before + 10, org.assertj.core.api.Assertions.within(1.0));
+    }
+    @Test
+    void g26_tableNamesHidesAndShowsTheTableRow() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        Locator toggle = page.locator("#toggleTableNames");
+        assertThat(toggle).hasAttribute("aria-pressed", "true");
+        assertThat(cell(0, "table")).hasText("Customers");
+        toggle.click();
+        assertThat(toggle).hasAttribute("aria-pressed", "false");
+        assertThat(cell(0, "table")).hasCount(0);
+        assertThat(page.locator(".grid-label", new Page.LocatorOptions().setHasText(Pattern.compile("^Table$")))).hasCount(0);
+        assertThat(page.locator(".grid-column.blank .grid-cell")).hasCount(page.locator(".grid-label").count());
+        toggle.click();
+        assertThat(cell(0, "table")).hasText("Customers");
+    }
+
+    @Test
+    void g32_theZoomBoxsFontButtonChangesItsFontAndSize_andTheChoiceIsKeptForTheNextZoom() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        cell(0, "c0").locator("input").focus();
+        page.keyboard().press("Shift+F2");
+        Locator zoom = page.locator("#zoomText");
+        assertThat(zoom).hasCSS("font-size", "14px");
+        page.locator("#zoomFont").click();
+        page.locator("#zoomFontSize").selectOption("20");
+        page.locator("#zoomFontFamily").selectOption("monospace");
+        assertThat(zoom).hasCSS("font-size", "20px");
+        assertThat(zoom).hasCSS("font-family", "monospace");
+        page.keyboard().press("Escape");
+        cell(0, "c0").locator("input").focus();
+        page.keyboard().press("Shift+F2");
+        assertThat(zoom).hasCSS("font-size", "20px");
+        page.keyboard().press("Escape");
+        reload();
+        page.locator("#catalog [data-table='Customers']").click();
+        field("Customers", "name").dblclick();
+        cell(0, "c0").locator("input").focus();
+        page.keyboard().press("Shift+F2");
+        assertThat(zoom).hasCSS("font-family", "monospace");
+    }
+
+    @Test
+    void g34_doubleClickingAPropertySheetValueWithADropDownMovesItToTheNextValue() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        page.keyboard().press("F4");
+        Locator outputAll = page.locator("#propOutputAll");
+        assertThat(outputAll).hasValue("no");
+        outputAll.dblclick();
+        assertThat(outputAll).hasValue("yes");
+        assertThat(sql()).containsText("\"email\"");
+        outputAll.dblclick();
+        assertThat(outputAll).hasValue("no");
+        assertThat(sql()).not().containsText("\"email\"");
+        page.locator("#propUnique").dblclick();
+        assertThat(page.locator("#toggleUnique")).hasAttribute("aria-pressed", "true");
+        page.locator("#propUniqueRecords").dblclick(new Locator.DblclickOptions().setForce(true));
+        assertThat(page.locator("#propUniqueRecords")).hasValue("no");
     }
 }
