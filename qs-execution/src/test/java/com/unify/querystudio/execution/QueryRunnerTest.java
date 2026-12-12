@@ -130,6 +130,17 @@ class QueryRunnerTest {
     }
 
     @Test
+    void aRunCancelledBeforeItStartsIsNotRun() throws Exception {
+        try (Connection c = connect()) {
+            RunHandle handle = runner.start(c, slow(), 100, GENEROUS);
+            handle.cancel();
+            long start = System.nanoTime();
+            assertThatThrownBy(handle::await).isInstanceOf(QueryCancelledException.class);
+            assertThat(Duration.ofNanos(System.nanoTime() - start)).isLessThan(Duration.ofSeconds(1));
+        }
+    }
+
+    @Test
     void reportsHowLongTheRunTook() throws Exception {
         CompiledQuery q = compiler.compile("SELECT \"order_id\" FROM \"Orders\"");
         try (Connection c = connect()) {
