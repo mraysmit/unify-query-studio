@@ -20,7 +20,7 @@ The prototype's single-screen layout is kept: a sidebar of sources on the left a
 
 ![Main screen: sidebar plus five stacked regions](images/ui-screen-layout.png)
 
-The toolbar gains Access's Top Values and Parameters; the SQL dialect becomes a label set by the connection, no longer a choice. Access's Table Names, Builder and Insert Columns join them (planned, 2026-12-12).
+The toolbar gains Access's Top Values and Parameters; the SQL dialect becomes a label set by the connection, no longer a choice. Access's Table Names, Builder, Insert Columns, Delete Columns and Crosstab join them (planned, 2026-12-12).
 
 **Planned features (2026-12-12).** Features marked *Planned* below come from comparing this specification with the Access query designer on 2026-12-12. They are not built yet. Each is built test-first and gets a browser test, listed under *Planned* at the end of the behaviour checklist.
 
@@ -96,6 +96,8 @@ The dialog names the left and right source and field, and offers Access's three 
 
 The dialog also has a *Remove join* button, kept from the prototype. Joining fields of different types is refused with an explanation.
 
+*Planned:* a *New…* button, as Access's Join Properties has, picks two sources and fields for another join. Picking the same two sources again adds a field pair to their compound join. Dragging also joins one field pair at a time, even when several fields are selected.
+
 **Ambiguous outer joins.** When an outer join points toward an inner join, or two outer joins point toward each other, the lines involved are highlighted and Access's message is shown: "The SQL statement could not be executed because it contains ambiguous outer joins. To force one of the joins to be performed first, create a separate query that performs the first join and then include that query in your SQL statement."
 
 ## Query design grid
@@ -106,7 +108,7 @@ The grid sits below the canvas with one column per query field and one row per p
 
 | Row | Shown | Content |
 | --- | --- | --- |
-| Field | Always | Field name, `Table.*`, or an expression; accepts Access's `Alias: expression`. *Planned:* also a drop-down, as in Access, listing `Table.*` and every field of every source, or of the column's source once the Table row names one |
+| Field | Always | Field name, `Table.*`, or an expression; accepts Access's `Alias: expression`. *Planned:* also a drop-down, as in Access, listing `Table.*` and every field of every source, or of the column's source once the Table row names one. Alt+Down Arrow opens it, the arrow keys move through it, and Enter chooses |
 | Table | Unless *Table Names* is off | The source's name or alias, read-only. *Planned:* a drop-down of the sources, which limits the Field drop-down, as in Access |
 | Alias | Always | Output name; kept in step with an `Alias:` typed in the Field row |
 | Total | When *Totals* is on | Group By, Sum, Avg, Min, Max, Count, StDev, Var, Expression, Where |
@@ -123,7 +125,13 @@ The grid sits below the canvas with one column per query field and one row per p
 - *Insert column* (toolbar, or the cell's shortcut menu) adds an empty column before the selected one, as Access's Insert Columns does, and *Delete column* removes the selected column, as Access's Delete Columns does. *Planned.*
 - Ctrl+Space selects the column of the focused cell, as in Access; Delete then removes it. *Planned.*
 - A column is made wider or narrower at its header's right edge, by dragging or with the arrow keys on the edge (10 px a step), as results columns are; double-clicking the edge fits the column to its contents, as in Access. Widths are saved with the layout. *Planned.*
-- *Table Names* in the toolbar hides or shows the Table row, as Access's Table Names button does. *Planned.*
+- *Table Names* in the toolbar hides or shows the Table row, as Access's Table Names button does. Whether a new query shows it is a designer option. *Planned.*
+
+**Designer options** (*Planned*). As Access's Tables/Queries options do, three settings apply to new queries, and each user's choices are kept:
+
+- *Show Table Names*: on by default.
+- *Enable AutoJoin*: on by default. When it is off, only foreign keys draw join lines when a source is added.
+- *Output All Fields*: off by default. When it is on, new queries start with Output All Fields set.
 
 **Total row**
 
@@ -143,7 +151,7 @@ The grid sits below the canvas with one column per query field and one row per p
 **Editing a cell**
 
 - Shift+F2 opens a Zoom box for long expressions, as in Access: the cell's text in a large box. OK (or Enter) puts it back into the cell, which updates the design as typing would; Cancel (or Esc) leaves the cell. Either way the cell has focus again. A *Font* button changes the Zoom box's font and size, as Access's does; the choice is kept in the browser. *Planned* (the Font button).
-- *Builder* (toolbar, Ctrl+F2, or the cell's shortcut menu) opens Expression Builder, laid out as Access's: the expression in a large box at the top, and three lists below that work together. *Expression Elements* lists the query's sources and the saved queries, then Functions, Constants and Operators. *Expression Categories* lists what the chosen element holds: a source's fields, groups of the standard SQL functions the connected database supports, or the operator groups Arithmetic, Comparison, Logical and String. *Expression Values* lists the items in the chosen category. Double-clicking a field, function, constant or operator inserts it at the cursor, and the box can be typed in. OK puts the expression into the cell, as Zoom's OK does. Access's forms, reports and Common Expressions are left out: Query Studio has no forms or reports. *Planned.*
+- *Builder* (toolbar, Ctrl+F2, or the cell's shortcut menu) opens Expression Builder, laid out as Access's: the expression in a large box at the top, and three lists below that work together. *Expression Elements* lists the query's sources and the saved queries, then Functions, Constants and Operators. *Expression Categories* lists what the chosen element holds: a source's fields, groups of the standard SQL functions the connected database supports, or the operator groups Arithmetic, Comparison, Logical and String. *Expression Values* lists the items in the chosen category. Double-clicking a field, function, constant or operator inserts it at the cursor, and the box can be typed in. A row of operator buttons under the box inserts the common operators and parentheses. A function is inserted with its arguments as placeholders (`«value»`) that are clicked to select and then typed over or deleted. Fields are inserted qualified by their source (`"Orders"."Total"`), so they stay unambiguous. OK puts the expression into the cell, as Zoom's OK does. Access's forms, reports and Common Expressions are left out: Query Studio has no forms or reports. *Planned.*
 - F2 switches a cell between editing its text and moving between cells, as in Access: while moving, the arrow keys go to the neighbouring cell. Tab and Shift+Tab go to the next and previous cell. *Planned.*
 - Cell text is kept as typed. SQL edited in SQL view comes back into the grid in Calcite's standard SQL form, for example `IN ('A', 'B')` and `DATE '2026-11-01'`.
 - An invalid cell gets a red outline and the message on hover, with the characters at fault underlined. Other cells stay editable.
@@ -159,17 +167,34 @@ Query-wide settings live in the toolbar for the common ones and in a property sh
 | Totals | Toolbar toggle (Σ) | Shows the Total row |
 | Unique Values | Toolbar toggle (the prototype's *Distinct*) and property sheet | Removes duplicate rows over the shown fields |
 | Unique Records | Property sheet, shown disabled | Not available yet; the sheet explains that Unique Values covers most needs |
-| Top Values | Toolbar box (*Return*: 5, 25, 100, All, or typed) and property sheet | Returns the first *n* rows in sort order (`FETCH NEXT n ROWS ONLY`). *Planned:* *n*% as well, returning that share of the rows in sort order, as Access's Return box does. Calcite does not write `FETCH … PERCENT`, and Access does not document how a share becomes a row count, so the technical design will settle the SQL and the rounding |
+| Top Values | Toolbar box (*Return*: 5, 25, 100, All, or typed) and property sheet | Returns the first *n* rows in sort order (`FETCH NEXT n ROWS ONLY`). *Planned:* *n*% as well, returning that share of the rows in sort order, as Access's Return box does; as in Access, a decimal between 0 and 1 also means a share (0.2 is 20%). Calcite does not write `FETCH … PERCENT`, and Access does not document how a share becomes a row count, so the technical design will settle the SQL and the rounding |
 | Output All Fields | Property sheet | Outputs every field of every source, so the grid needs only sort and criteria columns |
 | Description | Property sheet | Free text shown with the saved query |
 | Alias of a source | Property sheet, while a card is selected (*Planned*) | Renames the source in the query, as a field list's Alias property does in Access; see *Renaming a source* |
-| A column's properties | Property sheet, while a grid column is selected (*Planned*) | As Access's field properties in a query: Description, and the display properties (Format, Decimal Places, Caption and the like) that the results preview applies. They are saved with the query and do not change its SQL. Which properties Access offers is to be checked in Access before they are built |
+| A column's properties | Property sheet, while a grid column is selected (*Planned*) | As Access's field properties in a query: Description (shown when pointing at the results column's heading, where Access uses the status bar), Format, Decimal Places and Caption (the results column's heading; the field's name and the SQL do not change). They are saved with the query and do not change its SQL. Access's Input Mask, Smart Tags and Lookup properties are left out: they act on editing, and the preview is read-only |
 
 **Parameters**
 
 - A named parameter is written `:name` in a criteria cell or expression, for example `>= :MinTotal` (decided 2026-11-28), and is prompted for at Run. The same parameter used twice asks once. The SQL Query Studio hands on keeps `:MinTotal`. A saved query used as a source brings its parameters with it: Run asks for them after the query's own, and a name used in both asks once.
 - *Parameters* in the toolbar opens a dialog listing each prompt with its data type, as Access's Query Parameters dialog does. Declaring a type lets Run reject an invalid value with a clear message.
-- On Run, a dialog asks for each parameter in turn. The values are remembered for the session and offered again next time.
+- On Run, a dialog asks for each parameter in turn, one at a time, as Access's Enter Parameter Value does. The values are remembered for the session and offered again next time. *Planned,* as in Access:
+  - Today all the prompts are in one dialog; they become one at a time.
+  - A value of the wrong type is reported and asked for again.
+  - Cancel stops the run.
+  - OK with nothing typed gives NULL.
+  - A parameter alone in a Field cell outputs the value entered.
+- Undeclared parameters take their type from where they are used, where Access treats them as text. This keeps the type standard SQL gives them.
+- On the property sheet, double-clicking a value that has a drop-down list moves to the list's next value, as in Access. *Planned.*
+
+## Crosstab queries
+
+*Planned (2026-12-12).* As in Access, *Crosstab* on the toolbar turns the query into a totals query and adds a Crosstab row to the grid, below Total. The row offers *Row Heading*, *Column Heading*, *Value* and *(not shown)*.
+
+- A crosstab needs at least one row heading, exactly one column heading and exactly one value, which is an aggregate. Each heading is grouped or aggregated. A Where column is not shown.
+- The results have the row headings down the left, a column for each value of the column heading in sorted order, and the value where they meet.
+- The *Column Headings* property fixes which headings appear and in what order, as in Access, where a heading left out or misspelt is silently not shown.
+- Standard SQL has no crosstab, so the technical design settles the SQL. With Column Headings set, the crosstab is one aggregate per heading (`SUM(CASE WHEN … THEN … END)`). Without them, the headings come from the data, so the query is read once to learn them.
+- *Crosstab* again turns it back into a totals query.
 
 ## Output panel
 
@@ -288,13 +313,16 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 | Shortcut menus | Absent | On join lines, field lists, the upper pane and the grid | Access (*Planned*) |
 | Top Values as a percentage | Absent | The Return box offers percentages | Access (*Planned*, 2026-12-12; dropped on 2026-11-29 because Calcite does not write `FETCH … PERCENT`, which is now the technical design's problem to solve) |
 | A column's properties | Absent | Description, Format, Caption and other field properties on the property sheet | Access (*Planned*, 2026-12-12) |
+| Crosstab queries | Absent | A query type with a Crosstab row | Access (*Planned*, 2026-12-12; out of scope until then) |
+| Parameter prompts | Not applicable | One prompt at a time | Access (*Planned*, 2026-12-12); today one dialog asks for them all |
 
 **Deliberate departures from Access**, all recorded as decisions in the technical design:
 
 - Results are a read-only preview of the first 100 rows, there to check the design; there is no result export, because Query Studio's output is the SQL and other systems run it. Access datasheets can be editable and unbounded.
 - Unique Records (`DISTINCTROW`) is not available at first.
 - First and Last are left out of the Total row, because Access documents their result as arbitrary and no target database reproduces its row order.
-- Only select queries are in scope. Make Table, Append, Update, Delete and Crosstab are not.
+- Only queries that read are in scope: select and, planned, crosstab (moved into scope 2026-12-12). Make Table, Append, Update and Delete change data, and Query Studio connects read-only.
+- Access returns a totals query's groups sorted by its Group By columns even without a sort, because its engine sorts to group. Query Studio adds no sort the design does not ask for, so results come in the order the database returns them (standard SQL, decided 2026-11-28).
 - Access's results datasheet can sort, filter and show a Total row of its own. The preview cannot: those belong in the query.
 - There is no Relationships window. Joins are drawn automatically from the database's own foreign keys, which Query Studio reads and does not change.
 - The query wizards (Simple Query, Find Duplicates, Find Unmatched) are not planned. Each builds a design the canvas and grid can already build by hand. Find Unmatched, for example, is a left outer join with `IS NULL` criteria.
@@ -377,7 +405,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - S9. An emptied query name becomes "Untitled query"; Enter leaves the name.
 - R1. *Run query* shows a results table with a row-number column and numbers right-aligned, and the status line gives the row count.
 - R2. More than 100 rows shows `100+` and says the preview holds the first 100.
-- R3. Parameters are asked for on Run, together when there are several; a wrong value is refused with the parameter named; values are offered again in the same session.
+- R3. Parameters are asked for on Run, together when there are several; a wrong value is refused with the parameter named; values are offered again in the same session. *To change* (2026-12-12): R13 asks one at a time, as Access does.
 - R4. A design error is shown in place of results.
 - R5. Any change to the design clears the results and says the query changed.
 - R6. Ctrl+Enter runs the query.
@@ -424,19 +452,25 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V24. A selected card's Alias property renames the source. The SQL, the card and the Table row follow, and a duplicate or invalid alias is refused (`CanvasTest`).
 - V25. A card is resized by its edges and corner, and keeps its size when the query is saved and opened again (`CanvasTest`).
 - V26. Delete on a selected card removes the source with its columns and joins (`CanvasTest`).
-- V27. Ctrl-click adds a field to the selection or takes it out, Shift-click selects a range of fields and joins nothing, and dragging the selection adds all its fields (`CanvasTest`).
+- V27. Ctrl-click adds a field to the selection or takes it out, Shift-click selects a range of fields and joins nothing, and dragging the selection adds all its fields. Dragging it onto another source's field joins only the field dragged (`CanvasTest`).
+- V29. Join Properties' *New…* picks two sources and fields and adds a join; picking two sources already joined adds a field pair to their compound join (`CanvasTest`).
 - V28. Double-clicking a source in the Add Tables pane adds it, and the pane stays open (`CanvasTest`).
 - G22. Right-clicking a grid cell, or Shift+F10 in it, opens its menu. *Zoom…* and *Builder…* open on that cell, *Totals* and *Table Names* toggle, and the row and column items act on the cell's row and column (`GridTest`).
-- G23. The Field cell's drop-down lists `Table.*` and the fields of every source, or only of the source the Table row names (`GridTest`).
+- G23. The Field cell's drop-down lists `Table.*` and the fields of every source, or only of the source the Table row names; Alt+Down Arrow opens it and Enter chooses (`GridTest`).
 - G24. *Insert column* adds an empty column before the selected one; *Delete column* removes the selected column (`GridTest`).
 - G25. A field dropped on a grid column is inserted before it; dropped on the empty column, it goes to the end (`GridTest`).
 - G26. *Table Names* hides and shows the Table row (`GridTest`).
 - G27. *Builder* and Ctrl+F2 open Expression Builder with its three lists. Choosing an element fills the categories, choosing a category fills the values, double-clicking a field, function, constant or operator inserts it at the cursor, and OK puts the expression into the cell and updates the SQL (`GridTest`).
 - G28. A grid column is resized at its header's edge, by dragging or with the arrow keys, and double-clicking the edge fits it to its contents; it keeps its width when the query is saved and opened again (`GridTest`).
 - G29. Sorts take priority from left to right: moving a sorted column changes the ORDER BY (`GridTest`).
-- G30. Top Values takes a percentage (5%, 25% or typed) and returns that share of the rows in sort order (`GridTest`).
-- G31. A selected column's properties are set on the property sheet, saved with the query, and applied by the results preview; the SQL does not change (`GridTest`).
+- G30. Top Values takes a percentage (5%, 25%, typed, or a decimal between 0 and 1) and returns that share of the rows in sort order (`GridTest`).
+- G31. A selected column's Description, Format, Decimal Places and Caption are set on the property sheet and saved with the query. The results preview shows the caption as the heading, the formatted values, and the description on pointing; the SQL does not change (`GridTest`).
 - G32. The Zoom box's *Font* button changes its font and size, and the choice is kept for the next Zoom (`GridTest`).
+- G33. The designer options *Show Table Names*, *Enable AutoJoin* and *Output All Fields* apply to new queries and are kept for the user (`GridTest`).
+- G34. Double-clicking a property sheet value that has a drop-down list moves it to the list's next value (`GridTest`).
+- G35. *Crosstab* adds the Crosstab row. A crosstab with one row heading, one column heading and one value shows a column per heading value, and the Column Headings property fixes the columns and their order. A crosstab without exactly one column heading and one value says what is missing, and *Crosstab* again turns it back into a totals query (`GridTest`).
+- R13. Run asks for parameters one at a time. A value of the wrong type is reported and asked for again, Cancel stops the run, and OK with nothing typed gives NULL (`OutputTest`).
+- R14. A parameter alone in a Field cell outputs the value entered (`OutputTest`).
 - K5. In the grid, F2 switches between editing and moving between cells, the arrow keys move between cells while moving, Tab and Shift+Tab go to the next and previous cell, and Ctrl+Space selects the column (`KeyboardTest`).
 
 **Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
