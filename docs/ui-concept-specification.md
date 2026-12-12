@@ -127,7 +127,7 @@ The grid sits below the canvas with one column per query field and one row per p
 - A column is made wider or narrower at its header's right edge, by dragging or with the arrow keys on the edge (10 px a step), as results columns are; double-clicking the edge fits the column to its contents, as in Access. Widths are saved with the layout. *Planned.*
 - *Table Names* in the toolbar hides or shows the Table row, as Access's Table Names button does. Whether a new query shows it is a designer option. *Planned.*
 
-**Designer options** (*Planned*). As Access's Tables/Queries options do, three settings apply to new queries, and each user's choices are kept:
+**Designer options** (*Planned*). An *Options* dialog, opened from the top bar, holds three settings that apply to new queries, as Access's Tables/Queries options do. Each user's choices are kept:
 
 - *Show Table Names*: on by default.
 - *Enable AutoJoin*: on by default. When it is off, only foreign keys draw join lines when a source is added.
@@ -166,7 +166,8 @@ Query-wide settings live in the toolbar for the common ones and in a property sh
 | --- | --- | --- |
 | Totals | Toolbar toggle (Σ) | Shows the Total row |
 | Unique Values | Toolbar toggle (the prototype's *Distinct*) and property sheet | Removes duplicate rows over the shown fields |
-| Unique Records | Property sheet, shown disabled | Not available yet; the sheet explains that Unique Values covers most needs |
+| Unique Records | Property sheet, shown disabled | Not available yet; the sheet explains that Unique Values covers most needs. *Planned* (2026-12-12), as in Access: it returns each source row once when the shown fields come from one source, the other sources only filtering; setting it clears Unique Values, and setting Unique Values clears it. The SQL is standard, not Access's `DISTINCTROW`; the technical design settles it |
+| Column Headings | Property sheet, crosstab queries only (*Planned*) | Fixes which column headings a crosstab shows and in what order |
 | Top Values | Toolbar box (*Return*: 5, 25, 100, All, or typed) and property sheet | Returns the first *n* rows in sort order (`FETCH NEXT n ROWS ONLY`). *Planned:* *n*% as well, returning that share of the rows in sort order, as Access's Return box does; as in Access, a decimal between 0 and 1 also means a share (0.2 is 20%). Calcite does not write `FETCH … PERCENT`, and Access does not document how a share becomes a row count, so the technical design will settle the SQL and the rounding |
 | Output All Fields | Property sheet | Outputs every field of every source, so the grid needs only sort and criteria columns |
 | Description | Property sheet | Free text shown with the saved query |
@@ -183,7 +184,7 @@ Query-wide settings live in the toolbar for the common ones and in a property sh
   - Cancel stops the run.
   - OK with nothing typed gives NULL.
   - A parameter alone in a Field cell outputs the value entered.
-- Undeclared parameters take their type from where they are used, where Access treats them as text. This keeps the type standard SQL gives them.
+- An undeclared parameter takes the type its use gives it, as standard SQL does; Access treats every undeclared parameter as text. A parameter whose use gives no type, such as one alone in a Field cell, is text, as in Access.
 - On the property sheet, double-clicking a value that has a drop-down list moves to the list's next value, as in Access. *Planned.*
 
 ## Crosstab queries
@@ -193,7 +194,8 @@ Query-wide settings live in the toolbar for the common ones and in a property sh
 - A crosstab needs at least one row heading, exactly one column heading and exactly one value, which is an aggregate. Each heading is grouped or aggregated. A Where column is not shown.
 - The results have the row headings down the left, a column for each value of the column heading in sorted order, and the value where they meet.
 - The *Column Headings* property fixes which headings appear and in what order, as in Access, where a heading left out or misspelt is silently not shown.
-- Standard SQL has no crosstab, so the technical design settles the SQL. With Column Headings set, the crosstab is one aggregate per heading (`SUM(CASE WHEN … THEN … END)`). Without them, the headings come from the data, so the query is read once to learn them.
+- Standard SQL has no crosstab, so the technical design settles the SQL. With Column Headings set, the crosstab is one aggregate per heading (`SUM(CASE WHEN … THEN … END)`).
+- **Open question.** In Access, a crosstab without Column Headings gets its columns from the data each time it runs. Query Studio's output is one SQL statement that other systems run, so its columns are fixed when the SQL is written. Without Column Headings, the headings found when the query is designed would be written into the SQL, and values that appear in the data later would add no columns. The technical design settles whether to do that or to require Column Headings.
 - *Crosstab* again turns it back into a totals query.
 
 ## Output panel
@@ -265,7 +267,7 @@ Everything the mouse can do has a keyboard route, using Access's keys where Acce
 | Delete | Remove the selected join line or grid column | Access |
 | Esc | Close a dialog or a shortcut menu (today also: cancel a Shift-click join in progress, until that is removed) | Prototype |
 | Shift+F10, Menu key | Open the focused element's shortcut menu (*Planned*) | Access |
-| Ctrl+F2 | Builder for the current cell (*Planned*) | Access |
+| Ctrl+F2 | Builder for the current cell (*Planned*) | Access, *unverified*: recorded on 2026-11-28 from Microsoft's keyboard page, which no longer lists it on 2026-12-12; no other source read confirms it |
 | F2 | Switch a grid cell between editing and moving between cells (*Planned*) | Access |
 | Ctrl+Space | Select the focused cell's grid column (*Planned*) | Access |
 | Delete on a selected card | Remove the source (*Planned*) | Access |
@@ -315,11 +317,12 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 | A column's properties | Absent | Description, Format, Caption and other field properties on the property sheet | Access (*Planned*, 2026-12-12) |
 | Crosstab queries | Absent | A query type with a Crosstab row | Access (*Planned*, 2026-12-12; out of scope until then) |
 | Parameter prompts | Not applicable | One prompt at a time | Access (*Planned*, 2026-12-12); today one dialog asks for them all |
+| Unique Records | Absent | Unique Records property (`DISTINCTROW`) | Access (*Planned*, 2026-12-12), in standard SQL |
 
 **Deliberate departures from Access**, all recorded as decisions in the technical design:
 
 - Results are a read-only preview of the first 100 rows, there to check the design; there is no result export, because Query Studio's output is the SQL and other systems run it. Access datasheets can be editable and unbounded.
-- Unique Records (`DISTINCTROW`) is not available at first.
+- Undeclared parameters take the type their use gives them, where Access makes them text (standard SQL).
 - First and Last are left out of the Total row, because Access documents their result as arbitrary and no target database reproduces its row order.
 - Only queries that read are in scope: select and, planned, crosstab (moved into scope 2026-12-12). Make Table, Append, Update and Delete change data, and Query Studio connects read-only.
 - Access returns a totals query's groups sorted by its Group By columns even without a sort, because its engine sorts to group. Query Studio adds no sort the design does not ask for, so results come in the order the database returns them (standard SQL, decided 2026-11-28).
@@ -363,7 +366,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V15. Pointing at a card shows the normal arrow over its fields and a grab hand over its header, which moves the card when dragged; the query then has unsaved changes, which a click alone does not make.
 - V16. The toolbar's *Join* picks both tables and fields, and the join type, in a dialog; with fewer than two sources it says so, and two fields of one source are refused.
 - V17. A table dragged from the table list onto the canvas is added where it is dropped.
-- V18. *Reset layout* puts the cards back in rows of three.
+- V18. *Arrange* puts the cards back in rows of three.
 - V19. A database view is marked as a view in the table list, in the Add Tables pane and on its card.
 - V20. A source the server cannot add is reported, and no card is drawn.
 - V21. *Help*, and the link on the empty canvas, show the quick guide.
@@ -453,24 +456,25 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V25. A card is resized by its edges and corner, and keeps its size when the query is saved and opened again (`CanvasTest`).
 - V26. Delete on a selected card removes the source with its columns and joins (`CanvasTest`).
 - V27. Ctrl-click adds a field to the selection or takes it out, Shift-click selects a range of fields and joins nothing, and dragging the selection adds all its fields. Dragging it onto another source's field joins only the field dragged (`CanvasTest`).
-- V29. Join Properties' *New…* picks two sources and fields and adds a join; picking two sources already joined adds a field pair to their compound join (`CanvasTest`).
 - V28. Double-clicking a source in the Add Tables pane adds it, and the pane stays open (`CanvasTest`).
+- V29. Join Properties' *New…* picks two sources and fields and adds a join; picking two sources already joined adds a field pair to their compound join (`CanvasTest`).
 - G22. Right-clicking a grid cell, or Shift+F10 in it, opens its menu. *Zoom…* and *Builder…* open on that cell, *Totals* and *Table Names* toggle, and the row and column items act on the cell's row and column (`GridTest`).
 - G23. The Field cell's drop-down lists `Table.*` and the fields of every source, or only of the source the Table row names; Alt+Down Arrow opens it and Enter chooses (`GridTest`).
 - G24. *Insert column* adds an empty column before the selected one; *Delete column* removes the selected column (`GridTest`).
 - G25. A field dropped on a grid column is inserted before it; dropped on the empty column, it goes to the end (`GridTest`).
 - G26. *Table Names* hides and shows the Table row (`GridTest`).
-- G27. *Builder* and Ctrl+F2 open Expression Builder with its three lists. Choosing an element fills the categories, choosing a category fills the values, double-clicking a field, function, constant or operator inserts it at the cursor, and OK puts the expression into the cell and updates the SQL (`GridTest`).
+- G27. *Builder* and Ctrl+F2 open Expression Builder with its three lists. Choosing an element fills the categories, choosing a category fills the values, double-clicking a field, function, constant or operator inserts it at the cursor, and OK puts the expression into the cell and updates the SQL. The operator buttons insert their operator; a function comes with its argument placeholders, and a field comes qualified by its source (`GridTest`).
 - G28. A grid column is resized at its header's edge, by dragging or with the arrow keys, and double-clicking the edge fits it to its contents; it keeps its width when the query is saved and opened again (`GridTest`).
 - G29. Sorts take priority from left to right: moving a sorted column changes the ORDER BY (`GridTest`).
 - G30. Top Values takes a percentage (5%, 25%, typed, or a decimal between 0 and 1) and returns that share of the rows in sort order (`GridTest`).
 - G31. A selected column's Description, Format, Decimal Places and Caption are set on the property sheet and saved with the query. The results preview shows the caption as the heading, the formatted values, and the description on pointing; the SQL does not change (`GridTest`).
 - G32. The Zoom box's *Font* button changes its font and size, and the choice is kept for the next Zoom (`GridTest`).
-- G33. The designer options *Show Table Names*, *Enable AutoJoin* and *Output All Fields* apply to new queries and are kept for the user (`GridTest`).
+- G33. The *Options* dialog's *Show Table Names*, *Enable AutoJoin* and *Output All Fields* apply to new queries and are kept for the user (`GridTest`).
 - G34. Double-clicking a property sheet value that has a drop-down list moves it to the list's next value (`GridTest`).
 - G35. *Crosstab* adds the Crosstab row. A crosstab with one row heading, one column heading and one value shows a column per heading value, and the Column Headings property fixes the columns and their order. A crosstab without exactly one column heading and one value says what is missing, and *Crosstab* again turns it back into a totals query (`GridTest`).
+- G36. Unique Records, with the shown fields from one source and another source filtering, returns each row of that source once; setting it clears Unique Values, and setting Unique Values clears it (`GridTest`).
 - R13. Run asks for parameters one at a time. A value of the wrong type is reported and asked for again, Cancel stops the run, and OK with nothing typed gives NULL (`OutputTest`).
-- R14. A parameter alone in a Field cell outputs the value entered (`OutputTest`).
+- R14. A parameter alone in a Field cell outputs the value entered, as text unless the Parameters dialog declares its type (`OutputTest`).
 - K5. In the grid, F2 switches between editing and moving between cells, the arrow keys move between cells while moving, Tab and Shift+Tab go to the next and previous cell, and Ctrl+Space selects the column (`KeyboardTest`).
 
 **Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
