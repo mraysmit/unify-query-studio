@@ -394,7 +394,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G6. Criteria on one row are ANDed; rows are ORed. Emptying a cell drops its condition.
 - G7. *Insert row* adds a criteria row above the selected one; *Delete row* removes it, or empties it when only two rows are left.
 - G8. An invalid cell is outlined, marked invalid for screen readers, and shows the message on hover. A problem stays marked while other cells are edited, and its mark and message go once it is fixed.
-- G9. Typing `Name: expression` into the empty column adds a calculated field with that alias. A field, `Table.field` or `Table.*` typed there is added when the cell is left; blank text adds nothing.
+- G9. Typing `Name: expression` into the empty column adds a calculated field with that alias. A field, `Table.field` or `Table.*` typed there is added when the cell is left; blank text adds nothing. A name that two sources share is marked as ambiguous until `Table.field` chooses one, as Access refuses such a name when the query runs.
 - G10. The `Table.*` column has no Sort, Total or Criteria.
 - G11. Unique Values and Top Values change the SQL; Top Values back to All removes the limit.
 - G12. *Parameters* lists each `:name` with the type the criteria give it; with none, it says how to write one.

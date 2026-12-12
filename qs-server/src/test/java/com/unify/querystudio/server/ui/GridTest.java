@@ -343,6 +343,24 @@ class GridTest extends BrowserTest {
     }
 
     @Test
+    void g9_aNameTwoSourcesShareTypedIntoTheEmptyColumnIsMarkedAsAmbiguous_andTableFieldChoosesOne() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        enter(blank(), "customer_id");
+        assertThat(columns()).hasCount(1);
+        assertThat(cell(0, "table").locator("select")).hasValue("");
+        Locator field = cell(0, "field").locator("input");
+        assertThat(field).hasValue("customer_id");
+        assertThat(field).hasClass(Pattern.compile("criteria-error"));
+        assertThat(field).hasAttribute("title", "Column 'customer_id' is ambiguous");
+        enter(field, "Orders.customer_id");
+        assertThat(cell(0, "table").locator("select")).hasValue("Orders");
+        assertThat(field).not().hasClass(Pattern.compile("criteria-error"));
+        assertThat(sql()).containsText("SELECT \"Orders\".\"customer_id\"");
+    }
+
+    @Test
     void g20_theAliasSortAndShowRowsChangeTheSql() {
         emptyDesign();
         addTable("Customers");
