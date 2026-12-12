@@ -342,13 +342,20 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 
 **Saving and opening queries** (`SavingTest`)
 
-- Q1. The first save asks for a name; the query is then listed and highlighted.
+- Q1. The first save asks for a name, offering the query's own if it has been given one; an empty name is refused, and Enter saves. The query is then listed and highlighted.
 - Q2. Opening a saved query restores its design and card positions.
-- Q3. Unsaved changes ask before a new query, with *Cancel*, *Discard & continue* and *Save & continue*.
-- Q4. If a newer version was saved elsewhere, Save offers to open it or save a copy; nothing is overwritten.
-- Q5. A field that changed in the database since the query was saved is marked when it opens, with the reason.
+- Q3. Unsaved changes ask before a new query, with *Cancel*, *Discard & continue* and *Save & continue*; *Save & continue* saves first (asking for a name if the query has none), then goes on.
+- Q4. If a newer version was saved elsewhere, Save offers to open it or save a copy; nothing is overwritten. *Open newer version* opens it.
+- Q5. A field or table that changed in the database since the query was saved is marked when it opens, with the reason: a field gone, a field whose type changed, or a table gone.
 - Q6. The Description property is saved with the query.
-- Q7. Ctrl+S saves a new version of an open query; *History* lists the versions.
+- Q7. Ctrl+S saves a new version of an open query; *History* lists the versions. A version picked there opens, says so, and is restored as the newest version when saved.
+- Q8. Ctrl+S while the SQL is being edited saves the edited SQL.
+- Q9. A SQL-only query is saved, and opens again as SQL only; if its SQL no longer reads, it opens as SQL only with the reason.
+- Q10. Save says why it cannot save: there are no fields, or there are marked problems.
+- Q11. A save or a first save the server refuses is reported, and the query stays as it was.
+- Q12. A saved query or a history that cannot be read is reported.
+- Q13. Leaving the page with unsaved changes asks first.
+- Q14. Clicking the saved query list outside a query opens nothing.
 
 **Keyboard and accessibility** (`KeyboardTest`)
 

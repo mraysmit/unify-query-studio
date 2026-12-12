@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static io.restassured.RestAssured.given;
 
-/** UI concept specification, "Saving and opening queries" (checklist Q1–Q7). */
+/** UI concept specification, "Saving and opening queries" (checklist Q1–Q14). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -168,5 +168,234 @@ class SavingTest extends BrowserTest {
                 s.execute(sql);
             }
         }
+    }
+
+    Locator dialog() {
+        return page.locator("#dialog");
+    }
+
+    Locator button(String name) {
+        return dialog().getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName(name).setExact(true));
+    }
+
+    @Test
+    void q8_ctrlSWhileEditingSqlSavesTheEditedSql() {
+        ordersDesign();
+        sql().click();
+        page.locator("#sqlEditor").fill("SELECT \"city\" FROM " + table("Customers"));
+        page.locator("#sqlEditor").press("Control+s");
+        String name = unique("Edited");
+        page.locator("#saveName").fill(name);
+        page.locator("#confirmSave").click();
+        assertThat(savedQuery(name)).isVisible();
+        reload();
+        savedQuery(name).locator(".open-query").click();
+        assertThat(cell(0, "field").locator("input")).hasValue("city");
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(1);
+    }
+
+    @Test
+    void q9_aSqlOnlyQueryIsSavedAndOpensAsSqlOnly() {
+        emptyDesign();
+        sql().click();
+        page.locator("#sqlEditor").fill("SELECT \"name\" FROM " + table("Customers") + " UNION SELECT \"name\" FROM " + table("Products"));
+        page.locator("#sqlEditor").press("Control+Enter");
+        assertThat(page.locator("#sqlOnlyNotice")).isVisible();
+        String name = unique("Union");
+        saveAs(page, name);
+        reload();
+        savedQuery(name).locator(".open-query").click();
+        assertThat(page.locator("#sqlOnlyNotice")).isVisible();
+        assertThat(page.locator("#sqlOnlyNotice")).containsText("SQL only.");
+        assertThat(sql()).containsText("UNION");
+    }
+
+    @Test
+    void q9_aSqlOnlyQueryWhoseSqlNoLongerReadsOpensAsSqlOnlyWithTheReason() throws Exception {
+        String scratch = "Gone_" + UUID.randomUUID().toString().substring(0, 8);
+        execute("CREATE TABLE \"" + scratch + "\" (a INTEGER)");
+        emptyDesign();
+        page.locator("#refreshCatalog").click();
+        sql().click();
+        page.locator("#sqlEditor").fill("SELECT \"a\" FROM " + table(scratch) + " UNION SELECT \"a\" FROM " + table(scratch));
+        page.locator("#sqlEditor").press("Control+Enter");
+        assertThat(page.locator("#sqlOnlyNotice")).isVisible();
+        String name = unique("Orphan");
+        saveAs(page, name);
+        execute("DROP TABLE \"" + scratch + "\"");
+        reload();
+        savedQuery(name).locator(".open-query").click();
+        assertThat(page.locator("#queryName")).hasText(name);
+        assertThat(page.locator("#sqlOnlyNotice")).containsText(scratch);
+    }
+
+    @Test
+    void q10_saveSaysWhyItCannotSave() {
+        emptyDesign();
+        page.locator("body").press("Control+s");
+        assertThat(toast()).hasText("Add fields to the grid before saving.");
+        addTable("Orders");
+        addField("Orders", "total");
+        cell(0, "c0").locator("input").fill(">= 'lots");
+        assertThat(cell(0, "c0").locator("input")).hasClass(Pattern.compile("criteria-error"));
+        page.locator("#saveQuery").click();
+        assertThat(toast()).hasText("Fix the marked problems before saving.");
+    }
+
+    @Test
+    void q1_theNameAsksForIsTheQuerysOwn_anEmptyNameIsRefused_andEnterSaves() {
+        ordersDesign();
+        String name = unique("Named");
+        Locator title = page.locator("#queryName");
+        title.click();
+        page.keyboard().press("Control+A");
+        page.keyboard().type(name);
+        page.keyboard().press("Enter");
+        page.locator("#saveQuery").click();
+        assertThat(page.locator("#saveName")).hasValue(name);
+        page.locator("#saveName").fill("  ");
+        page.locator("#confirmSave").click();
+        assertThat(page.locator("#saveName")).isFocused();
+        page.locator("#saveName").fill(name);
+        page.locator("#saveName").press("Enter");
+        assertThat(savedQuery(name)).isVisible();
+    }
+
+    @Test
+    void q11_aSaveTheServerRefusesIsReported() {
+        ordersDesign();
+        answer("**/api/queries", 500, "{\"message\":\"The store is full.\"}");
+        page.locator("#saveQuery").click();
+        page.locator("#saveName").fill(unique("Refused"));
+        page.locator("#confirmSave").click();
+        assertThat(toast()).hasText("The store is full.");
+        assertThat(page.locator("#historyButton")).isDisabled();
+        String name = unique("Accepted");
+        saveAs(page, name);
+        addField("Customers", "city");
+        answer("**/api/queries/*", 500, "{\"message\":\"The store is still full.\"}");
+        page.locator("body").press("Control+s");
+        assertThat(toast()).hasText("The store is still full.");
+    }
+
+    @Test
+    void q3_saveAndContinueSavesFirst_aNewQueryAsksForItsName() {
+        ordersDesign();
+        page.locator("#newQuery").click();
+        button("Save & continue").click();
+        String name = unique("Continued");
+        page.locator("#saveName").fill(name);
+        page.locator("#confirmSave").click();
+        assertThat(page.locator("#addTables")).isVisible();
+        assertThat(page.locator("#queryName")).hasText("Untitled query");
+        assertThat(savedQuery(name)).isVisible();
+        page.keyboard().press("Escape");
+        // A saved query with changes is saved as a new version, then the new query opens.
+        savedQuery(name).locator(".open-query").click();
+        assertThat(page.locator("#queryName")).hasText(name);
+        addField("Customers", "city");
+        page.locator("#newQuery").click();
+        button("Save & continue").click();
+        assertThat(page.locator("#addTables")).isVisible();
+        page.keyboard().press("Escape");
+        savedQuery(name).locator(".open-query").click();
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(3);
+    }
+
+    @Test
+    void q4_openNewerVersionOpensTheVersionSavedElsewhere() {
+        ordersDesign();
+        String name = unique("Contended");
+        saveAs(page, name);
+        String id = savedQuery(name).getAttribute("data-query");
+        Map<String, Object> body = new HashMap<>();
+        body.put("name", name);
+        body.put("connectionId", "northstar");
+        body.put("sql", "SELECT \"Orders\".\"order_id\" FROM " + table("Orders"));
+        body.put("baseVersion", 1);
+        given().auth().oauth2(io.quarkus.test.oidc.server.OidcWiremockTestResource.getAccessToken("alice", Set.of("user")))
+                .contentType(ContentType.JSON).body(body).put(root + "api/queries/" + id).then().statusCode(200);
+        addField("Customers", "city");
+        page.locator("#saveQuery").click();
+        button("Open newer version").click();
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(1);
+        assertThat(cell(0, "field").locator("input")).hasValue("order_id");
+    }
+
+    @Test
+    void q7_anOlderVersionOpensFromHistory_andSavingItRestoresIt() {
+        ordersDesign();
+        String name = unique("Restored");
+        saveAs(page, name);
+        addField("Customers", "city");
+        page.locator("body").press("Control+s");
+        assertThat(toast()).containsText("version 2");
+        page.locator("#historyButton").click();
+        page.locator("#dialogBody").click(new Locator.ClickOptions().setPosition(2, 2)); // not on a version
+        assertThat(dialog()).isVisible();
+        page.locator("#dialog .version[data-version='1']").click();
+        assertThat(toast()).hasText("Version 1 is open. Save to restore it as the newest version.");
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(2);
+        page.locator("body").press("Control+s");
+        assertThat(toast()).hasText("Saved version 3.");
+        page.locator("#historyButton").click();
+        assertThat(page.locator("#dialog .version")).hasCount(3);
+    }
+
+    @Test
+    void q12_aQueryOrHistoryThatCannotBeReadIsReported() {
+        ordersDesign();
+        String name = unique("Unreadable");
+        saveAs(page, name);
+        answer("**/api/queries/*/versions", 500, "{\"message\":\"The history is unavailable.\"}");
+        page.locator("#historyButton").click();
+        assertThat(toast()).hasText("The history is unavailable.");
+        page.locator("#newQuery").click();
+        page.keyboard().press("Escape");
+        answer("**/api/queries/*", 404, "");
+        savedQuery(name).locator(".open-query").click();
+        assertThat(toast()).hasText("The saved query could not be opened.");
+        assertThat(page.locator("#queryName")).hasText("Untitled query");
+    }
+
+    @Test
+    void q13_leavingThePageWithUnsavedChangesAsksFirst() {
+        ordersDesign();
+        var asked = new java.util.concurrent.atomic.AtomicReference<String>();
+        page.onDialog(d -> { asked.set(d.type()); d.dismiss(); });
+        page.close(new Page.CloseOptions().setRunBeforeUnload(true));
+        page.waitForCondition(() -> asked.get() != null);
+        org.assertj.core.api.Assertions.assertThat(asked.get()).isEqualTo("beforeunload");
+        org.assertj.core.api.Assertions.assertThat(page.isClosed()).isFalse();
+    }
+
+    @Test
+    void q14_clickingTheSavedQueryListOutsideAQueryOpensNothing() {
+        ordersDesign();
+        page.locator("#savedQueries").dispatchEvent("click");
+        assertThat(dialog()).isHidden();
+        assertThat(page.locator("#queryName")).hasText("Untitled query");
+    }
+
+    @Test
+    void q5_aDroppedTableAndAChangedTypeAreMarkedWithTheReason() throws Exception {
+        String table = "Scratch_" + UUID.randomUUID().toString().substring(0, 8);
+        execute("CREATE TABLE \"" + table + "\" (a INTEGER, b INTEGER)");
+        emptyDesign();
+        page.locator("#refreshCatalog").click();
+        addTable(table);
+        addField(table, "a");
+        addField(table, "b");
+        String name = unique("Typed");
+        saveAs(page, name);
+        execute("DROP TABLE \"" + table + "\"", "CREATE TABLE \"" + table + "\" (a INTEGER, b VARCHAR(10))");
+        reload();
+        savedQuery(name).locator(".open-query").click();
+        assertThat(column(1)).hasAttribute("title", Pattern.compile("was " + onEach("BIGINT", "INTEGER") + " when the query was saved and is now VARCHAR"));
+        execute("DROP TABLE \"" + table + "\"");
+        reload();
+        savedQuery(name).locator(".open-query").click();
+        assertThat(card(table)).hasClass(Pattern.compile("drift"));
+        assertThat(page.locator("#driftNotice")).containsText("The table " + onEach("", "public.") + table + " no longer exists.");
     }
 }
