@@ -478,6 +478,8 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - K7. No control is inside another: a card's *Remove* button is beside its header, not in it, so each is reached and named on its own (WCAG 4.1.2).
 - K8. Every place Tab reaches shows a focus ring (WCAG 2.4.7).
 - K9. At 320 px wide, the width of a 1280 px window zoomed to 400%, the page needs no sideways scroll: the sidebar, the top bar and the toolbar wrap above the panels, and the canvas, the grid and the results scroll inside their panels, as content laid out in two dimensions (WCAG 1.4.10).
+- K10. The border of each text box, list and search box, the grip of each bar that resizes a panel, and the ring round a focused grid cell have at least 3:1 contrast against what they are drawn on (WCAG 1.4.11).
+- K11. A message at the foot of the page stays until the next key or click, as Access's message boxes stay until answered; it does not go on a timer (WCAG 2.2.1). It is announced as a status (WCAG 4.1.3).
 
 **Layout** (`LayoutTest`)
 

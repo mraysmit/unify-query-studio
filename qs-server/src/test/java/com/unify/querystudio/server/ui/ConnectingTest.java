@@ -79,9 +79,9 @@ class ConnectingTest extends BrowserTest {
         page.locator("#refreshCatalog").click();
         assertThat(toast()).hasText("The server could not be reached, or your session has ended. Reload the page to sign in again.");
         assertThat(page.locator("#catalog [data-table='Customers']")).isVisible();
-        // The message goes after a few seconds.
-        assertThat(toast()).not().hasClass(java.util.regex.Pattern.compile("visible"),
-                new com.microsoft.playwright.assertions.LocatorAssertions.HasClassOptions().setTimeout(6000));
+        // The message goes at the next key or click (K11).
+        page.keyboard().press("Shift");
+        assertThat(toast()).not().hasClass(java.util.regex.Pattern.compile("visible"));
         answer("**/catalog", 500, "{\"message\":\"The database is down.\"}");
         page.locator("#refreshCatalog").click();
         assertThat(toast()).hasText("The database is down.");
