@@ -43,7 +43,7 @@ public class RunsResource {
      * @param parameterValues a value for each named parameter, by name without its colon
      */
     public record RunRequest(String runId, String sql, String queryId, Integer version, Integer maxRows,
-                             Map<String, Object> parameterValues) {
+                             Map<String, Object> parameterValues, Map<String, String> parameterTypes) {
     }
 
     public record Column(String name, String type) {
@@ -107,14 +107,16 @@ public class RunsResource {
             attempt = attempt.withSavedQuery(saved.get().sql(), queryId, saved.get().version());
         }
         return run(target, attempt, request.maxRows(),
-                request.parameterValues() == null ? Map.of() : request.parameterValues());
+                request.parameterValues() == null ? Map.of() : request.parameterValues(),
+                request.parameterTypes() == null ? Map.of() : request.parameterTypes());
     }
 
     private Response run(TargetDatabases.Target target, AuditLog.Attempt attempt, Integer requestedRows,
-                         Map<String, Object> parameterValues) throws SQLException {
+                         Map<String, Object> parameterValues, Map<String, String> parameterTypes) throws SQLException {
         CompiledQuery query;
         try {
-            query = new QueryCompiler(catalogs.withSavedQueries(target), target.dialect()).compile(attempt.canonicalSql());
+            query = new QueryCompiler(catalogs.withSavedQueries(target), target.dialect())
+                    .withParameterTypes(parameterTypes).compile(attempt.canonicalSql());
         } catch (CompilationException e) {
             audit.run(attempt, null, null, null, "INVALID", e.getMessage());
             return failure(422, e.getMessage(), e.diagnostics().stream().map(DiagnosticJson::sql).toList());

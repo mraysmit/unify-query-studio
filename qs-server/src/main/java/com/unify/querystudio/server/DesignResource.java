@@ -97,7 +97,8 @@ public class DesignResource {
         long read = System.nanoTime();
         Response.ResponseBuilder response;
         try {
-            DesignCompiler.Result r = DesignCompiler.compile(view, new QueryCompiler(schema, target.dialect()));
+            DesignCompiler.Result r = DesignCompiler.compile(view, new QueryCompiler(schema, target.dialect())
+                    .withParameterTypes(design.declaredTypes()));
             List<ColumnInfo> columns = r.query().columns().stream()
                     .map(c -> new ColumnInfo(c.name(), c.type().getSqlTypeName().getName())).toList();
             List<ColumnInfo> parameters = r.query().queryParameters().stream()

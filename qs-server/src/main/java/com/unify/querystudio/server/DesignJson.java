@@ -19,7 +19,12 @@ import java.util.Map;
  */
 public record DesignJson(List<SourceJson> sources, List<JoinJson> joins, List<ColumnJson> columns,
                          List<Map<String, String>> criteria, Boolean totals, Boolean uniqueValues, Integer topValues,
-                         Boolean outputAllFields) {
+                         Boolean outputAllFields, Map<String, String> parameterTypes) {
+
+    /** The parameter types the Parameters dialog declares, by name; none when the design declares none. */
+    public Map<String, String> declaredTypes() {
+        return parameterTypes == null ? Map.of() : parameterTypes;
+    }
 
     public record SourceJson(String alias, List<String> table) {
     }
@@ -92,7 +97,7 @@ public record DesignJson(List<SourceJson> sources, List<JoinJson> joins, List<Co
             }
         }
         return new DesignJson(s, j, c, rows, view.totals(), view.uniqueValues(), view.topValues(),
-                view.outputAllFields());
+                view.outputAllFields(), null);
     }
 
     private static String totalName(Total total) {
