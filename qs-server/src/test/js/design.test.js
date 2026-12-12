@@ -378,6 +378,32 @@ test('declared parameter types go with the design and are saved in the layout', 
   assert.deepEqual(other.parameterTypes, {MinTotal: 'DECIMAL'}); // a layout without types changes nothing
 });
 
+// ---- Top Values (G11, G30)
+
+test('Top Values reads a number of rows, a percentage, or a decimal between 0 and 1 as a percentage, as Access does', () => {
+  assert.deepEqual(design.readTopValues('3'), {topValues: 3, topPercent: null});
+  assert.deepEqual(design.readTopValues('25%'), {topValues: null, topPercent: 25});
+  assert.deepEqual(design.readTopValues(' 12.5 % '), {topValues: null, topPercent: 12.5});
+  assert.deepEqual(design.readTopValues('0.2'), {topValues: null, topPercent: 20});
+  assert.deepEqual(design.readTopValues('.07'), {topValues: null, topPercent: 7});
+  for (const all of ['', '0', 'All']) assert.deepEqual(design.readTopValues(all), {topValues: null, topPercent: null});
+  for (const bad of ['lots', '-3', '150%', '0%', '1.5']) assert.equal(design.readTopValues(bad), null, bad);
+});
+
+test('Top Values is written back as it reads: rows, a percentage, or nothing for All', () => {
+  const q = query(ORDERS);
+  assert.equal(design.topValuesText(q), '');
+  Object.assign(q, design.readTopValues('3'));
+  assert.equal(design.topValuesText(q), '3');
+  Object.assign(q, design.readTopValues('0.125'));
+  assert.equal(design.topValuesText(q), '12.5%');
+  assert.equal(design.designJson(q).topPercent, 12.5);
+  design.applyDesign(q, {joins: [], columns: [], topPercent: 25}, q.sources);
+  assert.deepEqual([q.topValues, q.topPercent], [null, 25]);
+  design.applyDesign(q, {joins: [], columns: []}, q.sources);
+  assert.deepEqual([q.topValues, q.topPercent], [null, null]);
+});
+
 // ---- A column's properties (G31)
 
 test('a column\'s properties are set one at a time, an empty one removed, and saved in the layout by position', () => {
@@ -581,7 +607,7 @@ test('designJson sends the design without card positions, with Total only in a t
   assert.deepEqual(design.designJson(q), {
     sources: [{alias: 'Orders', table: ['Orders']}], joins: [],
     columns: [{id: c.id, table: 'Orders', field: 'total', expression: null, alias: null, total: null, sort: null, show: true}],
-    criteria: [{[c.id]: '>= 100'}, {}], totals: false, uniqueValues: false, topValues: null, outputAllFields: false, parameterTypes: {}});
+    criteria: [{[c.id]: '>= 100'}, {}], totals: false, uniqueValues: false, topValues: null, topPercent: null, outputAllFields: false, parameterTypes: {}});
   design.toggleTotals(q);
   c.total = 'SUM';
   assert.equal(design.designJson(q).columns[0].total, 'SUM');

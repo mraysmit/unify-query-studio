@@ -1162,4 +1162,41 @@ class GridTest extends BrowserTest {
         assertThat(page.locator("#propFormat option", new Page.LocatorOptions().setHasText("Yes/No"))).hasCount(1);
         assertThat(page.locator("#propFormat option", new Page.LocatorOptions().setHasText("Currency"))).hasCount(1);
     }
+    void runAndExpectRows(int rows) {
+        page.locator("#runQuery").click();
+        assertThat(page.locator("#resultsView tbody tr")).hasCount(rows);
+    }
+
+    @Test
+    void g30_topValuesTakesAPercentage_andReturnsThatShareOfTheRowsInSortOrder_roundedUp() {
+        emptyDesign();
+        addTable("Orders");
+        addField("Orders", "order_id");
+        addField("Orders", "total");
+        cell(1, "sort").locator("select").selectOption("DESC");
+        page.locator("#topValues").selectOption("25%");
+        assertThat(sql()).containsText("QualifyExpression");
+        runAndExpectRows(5); // 25% of the 20 orders
+        page.keyboard().press("F4");
+        Locator top = page.locator("#propTopValues");
+        top.fill("12%");
+        top.press("Enter");
+        assertThat(page.locator("#topValues")).hasValue("12%");
+        runAndExpectRows(3); // 2.4, rounded up
+        top.fill("0.5"); // a decimal between 0 and 1 is a percentage, as in Access
+        top.press("Enter");
+        assertThat(page.locator("#topValues")).hasValue("50%");
+        runAndExpectRows(10);
+        top.fill("lots");
+        top.press("Enter");
+        assertThat(toast()).hasText("Top Values is a number of rows, a percentage such as 25%, or All.");
+        assertThat(top).hasValue("50%");
+        page.locator("#closeSheet").click();
+        String name = unique("Percent");
+        SavingTest.saveAs(page, name);
+        reload();
+        page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).click();
+        assertThat(page.locator("#queryName")).hasText(name);
+        assertThat(page.locator("#topValues")).hasValue("50%");
+    }
 }
