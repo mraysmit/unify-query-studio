@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-/** UI concept specification, "Connecting and the table list" (checklist C1–C6). */
+/** UI concept specification, "Connecting and the table list" (checklist C1–C6, C9–C10). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -63,5 +63,30 @@ class ConnectingTest extends BrowserTest {
         assertThat(page.locator("#catalog [data-table='Customers'] .plus")).hasText("+");
         addTable("Customers");
         assertThat(page.locator("#catalog [data-table='Customers'] .plus")).hasText("✓");
+    }
+
+    @Test
+    void c9_aUserWithNoConnectionsIsToldToAskForAccess() {
+        answer("**/api/connections", 200, "[]");
+        signIn();
+        assertThat(page.locator("#connectionList")).hasText("You may not use any connection yet. Ask an administrator for access.");
+    }
+
+    @Test
+    void c10_aTableListThatCannotBeReadAgainIsReported_andTheListIsKept() {
+        emptyDesign();
+        cut("**/catalog");
+        page.locator("#refreshCatalog").click();
+        assertThat(toast()).hasText("The server could not be reached, or your session has ended. Reload the page to sign in again.");
+        assertThat(page.locator("#catalog [data-table='Customers']")).isVisible();
+        // The message goes after a few seconds.
+        assertThat(toast()).not().hasClass(java.util.regex.Pattern.compile("visible"),
+                new com.microsoft.playwright.assertions.LocatorAssertions.HasClassOptions().setTimeout(6000));
+        answer("**/catalog", 500, "{\"message\":\"The database is down.\"}");
+        page.locator("#refreshCatalog").click();
+        assertThat(toast()).hasText("The database is down.");
+        assertThat(page.locator("#catalog [data-table='Customers']")).isVisible();
+        page.locator("#refreshCatalog").click();
+        assertThat(toast()).hasText("Catalog read again.");
     }
 }

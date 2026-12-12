@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-/** UI concept specification, "Relationships canvas" and the Add Tables pane (checklist V1–V20). */
+/** UI concept specification, "Relationships canvas" and the Add Tables pane (checklist V1–V21). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -473,5 +473,16 @@ class CanvasTest extends BrowserTest {
         page.locator("#catalog [data-table='Customers']").click();
         assertThat(toast()).hasText("The table is not there.");
         assertThat(page.locator(".table-card")).hasCount(0);
+    }
+
+    @Test
+    void v21_helpAndTheCanvasLinkShowTheQuickGuide() {
+        emptyDesign();
+        page.locator("#helpButton").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Make a query");
+        assertThat(page.locator("#dialog .help-list li")).hasCount(5);
+        page.keyboard().press("Escape");
+        page.locator("#canvasHelp").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Make a query");
     }
 }

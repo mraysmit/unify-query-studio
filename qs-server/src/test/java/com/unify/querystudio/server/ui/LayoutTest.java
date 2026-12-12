@@ -90,4 +90,18 @@ class LayoutTest extends BrowserTest {
         assertThat(page.locator("#gridSection")).isVisible();
         org.assertj.core.api.Assertions.assertThat(height("gridScroll")).isCloseTo(grid + 30, within(1.0));
     }
+
+    @Test
+    void l1_arrowUpShrinksAPanel_andOtherKeysOrTheRightButtonLeaveIt() {
+        emptyDesign();
+        addTable("Customers");
+        double canvas = height("canvasViewport");
+        bar("canvasViewport").focus();
+        page.keyboard().press("Enter");
+        bar("canvasViewport").click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT));
+        org.assertj.core.api.Assertions.assertThat(height("canvasViewport")).isCloseTo(canvas, within(1.0));
+        bar("canvasViewport").focus();
+        page.keyboard().press("ArrowUp");
+        org.assertj.core.api.Assertions.assertThat(height("canvasViewport")).isCloseTo(canvas - 10, within(1.0));
+    }
 }

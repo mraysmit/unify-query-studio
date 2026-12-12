@@ -36,16 +36,20 @@ async function useConnection(id, addTables = true) {
   $('databaseName').textContent = conn.name;
   $('dialectLabel').textContent = conn.dialect;
   $('statusConnection').textContent = conn.name + ' · ' + conn.dialect;
+  catalog = {tables: []}; // none of another connection's tables, should this one's not be read
   await Promise.all([loadCatalog(), loadSaved()]);
   load(Design.blank());
   if (addTables) showAddTables();
 }
+/** Reads the connection's tables; if they cannot be read, says why and keeps the list as it was. */
 async function loadCatalog() {
   const r = await server.catalog(conn.id);
-  catalog = r.ok ? r.data : {tables: []};
+  if (!r.ok) { if (r.status) toast(messageOf(r)); return false; } // one out of reach has said so already
+  catalog = r.data;
   $('catalogNotices').innerHTML = (catalog.notices || []).map(n => `<p>${esc(n)}</p>`).join('');
   $('databaseMeta').textContent = `${conn.dialect} · ${catalog.tables.length} tables`;
   renderSidebar();
+  return true;
 }
 async function loadSaved() {
   const r = await server.queries();
@@ -578,7 +582,7 @@ function help() {
 // ---- Events ----
 $('connectionList').addEventListener('click', e => { const b = e.target.closest('[data-connection]'); if (b) useConnection(b.dataset.connection); });
 $('changeConnection').onclick = () => confirmUnsaved(() => { conn = null; localStorage.removeItem('qs.connection'); showStart(); });
-$('refreshCatalog').onclick = async () => { await loadCatalog(); toast('Catalog read again.'); };
+$('refreshCatalog').onclick = async () => { if (await loadCatalog()) toast('Catalog read again.'); };
 $('tableSearch').addEventListener('input', renderSidebar);
 $('catalog').addEventListener('click', e => { const el = e.target.closest('[data-table]'); if (el) addSource({table: Design.tableName(el.dataset.table, el.dataset.schema)}); });
 $('catalog').addEventListener('dragstart', e => { const el = e.target.closest('[data-table]'); if (el) e.dataTransfer.setData('application/x-qs-table', JSON.stringify(Design.tableName(el.dataset.table, el.dataset.schema))); });

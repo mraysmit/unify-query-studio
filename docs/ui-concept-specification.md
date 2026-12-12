@@ -268,6 +268,8 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - C6. A table on the canvas shows ✓ in the list; one that is not shows +.
 - C7. On a database with schemas, the table list shows each table's schema before its name, *Find a table* matches schema and name, and a table is added by schema and name, so its SQL names both (`ConnectingOnPostgresqlTest` only).
 - C8. A database schema named `queries` is left out of the table list, and the sidebar says why: in SQL that name means the user's saved queries (`ConnectingOnPostgresqlTest` only).
+- C9. A user who may use no connection is told to ask an administrator for access.
+- C10. A table list that cannot be read again is reported (a server out of reach, or the server's message), and the list is kept; messages go after a few seconds.
 
 **Relationships canvas** (`CanvasTest`)
 
@@ -291,6 +293,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V18. *Reset layout* puts the cards back in rows of three.
 - V19. A database view is marked as a view in the table list, in the Add Tables pane and on its card.
 - V20. A source the server cannot add is reported, and no card is drawn.
+- V21. *Help*, and the link on the empty canvas, show the quick guide.
 
 **Query design grid and properties** (`GridTest`)
 
@@ -359,14 +362,14 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 
 **Keyboard and accessibility** (`KeyboardTest`)
 
-- K1. F6 moves the focus from the canvas to the grid to the output panel and round again, Shift+F6 the other way; each pane gets back the element that last had focus in it.
+- K1. F6 moves the focus from the canvas to the grid to the output panel and round again, Shift+F6 the other way; each pane gets back the element that last had focus in it. With no cards, F6 goes to the canvas itself; from outside the panes, Shift+F6 goes to the output panel.
 - K2. The borders of the canvas, the grid and the output panel have at least 4.5:1 contrast against the page and against the panel.
 - K3. The grid's lines have at least 4:1 contrast against the cells.
 - K4. A table card's border has at least 4.5:1 contrast against the canvas, its header and field lines 4:1 against the card, its header at least 1.3:1 against the field list, and its title 4.5:1 against the header.
 
 **Layout** (`LayoutTest`)
 
-- L1. A bar beneath each of the canvas, the grid and the output panel resizes it, by dragging or with the arrow keys; the sizes are kept for the next visit.
+- L1. A bar beneath each of the canvas, the grid and the output panel resizes it, by dragging or with the Up and Down arrow keys; other keys and the right button leave it. The sizes are kept for the next visit.
 - L2. The grid's columns sit side by side, none overlapping the next, in a normal window (1440 px) and a wide one (1920 px).
 
 **Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.

@@ -135,4 +135,15 @@ class KeyboardTest extends BrowserTest {
             org.assertj.core.api.Assertions.assertThat(v.applyAsDouble("title")).as("%s title", card.get("card")).isGreaterThanOrEqualTo(4.5);
         });
     }
+
+    @Test
+    void k1_f6WithNoCardsGoesToTheCanvas_andShiftF6FromOutsideThePanesToTheOutputPanel() {
+        emptyDesign();
+        page.locator("#tableSearch").focus();
+        page.keyboard().press("F6");
+        assertThat(page.locator("#canvasViewport")).isFocused();
+        page.locator("#tableSearch").focus();
+        page.keyboard().press("Shift+F6");
+        assertThat(page.locator("#sqlTab")).isFocused();
+    }
 }
