@@ -246,15 +246,17 @@ function joinOptions(j, left, right) {
 function showJoinProperties(index) {
   const j = q.joins[index];
   dialog('Join Properties', `<div class="form-row"><label>Left table<b>${esc(j.left.source)}</b></label><label>Right table<b>${esc(j.right.source)}</b></label></div><div class="form-row"><label>Left column<b>${esc(j.left.column)}</b></label><label>Right column<b>${esc(j.right.column)}</b></label></div>${joinOptions(j, j.left.source, j.right.source)}`,
-    '<button class="btn danger" id="removeJoin">Remove join</button><button class="btn" data-close>Cancel</button><button class="btn primary" id="applyJoin">OK</button>');
+    '<button class="btn danger" id="removeJoin">Remove join</button><button class="btn" id="newJoin">New…</button><button class="btn" data-close>Cancel</button><button class="btn primary" id="applyJoin">OK</button>');
   $('applyJoin').onclick = () => { j.type = document.querySelector('#dialog input[name=joinType]:checked').value; closeDialog(); changed(); };
   $('removeJoin').onclick = () => { Design.removeJoin(q, index); selectedJoin = null; closeDialog(); changed(); };
+  // As Access's New button: another join, from this join's sources; a second pair of fields makes a compound join.
+  $('newJoin').onclick = () => { closeDialog(); showNewJoin(j.left.source, j.right.source); };
 }
-/** The toolbar's Join: both fields picked in a dialog, for users who do not drag. */
-function showNewJoin() {
+/** The toolbar's Join, and Join Properties' New: both fields picked in a dialog, for users who do not drag. */
+function showNewJoin(left = q.sources[0]?.alias, right = q.sources[1]?.alias) {
   if (q.sources.length < 2) { toast('Add at least two sources to join.'); return; }
-  const sourceSelect = (id, n) => `<select id="${id}">${q.sources.map((s, i) => `<option ${i === n ? 'selected' : ''}>${esc(s.alias)}</option>`).join('')}</select>`;
-  dialog('New join', `<div class="form-row"><label>Left table${sourceSelect('joinLeft', 0)}</label><label>Right table${sourceSelect('joinRight', 1)}</label></div><div class="form-row"><label>Left column<select id="joinLeftField"></select></label><label>Right column<select id="joinRightField"></select></label></div>${joinOptions({type: 'INNER'}, 'the left table', 'the right table')}`,
+  const sourceSelect = (id, chosen) => `<select id="${id}">${q.sources.map(s => `<option ${s.alias === chosen ? 'selected' : ''}>${esc(s.alias)}</option>`).join('')}</select>`;
+  dialog('New join', `<div class="form-row"><label>Left table${sourceSelect('joinLeft', left)}</label><label>Right table${sourceSelect('joinRight', right)}</label></div><div class="form-row"><label>Left column<select id="joinLeftField"></select></label><label>Right column<select id="joinRightField"></select></label></div>${joinOptions({type: 'INNER'}, 'the left table', 'the right table')}`,
     '<button class="btn" data-close>Cancel</button><button class="btn primary" id="createJoin">OK</button>');
   const fill = side => { const s = q.sources.find(x => x.alias === $('join' + side).value); $('join' + side + 'Field').innerHTML = s.fields.map(f => `<option>${esc(f.name)}</option>`).join(''); };
   fill('Left'); fill('Right'); $('joinLeft').onchange = () => fill('Left'); $('joinRight').onchange = () => fill('Right');
@@ -968,7 +970,7 @@ $('toggleTableNames').onclick = () => { tableNames = !tableNames; syncTools(); r
 $('propDescription').oninput = () => { q.description = $('propDescription').value; dirty = true; };
 $('propertiesButton').onclick = () => toggleSheet(); $('closeSheet').onclick = () => toggleSheet(false);
 $('parametersButton').onclick = async () => { await compileNow(); showParameters(); };
-$('addTable').onclick = showAddTables; $('addJoin').onclick = showNewJoin;
+$('addTable').onclick = showAddTables; $('addJoin').onclick = () => showNewJoin();
 $('resetLayout').onclick = () => { Design.arrange(q); dirty = true; renderCards(); };
 $('runQuery').onclick = run;
 $('saveQuery').onclick = () => save();
