@@ -274,6 +274,192 @@ class SqlToDesignTest {
                 field("Orders", "status").total(Total.WHERE).show(false).criteria("'Completed'", "'Shipped'"));
     }
 
+    // ---------------- hand-written SQL: what the designer shows, and what it leaves to SQL view ----------------
+
+    @Test
+    void sqlTheDesignerCannotShowSaysWhy() {
+        assertThat(sqlOnly("SELECT \"name\" FROM \"Customers\" WHERE \"name\" = ?")).contains(":name");
+        assertThat(sqlOnly("VALUES (1)")).isEqualTo("Only SELECT queries can be shown in Design view.");
+        assertThat(sqlOnly("SELECT \"name\" FROM \"Customers\" ORDER BY \"name\" FETCH NEXT 0 ROWS ONLY"))
+                .isEqualTo("Top Values must be a whole number of rows to show this query in Design view.");
+        assertThat(sqlOnly("SELECT \"name\" FROM \"Customers\" WINDOW \"w\" AS (ORDER BY \"name\")"))
+                .isEqualTo("Window functions can only be shown in SQL view.");
+        assertThat(sqlOnly("SELECT \"name\" FROM \"Customers\" ORDER BY \"name\" NULLS FIRST"))
+                .isEqualTo("NULLS FIRST and NULLS LAST can only be shown in SQL view.");
+    }
+
+    @Test
+    void onlyTopValuesOwnQualifyIsAPercentage_andNotWithATopValuesCountAsWell() {
+        String percent = "SELECT \"Customers\".\"name\" FROM \"Customers\" QUALIFY (ROW_NUMBER() OVER (ORDER BY \"Customers\".\"name\") - 1) * 100"
+                + " < COUNT(*) OVER () * %s ORDER BY \"Customers\".\"name\"";
+        assertThat(design(percent.formatted("10")).topPercent()).isEqualByComparingTo("10");
+        for (String other : List.of("0", "\"Customers\".\"customer_id\"")) {
+            assertThat(sqlOnly(percent.formatted(other))).contains("QUALIFY");
+        }
+        assertThat(sqlOnly(percent.formatted("10").replace(" < ", " > "))).contains("QUALIFY");
+        assertThat(sqlOnly(percent.formatted("10").replace("* 10", "+ 10"))).contains("QUALIFY");
+        assertThat(sqlOnly(percent.formatted("10") + " FETCH NEXT 3 ROWS ONLY")).contains("QUALIFY");
+    }
+
+    @Test
+    void joinsTheDesignerCannotDrawStaySqlOnly() {
+        String from = "SELECT \"Customers\".\"name\" FROM \"Customers\" ";
+        assertThat(sqlOnly(from + "INNER JOIN (\"Orders\" INNER JOIN \"OrderItems\" ON \"Orders\".\"order_id\" = \"OrderItems\".\"order_id\") "
+                + "ON \"Customers\".\"customer_id\" = \"Orders\".\"customer_id\""))
+                .isEqualTo("Nested joins on the right can only be shown in SQL view.");
+        for (String join : List.of("NATURAL JOIN \"Orders\"", "INNER JOIN \"Orders\" USING (\"customer_id\")",
+                "FULL JOIN \"Orders\" ON \"Customers\".\"customer_id\" = \"Orders\".\"customer_id\"",
+                "INNER JOIN \"Orders\" ON \"Customers\".\"customer_id\" > \"Orders\".\"customer_id\"",
+                "INNER JOIN \"Orders\" ON \"Customers\".\"customer_id\" = 3",
+                "INNER JOIN \"Orders\" ON 3 = \"Orders\".\"customer_id\"")) {
+            assertThat(sqlOnly(from + join)).as(join).startsWith("Query Studio can't represent the join expression");
+        }
+    }
+
+    @Test
+    void sourcesWithoutAJoinAreCrossJoined_andAnOuterJoinWrittenEitherWayRoundKeepsItsPreservedSource() {
+        DesignView crossed = design("SELECT \"Customers\".\"name\" FROM \"Customers\", \"Orders\"");
+        assertThat(crossed.sources()).containsExactly(CUSTOMERS, ORDERS);
+        assertThat(crossed.joins()).isEmpty();
+        // Customers is preserved however the ON condition is written; a line is LEFT when it preserves its left source.
+        for (String on : List.of("\"Customers\".\"customer_id\" = \"Orders\".\"customer_id\"", "\"Orders\".\"customer_id\" = \"Customers\".\"customer_id\"")) {
+            JoinLine left = design("SELECT \"Customers\".\"name\" FROM \"Customers\" LEFT JOIN \"Orders\" ON " + on).joins().getFirst();
+            assertThat(left.type() == JoinType.LEFT ? left.leftSource() : left.rightSource()).as(on).isEqualTo("Customers");
+            JoinLine right = design("SELECT \"Customers\".\"name\" FROM \"Customers\" RIGHT JOIN \"Orders\" ON " + on).joins().getFirst();
+            assertThat(right.type() == JoinType.LEFT ? right.leftSource() : right.rightSource()).as(on).isEqualTo("Orders");
+        }
+    }
+
+    @Test
+    void aFieldNeedsItsTableWhenTheQueryHasSeveralSources() {
+        assertThat(sqlOnly("SELECT \"name\" FROM \"Customers\", \"Orders\""))
+                .isEqualTo("Qualify every field with its table name to show this query in Design view.");
+    }
+
+    @Test
+    void anOutputNameThatIsTheDefaultIsNotKeptAsAnAlias() {
+        assertThat(design("SELECT \"Customers\".\"name\" AS \"name\" FROM \"Customers\"").columns().getFirst().alias()).isNull();
+        assertThat(design("SELECT SUM(\"Orders\".\"total\") AS \"SumOftotal\" FROM \"Orders\"").columns().getFirst().alias()).isNull();
+        assertThat(design("SELECT \"Orders\".\"total\" * 2 AS \"Expr1\" FROM \"Orders\"").columns().getFirst().alias()).isNull();
+        assertThat(design("SELECT \"Orders\".\"total\" * 2 AS \"Twice\" FROM \"Orders\"").columns().getFirst().alias()).isEqualTo("Twice");
+    }
+
+    @Test
+    void anAggregateTheTotalRowCannotHoldIsAnExpression() {
+        for (String aggregate : List.of("COUNT(DISTINCT \"Orders\".\"customer_id\")", "SUM(\"Orders\".\"total\" + 1)")) {
+            GridColumn c = design("SELECT " + aggregate + " FROM \"Orders\"").columns().getFirst();
+            assertThat(c.total()).as(aggregate).isEqualTo(Total.EXPRESSION);
+            assertThat(c.expression()).isNotNull();
+        }
+    }
+
+    @Test
+    void anOrOnTheRightIsRowsOfItsOwn_unlessItIsOneFieldsCell() {
+        DesignView rows = design("SELECT \"Customers\".\"name\" FROM \"Customers\" WHERE \"Customers\".\"city\" = 'Paris' "
+                + "OR (\"Customers\".\"country\" = 'UK' OR \"Customers\".\"name\" = 'Ann')");
+        // Name's condition goes on the name column already in the grid, in the third row, as Access places it.
+        assertThat(rows.columns()).extracting(GridColumn::criteria).containsExactly(
+                List.of("", "", "'Ann'"), List.of("'Paris'"), List.of("", "'UK'"));
+        DesignView cell = design("SELECT \"Customers\".\"name\" FROM \"Customers\" WHERE \"Customers\".\"city\" = 'Paris' "
+                + "OR (\"Customers\".\"country\" = 'UK' OR \"Customers\".\"country\" = 'USA')");
+        assertThat(cell.columns().get(2).criteria()).containsExactly("", "'UK' OR 'USA'");
+    }
+
+    @Test
+    void criteriaACellCannotHoldStaySqlOnly() {
+        String from = "SELECT \"Customers\".\"name\" FROM \"Customers\" WHERE ";
+        for (String where : List.of(
+                "(\"Customers\".\"city\" = 'Paris' OR \"Customers\".\"country\" = 'UK') AND \"Customers\".\"name\" = 'Ann'",
+                // An OR inside an AND inside one condition: a cell has no brackets to hold it.
+                "\"Customers\".\"name\" = 'Ann' AND (\"Customers\".\"customer_id\" = 1 OR \"Customers\".\"customer_id\" > 2 "
+                        + "AND (\"Customers\".\"customer_id\" < 5 OR \"Customers\".\"customer_id\" = 9))",
+                "1 = \"Customers\".\"customer_id\"",
+                "1 = 1",
+                "\"Customers\".\"customer_id\" + 1 > 2 IS TRUE",
+                "EXISTS (SELECT * FROM \"Orders\" WHERE \"Orders\".\"customer_id\" = 0) AND \"Customers\".\"customer_id\" > 0")) {
+            assertThat(sqlOnly(from + where)).as(where).startsWith("The criteria");
+        }
+    }
+
+    @Test
+    void aSortOnAnOutputNameSortsThatColumn() {
+        DesignView one = design("SELECT \"Customers\".\"name\" AS \"n\" FROM \"Customers\" ORDER BY \"n\" DESC");
+        assertThat(one.columns()).containsExactly(field("Customers", "name").alias("n").sort(Direction.DESCENDING));
+        DesignView two = design("SELECT \"Customers\".\"name\" AS \"n\", \"Orders\".\"total\" FROM \"Customers\" "
+                + "INNER JOIN \"Orders\" ON \"Customers\".\"customer_id\" = \"Orders\".\"customer_id\" ORDER BY \"n\"");
+        assertThat(two.columns().getFirst()).isEqualTo(field("Customers", "name").alias("n").sort(Direction.ASCENDING));
+        assertThat(two.columns()).hasSize(2);
+        // A shown field's own name is its output name too; out of grid order, a named column sorts by a hidden copy.
+        assertThat(design("SELECT \"Customers\".\"name\", \"Orders\".\"total\" FROM \"Customers\" INNER JOIN \"Orders\" "
+                + "ON \"Customers\".\"customer_id\" = \"Orders\".\"customer_id\" ORDER BY \"name\"").columns().getFirst().sort())
+                .isEqualTo(Direction.ASCENDING);
+        String outOfOrder = "SELECT \"Customers\".\"name\" AS \"n\", \"Customers\".\"city\" AS \"c\" FROM \"Customers\" ORDER BY \"c\", \"n\"";
+        assertThat(design(outOfOrder).columns()).containsExactly(
+                field("Customers", "name").alias("n"), field("Customers", "city").alias("c"),
+                field("Customers", "city").show(false).sort(Direction.ASCENDING),
+                field("Customers", "name").show(false).sort(Direction.ASCENDING));
+        assertThat(DesignToSql.toSql(design(outOfOrder))).endsWith("ORDER BY \"Customers\".\"city\", \"Customers\".\"name\"");
+    }
+
+    @Test
+    void conditionalAggregatesOfOtherShapesAreExpressions_andACrosstabMayPivotOnExpressions() {
+        String row = "SELECT \"Orders\".\"order_date\", ";
+        String from = " FROM \"Orders\" GROUP BY \"Orders\".\"order_date\"";
+        for (String pivots : List.of(
+                // Two WHENs, a comparison other than =, a heading that is not a value, DISTINCT, or two shapes.
+                "SUM(CASE WHEN \"Orders\".\"status\" = 'A' THEN \"Orders\".\"total\" WHEN \"Orders\".\"status\" = 'B' THEN 0 END) AS \"A\"",
+                "SUM(CASE WHEN \"Orders\".\"status\" > 'A' THEN \"Orders\".\"total\" END) AS \"A\"",
+                "SUM(CASE WHEN \"Orders\".\"status\" = \"Orders\".\"status\" THEN \"Orders\".\"total\" END) AS \"A\"",
+                "COUNT(DISTINCT CASE WHEN \"Orders\".\"status\" = 'A' THEN \"Orders\".\"total\" END) AS \"A\"",
+                "SUM(CASE WHEN \"Orders\".\"status\" = 'A' THEN \"Orders\".\"total\" END) AS \"A\", "
+                        + "MAX(CASE WHEN \"Orders\".\"status\" = 'B' THEN \"Orders\".\"total\" END) AS \"B\"",
+                "SUM(CASE WHEN \"Orders\".\"status\" = 'A' THEN \"Orders\".\"total\" END) AS \"A\", "
+                        + "SUM(CASE WHEN \"Orders\".\"status\" = 'B' THEN \"Orders\".\"order_id\" END) AS \"B\"")) {
+            assertThat(design(row + pivots + from).crosstab()).as(pivots).isFalse();
+        }
+        assertThat(design("SELECT SUM(CASE WHEN \"Orders\".\"status\" = 'A' THEN \"Orders\".\"total\" END) AS \"A\" FROM \"Orders\"").crosstab())
+                .as("no row heading").isFalse();
+        // Calcite reads a simple CASE as the searched one, so it is the same crosstab.
+        assertThat(design(row + "SUM(CASE \"Orders\".\"status\" WHEN 'A' THEN \"Orders\".\"total\" END) AS \"A\"" + from).crosstab()).isTrue();
+        // An explicit ELSE NULL is the same crosstab; heading and value may be expressions.
+        DesignView d = design(row + "SUM(CASE WHEN UPPER(\"Orders\".\"status\") = 'A' THEN \"Orders\".\"total\" * 2 ELSE NULL END) AS \"A\"" + from);
+        assertThat(d.crosstab()).isTrue();
+        assertThat(d.columns()).containsExactly(
+                field("Orders", "order_date").crosstab(Crosstab.ROW_HEADING),
+                GridColumn.expression("UPPER(\"Orders\".\"status\")").crosstab(Crosstab.COLUMN_HEADING),
+                GridColumn.expression("\"Orders\".\"total\" * 2").total(Total.aggregate(SqlStdOperatorTable.SUM)).crosstab(Crosstab.VALUE));
+    }
+
+    @Test
+    void existsOfAnyOtherShapeIsNotUniqueRecords() {
+        String outer = "SELECT \"Customers\".\"name\" FROM \"Customers\" WHERE EXISTS (";
+        for (String subquery : List.of(
+                "SELECT DISTINCT * FROM \"Orders\")",
+                "SELECT * FROM \"Orders\" ORDER BY \"Orders\".\"total\")",
+                "SELECT * FROM \"Orders\" FETCH NEXT 1 ROWS ONLY)",
+                "SELECT * FROM \"Orders\" GROUP BY \"Orders\".\"status\" HAVING COUNT(*) > 1)",
+                "SELECT \"Orders\".* FROM \"Orders\")",
+                "SELECT *, 1 FROM \"Orders\")",
+                "SELECT 1)")) {
+            assertThat(SqlToDesign.toDesign(outer + subquery)).as(subquery).isInstanceOf(SqlToDesign.SqlOnly.class);
+        }
+        assertThat(SqlToDesign.toDesign("SELECT \"Customers\".\"name\" FROM \"Customers\" INNER JOIN \"Orders\" ON \"Customers\".\"customer_id\" = "
+                + "\"Orders\".\"customer_id\" WHERE EXISTS (SELECT * FROM \"OrderItems\")")).isInstanceOf(SqlToDesign.SqlOnly.class);
+        assertThat(SqlToDesign.toDesign("SELECT COUNT(*) FROM \"Customers\" WHERE EXISTS (SELECT * FROM \"Orders\")"))
+                .isInstanceOf(SqlToDesign.SqlOnly.class);
+    }
+
+    @Test
+    void inUniqueRecordsOnlyEqualitiesBetweenTheShownSourceAndAnotherAreJoins() {
+        DesignView d = design("SELECT \"Customers\".\"name\" FROM \"Customers\" WHERE EXISTS (SELECT * FROM \"Orders\", \"OrderItems\" WHERE "
+                + "\"Customers\".\"customer_id\" = \"Customers\".\"customer_id\" AND \"Orders\".\"order_id\" = \"OrderItems\".\"order_id\" "
+                + "AND \"Customers\".\"customer_id\" = 1 AND \"Customers\".\"city\" = \"Orders\".\"status\")");
+        assertThat(d.uniqueRecords()).isTrue();
+        assertThat(d.joins()).containsExactly(new JoinLine("Customers", "city", "Orders", "status", JoinType.INNER));
+        assertThat(d.columns()).hasSize(4); // name, then a hidden column for each of the three other conditions
+        assertThat(design("SELECT \"Customers\".\"name\" FROM \"Customers\" WHERE EXISTS (SELECT * FROM \"Orders\")").joins()).isEmpty();
+    }
+
     // ---------------- SQL-only, as in Access ----------------
 
     static String sqlOnly(String sql) {
