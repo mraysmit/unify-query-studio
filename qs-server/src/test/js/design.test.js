@@ -361,6 +361,34 @@ test('Shift-click selects the range from the anchor, which stays, as in Access',
     {source: 'Orders', fields: ['total'], anchor: 'total'});
 });
 
+// ---- Moving between grid cells
+
+// Three columns of four rows; the middle column has no cell in row 1, and the last has only row 0 (the empty column).
+const CELLS = [[true, true, true, true], [true, false, true, true], [true, false, false, false]];
+
+test('the arrow keys move to the next cell that way, skipping rows and columns without one', () => {
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 0, row: 0}, 'ArrowRight'), {col: 1, row: 0});
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 0, row: 1}, 'ArrowRight'), null);
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 0, row: 2}, 'ArrowRight'), {col: 1, row: 2});
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 1, row: 2}, 'ArrowLeft'), {col: 0, row: 2});
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 0, row: 2}, 'ArrowLeft'), null);
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 1, row: 0}, 'ArrowDown'), {col: 1, row: 2});
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 1, row: 2}, 'ArrowUp'), {col: 1, row: 0});
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 1, row: 0}, 'ArrowUp'), null);
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 2, row: 0}, 'ArrowDown'), null);
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 0, row: 0}, 'Enter'), null);
+});
+
+test('Tab moves along a row and on to the next row, Shift+Tab back, as in Access', () => {
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 0, row: 0}, 'Tab'), {col: 1, row: 0});
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 2, row: 0}, 'Tab'), {col: 0, row: 1});
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 0, row: 1}, 'Tab'), {col: 0, row: 2});
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 1, row: 3}, 'Tab'), null);
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 0, row: 2}, 'Shift+Tab'), {col: 0, row: 1});
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 0, row: 1}, 'Shift+Tab'), {col: 2, row: 0});
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 0, row: 0}, 'Shift+Tab'), null);
+});
+
 // ---- To and from the server
 
 test('addColumns puts new columns before a column, or at the end', () => {

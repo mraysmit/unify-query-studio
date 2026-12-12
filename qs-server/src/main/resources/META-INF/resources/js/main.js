@@ -751,6 +751,42 @@ $('designGrid').addEventListener('change', e => {
   }
 });
 $('designGrid').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.blank != null) { e.preventDefault(); addTyped(e.target); } });
+// Moving between grid cells, as in Access: F2 switches a cell between editing its text and moving between cells,
+// and while moving the arrow keys go to the neighbouring cell. Tab moves along the row; Ctrl+Space selects the column.
+let movingInGrid = false;
+const ARROWS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+const isText = control => control.tagName === 'INPUT' && control.type !== 'checkbox';
+function gridCells() {
+  return [...document.querySelectorAll('#designGrid .grid-column')].map(col => [...col.children].slice(1)
+    .map(cell => cell.querySelector('input:not(:disabled), select:not(:disabled)')));
+}
+function moveToCell(control) {
+  control.focus();
+  if (isText(control)) control.select();
+  movingInGrid = true;
+}
+$('designGrid').addEventListener('pointerdown', () => { movingInGrid = false; });
+$('designGrid').addEventListener('keydown', e => {
+  const control = e.target.closest('.grid-cell:not(.head) input, .grid-cell:not(.head) select'); if (!control) return;
+  if (e.key === 'F2' && !e.shiftKey) {
+    e.preventDefault();
+    movingInGrid = !movingInGrid;
+    if (isText(control)) { if (movingInGrid) control.select(); else control.setSelectionRange(control.value.length, control.value.length); }
+    return;
+  }
+  if (e.key === ' ' && e.ctrlKey) {
+    e.preventDefault();
+    selectedColumn = control.closest('[data-column]').dataset.column; selectedJoin = null; selectedSource = null; markSelection();
+    return;
+  }
+  const key = e.key === 'Tab' ? (e.shiftKey ? 'Shift+Tab' : 'Tab') : movingInGrid && ARROWS.has(e.key) ? e.key : null;
+  if (!key) return;
+  const cells = gridCells(), col = cells.findIndex(c => c.includes(control)), at = {col, row: cells[col].indexOf(control)};
+  const to = Design.moveInGrid(cells.map(c => c.map(Boolean)), at, key);
+  if (to) { e.preventDefault(); moveToCell(cells[to.col][to.row]); }
+  else if (key === 'Tab') { e.preventDefault(); $('addFieldButton').focus(); }
+  else if (key !== 'Shift+Tab') e.preventDefault(); // while moving, a key with nowhere to go does nothing
+});
 // A grid column is resized at its header's edge, by dragging or the arrow keys; a double-click fits it to its text, as in Access.
 const measure = document.createElement('canvas').getContext('2d');
 function sizeGridColumn(id, width) {
@@ -879,11 +915,12 @@ $('propTopValues').onchange = () => { const n = parseInt($('propTopValues').valu
 $('propUnique').onchange = () => { q.uniqueValues = $('propUnique').value === 'yes'; changed(false); };
 $('propOutputAll').onchange = () => { q.outputAllFields = $('propOutputAll').value === 'yes'; changed(false); };
 // Double-clicking a value with a drop-down list moves it to the list's next value, as in Access's property sheet.
-$('propertySheet').addEventListener('dblclick', e => {
-  const list = e.target.closest('select'); if (!list) return;
-  list.selectedIndex = (list.selectedIndex + 1) % list.options.length;
-  list.dispatchEvent(new Event('change', {bubbles: true}));
-});
+for (const list of document.querySelectorAll('#propertySheet select')) {
+  list.addEventListener('dblclick', () => {
+    list.selectedIndex = (list.selectedIndex + 1) % list.options.length;
+    list.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+}
 $('toggleTableNames').onclick = () => { tableNames = !tableNames; syncTools(); renderGrid(); };
 $('propDescription').oninput = () => { q.description = $('propDescription').value; dirty = true; };
 $('propertiesButton').onclick = () => toggleSheet(); $('closeSheet').onclick = () => toggleSheet(false);

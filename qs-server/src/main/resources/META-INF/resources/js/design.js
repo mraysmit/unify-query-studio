@@ -219,6 +219,32 @@ export function clickField(q, picked, alias, field, {ctrl = false, shift = false
   return {source: alias, fields: [field], anchor: field};
 }
 
+// ---- Moving between grid cells
+
+const STEPS = {ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1]};
+/**
+ * The grid cell a key moves to, as in Access's design grid: an arrow key to the next cell that way, Tab along
+ * the row and on to the next row, Shift+Tab back. `cells[col][row]` says whether a cell can take the focus;
+ * null when there is nowhere to go.
+ */
+export function moveInGrid(cells, at, key) {
+  if (key === 'Tab' || key === 'Shift+Tab') {
+    const rows = cells[0].length, order = [];
+    for (let row = 0; row < rows; row++) for (let col = 0; col < cells.length; col++) order.push({col, row});
+    const step = key === 'Tab' ? 1 : -1;
+    for (let i = order.findIndex(p => p.col === at.col && p.row === at.row) + step; i >= 0 && i < order.length; i += step) {
+      if (cells[order[i].col][order[i].row]) return order[i];
+    }
+    return null;
+  }
+  const [dc, dr] = STEPS[key] ?? [0, 0];
+  if (!dc && !dr) return null;
+  for (let col = at.col + dc, row = at.row + dr; cells[col]?.[row] !== undefined; col += dc, row += dr) {
+    if (cells[col][row]) return {col, row};
+  }
+  return null;
+}
+
 // ---- To and from the server
 
 /** The design as the API takes it: no card places, Total only in a totals query, empty aliases as null. */

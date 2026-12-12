@@ -171,10 +171,16 @@ class KeyboardTest extends BrowserTest {
         assertThat(cell(1, "alias").locator("input")).isFocused();
         page.keyboard().press("ArrowLeft");
         assertThat(cell(0, "alias").locator("input")).isFocused();
+        page.keyboard().type("Who"); // typing replaces the selected text, as in Access
+        assertThat(cell(0, "alias").locator("input")).hasValue("Who");
+        page.keyboard().press("F2");
+        page.keyboard().press("F2"); // moving again
         page.keyboard().press("ArrowDown");
         assertThat(cell(0, "sort").locator("select")).isFocused();
         page.keyboard().press("ArrowDown"); // a list moves on too, its value unchanged
         assertThat(cell(0, "show").locator("input")).isFocused();
+        page.keyboard().press("F2"); // a check box and a list switch too
+        page.keyboard().press("F2");
         assertThat(cell(0, "sort").locator("select")).hasValue("");
         page.keyboard().press("ArrowUp");
         page.keyboard().press("ArrowUp");
@@ -210,11 +216,14 @@ class KeyboardTest extends BrowserTest {
         assertThat(name).isFocused();
         page.keyboard().press("Control+Space");
         assertThat(column(0)).hasClass(java.util.regex.Pattern.compile("\\bselected\\b"));
-        // Tab from the grid's last cell leaves the grid, as usual.
-        Locator last = cell(1, "c1").locator("input");
-        last.click();
+        // Tab from the grid's last cell goes to + Add field, its last control; Shift+Tab from the first cell
+        // to the column's header, as the browser would.
+        cell(1, "c1").locator("input").click();
         page.keyboard().press("Tab");
-        assertThat(last).not().isFocused();
-        org.assertj.core.api.Assertions.assertThat((Boolean) page.evaluate("() => document.getElementById('designGrid').contains(document.activeElement)")).isFalse();
+        assertThat(page.locator("#addFieldButton")).isFocused();
+        name.click();
+        page.keyboard().press("Shift+Tab");
+        assertThat(name).not().isFocused();
+        org.assertj.core.api.Assertions.assertThat((Boolean) page.evaluate("() => document.activeElement.closest('.grid-cell.head') !== null")).isTrue();
     }
 }
