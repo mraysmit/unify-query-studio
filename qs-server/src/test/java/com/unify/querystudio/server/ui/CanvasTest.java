@@ -679,7 +679,7 @@ class CanvasTest extends BrowserTest {
     }
 
     @Test
-    void v23_aCardsHeaderOffersPropertiesAndRemoveTable_aFieldAddToGridAndProperties() {
+    void v23_aCardsHeaderOffersSizeToFitRemoveTableAndProperties_aFieldAddToGridAndProperties() {
         emptyDesign();
         addTable("Customers");
         addTable("Orders");
@@ -696,8 +696,20 @@ class CanvasTest extends BrowserTest {
         field("Customers", "*").click(RIGHT); // all fields: nothing to show the properties of
         assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Add to grid"});
         page.keyboard().press("Escape");
-        card("Orders").locator(".table-head strong").click(RIGHT);
-        assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Properties", "Remove table"});
+        // As Access's field list menu, less Open and Design View: Query Studio has no table datasheet or design.
+        Locator orders = card("Orders");
+        orders.locator(".table-head").focus();
+        for (int i = 0; i < 8; i++) {
+            page.keyboard().press("Shift+ArrowUp");
+        }
+        double small = orders.boundingBox().height;
+        orders.locator(".table-head strong").click(RIGHT);
+        assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Size to Fit", "Remove table", "Properties"});
+        menuItem("Size to Fit").click();
+        org.assertj.core.api.Assertions.assertThat(orders.boundingBox().height).isGreaterThan(small + 50);
+        org.assertj.core.api.Assertions.assertThat(orders.getAttribute("style")).doesNotContain("height");
+        assertThat(field("Orders", "total")).isInViewport();
+        orders.locator(".table-head strong").click(RIGHT);
         menuItem("Properties").click();
         assertThat(page.locator("#propertySheet")).isVisible();
         page.keyboard().press("F4");
@@ -712,13 +724,17 @@ class CanvasTest extends BrowserTest {
     }
 
     @Test
-    void v23_theEmptyCanvasOffersAddTableParametersPropertiesAndSql() {
+    void v23_theEmptyCanvasOffersSqlViewDatasheetViewAddTableParametersAndProperties() {
         emptyDesign();
         addTable("Customers");
         addField("Customers", "name");
         Locator empty = page.locator("#canvasViewport");
         empty.click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT).setPosition(600, 20));
-        assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Add table…", "Parameters…", "Properties", "SQL"});
+        // As Access's upper pane menu, in its order, less Query Type, SQL Specific, Relationships and Close.
+        assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"SQL View", "Datasheet View", "Add table…", "Parameters…", "Properties"});
+        menuItem("Datasheet View").click();
+        assertThat(page.locator("#resultsView .result-table")).isVisible();
+        empty.click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT).setPosition(600, 20));
         menuItem("Add table…").click();
         assertThat(page.locator("#addTables")).isVisible();
         page.keyboard().press("Escape");
@@ -732,12 +748,12 @@ class CanvasTest extends BrowserTest {
         page.keyboard().press("F4");
         page.locator("#resultsTab").click();
         empty.click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT).setPosition(600, 20));
-        menuItem("SQL").click();
+        menuItem("SQL View").click();
         assertThat(page.locator("#sqlView")).isVisible();
         // Shift+F10 on the canvas itself opens its menu too.
         empty.focus();
         page.keyboard().press("Shift+F10");
-        assertThat(menuItem("Add table…")).isFocused();
+        assertThat(menuItem("SQL View")).isFocused();
         page.keyboard().press("Escape");
     }
     @Test

@@ -290,6 +290,15 @@ test('a resized card keeps its size in the layout, and placeCards puts it back',
   assert.deepEqual([other.sources[0].w, other.sources[0].h, other.sources[1].w], [300, 200, undefined]);
 });
 
+test('Size to Fit gives a resized card back the size that shows all its fields, as Access does', () => {
+  const q = query(CUSTOMERS);
+  design.arrange(q);
+  design.resizeCard(q, 'Customers', 300, 90);
+  design.sizeToFit(q, 'Customers');
+  assert.deepEqual(design.layout(q).sources.Customers, {x: 40, y: 30});
+  assert.deepEqual(['w' in q.sources[0], 'h' in q.sources[0]], [false, false]);
+});
+
 test('resizeCard keeps a card big enough to show its header and a field, and on the canvas', () => {
   const q = query(CUSTOMERS);
   design.resizeCard(q, 'Customers', 20, 10);
