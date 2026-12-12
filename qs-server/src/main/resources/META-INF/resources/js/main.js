@@ -528,8 +528,8 @@ async function open(id, version) {
   load(q);
   if (version != null) { dirty = true; toast(`Version ${version} is open. Save to restore it as the newest version.`); }
 }
+/** The open query's versions; History is disabled until the query is saved. */
 async function history() {
-  if (!q.id) return;
   const r = await server.versions(q.id);
   if (!r.ok) { toast(messageOf(r)); return; }
   dialog('History', `<div class="add-list">${r.data.map(v => `<button class="version" data-version="${v.version}"><span><strong>Version ${v.version}</strong><small>${esc(v.author)} · ${esc(new Date(v.savedAt).toLocaleString())}</small></span></button>`).join('')}</div>`, '<button class="btn" data-close>Close</button>');
