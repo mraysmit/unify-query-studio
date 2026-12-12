@@ -89,6 +89,7 @@ function syncTools() {
   $('topValues').value = top;
   $('propDescription').value = q.description || '';
   $('propOutputAll').value = q.outputAllFields ? 'yes' : 'no'; $('propUnique').value = q.uniqueValues ? 'yes' : 'no';
+  $('propUniqueRecords').value = q.uniqueRecords ? 'yes' : 'no';
   $('toggleTableNames').setAttribute('aria-pressed', String(tableNames)); $('toggleTableNames').classList.toggle('on', tableNames); $('propTopValues').value = Design.topValuesText(q);
   $('relationshipCount').textContent = `${q.sources.length} table${q.sources.length === 1 ? '' : 's'} · ${q.joins.length} join${q.joins.length === 1 ? '' : 's'}`;
   const fields = q.columns.filter(c => !Design.isEmpty(c)).length;
@@ -1131,14 +1132,15 @@ $('insertColumn').onclick = () => { Design.insertColumn(q, selectedColumn); chan
 $('deleteColumn').onclick = () => { Design.removeColumn(q, selectedColumn); selectedColumn = null; changed(); };
 $('deleteRow').onclick = () => { criteriaRow = Design.deleteCriteriaRow(q, criteriaRow); changed(); };
 $('toggleTotals').onclick = () => { Design.toggleTotals(q); changed(); };
-$('toggleUnique').onclick = () => { q.uniqueValues = !q.uniqueValues; changed(false); };
+$('toggleUnique').onclick = () => { Design.setUniqueValues(q, !q.uniqueValues); changed(false); };
 $('topValues').onchange = () => { Object.assign(q, Design.readTopValues($('topValues').value)); changed(false); };
 $('propTopValues').onchange = () => {
   const top = Design.readTopValues($('propTopValues').value);
   if (!top) { toast('Top Values is a number of rows, a percentage such as 25%, or All.'); $('propTopValues').value = Design.topValuesText(q); return; }
   Object.assign(q, top); changed(false);
 };
-$('propUnique').onchange = () => { q.uniqueValues = $('propUnique').value === 'yes'; changed(false); };
+$('propUnique').onchange = () => { Design.setUniqueValues(q, $('propUnique').value === 'yes'); changed(false); };
+$('propUniqueRecords').onchange = () => { Design.setUniqueRecords(q, $('propUniqueRecords').value === 'yes'); changed(false); };
 $('propOutputAll').onchange = () => { q.outputAllFields = $('propOutputAll').value === 'yes'; changed(false); };
 // Double-clicking a value with a drop-down list moves it to the list's next value, as in Access's property sheet.
 for (const list of document.querySelectorAll('#propertySheet select')) {

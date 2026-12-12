@@ -14,7 +14,7 @@ function columnId() { return 'k' + (nextId++); }
 
 export function blank() {
   return {id: null, version: null, name: 'Untitled query', description: '', sources: [], joins: [], columns: [], criteria: [{}, {}],
-    totals: false, uniqueValues: false, topValues: null, topPercent: null, outputAllFields: false, sqlOnly: null, drift: [], parameterTypes: {}};
+    totals: false, uniqueValues: false, uniqueRecords: false, topValues: null, topPercent: null, outputAllFields: false, sqlOnly: null, drift: [], parameterTypes: {}};
 }
 
 // ---- Names
@@ -352,6 +352,16 @@ export function moveInGrid(cells, at, key) {
 
 // ---- To and from the server
 
+/** Unique Values; setting it clears Unique Records, as in Access. */
+export function setUniqueValues(q, on) {
+  q.uniqueValues = on;
+  if (on) q.uniqueRecords = false;
+}
+/** Unique Records; setting it clears Unique Values, as in Access. */
+export function setUniqueRecords(q, on) {
+  q.uniqueRecords = on;
+  if (on) q.uniqueValues = false;
+}
 /** The design as the API takes it: no card places, Total only in a totals query, empty aliases as null. */
 export function designJson(q) {
   return {
@@ -360,7 +370,7 @@ export function designJson(q) {
     columns: q.columns.filter(c => !isEmpty(c)).map(c => ({id: c.id, table: c.table ?? null, field: c.field ?? null, expression: c.expression ?? null,
       alias: c.alias || null, total: q.totals ? (c.total || 'GROUP_BY') : null, sort: c.sort || null, show: c.show})),
     criteria: q.criteria.map(row => Object.fromEntries(Object.entries(row).filter(([id]) => !isEmpty(q.columns.find(c => c.id === id) ?? {})))),
-    totals: q.totals, uniqueValues: q.uniqueValues, topValues: q.topValues, topPercent: q.topPercent, outputAllFields: q.outputAllFields,
+    totals: q.totals, uniqueValues: q.uniqueValues, uniqueRecords: q.uniqueRecords, topValues: q.topValues, topPercent: q.topPercent, outputAllFields: q.outputAllFields,
     parameterTypes: q.parameterTypes
   };
 }
@@ -380,6 +390,6 @@ export function applyDesign(q, view, sources) {
   });
   q.criteria = (view.criteria || []).map(row => Object.fromEntries(Object.entries(row).map(([k, v]) => [ids.get(k), v])));
   while (q.criteria.length < 2) q.criteria.push({});
-  q.totals = !!view.totals; q.uniqueValues = !!view.uniqueValues; q.topValues = view.topValues ?? null; q.topPercent = view.topPercent ?? null; q.outputAllFields = !!view.outputAllFields;
+  q.totals = !!view.totals; q.uniqueValues = !!view.uniqueValues; q.uniqueRecords = !!view.uniqueRecords; q.topValues = view.topValues ?? null; q.topPercent = view.topPercent ?? null; q.outputAllFields = !!view.outputAllFields;
   q.sqlOnly = null;
 }
