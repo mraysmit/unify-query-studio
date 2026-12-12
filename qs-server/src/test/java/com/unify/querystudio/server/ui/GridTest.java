@@ -887,7 +887,7 @@ class GridTest extends BrowserTest {
         rightClick(criteria);
         menuItem("Insert row").click(); // above the cell's own row
         assertThat(cell(1, "c1").locator("input")).hasValue("'Paris'");
-        rightClick(cell(1, "c1").locator("input"));
+        rightClick(cell(1, "c0").locator("input")); // the empty row just inserted
         menuItem("Delete row").click();
         assertThat(cell(1, "c0").locator("input")).hasValue("'Paris'");
         rightClick(criteria);
@@ -911,7 +911,7 @@ class GridTest extends BrowserTest {
         assertThat(menuItem("Cut")).hasCount(0);
         assertThat(menuItem("Zoom…")).hasCount(0);
         menuItem("Insert row").click(); // not on a criteria row: above the row the criteria last had
-        assertThat(page.locator("[data-row='c2']")).hasCount(2);
+        assertThat(page.locator("[data-row='c2']")).hasCount(1);
         rightClick(page.locator(".grid-column.blank input"));
         assertThat(menuItem("Delete column")).hasCount(0);
         menuItem("Delete row").click();

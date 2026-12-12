@@ -771,6 +771,84 @@ $('designGrid').addEventListener('change', e => {
   }
 });
 $('designGrid').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.blank != null) { e.preventDefault(); addTyped(e.target); } });
+// ---- Shortcut menus, as in Access: right-click, Shift+F10 or the Menu key opens the commands for the thing at hand.
+// The arrow keys move, Enter chooses, Esc closes and gives the focus back, and a click elsewhere closes the menu.
+// Every command is also available without the menu.
+let menuItems = [], menuReturn = null;
+function openMenu([items, from], x, y) {
+  menuItems = items; menuReturn = from;
+  $('contextMenu').innerHTML = items.map(([label], i) => `<button role="menuitem" tabindex="-1" data-item="${i}">${esc(label)}</button>`).join('');
+  $('contextMenu').hidden = false;
+  // Kept inside the window, as a menu opened near an edge is.
+  const {width, height} = $('contextMenu').getBoundingClientRect();
+  Object.assign($('contextMenu').style, {left: Math.max(0, Math.min(x, innerWidth - width)) + 'px', top: Math.max(0, Math.min(y, innerHeight - height)) + 'px'});
+  $('contextMenu').querySelector('[role=menuitem]').focus();
+}
+function closeMenu(refocus) { $('contextMenu').hidden = true; if (refocus) menuReturn.focus(); }
+/** The menu for what was right-clicked or has the focus, with the element the focus goes back to; null for none. */
+function menuFor(target) {
+  const join = target.closest('#connections .join');
+  if (join) {
+    const i = Number(join.dataset.join);
+    return [[['Join Properties…', () => showJoinProperties(i)], ['Delete', () => { Design.removeJoin(q, i); selectedJoin = null; changed(); }]], join.querySelector('.join-label')];
+  }
+  const head = target.closest('.table-head'), row = target.closest('.table-field');
+  if (head || row) {
+    const alias = target.closest('[data-alias]').dataset.alias;
+    if (head) return [[['Properties', () => toggleSheet(true)], ['Remove table', () => removeSource(alias)]], head];
+    const add = ['Add to grid', () => addColumn(alias, row.dataset.field)];
+    return [row.dataset.field === '*' ? [add] : [add, ['Properties', () => dialog('Field Properties', `<div class="form-row"><label>Field<b>${esc(alias + '.' + row.dataset.field)}</b></label><label>Type<b>${esc(row.title)}</b></label></div>`)]], row];
+  }
+  const control = target.closest('#designGrid .grid-cell:not(.head) input, #designGrid .grid-cell:not(.head) select');
+  if (control) return [gridMenu(control), control];
+  if (target.closest('#canvasViewport')) {
+    return [[['Add table…', showAddTables], ['Parameters…', async () => { await compileNow(); showParameters(); }], ['Properties', () => toggleSheet(true)], ['SQL', () => setTab('sql')]], $('canvasViewport')];
+  }
+  return null;
+}
+/** A grid cell's commands, as Access's grid menu has them, each acting on the cell's own row and column. */
+function gridMenu(control) {
+  const column = control.closest('[data-column]')?.dataset.column ?? null, criteria = /^c(\d+)$/.exec(control.closest('[data-row]').dataset.row);
+  const at = criteria ? Number(criteria[1]) : criteriaRow;
+  return [
+    ['Totals', () => { Design.toggleTotals(q); changed(); }],
+    ['Table Names', () => { tableNames = !tableNames; syncTools(); renderGrid(); }],
+    ...(isText(control) ? [['Cut', () => clipCell(control, true)], ['Copy', () => clipCell(control, false)], ['Paste', () => pasteCell(control)], ['Zoom…', () => zoom(control)]] : []),
+    ['Properties', () => toggleSheet(true)],
+    ['Insert row', () => { Design.insertCriteriaRow(q, at); changed(); }],
+    ['Delete row', () => { criteriaRow = Design.deleteCriteriaRow(q, at); changed(); }],
+    ['Insert column', () => { Design.insertColumn(q, column); changed(); }],
+    ...(column ? [['Delete column', () => { Design.removeColumn(q, column); selectedColumn = null; changed(); }]] : [])
+  ];
+}
+function setCell(input, text) {
+  input.value = text;
+  input.dispatchEvent(new Event('input', {bubbles: true})); input.dispatchEvent(new Event('change', {bubbles: true}));
+}
+async function clipCell(input, cut) {
+  try { await navigator.clipboard.writeText(input.value); } catch { toast('The clipboard is not available here.'); return; }
+  if (cut) setCell(input, '');
+}
+async function pasteCell(input) {
+  let text;
+  try { text = await navigator.clipboard.readText(); } catch { toast('The clipboard is not available here.'); return; }
+  setCell(input, text);
+}
+document.addEventListener('contextmenu', e => { const menu = menuFor(e.target); if (menu) { e.preventDefault(); openMenu(menu, e.clientX, e.clientY); } });
+document.addEventListener('keydown', e => {
+  if (!(e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) return;
+  const menu = menuFor(document.activeElement); if (!menu) return;
+  e.preventDefault();
+  const r = menu[1].getBoundingClientRect();
+  openMenu(menu, r.left, r.bottom);
+});
+$('contextMenu').addEventListener('click', e => { const item = e.target.closest('[role=menuitem]'); if (item) { closeMenu(false); menuItems[item.dataset.item][1](); } });
+$('contextMenu').addEventListener('keydown', e => {
+  const items = [...$('contextMenu').querySelectorAll('[role=menuitem]')], i = items.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
+});
+document.addEventListener('pointerdown', e => { if (!$('contextMenu').hidden && !e.target.closest('#contextMenu')) closeMenu(false); }, true);
 // The Field cell's drop-down, as in Access: Alt+Down or ▾ opens it on the cell's own field; the arrow keys move,
 // Enter or a click chooses, and Esc or a click elsewhere closes it.
 let fieldMenu = null;
