@@ -36,6 +36,14 @@ public final class RunHandle {
     }
 
     public RunResult await() {
+        if (cancelled) {
+            // Cancelled before it started: a driver's cancel stops only a statement that is running.
+            try (statement) {
+                throw new QueryCancelledException(null);
+            } catch (SQLException e) {
+                throw new QueryCancelledException(e);
+            }
+        }
         ScheduledFuture<?> deadline = timer.schedule(() -> {
             timedOut = true;
             stop();
