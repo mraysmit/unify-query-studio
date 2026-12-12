@@ -219,6 +219,23 @@ export function clickField(q, picked, alias, field, {ctrl = false, shift = false
   return {source: alias, fields: [field], anchor: field};
 }
 
+// ---- The Field and Table drop-downs
+
+/**
+ * The Field drop-down's list, as in Access: Table.* and the fields of the column's source when its Table row
+ * names one; otherwise (the empty column, an expression) every source's, each field named with its source.
+ */
+export function fieldChoices(q, c) {
+  const source = c?.table && q.sources.find(s => s.alias === c.table);
+  if (source) return [source.alias + '.*', ...source.fields.map(f => f.name)];
+  return q.sources.flatMap(s => [s.alias + '.*', ...s.fields.map(f => s.alias + '.' + f.name)]);
+}
+/** The Table row chose a source: the column keeps its field if that source has it, otherwise waits for one. */
+export function setTable(q, c, alias) {
+  const keeps = c.field === '*' || q.sources.find(s => s.alias === alias).fields.some(f => f.name === c.field);
+  Object.assign(c, {table: alias, field: keeps ? c.field : null});
+}
+
 // ---- Moving between grid cells
 
 const STEPS = {ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1]};

@@ -743,6 +743,7 @@ $('designGrid').addEventListener('change', e => {
   if (el.dataset.blank != null) { addTyped(el); return; }
   const c = q.columns.find(x => x.id === el.closest('[data-column]').dataset.column); // every other input is a column's
   if (el.dataset.prop === 'field') { Design.setField(q, c, el.value); changed(); }
+  if (el.dataset.prop === 'table') { Design.setTable(q, c, el.value); changed(); }
   if (el.dataset.prop === 'total') { Design.setTotal(c, el.value); changed(); }
   if (el.dataset.prop === 'sort') { c.sort = el.value; changed(false); }
   if (el.dataset.prop === 'show') {
@@ -751,6 +752,48 @@ $('designGrid').addEventListener('change', e => {
   }
 });
 $('designGrid').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.blank != null) { e.preventDefault(); addTyped(e.target); } });
+// The Field cell's drop-down, as in Access: Alt+Down or ▾ opens it on the cell's own field; the arrow keys move,
+// Enter or a click chooses, and Esc or a click elsewhere closes it.
+let fieldMenu = null;
+function openFieldList(input) {
+  const id = input.closest('[data-column]')?.dataset.column, c = q.columns.find(x => x.id === id);
+  const choices = Design.fieldChoices(q, c), list = $('fieldList');
+  list.innerHTML = choices.map((v, i) => `<div role="option" id="fieldOption${i}" data-index="${i}">${esc(v)}</div>`).join('');
+  fieldMenu = {input, id, choices, at: choices.indexOf(input.value)};
+  const r = input.closest('.grid-cell').getBoundingClientRect();
+  Object.assign(list.style, {left: r.left + 'px', top: r.bottom + 'px', minWidth: r.width + 'px'});
+  list.hidden = false; showFieldChoice();
+}
+function showFieldChoice() {
+  $('fieldList').querySelectorAll('[role=option]').forEach((el, i) => { el.classList.toggle('active', i === fieldMenu.at); el.setAttribute('aria-selected', String(i === fieldMenu.at)); });
+  $('fieldList').querySelector('.active')?.scrollIntoView({block: 'nearest'});
+}
+function closeFieldList() { $('fieldList').hidden = true; fieldMenu = null; }
+function chooseField(i) {
+  const {input, id, choices} = fieldMenu; closeFieldList();
+  input.value = choices[i];
+  input.dispatchEvent(new Event('change', {bubbles: true}));
+  // The grid was drawn again: back to the column's Field cell (the empty column's choice is the last column).
+  const column = id ?? q.columns.at(-1).id;
+  document.querySelector(`.grid-column[data-column="${CSS.escape(column)}"] [data-row="field"] input`).focus();
+}
+$('designGrid').addEventListener('click', e => { const drop = e.target.closest('.field-drop'); if (drop) openFieldList(drop.parentElement.querySelector('input')); });
+document.addEventListener('keydown', e => {
+  if (fieldMenu) {
+    const moves = {ArrowDown: 1, ArrowUp: -1};
+    if (e.key in moves) fieldMenu.at = Math.max(0, Math.min(fieldMenu.choices.length - 1, fieldMenu.at + moves[e.key]));
+    else if (e.key === 'Enter' && fieldMenu.at >= 0) { e.preventDefault(); e.stopPropagation(); chooseField(fieldMenu.at); return; }
+    else if (e.key === 'Enter' || e.key === 'Escape') closeFieldList();
+    else return;
+    e.preventDefault(); e.stopPropagation();
+    if (fieldMenu) showFieldChoice();
+  } else if (e.key === 'ArrowDown' && e.altKey && e.target.matches('#designGrid [data-row="field"] input')) {
+    e.preventDefault(); e.stopPropagation(); openFieldList(e.target);
+  }
+}, true);
+$('fieldList').addEventListener('mousedown', e => e.preventDefault()); // the Field cell keeps the focus
+$('fieldList').addEventListener('click', e => { const option = e.target.closest('[role=option]'); if (option) chooseField(Number(option.dataset.index)); });
+document.addEventListener('pointerdown', e => { if (fieldMenu && !e.target.closest('#fieldList, .field-drop')) closeFieldList(); }, true);
 // Moving between grid cells, as in Access: F2 switches a cell between editing its text and moving between cells,
 // and while moving the arrow keys go to the neighbouring cell. Tab moves along the row; Ctrl+Space selects the column.
 let movingInGrid = false;

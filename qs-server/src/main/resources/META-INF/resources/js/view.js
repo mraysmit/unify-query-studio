@@ -56,6 +56,12 @@ export function cardsHtml(q, {picked = null, selectedSource = null} = {}) {
  * The design grid: the row labels, a column per grid column (`selectedId` marked), the empty column and
  * Add field; `template` is its grid-template-columns.
  */
+const FIELD_DROP = '<button class="field-drop" tabindex="-1" aria-label="List the fields" title="List the fields (Alt+Down)">▾</button>';
+/** The Table row: a drop-down of the sources, as in Access; blank and fixed for an expression. */
+function tableSelect(q, c) {
+  const options = [...(c.table ? [] : [['', '']]), ...q.sources.map(s => [s.alias, s.alias])];
+  return `<select data-prop="table" aria-label="Table of ${esc(Design.fieldText(c))}" ${c.expression != null ? 'disabled' : ''}>${options.map(([v, l]) => `<option value="${esc(v)}" ${v === (c.table ?? '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+}
 /** The grid's columns: the labels, each column at its own width or the default, the empty column and Add field. */
 export function gridTemplate(q) {
   return `102px ${[...q.columns.map(c => c.width ? c.width + 'px' : 'var(--column-width)'), 'var(--column-width)'].join(' ')} 106px`;
@@ -67,8 +73,8 @@ export function gridHtml(q, selectedId, {tableNames = true} = {}) {
     const all = c.field === '*', totals = Design.totalsFor(q, c), text = Design.fieldText(c);
     return `<div class="grid-column ${selectedId === c.id ? 'selected' : ''}" data-column="${esc(c.id)}">
       <div class="grid-cell head" data-row="head" draggable="true" title="Drag to move the column"><span class="column-name" tabindex="0" title="Select the column; Delete removes it">${esc(c.alias || text)}</span><span class="col-resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the column ${esc(text)}"></span><div class="column-controls"><button data-move="-1" aria-label="Move ${esc(text)} left" ${i === 0 ? 'disabled' : ''}>‹</button><button data-move="1" aria-label="Move ${esc(text)} right" ${i === q.columns.length - 1 ? 'disabled' : ''}>›</button><button data-remove aria-label="Remove ${esc(text)}">×</button></div></div>
-      <div class="grid-cell" data-row="field"><input data-prop="field" value="${esc(text)}" aria-label="Field" autocomplete="off" spellcheck="false"></div>
-      ${tableNames ? `<div class="grid-cell" data-row="table"><span class="table-value">${esc(c.expression != null ? '' : c.table ?? '')}</span></div>` : ''}
+      <div class="grid-cell" data-row="field"><input data-prop="field" value="${esc(text)}" aria-label="Field" autocomplete="off" spellcheck="false">${FIELD_DROP}</div>
+      ${tableNames ? `<div class="grid-cell" data-row="table">${tableSelect(q, c)}</div>` : ''}
       <div class="grid-cell" data-row="alias"><input data-prop="alias" value="${esc(c.alias)}" aria-label="Alias of ${esc(text)}" placeholder="Optional name" autocomplete="off" ${all ? 'disabled' : ''}></div>
       ${q.totals ? `<div class="grid-cell" data-row="total">${select('total', c, totals, all)}</div>` : ''}
       <div class="grid-cell" data-row="sort">${select('sort', c, [['', 'Not sorted'], ['ASC', 'Ascending'], ['DESC', 'Descending']], all)}</div>
@@ -76,7 +82,7 @@ export function gridHtml(q, selectedId, {tableNames = true} = {}) {
       ${q.criteria.map((row, r) => `<div class="grid-cell criteria-cell" data-row="c${r}"><input data-criteria="${r}" value="${esc(row[c.id] || '')}" aria-label="${r === 0 ? 'Criteria' : 'or'} for ${esc(text)}" placeholder="${all ? 'Add the field separately' : r === 0 ? 'Add a condition…' : 'Or condition…'}" autocomplete="off" spellcheck="false" ${all ? 'disabled' : ''}></div>`).join('')}
     </div>`;
   }).join('');
-  const blankColumn = `<div class="grid-column blank"><div class="grid-cell head" data-row="head"></div><div class="grid-cell" data-row="field"><input data-blank aria-label="New field or expression" placeholder="Field or expression" autocomplete="off" spellcheck="false"></div>${labels.slice(2).map(() => '<div class="grid-cell"></div>').join('')}</div>`;
+  const blankColumn = `<div class="grid-column blank"><div class="grid-cell head" data-row="head"></div><div class="grid-cell" data-row="field"><input data-blank aria-label="New field or expression" placeholder="Field or expression" autocomplete="off" spellcheck="false">${FIELD_DROP}</div>${labels.slice(2).map(() => '<div class="grid-cell"></div>').join('')}</div>`;
   return {
     template: gridTemplate(q),
     html: `<div class="grid-labels">${labels.map(l => `<div class="grid-label">${l}</div>`).join('')}</div>${columns}${blankColumn}<div class="grid-add"><button id="addFieldButton" title="Pick a source and field">+ Add field</button></div>`
