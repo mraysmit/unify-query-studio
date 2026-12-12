@@ -390,6 +390,25 @@ test('Top Values reads a number of rows, a percentage, or a decimal between 0 an
   for (const bad of ['lots', '-3', '150%', '0%', '1.5']) assert.equal(design.readTopValues(bad), null, bad);
 });
 
+test('Unique Values and Unique Records clear each other, as in Access; Unique Records is sent and read back', () => {
+  const q = query(ORDERS);
+  assert.equal(q.uniqueRecords, false);
+  design.setUniqueValues(q, true);
+  design.setUniqueRecords(q, true);
+  assert.deepEqual([q.uniqueValues, q.uniqueRecords], [false, true]);
+  assert.equal(design.designJson(q).uniqueRecords, true);
+  design.setUniqueValues(q, false);
+  assert.deepEqual([q.uniqueValues, q.uniqueRecords], [false, true]);
+  design.setUniqueValues(q, true);
+  assert.deepEqual([q.uniqueValues, q.uniqueRecords], [true, false]);
+  design.setUniqueRecords(q, false);
+  assert.deepEqual([q.uniqueValues, q.uniqueRecords], [true, false]);
+  design.applyDesign(q, {joins: [], columns: [], uniqueRecords: true}, q.sources);
+  assert.deepEqual([q.uniqueValues, q.uniqueRecords], [false, true]);
+  design.applyDesign(q, {joins: [], columns: []}, q.sources);
+  assert.equal(q.uniqueRecords, false);
+});
+
 test('Top Values is written back as it reads: rows, a percentage, or nothing for All', () => {
   const q = query(ORDERS);
   assert.equal(design.topValuesText(q), '');
@@ -607,7 +626,8 @@ test('designJson sends the design without card positions, with Total only in a t
   assert.deepEqual(design.designJson(q), {
     sources: [{alias: 'Orders', table: ['Orders']}], joins: [],
     columns: [{id: c.id, table: 'Orders', field: 'total', expression: null, alias: null, total: null, sort: null, show: true}],
-    criteria: [{[c.id]: '>= 100'}, {}], totals: false, uniqueValues: false, topValues: null, topPercent: null, outputAllFields: false, parameterTypes: {}});
+    criteria: [{[c.id]: '>= 100'}, {}], totals: false, uniqueValues: false, uniqueRecords: false, topValues: null, topPercent: null,
+    outputAllFields: false, parameterTypes: {}});
   design.toggleTotals(q);
   c.total = 'SUM';
   assert.equal(design.designJson(q).columns[0].total, 'SUM');

@@ -216,7 +216,6 @@ class GridTest extends BrowserTest {
         page.keyboard().press("F4");
         Locator sheet = page.locator("#propertySheet");
         assertThat(sheet).isVisible();
-        assertThat(sheet.locator("#propUniqueRecords")).isDisabled();
         sheet.locator("#propOutputAll").selectOption("yes");
         // The output lists every field of the source before the grid's own.
         assertThat(sql()).containsText("SELECT \"customer_id\", \"name\", \"email\", \"city\", \"country\", \"name\" AS");
@@ -770,8 +769,41 @@ class GridTest extends BrowserTest {
         assertThat(sql()).not().containsText("\"email\"");
         page.locator("#propUnique").dblclick();
         assertThat(page.locator("#toggleUnique")).hasAttribute("aria-pressed", "true");
-        page.locator("#propUniqueRecords").dblclick(new Locator.DblclickOptions().setForce(true));
+        page.locator("#propUniqueRecords").dblclick();
+        assertThat(page.locator("#propUniqueRecords")).hasValue("yes");
+        assertThat(page.locator("#toggleUnique")).hasAttribute("aria-pressed", "false");
+    }
+
+    @Test
+    void g36_uniqueRecordsReturnsEachRowOfTheShownSourceOnce_andItAndUniqueValuesClearEachOther() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        addField("Customers", "country");
+        addField("Orders", "total");
+        cell(1, "show").locator("input").uncheck();
+        enter(cell(1, "c0").locator("input"), ">= 100");
+        page.locator("#propertiesButton").click();
+        page.locator("#propUniqueRecords").selectOption("yes");
+        assertThat(sql()).containsText("WHERE EXISTS (SELECT");
+        page.locator("#closeSheet").click();
+        page.locator("#runQuery").click();
+        Locator rows = page.locator("#resultsView tbody tr");
+        assertThat(rows).hasCount(9); // each customer with an order of 100 or more, once
+        page.locator("#propertiesButton").click();
+        page.locator("#propUnique").selectOption("yes");
         assertThat(page.locator("#propUniqueRecords")).hasValue("no");
+        page.locator("#closeSheet").click();
+        page.locator("#runQuery").click();
+        assertThat(rows).hasCount(5); // each of their countries, once
+        page.locator("#propertiesButton").click();
+        page.locator("#propUniqueRecords").selectOption("yes");
+        assertThat(page.locator("#propUnique")).hasValue("no");
+        assertThat(page.locator("#toggleUnique")).hasAttribute("aria-pressed", "false");
+        // A design Unique Records can't be written as says why.
+        cell(1, "show").locator("input").check();
+        assertThat(page.locator("#sqlNotice")).containsText(
+                "Unique Records needs every shown or sorted field to come from one source; this query has fields from Customers and Orders.");
     }
     Locator fieldList() {
         return page.locator("#fieldList");
