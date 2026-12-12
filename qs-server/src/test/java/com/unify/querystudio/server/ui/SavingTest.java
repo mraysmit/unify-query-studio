@@ -195,6 +195,22 @@ class SavingTest extends BrowserTest {
     }
 
     @Test
+    void q8_saveClickedWhileEditingSqlSavesTheEditedSql() {
+        ordersDesign();
+        sql().click();
+        page.locator("#sqlEditor").fill("SELECT \"city\" FROM " + table("Customers"));
+        page.locator("#saveQuery").click(); // leaving the editor starts applying the SQL; Save waits for it
+        String name = unique("Clicked");
+        page.locator("#saveName").fill(name);
+        page.locator("#confirmSave").click();
+        assertThat(savedQuery(name)).isVisible();
+        reload();
+        savedQuery(name).locator(".open-query").click();
+        assertThat(cell(0, "field").locator("input")).hasValue("city");
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(1);
+    }
+
+    @Test
     void q9_aSqlOnlyQueryIsSavedAndOpensAsSqlOnly() {
         emptyDesign();
         sql().click();

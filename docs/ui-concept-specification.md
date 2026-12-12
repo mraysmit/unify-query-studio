@@ -352,7 +352,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - Q5. A field or table that changed in the database since the query was saved is marked when it opens, with the reason: a field gone, a field whose type changed, or a table gone.
 - Q6. The Description property is saved with the query.
 - Q7. Ctrl+S saves a new version of an open query; *History* lists the versions. A version picked there opens, says so, and is restored as the newest version when saved.
-- Q8. Ctrl+S while the SQL is being edited saves the edited SQL.
+- Q8. Ctrl+S or *Save* while the SQL is being edited saves the edited SQL.
 - Q9. A SQL-only query is saved, and opens again as SQL only; if its SQL no longer reads, it opens as SQL only with the reason.
 - Q10. Save says why it cannot save: there are no fields, or there are marked problems.
 - Q11. A save or a first save the server refuses is reported, and the query stays as it was.

@@ -84,7 +84,12 @@ npm test                    # unit tests
 npm run coverage            # unit tests with coverage
 ```
 
-For the browser tests' coverage of the page's modules, run the tests with `-Dui.js-coverage=target/js-coverage`, then run `npm run browser-coverage`.
+The page's modules are kept 100% covered, by lines and by code within lines (every branch). To check, run the browser tests with `-Dui.js-coverage=target/js-coverage`, then `npm run browser-coverage` in `qs-server`. That runs the unit tests with coverage too, counts both together, lists any code no test ran, and fails unless every module is fully run. Only the browser tests can run `main.js`, so its 100% is theirs alone. A few guards in `api.js` and `design.js` that the page never trips are covered by the unit tests.
+
+```sh
+mvn -o -pl qs-server test -Dtest='com.unify.querystudio.server.ui.*Test' -Dui.js-coverage=target/js-coverage
+cd qs-server && npm run browser-coverage
+```
 
 ## Running the designer locally
 
