@@ -248,4 +248,21 @@ class DesignResourceTest {
                 .body("parameters.type", contains("BIGINT"))
                 .body("targetSql", containsString(">= :MinTotal"));
     }
+    @Test
+    void aDeclaredParameterTypeIsCastInTheTargetSql_andAnUnknownTypeIsRefused() {
+        String design = """
+                {
+                  "sources": [{"alias": "Orders", "table": ["Orders"]}],
+                  "columns": [{"id": "c1", "table": "Orders", "field": "order_id"},
+                              {"id": "c2", "table": "Orders", "field": "total", "show": false}],
+                  "criteria": [{"c2": ">= :MinTotal"}],
+                  "parameterTypes": {"MinTotal": "%s"}
+                }""";
+        alice().body(design.formatted("INTEGER")).when().post("/api/connections/northstar/design:compile").then()
+                .log().ifValidationFails().statusCode(200)
+                .body("parameters.type", contains("INTEGER"))
+                .body("targetSql", containsString("CAST(:MinTotal AS INTEGER)"));
+        alice().body(design.formatted("MONEY")).when().post("/api/connections/northstar/design:compile").then()
+                .statusCode(422).body("diagnostics[0].message", containsString("MONEY is not a type"));
+    }
 }

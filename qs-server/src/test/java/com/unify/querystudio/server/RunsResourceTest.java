@@ -161,4 +161,18 @@ class RunsResourceTest {
         runWith(Map.of()).statusCode(422).body("message", containsString(":MinTotal"));
         runWith(Map.of("MinTotal", "lots")).statusCode(422).body("message", containsString("number"));
     }
+    @Test
+    void aDeclaredTypeRefusesAValueOfAnotherType_whereTheUndeclaredParameterIsText() {
+        Map<String, Object> body = new HashMap<>();
+        body.put("runId", UUID.randomUUID().toString());
+        body.put("sql", "SELECT :Note AS \"note\" FROM \"Orders\"");
+        body.put("maxRows", 1);
+        body.put("parameterValues", Map.of("Note", "abc"));
+        as("alice").body(body).when().post("/api/connections/northstar/runs").then().log().ifValidationFails()
+                .statusCode(200).body("rows[0][0]", equalTo("abc"));
+        body.put("runId", UUID.randomUUID().toString());
+        body.put("parameterTypes", Map.of("Note", "INTEGER"));
+        as("alice").body(body).when().post("/api/connections/northstar/runs").then().log().ifValidationFails()
+                .statusCode(422).body("message", equalTo("The value for :Note must be a number."));
+    }
 }
