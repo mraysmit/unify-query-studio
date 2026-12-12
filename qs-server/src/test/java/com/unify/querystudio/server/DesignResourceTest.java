@@ -235,6 +235,33 @@ class DesignResourceTest {
     }
 
     @Test
+    void uniqueRecordsIsWrittenAsAnExists_comesBackFromSql_andIsRefusedWithTheReason() {
+        String design = """
+                {
+                  "sources": [{"alias": "Customers", "table": ["Customers"]}, {"alias": "Orders", "table": ["Orders"]}],
+                  "joins": [{"type": "INNER", "left": {"source": "Customers", "column": "customer_id"},
+                             "right": {"source": "Orders", "column": "customer_id"}}],
+                  "columns": [{"id": "c1", "table": "Customers", "field": "name"},
+                              {"id": "c2", "table": "Orders", "field": "total", "show": %s}],
+                  "criteria": [{"c2": ">= 100"}],
+                  "uniqueRecords": true
+                }""";
+        alice().body(design.formatted("false")).when().post("/api/connections/northstar/design:compile").then().log().ifValidationFails()
+                .statusCode(200)
+                .body("canonicalSql", containsString("FROM \"Customers\"\nWHERE EXISTS (SELECT *"));
+        alice().body("""
+                {"sql": "SELECT \\"Customers\\".\\"name\\" FROM \\"Customers\\" WHERE EXISTS (SELECT * FROM \\"Orders\\" \
+                WHERE \\"Customers\\".\\"customer_id\\" = \\"Orders\\".\\"customer_id\\")"}""")
+                .when().post("/api/connections/northstar/sql:parse").then().log().ifValidationFails()
+                .statusCode(200)
+                .body("design.uniqueRecords", equalTo(true))
+                .body("design.uniqueValues", equalTo(false));
+        alice().body(design.formatted("true")).when().post("/api/connections/northstar/design:compile").then().log().ifValidationFails()
+                .statusCode(422)
+                .body("diagnostics[0].message", containsString("Unique Records needs every shown or sorted field to come from one source"));
+    }
+
+    @Test
     void aDesignWithParametersListsThemWithTheirTypes_andKeepsThemInTheTargetSql() {
         alice().body("""
                 {
