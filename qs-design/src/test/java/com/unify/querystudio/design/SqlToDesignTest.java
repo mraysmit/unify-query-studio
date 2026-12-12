@@ -286,6 +286,7 @@ class SqlToDesignTest {
                 .isEqualTo("Window functions can only be shown in SQL view.");
         assertThat(sqlOnly("SELECT \"name\" FROM \"Customers\" ORDER BY \"name\" NULLS FIRST"))
                 .isEqualTo("NULLS FIRST and NULLS LAST can only be shown in SQL view.");
+        assertThat(sqlOnly("SELECT 1")).isEqualTo("A query without a FROM clause can only be shown in SQL view.");
     }
 
     @Test
