@@ -18,8 +18,8 @@ h1{font-size:25px;margin:0 0 10px;font-weight:650}
 .gate.passed span::after{content:"  ✓";color:#3d7a46}
 .legend{margin-top:22px;font-size:15px;color:#5b6070}
 </style></head><body><div id="plan">
-<h1>Six phases, each closed by a gate</h1>
-<p class="sub">Done: all six phases. Filled diamond: gate passed. Dashed diamond: gate deferred by decision.</p>
+<h1>Seven phases, each closed by a gate</h1>
+<p class="sub">Done: phases 0 to 5. Current: phase 6. Filled diamond: gate passed. Dashed diamond: gate deferred by decision.</p>
 <div class="phase done"><h2>0 · Design sign-off</h2><p>Technical design and UI concept specification reviewed; open decisions made</p></div>
 <div class="gate passed"><i></i><span>Gate: decisions recorded, UI concept specification approved</span></div>
 <div class="phase done"><h2>1 · Spikes</h2><p>Parameters after SqlToRel; join graph to join tree; SQLite type resolver and dialect corrections</p></div>
@@ -32,4 +32,6 @@ h1{font-size:25px;margin:0 0 10px;font-weight:650}
 <div class="gate passed"><i></i><span>Gate: every behaviour in the UI checklist passes end to end in a real browser</span></div>
 <div class="phase done"><h2>5 · Second database</h2><p>PostgreSQL added through a dialect bundle; schemas made the core name tables by schema and table</p></div>
 <div class="gate passed"><i></i><span>Gate: the shared suite and the UI checklist pass on both databases (2026-12-06); the core changes for schemas are recorded as findings</span></div>
+<div class="phase current"><h2>6 · Access designer fidelity</h2><p>The 26 behaviours a comparison with Access found: shortcut menus, grid controls, Expression Builder, source aliases, parameter prompts, Top Values %, Unique Records, crosstab</p></div>
+<div class="gate"><i></i><span>Gate: every planned item passes end to end on both databases; round trip and golden SQL cover the new SQL; page coverage 100%</span></div>
 </div></body></html>

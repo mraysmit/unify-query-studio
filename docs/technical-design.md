@@ -438,7 +438,7 @@ No code is written until this document and the UI concept specification are sign
 - The testing strategy's levels are written first: the golden file, the reference query or the property exists before the code that satisfies it.
 - Reviews check the order: the failing test is committed before the code that makes it pass.
 
-![Delivery plan: six phases, each closed by a gate](images/delivery-plan.png)
+![Delivery plan: seven phases, each closed by a gate](images/delivery-plan.png)
 
 The UI is built after the API exists, and the second database comes last because its purpose is to prove that adding a database changes nothing in the core. (It did change the core where tables are named, because the core assumed a database without schemas; see phase 5.) Durations are not estimated here; they follow from the spikes.
 
@@ -460,7 +460,7 @@ The UI is built after the API exists, and the second database comes last because
 
 Dropped: result exports, and compiled-result caching (2026-12-05, see *Compilation pipeline*). Deferred until there are other users: sharing, table and column permissions, per-user rate limits (2026-12-05), and the security review. Catalog caching is not needed: with lazy loading N5 holds on 1,000 tables (2026-12-05, see *Catalog*). The security review was phase 3's gate; deferring it was a decision (2026-11-29), recorded on the diagram as a gate deferred rather than passed, and it must pass before Query Studio is offered to other users.
 
-**Definition of done (2026-11-29).** Query Studio is complete when a user can open the designer page and, against SQLite and PostgreSQL, pick a connection; add tables, views and saved queries; join them; fill the grid with criteria, totals, sort and parameters; switch to SQL view and back; save and reopen a query with its layout, versions and drift shown; preview it; and copy or export the complete SQL. Each of these is a behaviour in the UI concept specification's checklist with an automated end-to-end test in a real browser, and adding PostgreSQL changes nothing in the core. That is phase 5's gate. (The last condition did not hold; on 2026-12-06 the gate was passed by decision, with the changes recorded as findings. See phase 5.)
+**Definition of done (2026-11-29).** Query Studio is complete when a user can open the designer page and, against SQLite and PostgreSQL, pick a connection; add tables, views and saved queries; join them; fill the grid with criteria, totals, sort and parameters; switch to SQL view and back; save and reopen a query with its layout, versions and drift shown; preview it; and copy or export the complete SQL. Each of these is a behaviour in the UI concept specification's checklist with an automated end-to-end test in a real browser, and adding PostgreSQL changes nothing in the core. That is phase 5's gate. (The last condition did not hold; on 2026-12-06 the gate was passed by decision, with the changes recorded as findings. See phase 5.) Extended 2026-12-12: done also needs phase 6's items, the Access designer's behaviours the specification plans.
 
 **Phase 4 status (2026-11-29): designer page built, checklist C, V, G, S, R and Q passing end to end, 346 tests green.** The page is one HTML file, `qs-server/src/main/resources/META-INF/resources/index.html`, served by Quarkus: the prototype's layout and styles, with a new script (no framework, no build step) that edits a design and shows what the API answers. Every SQL string, diagnostic and type comes from the server. The end-to-end tests drive Chromium through Playwright for Java 1.65 from the Maven build (`qs-server/src/test/java/…/ui`), signing in on the test identity provider's login page as a user would; each test has a fresh browser context.
 
@@ -495,7 +495,7 @@ The gate asks for no changes to the core, and that did not hold. The core was wr
 3. `qs-server`: the catalog API gives `qualifiedName` and a qualified `referencedTable`; `design:add-source` takes `table` as a qualified name (a contract change; the bare string is no longer accepted).
 4. The page: tables are known by qualified name; the list and the Add Tables pane show the schema before the name.
 
-Unchanged for PostgreSQL: the compiler, design-to-SQL and SQL-to-design mapping (qualified names already round-trip), execution, saved queries, drift and runs. **Phase 5 gate passed (2026-12-06), by decision.** The owner counted the gate as passed with the changes above recorded as findings: the condition "no changes to the core" turned out to mean no changes to compilation, and the schema support is general, not PostgreSQL's. All six phases are done; the diagram shows it.
+Unchanged for PostgreSQL: the compiler, design-to-SQL and SQL-to-design mapping (qualified names already round-trip), execution, saved queries, drift and runs. **Phase 5 gate passed (2026-12-06), by decision.** The owner counted the gate as passed with the changes above recorded as findings: the condition "no changes to the core" turned out to mean no changes to compilation, and the schema support is general, not PostgreSQL's. All six phases were then done; phase 6 was added on 2026-12-12.
 
 *Known limits found in phase 5:*
 
@@ -503,3 +503,60 @@ Unchanged for PostgreSQL: the compiler, design-to-SQL and SQL-to-design mapping 
 - Each lazy catalog read opened its own connection, and a compile took about 130 ms on PostgreSQL against 27 ms on SQLite. Measured (2026-12-06): opening a PostgreSQL connection takes about 10 ms and a compile opened three; a compile with a new connection per read took 82 ms, with all reads on one fresh connection 40 ms, and with the catalog already read 4 ms. Fixed with a pool per target (see *Execution*): the median is now 34 ms on PostgreSQL, 25 ms on SQLite and 25 ms on the 1,000-table catalog. The gain is larger than opening connections alone explains; the driver's per-connection caches staying warm is the likely rest, not measured.
 - The catalog lists tables and views only, not materialized views, partitioned tables or foreign tables.
 - Column types without a Calcite equivalent (uuid, json, arrays, bit strings) are ANY: they can be selected and shown but not compared or joined.
+
+**Phase 6 (planned 2026-12-12): Access designer fidelity.** The core requirement is to copy the Access query designer (restated 2026-12-12). Comparing the UI concept specification with Access found 26 behaviours to build: checklist items V22–V29, G22–G36, K5, R13 and R14 under *Planned*. Two built behaviours also change: V12 (the Shift-click join) is removed, and R3 (all parameters in one dialog) becomes R13 (one at a time). Sources are in the Access reference.
+
+*How each item is built.* The rules above apply unchanged:
+
+1. The item's browser test is written first and fails, on SQLite and on PostgreSQL.
+2. Unit tests in `src/test/js` drive the page modules.
+3. Items that change SQL also start with Java tests in `qs-design` or `qs-compiler`, golden SQL in the shared suite, and the round-trip property (`DesignRoundTripProperties`) extended to generate the new design element.
+4. When the item passes, it moves from *Planned* into its class's list in the checklist.
+5. `npm run browser-coverage` stays at 100%.
+
+*Step 1: decisions and spikes.* Five planned items depend on questions in *Decisions needed and risks*. Each is answered before its item starts, with throwaway spike code and learning tests kept, as in phase 1:
+
+| Question | Spike | Blocks |
+| --- | --- | --- |
+| Top Values as a percentage | The SQL for "the first *n*% of rows in sort order" through `RelBuilder` and `RelToSqlConverter` on SQLite and PostgreSQL. A likely form is `ROW_NUMBER()` against `COUNT(*) OVER ()` in a subquery. Then the rounding rule, and how SQL view recognises the form so that it round-trips | G30 |
+| Crosstab SQL | One conditional aggregate per heading through Calcite. Whether a crosstab without Column Headings writes in the headings found at design time or is refused. How the saved SQL reopens as a crosstab rather than a totals query | G35 |
+| Unique Records | The semi-join (`EXISTS`) that returns each row of the one source once, and how SQL view recognises it | G36 |
+| A parameter alone in a Field cell | A learning test: how Calcite's validator types `SELECT :p` with no typing use. Then the cast that makes it text unless declared | R14 |
+| Expression Builder's functions | Where the list of standard SQL functions a database supports comes from: Calcite's operator table, narrowed by each dialect bundle's `DialectSupport`. Then the shape of the API that serves it | G27 |
+
+Column properties (G31) need a decision but no spike: they are saved in the layout map with the card places, since the saved-query API keeps the layout as it is sent. The decision left is how a Format is written.
+
+*Step 2: page-only items.* No API change, in this order:
+
+1. V27 (Ctrl- and Shift-click field selection), which removes V12 and its test.
+2. V28, V26, and V25 (card sizes, kept in the layout).
+3. G25, G24, G29, and G28 (grid column widths, kept in the layout).
+4. G26, K5, G32 and G34.
+5. G23 (the Field and Table drop-downs), then V29 (Join Properties' *New…*).
+6. R13 (prompts one at a time). The run API already takes an explicit null, so an empty prompt is sent as null.
+7. The shortcut menus last, because they reuse every command above: one menu for the whole page (right-click, Shift+F10 and the Menu key, arrow keys, Enter, Esc), then V22, V23 and G22.
+
+*Step 3: items that change the server or the SQL.* Each needs its step 1 decision first:
+
+1. G33, the *Options* dialog. *Show Table Names* and *Output All Fields* are the page's own. *Enable AutoJoin* adds an `autoJoin` flag to `design:add-source`, and `Canvas.addSource` honours it.
+2. V24, renaming a source. `qs-design` renames the alias in the canonical `SqlSelect`, including every identifier that names it in the grid's cells, so the cells are rewritten from the parse rather than as text. A duplicate or invalid alias is refused.
+3. R14, then G27 (the functions API and the Builder dialog).
+4. G31, column properties, applied by the results preview.
+5. G30, G36, and G35 last, because crosstab is the largest item. It adds a Crosstab row to the design, the SQL decided in step 1, SQL view's recognition of it, and its result columns.
+
+*Step 4: closing the gaps in the Access reference.* Some items rest on Access behaviour that no source read on 2026-12-12 confirms:
+
+- Ctrl+F2 for the Builder.
+- The contents of the shortcut menus on cards, fields, the canvas and the grid.
+- Whether the Table row limits the Field drop-down.
+- The Return box's list of values.
+
+Each is checked in a copy of Access before its item closes, and the reference is updated. If no copy of Access is available, the item keeps the specification's behaviour, and the reference says it is unverified.
+
+*Gate.* The gate has three parts:
+
+- Every *Planned* item is in the checklist with a browser test passing on SQLite and PostgreSQL, and V12 and R3 are gone.
+- The round-trip property covers renamed sources, Top Values percentages, Unique Records and crosstabs, and the shared suite has golden SQL for each.
+- Page coverage is still 100%.
+
+The definition of done gains phase 6's items. The diagram shows phase 6 as current.

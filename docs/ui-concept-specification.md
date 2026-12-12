@@ -448,7 +448,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - L1. A bar beneath each of the canvas, the grid and the output panel resizes it, by dragging or with the Up and Down arrow keys; other keys and the right button leave it. The sizes are kept for the next visit.
 - L2. The grid's columns sit side by side, none overlapping the next, in a normal window (1440 px) and a wide one (1920 px).
 
-**Planned** (added 2026-12-12; no tests yet). These items come from comparing this specification with the Access query designer. Each gets its browser test first, in the class named, and then moves into that class's list above.
+**Planned** (added 2026-12-12; no tests yet). These items come from comparing this specification with the Access query designer, and are phase 6 of the technical design's delivery plan, which sets their order. Each gets its browser test first, in the class named, and then moves into that class's list above.
 
 - V22. Right-clicking a join line, or Shift+F10 on a focused line, opens a menu with *Join Properties…* and *Delete*. *Join Properties…* opens the dialog with the line's join type chosen, and *Delete* removes the line (`CanvasTest`).
 - V23. Right-clicking a card's header offers *Properties* and *Remove table*; right-clicking a field offers *Add to grid* and *Properties*; right-clicking the empty canvas offers *Add table…*, *Parameters…*, *Properties* and *SQL*. Each item does what its button does, and Esc closes the menu (`CanvasTest`).
