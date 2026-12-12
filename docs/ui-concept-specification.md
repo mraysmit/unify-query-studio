@@ -6,7 +6,8 @@
 
 This specification defines what users see and do in Query Studio. The screen layout comes from the prototype, `query-studio.html`, and the behaviour comes from the Microsoft Access query designer.
 
-- **Layout from the prototype.** Regions, their order, the visual language (cards, grid, tabs) and the interactions the prototype introduced (drag, double-click, Shift-click) are kept.
+- **Layout from the prototype.** Regions, their order, the visual language (cards, grid, tabs) and the interactions the prototype introduced (drag, double-click) are kept where Access has none of its own.
+- **The core requirement is to copy the Microsoft Access query designer** (restated by the user, 2026-12-12). Where the prototype and Access differ, Access wins, even when that removes something the prototype added; a feature of the Access query designer is in scope unless it depends on Access SQL. Features outside the designer (the datasheet, the wizards, the Relationships window) are not.
 - **Behaviour from Access.** Wherever the Access query designer defines how something works (join options, the Total row, naming, messages), Query Studio does the same. **SQL is standard SQL**: cells do not use Microsoft Access SQL syntax, and results are what the target database returns (decided 2026-11-28). The [Access reference](access-reference.md) records that behaviour with sources.
 - **Conflicts are resolved explicitly.** Where the prototype and Access differ, the last section lists each difference and its resolution.
 - **Not an implementation.** Nothing here prescribes a framework, component library or data structure. The UI design that follows chooses those.
@@ -68,13 +69,13 @@ The canvas shows each source as a card with its field list, and each join as a l
 
 - Double-click a field, press Enter on a focused field, or drag it onto the grid. Dragging `*` adds `Table.*`.
 - Double-clicking a card's header selects all its fields; dragging that selection adds them all, as in Access. Clicking a field selects it alone. From the keyboard, Enter on the header selects all the fields and Enter on a selected field adds them all.
-- Ctrl-click adds a field to the selection or takes it out, so fields that are not next to each other are added together, as in Access's field lists. *Planned.* Access also selects a range with Shift-click, which the prototype uses to start a join; see the differences table.
+- As in Access's field lists, Ctrl-click adds a field to the selection or takes it out, and Shift-click selects the range from the last field clicked; dragging the selection adds all its fields. *Planned.*
 - A field dropped on a grid column is inserted before that column; dropped on the empty column, it goes to the end. *Planned* (today every dropped field goes to the end).
 
 **Creating joins**
 
 - Drag a field onto a field of another source. Access's rule applies: the source dragged from becomes the left side.
-- Alternatives kept from the prototype: Shift-click a field, then Shift-click a field in another card; or use *Join* in the toolbar to pick both fields in a dialog.
+- An alternative kept from the prototype: *Join* in the toolbar picks both fields in a dialog. The prototype's Shift-click join is removed (decided 2026-12-12), because Shift-click selects a range of fields in Access. *Planned removal:* the page still joins on Shift-click until then.
 - Foreign keys create joins automatically when a source is added, as do fields that share a name and type where one side is a primary key (Access's AutoJoin rule). Automatic joins can be deleted.
 - Sources with no line between them are cross-joined, without a warning, as in Access.
 
@@ -158,10 +159,11 @@ Query-wide settings live in the toolbar for the common ones and in a property sh
 | Totals | Toolbar toggle (Σ) | Shows the Total row |
 | Unique Values | Toolbar toggle (the prototype's *Distinct*) and property sheet | Removes duplicate rows over the shown fields |
 | Unique Records | Property sheet, shown disabled | Not available yet; the sheet explains that Unique Values covers most needs |
-| Top Values | Toolbar box (*Return*: 5, 25, 100, All, or typed) and property sheet | Returns the first *n* rows in sort order (`FETCH NEXT n ROWS ONLY`) |
+| Top Values | Toolbar box (*Return*: 5, 25, 100, All, or typed) and property sheet | Returns the first *n* rows in sort order (`FETCH NEXT n ROWS ONLY`). *Planned:* *n*% as well, returning that share of the rows in sort order, as Access's Return box does. Calcite does not write `FETCH … PERCENT`, and Access does not document how a share becomes a row count, so the technical design will settle the SQL and the rounding |
 | Output All Fields | Property sheet | Outputs every field of every source, so the grid needs only sort and criteria columns |
 | Description | Property sheet | Free text shown with the saved query |
 | Alias of a source | Property sheet, while a card is selected (*Planned*) | Renames the source in the query, as a field list's Alias property does in Access; see *Renaming a source* |
+| A column's properties | Property sheet, while a grid column is selected (*Planned*) | As Access's field properties in a query: Description, and the display properties (Format, Decimal Places, Caption and the like) that the results preview applies. They are saved with the query and do not change its SQL. Which properties Access offers is to be checked in Access before they are built |
 
 **Parameters**
 
@@ -236,7 +238,7 @@ Everything the mouse can do has a keyboard route, using Access's keys where Acce
 | Enter on a field | Add it to the grid | Prototype |
 | Arrow keys on a card header | Move the card 10 px | Prototype |
 | Delete | Remove the selected join line or grid column | Access |
-| Esc | Cancel a Shift-click join in progress, or close a dialog | Prototype |
+| Esc | Close a dialog or a shortcut menu (today also: cancel a Shift-click join in progress, until that is removed) | Prototype |
 | Shift+F10, Menu key | Open the focused element's shortcut menu (*Planned*) | Access |
 | Ctrl+F2 | Builder for the current cell (*Planned*) | Access |
 | F2 | Switch a grid cell between editing and moving between cells (*Planned*) | Access |
@@ -267,7 +269,7 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 | Output name | Separate Alias row | `Alias: expression` in the Field row | Both, kept in step |
 | Adding a source already on the canvas | Refused with a message | Adds a second copy, `Customers_1` | Access |
 | Join line | Text label (`INNER`, `LEFT`) | Arrow toward the matching-only side | Both: arrow and label |
-| Creating joins | Drag, Shift-click, Join dialog | Drag | All three kept |
+| Creating joins | Drag, Shift-click, Join dialog | Drag | Drag and the Join dialog; Shift-click is Access's range selection (decided 2026-12-12) |
 | Join option wording | "Matching records only", "All records from the left table" | "Only include rows where the joined fields from both tables are equal", "Include ALL records from '…'" | Access |
 | Removing duplicates | *Distinct* toggle | Unique Values property | Toggle kept, named *Unique Values* |
 | Criteria rows | Criteria plus one *or* row | Any number of rows, Insert Rows and Delete Rows | Access |
@@ -282,9 +284,10 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 | Hidden columns on reopening | Stay where they were | Reported to move to the right (Access 2003 help; unverified now) | Prototype |
 | Field type badges | Shown on each field | Not shown | Prototype |
 | Top Values, Parameters, property sheet | Absent | Present | Access |
-| Shift-click on a field | Starts a join | Selects a range of fields | **Open (2026-12-12):** to decide. Following Access would drop the Shift-click join (V12); joins stay possible by dragging and through the Join dialog |
+| Shift-click on a field | Starts a join | Selects a range of fields | Access (decided 2026-12-12). The Shift-click join (V12) is removed; joins are made by dragging and through the Join dialog |
 | Shortcut menus | Absent | On join lines, field lists, the upper pane and the grid | Access (*Planned*) |
-| Top Values as a percentage | Absent | The Return box offers percentages | Not offered (dropped 2026-11-29): Calcite does not write `FETCH … PERCENT` |
+| Top Values as a percentage | Absent | The Return box offers percentages | Access (*Planned*, 2026-12-12; dropped on 2026-11-29 because Calcite does not write `FETCH … PERCENT`, which is now the technical design's problem to solve) |
+| A column's properties | Absent | Description, Format, Caption and other field properties on the property sheet | Access (*Planned*, 2026-12-12) |
 
 **Deliberate departures from Access**, all recorded as decisions in the technical design:
 
@@ -293,7 +296,6 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 - First and Last are left out of the Total row, because Access documents their result as arbitrary and no target database reproduces its row order.
 - Only select queries are in scope. Make Table, Append, Update, Delete and Crosstab are not.
 - Access's results datasheet can sort, filter and show a Total row of its own. The preview cannot: those belong in the query.
-- Access's field properties that only change how a datasheet shows a value (Format, Decimal Places, Input Mask, Caption) are left out, because Query Studio's output is SQL.
 - There is no Relationships window. Joins are drawn automatically from the database's own foreign keys, which Query Studio reads and does not change.
 - The query wizards (Simple Query, Find Duplicates, Find Unmatched) are not planned. Each builds a design the canvas and grid can already build by hand. Find Unmatched, for example, is a left outer join with `IS NULL` criteria.
 
@@ -327,7 +329,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V9. Each arrow key on a focused card header moves the card 10 px that way.
 - V10. The Add Tables pane has Tables, Queries and All tabs, and adds several sources at once. Queries lists the saved queries, All lists both, and the search filters the list or says there is nothing to add.
 - V11. A saved query is added to the canvas as a source.
-- V12. Shift-clicking a field and then a field of another source joins them; *Cancel join* or Esc between the two clicks joins nothing.
+- V12. Shift-clicking a field and then a field of another source joins them; *Cancel join* or Esc between the two clicks joins nothing. *To be removed* (decided 2026-12-12): V27 replaces it with Access's Shift-click range selection, and this test goes with it.
 - V13. A saved query that asks for parameters is added as a source; Run asks for its parameters.
 - V14. Double-clicking a card's header selects all its fields, and dragging the selection onto the grid adds them all; Enter on the header and Enter on a selected field do the same.
 - V15. Pointing at a card shows the normal arrow over its fields and a grab hand over its header, which moves the card when dragged; the query then has unsaved changes, which a click alone does not make.
@@ -422,7 +424,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V24. A selected card's Alias property renames the source. The SQL, the card and the Table row follow, and a duplicate or invalid alias is refused (`CanvasTest`).
 - V25. A card is resized by its edges and corner, and keeps its size when the query is saved and opened again (`CanvasTest`).
 - V26. Delete on a selected card removes the source with its columns and joins (`CanvasTest`).
-- V27. Ctrl-click adds a field to the selection or takes it out, and dragging the selection adds all its fields (`CanvasTest`).
+- V27. Ctrl-click adds a field to the selection or takes it out, Shift-click selects a range of fields and joins nothing, and dragging the selection adds all its fields (`CanvasTest`).
 - V28. Double-clicking a source in the Add Tables pane adds it, and the pane stays open (`CanvasTest`).
 - G22. Right-clicking a grid cell, or Shift+F10 in it, opens its menu. *Zoom…* and *Builder…* open on that cell, *Totals* and *Table Names* toggle, and the row and column items act on the cell's row and column (`GridTest`).
 - G23. The Field cell's drop-down lists `Table.*` and the fields of every source, or only of the source the Table row names (`GridTest`).
@@ -432,6 +434,8 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G27. *Builder* and Ctrl+F2 open the Expression Builder. Choosing a field, a function or an operator inserts it, and OK puts the expression into the cell and updates the SQL (`GridTest`).
 - G28. A grid column is resized at its header's edge, by dragging or with the arrow keys, and keeps its width when the query is saved and opened again (`GridTest`).
 - G29. Sorts take priority from left to right: moving a sorted column changes the ORDER BY (`GridTest`).
+- G30. Top Values takes a percentage (5%, 25% or typed) and returns that share of the rows in sort order (`GridTest`).
+- G31. A selected column's properties are set on the property sheet, saved with the query, and applied by the results preview; the SQL does not change (`GridTest`).
 - K5. In the grid, F2 switches between editing and moving between cells, the arrow keys move between cells while moving, Tab and Shift+Tab go to the next and previous cell, and Ctrl+Space selects the column (`KeyboardTest`).
 
 **Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
