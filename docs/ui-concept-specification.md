@@ -20,9 +20,9 @@ The prototype's single-screen layout is kept: a sidebar of sources on the left a
 
 ![Main screen: sidebar plus five stacked regions](images/ui-screen-layout.png)
 
-The toolbar gains Access's Top Values and Parameters; the SQL dialect becomes a label set by the connection, no longer a choice. Access's Table Names, Builder, Insert Columns, Delete Columns and Crosstab join them (planned, 2026-12-12).
+The toolbar gains Access's Top Values and Parameters; the SQL dialect becomes a label set by the connection, no longer a choice. Access's Table Names, Builder, Insert Columns, Delete Columns and Crosstab join them (built 2026-12-12).
 
-**Planned features (2026-12-12).** Features marked *Planned* below come from comparing this specification with the Access query designer on 2026-12-12. They are not built yet. Each is built test-first and gets a browser test, listed under *Planned* at the end of the behaviour checklist.
+**Features added 2026-12-12.** Features dated 2026-12-12 below come from comparing this specification with the Access query designer on that day. All are built (phase 6 of the technical design's delivery plan), each test-first with a browser test in the behaviour checklist.
 
 ## Connecting and the table list
 
@@ -167,7 +167,7 @@ Query-wide settings live in the toolbar for the common ones and in a property sh
 | Totals | Toolbar toggle (Σ) | Shows the Total row |
 | Unique Values | Toolbar toggle (the prototype's *Distinct*) and property sheet | Removes duplicate rows over the shown fields |
 | Unique Records | Property sheet | As in Access, it returns each record of the source the shown fields come from once, the other sources only filtering; setting it clears Unique Values, and setting Unique Values clears it. With one source it changes nothing, as in Access. The SQL is standard, not Access's `DISTINCTROW`: the shown source is alone in FROM and the other sources move into a correlated `EXISTS`. It can't be written for a totals query, with Output All Fields, with shown or sorted fields from several sources, with a shown expression, or with an outer join to the shown source; the SQL tab then says why, as for any design error |
-| Column Headings | Property sheet, crosstab queries only (*Planned*) | Fixes which column headings a crosstab shows and in what order |
+| Column Headings | Property sheet, crosstab queries only | Fixes which column headings a crosstab shows and in what order: values such as `'Shipped'` or `3`, separated by commas, as Access's property lists them. *Read headings again* fills it from the data |
 | Top Values | Toolbar box (*Return*: 5, 25, 100, 5%, 25%, All, or typed on the property sheet) and property sheet | Returns the first *n* rows in sort order (`FETCH NEXT n ROWS ONLY`), or, as Access's Return box does, the first *n*% of them: a percentage such as `12%`, or a decimal between 0 and 1 (`0.2` is 20%). The share is rounded up, as Microsoft's SQL Server does, because Access documents no rule: 12% of 20 rows is 3 rows. Anything else is refused with the reason. The SQL is decided in the technical design |
 | Output All Fields | Property sheet | Outputs every field of every source, so the grid needs only sort and criteria columns |
 | Description | Property sheet | Free text shown with the saved query |
@@ -188,7 +188,7 @@ Query-wide settings live in the toolbar for the common ones and in a property sh
 
 ## Crosstab queries
 
-*Planned (2026-12-12).* As in Access, *Crosstab* on the toolbar turns the query into a totals query and adds a Crosstab row to the grid, below Total. The row offers *Row Heading*, *Column Heading*, *Value* and *(not shown)*.
+*Built 2026-12-12.* As in Access, *Crosstab* on the toolbar turns the query into a totals query and adds a Crosstab row to the grid, below Total; the Show row goes, since the Crosstab row says what is output. The row offers *Row Heading*, *Column Heading*, *Value* and *(not shown)*. A column that is *(not shown)* still groups and filters.
 
 - A crosstab needs at least one row heading, exactly one column heading and exactly one value, which is an aggregate. Each heading is grouped or aggregated. A Where column is not shown.
 - The results have the row headings down the left, a column for each value of the column heading in sorted order, and the value where they meet.
@@ -196,7 +196,9 @@ Query-wide settings live in the toolbar for the common ones and in a property sh
 - Standard SQL has no crosstab, so the technical design settles the SQL. With Column Headings set, the crosstab is one aggregate per heading (`SUM(CASE WHEN … THEN … END)`).
 - In Access, a crosstab without Column Headings gets its columns from the data each time it runs. Query Studio's output is one SQL statement that other systems run, so its columns are fixed when the SQL is written (decided 2026-12-12). When a crosstab is complete and Column Headings is empty, the designer fills it with the heading's values found in the data, sorted, so the user sees the columns the SQL will have. *Read headings again* on the property sheet refreshes them. A value that appears in the data later adds no column until then.
 - A Count cell with no rows shows 0, where Access leaves it blank; a Sum, Avg, Min or Max cell is empty, as in Access.
-- *Crosstab* again turns it back into a totals query.
+- *Crosstab* again turns it back into a totals query, and turning Totals off ends the crosstab. Setting a column's Total to Where takes it out of the crosstab, as it clears Show.
+- A crosstab that lacks a part, or has one wrong, says so in the SQL tab: a Value that is not a total such as Sum or Count, a Column Heading that is not Group By, criteria on the Value, or a sort on the Column Heading or Value (Column Headings sets the order of the columns; the row headings sort the rows). Criteria on the Column Heading choose the rows the crosstab counts.
+- The headings are read without values for parameters, so a crosstab whose criteria have parameters says its headings can't be read; they are typed in Column Headings instead.
 
 ## Output panel
 
@@ -319,7 +321,7 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 | Shortcut menus | Absent | On join lines, field lists, the upper pane and the grid | Access (built 2026-12-12) |
 | Top Values as a percentage | Absent | The Return box offers percentages | Access (built 2026-12-12; dropped on 2026-11-29 because Calcite does not write `FETCH … PERCENT`, then solved with `QUALIFY`) |
 | A column's properties | Absent | Description, Format, Caption and other field properties on the property sheet | Access (built 2026-12-12) |
-| Crosstab queries | Absent | A query type with a Crosstab row | Access (*Planned*, 2026-12-12; out of scope until then) |
+| Crosstab queries | Absent | A query type with a Crosstab row | Access (built 2026-12-12; out of scope until then) |
 | Parameter prompts | Not applicable | One prompt at a time | Access (built 2026-12-12) |
 | Unique Records | Absent | Unique Records property (`DISTINCTROW`) | Access (built 2026-12-12), in standard SQL |
 
@@ -328,7 +330,7 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 - Results are a read-only preview of the first 100 rows, there to check the design; there is no result export, because Query Studio's output is the SQL and other systems run it. Access datasheets can be editable and unbounded.
 - Undeclared parameters take the type their use gives them, where Access makes them text (standard SQL).
 - First and Last are left out of the Total row, because Access documents their result as arbitrary and no target database reproduces its row order.
-- Only queries that read are in scope: select and, planned, crosstab (moved into scope 2026-12-12). Make Table, Append, Update and Delete change data, and Query Studio connects read-only.
+- Only queries that read are in scope: select and crosstab (moved into scope and built 2026-12-12). Make Table, Append, Update and Delete change data, and Query Studio connects read-only.
 - Access returns a totals query's groups sorted by its Group By columns even without a sort, because its engine sorts to group. Query Studio adds no sort the design does not ask for, so results come in the order the database returns them (standard SQL, decided 2026-11-28).
 - Access's results datasheet can sort, filter and show a Total row of its own. The preview cannot: those belong in the query.
 - There is no Relationships window. Joins are drawn automatically from the database's own foreign keys, which Query Studio reads and does not change.
@@ -419,6 +421,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G33. The *Options* dialog's *Show Table Names* and *Output All Fields* apply to new queries, and *Enable AutoJoin* to every source added (off: only foreign keys draw joins); the choices are kept for the user, and Cancel changes nothing.
 - G37. The Parameters dialog declares a type for a parameter, or leaves it as used: the SQL shows a declared type as a `CAST`, Run refuses a value that is not of it, and the declaration is saved with the query.
 - G34. Output All Fields, Unique Values and Unique Records are Yes/No drop-downs on the property sheet, and double-clicking one moves it to its next value.
+- G35. *Crosstab* adds the Crosstab row and removes the Show row. A crosstab with one row heading, one column heading and one value shows a column per heading value; its Column Headings are read from the data when it is complete, the property fixes the columns and their order, and *Read headings again* reads them once more. A crosstab without its parts says what is missing, one whose criteria have parameters says its headings can't be read, and *Crosstab* again turns it back into a totals query.
 - G36. Unique Records, with the shown fields from one source and another source filtering, returns each record of that source once; setting it clears Unique Values, and setting Unique Values clears it; a design it can't be written for says why.
 
 **Output panel** (`OutputTest`)
@@ -477,8 +480,5 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - L1. A bar beneath each of the canvas, the grid and the output panel resizes it, by dragging or with the Up and Down arrow keys; other keys and the right button leave it. The sizes are kept for the next visit.
 - L2. The grid's columns sit side by side, none overlapping the next, in a normal window (1440 px) and a wide one (1920 px).
 
-**Planned** (added 2026-12-12; no tests yet). These items come from comparing this specification with the Access query designer, and are phase 6 of the technical design's delivery plan, which sets their order. Each gets its browser test first, in the class named, and then moves into that class's list above.
-
-- G35. *Crosstab* adds the Crosstab row. A crosstab with one row heading, one column heading and one value shows a column per heading value, and the Column Headings property fixes the columns and their order. Without Column Headings, the headings are filled in from the data, and *Read headings again* refreshes them. A crosstab without exactly one column heading and one value says what is missing, and *Crosstab* again turns it back into a totals query (`GridTest`).
 
 **Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
