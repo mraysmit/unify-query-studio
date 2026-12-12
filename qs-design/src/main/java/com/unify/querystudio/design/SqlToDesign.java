@@ -674,6 +674,8 @@ public final class SqlToDesign {
             List<Integer> placed = new ArrayList<>();
             List<Direction> directions = new ArrayList<>();
             List<SqlNode> keys = new ArrayList<>();
+            /** The column a key names by its output name, as standard SQL resolves an ORDER BY name first; -1 for none. */
+            List<Integer> named = new ArrayList<>();
             boolean inOrder = true;
             for (SqlNode item : orderList) {
                 Direction direction = Direction.ASCENDING;
@@ -685,10 +687,11 @@ public final class SqlToDesign {
                 if (key.getKind() == SqlKind.NULLS_FIRST || key.getKind() == SqlKind.NULLS_LAST) {
                     throw new NotRepresentable("NULLS FIRST and NULLS LAST can only be shown in SQL view.");
                 }
-                key = qualify(key);
-                int index = indexOf(text(key), c -> !pivoting(c));
-                if (index < 0 && key instanceof SqlIdentifier id && id.isSimple()) {
-                    index = indexOfName(id.getSimple());
+                int index = key instanceof SqlIdentifier id && id.isSimple() ? indexOfName(id.getSimple()) : -1;
+                named.add(index);
+                if (index < 0) {
+                    key = qualify(key);
+                    index = indexOf(text(key), c -> !pivoting(c));
                 }
                 if (index <= last) {
                     inOrder = false;
@@ -700,7 +703,12 @@ public final class SqlToDesign {
             }
             for (int k = 0; k < keys.size(); k++) {
                 int index = inOrder ? placed.get(k) : -1;
-                if (index < 0) {
+                if (index < 0 && named.get(k) >= 0) {
+                    GridColumn n = columns.get(named.get(k));
+                    columns.add(new GridColumn(n.table(), n.field(), n.expression(), null, n.total(), null, false, List.of()));
+                    values.add(values.get(named.get(k)));
+                    index = columns.size() - 1;
+                } else if (index < 0) {
                     index = addHidden(keys.get(k), hiddenTotal(keys.get(k), false));
                 }
                 columns.set(index, columns.get(index).sort(directions.get(k)));
@@ -724,10 +732,12 @@ public final class SqlToDesign {
             return -1;
         }
 
+        /** The output column with this name: its alias, or a shown field's own name. -1 for none. */
         private int indexOfName(String name) {
             for (int i = 0; i < columns.size(); i++) {
                 GridColumn c = columns.get(i);
-                if (name.equals(c.alias())) {
+                String output = c.alias() != null ? c.alias() : c.expression() == null && c.show() && !c.allFields() ? c.field() : null;
+                if (name.equals(output)) {
                     return i;
                 }
             }
