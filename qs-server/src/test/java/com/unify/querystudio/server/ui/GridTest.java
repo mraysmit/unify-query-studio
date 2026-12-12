@@ -1152,6 +1152,8 @@ class GridTest extends BrowserTest {
         page.keyboard().press("F4");
         column(1).locator(".column-name").click();
         assertThat(page.locator("#propDecimals")).hasValue("0");
+        page.locator("#propDecimals").selectOption(""); // back to Auto
+        assertThat(page.locator("#resultsView tbody td.num", new Page.LocatorOptions().setHasText(Pattern.compile("^248\\.00$")))).hasCount(1);
         // An expression may take any format.
         Locator blank = page.locator(".grid-column.blank input");
         blank.fill("Twice: \"Orders\".\"total\" * 2");

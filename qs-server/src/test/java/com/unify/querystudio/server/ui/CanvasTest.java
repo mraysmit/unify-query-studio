@@ -132,6 +132,7 @@ class CanvasTest extends BrowserTest {
         addTable("Customers");
         addTable("Products");
         field("Customers", "name").dragTo(field("Products", "price"));
+        assertThat(joins()).hasCount(1); // the drag made the join, before anything else
         addField("Customers", "name");
         assertThat(joins().first()).hasClass(Pattern.compile("error"));
         assertThat(page.locator("#sqlNotice")).containsText("Type mismatch in expression.");
