@@ -39,6 +39,11 @@ test('when the server cannot be reached, the call fails with status 0 and says s
   assert.equal(told, 1);
 });
 
+test('with no one to tell, a server that cannot be reached still fails the call with status 0', async () => {
+  const server = createServer(async () => { throw new TypeError('Failed to fetch'); });
+  assert.deepEqual(await server.connections(), {ok: false, status: 0, data: null});
+});
+
 test('each call goes to its endpoint, with the connection id encoded', async () => {
   const {fetch, calls} = fakeFetch();
   const server = createServer(fetch);

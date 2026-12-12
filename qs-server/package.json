@@ -6,6 +6,6 @@
   "scripts": {
     "test": "node --test \"src/test/js/**/*.test.js\"",
     "coverage": "node --test --experimental-test-coverage \"src/test/js/**/*.test.js\"",
-    "browser-coverage": "node src/test/js/browser-coverage.mjs target/js-coverage"
+    "browser-coverage": "node src/test/js/unit-coverage.mjs target/js-unit-coverage && node src/test/js/browser-coverage.mjs target/js-coverage target/js-unit-coverage --parts --check"
   }
 }

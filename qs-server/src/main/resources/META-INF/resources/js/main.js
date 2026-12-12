@@ -392,7 +392,7 @@ async function run() {
   const sql = q.sqlOnly ? q.sqlOnly.sql : compiled?.canonicalSql;
   if (diagnostics.length) { showRunError(diagnostics.map(d => d.message).join(' ')); return; }
   if (!sql) { showRunError('Add fields to the grid first.'); return; }
-  const params = q.sqlOnly ? [] : compiled.parameters || [];
+  const params = q.sqlOnly ? [] : compiled.parameters;
   const values = params.length ? await askParameters(params) : {};
   if (values) await execute(sql, values);
 }
@@ -513,7 +513,7 @@ async function open(id, version) {
     const all = await server.versions(id);
     view = {...all.data.find(v => v.version === version), version: r.data.version, drift: r.data.drift};
   }
-  const query = {...Design.blank(), id: view.id, version: view.version, name: view.name, description: view.description || '', drift: view.drift || []};
+  const query = {...Design.blank(), id: view.id, version: view.version, name: view.name, description: view.description || '', drift: view.drift};
   const parsed = await server.parse(conn.id, view.sql);
   q = query;
   if (parsed.data?.design) await fromDesign(parsed.data.design); else q.sqlOnly = {sql: view.sql, reason: parsed.data?.reason || messageOf(parsed)};

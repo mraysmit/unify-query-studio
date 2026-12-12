@@ -1,20 +1,23 @@
-// Reports how much of the page's script modules the browser tests ran, from Chromium's precise coverage.
+// Reports how much of the page's script modules the tests ran, from V8's precise coverage: the browser
+// tests' (Chromium) and, if given, the unit tests' (Node), counted together.
 //
 //   mvn -pl qs-server test -Dtest='com.unify.querystudio.server.ui.*Test' -Dui.js-coverage=target/js-coverage
-//   node src/test/js/browser-coverage.mjs target/js-coverage
+//   node src/test/js/unit-coverage.mjs target/js-unit-coverage
+//   node src/test/js/browser-coverage.mjs target/js-coverage target/js-unit-coverage [--parts] [--check]
 //
 // BrowserTest writes one file per test when ui.js-coverage is set. A character counts as run if any test
-// ran it; a line counts as run if any of its code ran. Lines no test ran are listed by file.
+// ran it; a line counts as run if any of its code ran. Lines no test ran are listed by file; --parts lists
+// the code no test ran on lines that ran in part, and --check fails unless every module is fully run.
 import {readdirSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
 const MODULES = new URL('../../main/resources/META-INF/resources/js/', import.meta.url);
-const dir = process.argv[2];
-if (!dir) { console.error('Usage: node browser-coverage.mjs <coverage directory>'); process.exit(2); }
+const dirs = process.argv.slice(2).filter(a => !a.startsWith('--'));
+if (!dirs.length) { console.error('Usage: node browser-coverage.mjs <coverage directory>... [--parts] [--check]'); process.exit(2); }
 
 const files = new Map(); // module name -> {source, covered: boolean[]}
-for (const name of readdirSync(dir).filter(n => n.endsWith('.json'))) {
-  for (const script of JSON.parse(readFileSync(join(dir, name), 'utf8')).result) {
+for (const name of dirs.flatMap(dir => readdirSync(dir).filter(n => n.endsWith('.json')).map(n => join(dir, n)))) {
+  for (const script of JSON.parse(readFileSync(name, 'utf8')).result) {
     const module = script.url.match(/\/js\/([\w-]+\.js)$/)?.[1];
     if (!module) continue;
     if (!files.has(module)) {
@@ -31,6 +34,7 @@ for (const name of readdirSync(dir).filter(n => n.endsWith('.json'))) {
   }
 }
 
+let full = true;
 for (const [module, {source, covered}] of [...files].sort()) {
   const lines = source.split('\n');
   let offset = 0, codeLines = 0, runLines = 0, codeChars = 0, runChars = 0;
@@ -47,6 +51,7 @@ for (const [module, {source, covered}] of [...files].sort()) {
     }
     offset += line.length + 1;
   });
+  if (runLines < codeLines || runChars < codeChars) full = false;
   console.log(`${module}: lines ${(100 * runLines / codeLines).toFixed(1)}% (${codeLines - runLines} of ${codeLines} not run), code ${(100 * runChars / codeChars).toFixed(1)}%`);
   const ranges = [];
   for (const n of unrun) {
@@ -73,4 +78,4 @@ for (const [module, {source, covered}] of [...files].sort()) {
     });
   }
 }
-
+if (process.argv.includes('--check') && !full) { console.error('Not every line and branch of the page\'s modules was run.'); process.exit(1); }
