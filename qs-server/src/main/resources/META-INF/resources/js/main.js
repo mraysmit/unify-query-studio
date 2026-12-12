@@ -413,32 +413,48 @@ async function run() {
   const sql = q.sqlOnly ? q.sqlOnly.sql : compiled?.canonicalSql;
   if (diagnostics.length) { showRunError(diagnostics.map(d => d.message).join(' ')); return; }
   if (!sql) { showRunError('Add fields to the grid first.'); return; }
-  const params = q.sqlOnly ? [] : compiled.parameters;
-  const values = params.length ? await askParameters(params) : {};
-  if (values) await execute(sql, values);
+  const params = q.sqlOnly ? [] : compiled.parameters, values = {};
+  for (const p of params) { // one at a time, as Access asks
+    const value = await askParameter(p); if (value === undefined) return;
+    values[p.name] = value;
+  }
+  // A value the database refuses is asked for again with its message, as Access does, and the query runs again.
+  for (let problem = await execute(sql, values); problem;) {
+    const name = /^The value for :(\S+) must be /.exec(problem)?.[1], p = params.find(x => x.name === name);
+    if (!p) return;
+    const value = await askParameter(p, problem); if (value === undefined) return;
+    values[p.name] = value;
+    problem = await execute(sql, values);
+  }
 }
-function askParameters(params) {
+/**
+ * Asks for one parameter's value, as Access's Enter Parameter Value does, with the reason when it is asked
+ * again. The last value is offered (remembered for the session); nothing typed is NULL; Cancel is undefined.
+ * It settles when its dialog has closed, so the next prompt's dialog is never closed by this one.
+ */
+function askParameter(p, problem = null) {
   return new Promise(resolve => {
-    dialog('Enter Parameter Values', `<p>The query asks for ${params.length === 1 ? 'a value' : 'these values'}.</p>${params.map(p => `<label class="param-row"><span>${esc(p.name)} <small>${esc(p.type)}</small></span><input data-param="${esc(p.name)}" value="${esc(parameterValues[p.name] ?? '')}" autocomplete="off"></label>`).join('')}`,
-      '<button class="btn" data-close>Cancel</button><button class="btn run" id="confirmParameters">Run</button>');
-    let done = false;
-    const finish = v => { if (!done) { done = true; resolve(v); } };
-    $('dialog').addEventListener('close', () => finish(null), {once: true});
-    $('confirmParameters').onclick = () => {
-      const values = {};
-      for (const el of document.querySelectorAll('#dialog [data-param]')) { values[el.dataset.param] = el.value; parameterValues[el.dataset.param] = el.value; }
-      sessionStorage.setItem('qs.parameters', JSON.stringify(parameterValues));
-      finish(values); closeDialog();
+    dialog('Enter Parameter Value', `${problem ? `<p class="param-problem" role="alert">${esc(problem)}</p>` : ''}<label class="param-row"><span>${esc(p.name)} <small>${esc(p.type)}</small></span><input data-param="${esc(p.name)}" value="${esc(parameterValues[p.name] ?? '')}" autocomplete="off"></label>`,
+      '<button class="btn" data-close>Cancel</button><button class="btn primary" id="confirmParameter">OK</button>');
+    let value;
+    $('dialog').addEventListener('close', () => resolve(value), {once: true});
+    const input = document.querySelector('#dialog [data-param]');
+    const ok = () => {
+      parameterValues[p.name] = input.value; sessionStorage.setItem('qs.parameters', JSON.stringify(parameterValues));
+      value = input.value === '' ? null : input.value; closeDialog();
     };
-    document.querySelector('#dialog [data-param]')?.focus();
+    $('confirmParameter').onclick = ok;
+    input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
+    input.focus();
   });
 }
+/** Runs the query and shows its rows; the database's message if it refuses to run it, otherwise null. */
 async function execute(sql, values) {
   const runId = uuid();
   running = runId; $('runLabel').textContent = 'Cancel'; $('queryStatus').innerHTML = ico('info') + ' Running…';
   const r = await server.run(conn.id, {runId, sql, maxRows: 100, parameterValues: values});
   running = null; $('runLabel').textContent = 'Run query';
-  if (!r.ok) { showRunError(messageOf(r)); return; }
+  if (!r.ok) { showRunError(messageOf(r)); return messageOf(r); }
   result = r.data;
   $('resultCount').textContent = result.rows.length + (result.truncated ? '+' : '');
   $('resultsView').innerHTML = resultsHtml(result);
@@ -446,6 +462,7 @@ async function execute(sql, values) {
   $('queryStatus').innerHTML = ico('check') + ` ${result.rows.length}${result.truncated ? '+' : ''} row${result.rows.length === 1 ? '' : 's'} · ${result.durationMs} ms`;
   $('resultLimit').textContent = result.truncated ? 'Showing the first 100 rows; there are more.' : 'Preview limit: 100 rows';
   setTab('results');
+  return null;
 }
 
 /**

@@ -599,9 +599,19 @@ class OutputTest extends BrowserTest {
         cell(0, "c0").locator("input").fill(">= :Low AND <= :High");
         assertThat(sql()).containsText(":High");
         page.locator("#runQuery").click();
+        assertThat(prompt()).hasAttribute("data-param", "Low");
         page.keyboard().press("Escape");
         assertThat(page.locator("#dialog")).isHidden();
         assertThat(page.locator("#queryStatus")).not().containsText("Running");
+        // Cancel also stops a run whose value is asked for again.
+        page.locator("#runQuery").click();
+        prompt().fill("lots");
+        page.locator("#confirmParameter").click();
+        prompt().fill("1");
+        page.locator("#confirmParameter").click();
+        assertThat(page.locator("#dialog")).containsText("The value for :Low must be a number.");
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#dialog")).isHidden();
         page.locator("#runQuery").click();
         prompt().fill("");
         page.locator("#confirmParameter").click();
