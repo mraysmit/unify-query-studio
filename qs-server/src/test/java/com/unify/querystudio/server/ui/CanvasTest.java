@@ -615,4 +615,23 @@ class CanvasTest extends BrowserTest {
         page.locator("#canvasHelp").click();
         assertThat(page.locator("#dialogTitle")).hasText("Make a query");
     }
+    @Test
+    void v29_joinPropertiesNewPicksTwoSourcesAndFields_andTwoSourcesAlreadyJoinedGetACompoundJoin() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        addField("Customers", "name");
+        joins().first().locator(".join-label").dblclick();
+        assertThat(page.locator("#dialogTitle")).hasText("Join Properties");
+        page.locator("#newJoin").click();
+        assertThat(page.locator("#dialogTitle")).hasText("New join");
+        // It starts from the two sources of the join it was opened from.
+        assertThat(page.locator("#joinLeft")).hasValue("Customers");
+        assertThat(page.locator("#joinRight")).hasValue("Orders");
+        page.locator("#joinLeftField").selectOption("city");
+        page.locator("#joinRightField").selectOption("status");
+        page.locator("#createJoin").click();
+        assertThat(joins()).hasCount(2);
+        assertThat(sql()).containsText(Pattern.compile("\"customer_id\" = \\S*\"customer_id\" AND \\S*\"city\" = \\S*\"status\""));
+    }
 }
