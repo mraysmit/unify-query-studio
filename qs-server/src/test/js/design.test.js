@@ -407,6 +407,7 @@ test('placeholderAt finds the «placeholder» a position is in, for the Builder 
   assert.deepEqual(design.placeholderAt('ROUND(«number», «places»)', 9), [6, 14]);
   assert.deepEqual(design.placeholderAt('ROUND(«number», «places»)', 20), [16, 24]);
   assert.equal(design.placeholderAt('ROUND(«number», «places»)', 2), null);
+  assert.equal(design.placeholderAt('ROUND(«number», «places»)', 15), null); // after one, before the next
   assert.equal(design.placeholderAt('ROUND(1, 2)', 7), null);
 });
 
