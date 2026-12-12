@@ -141,10 +141,10 @@ class DesignResourceTest {
         // AutoJoin joins id to id; with it off, nothing is drawn.
         String request = """
                 {"design": {"sources": [{"alias": "t5", "table": ["t5"]}]}, "table": ["t7"]%s}""";
-        RequestSpecification perf = given().auth().oauth2(Users.token("alice", "perf")).contentType("application/json");
+        RequestSpecification perf = given().urlEncodingEnabled(false).auth().oauth2(Users.token("alice", "perf")).contentType(ContentType.JSON);
         perf.body(request.formatted("")).when().post("/api/connections/large/design:add-source").then()
                 .statusCode(200).body("joins[0].left.column", equalTo("id")).body("joins[0].right.column", equalTo("id"));
-        given().auth().oauth2(Users.token("alice", "perf")).contentType("application/json")
+        given().urlEncodingEnabled(false).auth().oauth2(Users.token("alice", "perf")).contentType(ContentType.JSON)
                 .body(request.formatted(", \"autoJoin\": false")).when().post("/api/connections/large/design:add-source").then()
                 .statusCode(200).body("joins", empty());
     }
