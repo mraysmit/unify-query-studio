@@ -219,7 +219,7 @@ class CanvasTest extends BrowserTest {
         Locator value = page.locator("#dialog [data-param='MinTotal']");
         assertThat(value).isVisible();
         value.fill("300");
-        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Run")).last().click();
+        page.locator("#confirmParameter").click();
         assertThat(page.locator("#resultsView .result-table")).isVisible();
     }
 

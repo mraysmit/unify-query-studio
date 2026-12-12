@@ -179,12 +179,8 @@ class OutputTest extends BrowserTest {
         page.locator("#runQuery").click();
         Locator value = page.locator("#dialog [data-param='MinTotal']");
         assertThat(value).isVisible();
-        value.fill("lots");
-        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Run")).last().click();
-        assertThat(page.locator("#resultsView")).containsText("must be a number");
-        page.locator("#runQuery").click();
         value.fill("100");
-        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Run")).last().click();
+        page.locator("#confirmParameter").click();
         assertThat(page.locator("#resultsView .result-table")).isVisible();
         page.locator("#runQuery").click();
         assertThat(value).hasValue("100");
@@ -496,18 +492,6 @@ class OutputTest extends BrowserTest {
     }
 
     @Test
-    void r3_twoParametersAreAskedForTogether() {
-        emptyDesign();
-        addTable("Orders");
-        addField("Orders", "total");
-        cell(0, "c0").locator("input").fill(">= :Low AND <= :High");
-        assertThat(sql()).containsText(":High");
-        page.locator("#runQuery").click();
-        assertThat(page.locator("#dialog")).containsText("The query asks for these values.");
-        assertThat(page.locator("#dialog [data-param]")).hasCount(2);
-    }
-
-    @Test
     void r10_emptyValuesShowAsNull_oneRowIsOneRow_andNoRowsSaysSo() throws Exception {
         String scratch = "Nulls_" + java.util.UUID.randomUUID().toString().substring(0, 8);
         SavingTest.execute("CREATE TABLE \"" + scratch + "\" (a INTEGER, b VARCHAR(10))", "INSERT INTO \"" + scratch + "\" VALUES (1, NULL)");
@@ -577,5 +561,53 @@ class OutputTest extends BrowserTest {
         com.microsoft.playwright.Request run = page.waitForRequest("**/runs", () -> page.locator("#runQuery").click());
         assertThat(run.postData()).containsPattern("\"runId\":\"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\"");
         assertThat(page.locator("#resultsView .result-table")).isVisible();
+    }
+    Locator prompt() {
+        return page.locator("#dialog [data-param]");
+    }
+
+    @Test
+    void r13_parametersAreAskedForOneAtATime_andAWrongValueIsAskedForAgain() {
+        emptyDesign();
+        addTable("Orders");
+        addField("Orders", "order_id");
+        addField("Orders", "total");
+        cell(1, "c0").locator("input").fill(">= :Low AND <= :High");
+        assertThat(sql()).containsText(":High");
+        page.locator("#runQuery").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Enter Parameter Value");
+        assertThat(prompt()).hasCount(1);
+        assertThat(prompt()).hasAttribute("data-param", "Low");
+        prompt().fill("lots");
+        prompt().press("Enter");
+        assertThat(prompt()).hasAttribute("data-param", "High");
+        prompt().fill("300");
+        page.locator("#confirmParameter").click();
+        // The database refused :Low; Access shows the error and asks for that value again.
+        assertThat(prompt()).hasAttribute("data-param", "Low");
+        assertThat(page.locator("#dialog")).containsText("The value for :Low must be a number.");
+        prompt().fill("100");
+        page.locator("#confirmParameter").click();
+        assertThat(page.locator("#resultsView .result-table")).isVisible();
+    }
+
+    @Test
+    void r13_cancelStopsTheRun_andAValueLeftEmptyIsNull() {
+        emptyDesign();
+        addTable("Orders");
+        addField("Orders", "order_id");
+        cell(0, "c0").locator("input").fill(">= :Low AND <= :High");
+        assertThat(sql()).containsText(":High");
+        page.locator("#runQuery").click();
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#dialog")).isHidden();
+        assertThat(page.locator("#queryStatus")).not().containsText("Running");
+        page.locator("#runQuery").click();
+        prompt().fill("");
+        page.locator("#confirmParameter").click();
+        prompt().fill("2000");
+        page.locator("#confirmParameter").click();
+        // order_id >= NULL holds for no row.
+        assertThat(page.locator("#resultsView")).containsText("No matching rows");
     }
 }
