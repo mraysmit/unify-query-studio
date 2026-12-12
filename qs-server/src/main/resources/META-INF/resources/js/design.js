@@ -14,7 +14,7 @@ function columnId() { return 'k' + (nextId++); }
 
 export function blank() {
   return {id: null, version: null, name: 'Untitled query', description: '', sources: [], joins: [], columns: [], criteria: [{}, {}],
-    totals: false, uniqueValues: false, topValues: null, outputAllFields: false, sqlOnly: null, drift: [], parameterTypes: {}};
+    totals: false, uniqueValues: false, topValues: null, topPercent: null, outputAllFields: false, sqlOnly: null, drift: [], parameterTypes: {}};
 }
 
 // ---- Names
@@ -226,6 +226,22 @@ export function clickField(q, picked, alias, field, {ctrl = false, shift = false
   return {source: alias, fields: [field], anchor: field};
 }
 
+// ---- Top Values: a number of rows or, as in Access, a percentage (G30)
+
+/**
+ * Top Values as typed, as Access reads its Return box: a whole number of rows; a percentage such as 25%; a
+ * decimal between 0 and 1, which is a percentage too; or nothing, 0 or All for every row. null if it is none of these.
+ */
+export function readTopValues(text) {
+  const t = text.trim(), all = {topValues: null, topPercent: null};
+  if (t === '' || t === '0' || t === 'All') return all;
+  if (/^\d+$/.test(t)) return {topValues: Number(t), topPercent: null};
+  const percent = /^(\d+(?:\.\d+)?)\s*%$/.exec(t)?.[1] ?? (/^0?\.\d+$/.test(t) ? String(Number((Number(t) * 100).toPrecision(12))) : null);
+  return percent && Number(percent) > 0 && Number(percent) <= 100 ? {topValues: null, topPercent: Number(percent)} : null;
+}
+/** Top Values as the Return box shows it. */
+export function topValuesText(q) { return q.topPercent != null ? q.topPercent + '%' : q.topValues == null ? '' : String(q.topValues); }
+
 // ---- A column's properties, as Access's field properties in a query: Description, Format, Decimal Places, Caption
 
 /** Sets one of a column's properties; an empty value removes it. They change how the preview shows it, not the SQL. */
@@ -344,7 +360,7 @@ export function designJson(q) {
     columns: q.columns.filter(c => !isEmpty(c)).map(c => ({id: c.id, table: c.table ?? null, field: c.field ?? null, expression: c.expression ?? null,
       alias: c.alias || null, total: q.totals ? (c.total || 'GROUP_BY') : null, sort: c.sort || null, show: c.show})),
     criteria: q.criteria.map(row => Object.fromEntries(Object.entries(row).filter(([id]) => !isEmpty(q.columns.find(c => c.id === id) ?? {})))),
-    totals: q.totals, uniqueValues: q.uniqueValues, topValues: q.topValues, outputAllFields: q.outputAllFields,
+    totals: q.totals, uniqueValues: q.uniqueValues, topValues: q.topValues, topPercent: q.topPercent, outputAllFields: q.outputAllFields,
     parameterTypes: q.parameterTypes
   };
 }
@@ -364,6 +380,6 @@ export function applyDesign(q, view, sources) {
   });
   q.criteria = (view.criteria || []).map(row => Object.fromEntries(Object.entries(row).map(([k, v]) => [ids.get(k), v])));
   while (q.criteria.length < 2) q.criteria.push({});
-  q.totals = !!view.totals; q.uniqueValues = !!view.uniqueValues; q.topValues = view.topValues ?? null; q.outputAllFields = !!view.outputAllFields;
+  q.totals = !!view.totals; q.uniqueValues = !!view.uniqueValues; q.topValues = view.topValues ?? null; q.topPercent = view.topPercent ?? null; q.outputAllFields = !!view.outputAllFields;
   q.sqlOnly = null;
 }

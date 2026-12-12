@@ -1181,12 +1181,16 @@ class GridTest extends BrowserTest {
         Locator top = page.locator("#propTopValues");
         top.fill("12%");
         top.press("Enter");
+        page.keyboard().press("F4"); // the sheet covers Run
         assertThat(page.locator("#topValues")).hasValue("12%");
         runAndExpectRows(3); // 2.4, rounded up
+        page.keyboard().press("F4");
         top.fill("0.5"); // a decimal between 0 and 1 is a percentage, as in Access
         top.press("Enter");
         assertThat(page.locator("#topValues")).hasValue("50%");
+        page.keyboard().press("F4");
         runAndExpectRows(10);
+        page.keyboard().press("F4");
         top.fill("lots");
         top.press("Enter");
         assertThat(toast()).hasText("Top Values is a number of rows, a percentage such as 25%, or All.");

@@ -19,7 +19,7 @@ import java.util.Map;
  */
 public record DesignJson(List<SourceJson> sources, List<JoinJson> joins, List<ColumnJson> columns,
                          List<Map<String, String>> criteria, Boolean totals, Boolean uniqueValues, Integer topValues,
-                         Boolean outputAllFields, Map<String, String> parameterTypes) {
+                         Boolean outputAllFields, Map<String, String> parameterTypes, java.math.BigDecimal topPercent) {
 
     /** The parameter types the Parameters dialog declares, by name; none when the design declares none. */
     public Map<String, String> declaredTypes() {
@@ -66,7 +66,7 @@ public record DesignJson(List<SourceJson> sources, List<JoinJson> joins, List<Co
             c.add(g);
         }
         return new DesignView(s, j, c, Boolean.TRUE.equals(totals), Boolean.TRUE.equals(uniqueValues), topValues,
-                Boolean.TRUE.equals(outputAllFields));
+                Boolean.TRUE.equals(outputAllFields), topPercent);
     }
 
     /** The ID of the column at this grid position. */
@@ -97,7 +97,7 @@ public record DesignJson(List<SourceJson> sources, List<JoinJson> joins, List<Co
             }
         }
         return new DesignJson(s, j, c, rows, view.totals(), view.uniqueValues(), view.topValues(),
-                view.outputAllFields(), null);
+                view.outputAllFields(), null, view.topPercent());
     }
 
     private static String totalName(Total total) {
