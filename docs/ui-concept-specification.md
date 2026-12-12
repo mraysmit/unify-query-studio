@@ -120,9 +120,9 @@ The grid sits below the canvas with one column per query field and one row per p
 - The column header shows the field name with ‹ and › to move the column and × to remove it, as in the prototype. Columns can also be dragged by the header: a column dropped on another takes its place, and one dropped on the empty column goes to the end.
 - *+ Add field* at the right end opens a dialog to pick a source and field. Typing a name or expression into the empty column's Field cell also adds a field, as in Access.
 - Removing a source from the canvas removes its columns.
-- *Insert column* (toolbar, or the cell's shortcut menu) adds an empty column before the selected one, as Access's Insert Columns does. *Planned.*
+- *Insert column* (toolbar, or the cell's shortcut menu) adds an empty column before the selected one, as Access's Insert Columns does, and *Delete column* removes the selected column, as Access's Delete Columns does. *Planned.*
 - Ctrl+Space selects the column of the focused cell, as in Access; Delete then removes it. *Planned.*
-- A column is made wider or narrower at its header's right edge, by dragging or with the arrow keys on the edge (10 px a step), as results columns are. Widths are saved with the layout. *Planned.*
+- A column is made wider or narrower at its header's right edge, by dragging or with the arrow keys on the edge (10 px a step), as results columns are; double-clicking the edge fits the column to its contents, as in Access. Widths are saved with the layout. *Planned.*
 - *Table Names* in the toolbar hides or shows the Table row, as Access's Table Names button does. *Planned.*
 
 **Total row**
@@ -142,8 +142,8 @@ The grid sits below the canvas with one column per query field and one row per p
 
 **Editing a cell**
 
-- Shift+F2 opens a Zoom box for long expressions, as in Access: the cell's text in a large box. OK (or Enter) puts it back into the cell, which updates the design as typing would; Cancel (or Esc) leaves the cell. Either way the cell has focus again.
-- *Builder* (toolbar, Ctrl+F2, or the cell's shortcut menu) opens a dialog for building an expression, as Access's Expression Builder does. It lists the sources and their fields, the standard SQL functions the connected database supports, and the operators; choosing one inserts it at the cursor. OK puts the expression into the cell, as Zoom's OK does. *Planned.*
+- Shift+F2 opens a Zoom box for long expressions, as in Access: the cell's text in a large box. OK (or Enter) puts it back into the cell, which updates the design as typing would; Cancel (or Esc) leaves the cell. Either way the cell has focus again. A *Font* button changes the Zoom box's font and size, as Access's does; the choice is kept in the browser. *Planned* (the Font button).
+- *Builder* (toolbar, Ctrl+F2, or the cell's shortcut menu) opens Expression Builder, laid out as Access's: the expression in a large box at the top, and three lists below that work together. *Expression Elements* lists the query's sources and the saved queries, then Functions, Constants and Operators. *Expression Categories* lists what the chosen element holds: a source's fields, groups of the standard SQL functions the connected database supports, or the operator groups Arithmetic, Comparison, Logical and String. *Expression Values* lists the items in the chosen category. Double-clicking a field, function, constant or operator inserts it at the cursor, and the box can be typed in. OK puts the expression into the cell, as Zoom's OK does. Access's forms, reports and Common Expressions are left out: Query Studio has no forms or reports. *Planned.*
 - F2 switches a cell between editing its text and moving between cells, as in Access: while moving, the arrow keys go to the neighbouring cell. Tab and Shift+Tab go to the next and previous cell. *Planned.*
 - Cell text is kept as typed. SQL edited in SQL view comes back into the grid in Calcite's standard SQL form, for example `IN ('A', 'B')` and `DATE '2026-11-01'`.
 - An invalid cell gets a red outline and the message on hover, with the characters at fault underlined. Other cells stay editable.
@@ -215,7 +215,7 @@ Queries are saved on the server with every version kept, and reopen in the view 
 
 | Right-click on | Items | Access |
 | --- | --- | --- |
-| A join line | *Join Properties…* (the dialog where the join type is chosen), *Delete* | Delete is documented; Join Properties is Access's behaviour as seen in Access (2026-12-12) |
+| A join line | *Join Properties…* (the dialog where the join type is chosen), *Delete* | Both documented |
 | A card's header | *Properties* (the source's Alias), *Remove table* | Access sets the Alias from the field list's property sheet; the menu's contents are not documented |
 | A field on a card | *Add to grid*, *Properties* (the declared type and whether the field is required) | Not documented |
 | The empty canvas | *Add table…*, *Parameters…*, *Properties*, *SQL* | Properties is documented; the other items are not |
@@ -428,14 +428,15 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V28. Double-clicking a source in the Add Tables pane adds it, and the pane stays open (`CanvasTest`).
 - G22. Right-clicking a grid cell, or Shift+F10 in it, opens its menu. *Zoom…* and *Builder…* open on that cell, *Totals* and *Table Names* toggle, and the row and column items act on the cell's row and column (`GridTest`).
 - G23. The Field cell's drop-down lists `Table.*` and the fields of every source, or only of the source the Table row names (`GridTest`).
-- G24. *Insert column* adds an empty column before the selected one (`GridTest`).
+- G24. *Insert column* adds an empty column before the selected one; *Delete column* removes the selected column (`GridTest`).
 - G25. A field dropped on a grid column is inserted before it; dropped on the empty column, it goes to the end (`GridTest`).
 - G26. *Table Names* hides and shows the Table row (`GridTest`).
-- G27. *Builder* and Ctrl+F2 open the Expression Builder. Choosing a field, a function or an operator inserts it, and OK puts the expression into the cell and updates the SQL (`GridTest`).
-- G28. A grid column is resized at its header's edge, by dragging or with the arrow keys, and keeps its width when the query is saved and opened again (`GridTest`).
+- G27. *Builder* and Ctrl+F2 open Expression Builder with its three lists. Choosing an element fills the categories, choosing a category fills the values, double-clicking a field, function, constant or operator inserts it at the cursor, and OK puts the expression into the cell and updates the SQL (`GridTest`).
+- G28. A grid column is resized at its header's edge, by dragging or with the arrow keys, and double-clicking the edge fits it to its contents; it keeps its width when the query is saved and opened again (`GridTest`).
 - G29. Sorts take priority from left to right: moving a sorted column changes the ORDER BY (`GridTest`).
 - G30. Top Values takes a percentage (5%, 25% or typed) and returns that share of the rows in sort order (`GridTest`).
 - G31. A selected column's properties are set on the property sheet, saved with the query, and applied by the results preview; the SQL does not change (`GridTest`).
+- G32. The Zoom box's *Font* button changes its font and size, and the choice is kept for the next Zoom (`GridTest`).
 - K5. In the grid, F2 switches between editing and moving between cells, the arrow keys move between cells while moving, Tab and Shift+Tab go to the next and previous cell, and Ctrl+Space selects the column (`KeyboardTest`).
 
 **Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
