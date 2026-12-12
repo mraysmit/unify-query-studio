@@ -328,7 +328,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - S5. *Export* downloads the SQL as a `.sql` file named after the query (`query.sql` if the name has no letters or digits); with no SQL yet, it says so.
 - S6. Typed SQL fills the canvas and grid without Ctrl+Enter, and the editor keeps the focus; unfinished SQL leaves the design and says what is wrong; SQL the designer cannot show becomes SQL only only when applied. A reply about SQL that has since changed is ignored, also when it comes while the fields of its sources are read, and a server error is shown.
 - S7. `SELECT *` comes into the grid as the table's `Table.*` column.
-- S8. Ctrl+Enter on SQL that cannot be read says why, and the editor stays open with the design as it was; SQL naming a field its table does not have still fills the design, with the field marked.
+- S8. Ctrl+Enter on SQL that cannot be read says why (or shows the server's error), and the editor stays open with the design as it was; SQL naming a field its table does not have still fills the design, with the field marked.
 - S9. An emptied query name becomes "Untitled query"; Enter leaves the name.
 - R1. *Run query* shows a results table with a row-number column and numbers right-aligned, and the status line gives the row count.
 - R2. More than 100 rows shows `100+` and says the preview holds the first 100.

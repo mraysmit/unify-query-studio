@@ -284,6 +284,15 @@ class OutputTest extends BrowserTest {
     }
 
     @Test
+    void s8_aServerErrorOnCtrlEnterIsShown_andTheEditorStaysOpen() {
+        emptyDesign();
+        answer("**/sql:parse", 500, "{\"message\":\"The parser is down.\"}");
+        editSql("SELECT \"name\" FROM " + table("Customers"));
+        assertThat(page.locator("#sqlNotice")).containsText("The parser is down.");
+        assertThat(editor()).isVisible();
+    }
+
+    @Test
     void s8_sqlNamingAFieldTheTableDoesNotHaveStillFillsTheDesign_andTheFieldIsMarked() {
         emptyDesign();
         editSql("SELECT \"Customers\".\"name\", \"Customers\".\"nope\" FROM " + table("Customers"));
