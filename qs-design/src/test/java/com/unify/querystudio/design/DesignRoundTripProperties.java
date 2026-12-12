@@ -150,14 +150,16 @@ class DesignRoundTripProperties {
                         column(canvas, totals).list().ofMinSize(1).ofMaxSize(5),
                         Arbitraries.of(false, true),
                         Arbitraries.integers().between(1, 10).injectNull(0.7),
-                        Arbitraries.of(false, false, false, true))
-                .as((columns, unique, top, all) -> design(canvas, totals, columns, unique, top, all && !totals))))
+                        Arbitraries.of(false, false, false, true),
+                        // Top Values as a percentage (G30), in place of a number of rows when both come up.
+                        Arbitraries.of("1", "12.5", "25", "50", "100").map(java.math.BigDecimal::new).injectNull(0.8))
+                .as((columns, unique, top, all, percent) -> design(canvas, totals, columns, unique, top, all && !totals, percent))))
                 .filter(DesignRoundTripProperties::writable);
     }
 
     /** Access's grid rules the generator leaves to here: a Where column is hidden and unsorted, and so on. */
     private static DesignView design(Canvas canvas, boolean totals, List<GridColumn> generated, boolean unique,
-                                     Integer top, boolean outputAllFields) {
+                                     Integer top, boolean outputAllFields, java.math.BigDecimal percent) {
         List<GridColumn> columns = new ArrayList<>();
         for (int i = 0; i < generated.size(); i++) {
             GridColumn c = generated.get(i);
@@ -172,7 +174,7 @@ class DesignRoundTripProperties {
             }
             columns.add(c);
         }
-        return new DesignView(canvas.sources(), canvas.joins(), columns, totals, unique, top, outputAllFields);
+        return new DesignView(canvas.sources(), canvas.joins(), columns, totals, unique, percent == null ? top : null, outputAllFields, percent);
     }
 
     /** Designs the designer itself would refuse (an ambiguous outer join, nothing to output) are not generated. */

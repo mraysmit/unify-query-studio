@@ -1,5 +1,9 @@
 package com.unify.querystudio.design;
 
+import java.util.stream.Collectors;
+import org.apache.calcite.sql.parser.SqlParser;
+import org.apache.calcite.sql.parser.SqlParseException;
+import com.unify.querystudio.compiler.QueryCompiler;
 import org.apache.calcite.rel.RelFieldCollation.Direction;
 import org.apache.calcite.sql.SqlCall;
 import org.apache.calcite.sql.SqlIdentifier;
@@ -119,9 +123,28 @@ public final class DesignToSql {
         SqlNodeList keywords = design.uniqueValues()
                 ? SqlNodeList.of(SqlSelectKeyword.DISTINCT.symbol(POS)) : SqlNodeList.EMPTY;
         return new SqlSelect(POS, keywords, select, JoinTree.from(design.sources(), design.joins()),
-                criteria.where(), groupBy, criteria.having(), null, null,
+                criteria.where(), groupBy, criteria.having(), null,
+                design.topPercent() == null ? null : topPercent(orderBy, design.topPercent()),
                 orderBy.isEmpty() ? null : orderBy, null,
                 design.topValues() == null ? null : SqlLiteral.createExactNumeric(design.topValues().toString(), POS), null);
+    }
+
+    /**
+     * Top Values as a percentage (decided after a phase 6 spike): the first ceil(rows × p / 100) rows in sort
+     * order are those whose row number, counted from 0, times 100 is less than the row count times p. The
+     * integer comparison needs no CEIL, which SQLite only has with its math functions. Calcite writes the
+     * QUALIFY as a subquery for databases without it.
+     *
+     * @param orderBy the query's own sort, which the row numbers follow (empty: the rows' order is arbitrary)
+     */
+    public static SqlNode topPercent(SqlNodeList orderBy, java.math.BigDecimal percent) {
+        String sort = orderBy.isEmpty() ? "" : "ORDER BY " + orderBy.stream().map(CellSql::text).collect(Collectors.joining(", "));
+        try {
+            return SqlParser.create("(ROW_NUMBER() OVER (" + sort + ") - 1) * 100 < COUNT(*) OVER () * " + percent.toPlainString(),
+                    QueryCompiler.CANONICAL).parseExpression();
+        } catch (SqlParseException e) {
+            throw new IllegalStateException("Top Values' own SQL must parse", e);
+        }
     }
 
     /**

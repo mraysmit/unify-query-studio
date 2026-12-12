@@ -276,6 +276,27 @@ class DesignToSqlTest {
         assertThat(design.withTopValues(5).withTopValues(null).topValues()).isNull();
     }
 
+    @Test
+    void aTopValuesPercentageIsAQualifyOnTheRowNumberInSortOrder_roundedUp() throws Exception {
+        DesignView design = DesignView.of(List.of(ORDERS), List.of(), List.of(
+                        field("Orders", "order_id").sort(Direction.ASCENDING), field("Orders", "total").sort(Direction.DESCENDING)))
+                .withTopPercent(new java.math.BigDecimal("12"));
+        String sql = DesignToSql.toSql(design);
+        assertThat(sql).contains("QUALIFY ((ROW_NUMBER() OVER (ORDER BY \"Orders\".\"order_id\", \"Orders\".\"total\" DESC)) - 1) * 100"
+                + " < (COUNT(*) OVER ()) * 12");
+        assertThat(sql).endsWith("ORDER BY \"Orders\".\"order_id\", \"Orders\".\"total\" DESC");
+        assertThat(run(sql)).hasSize(3); // 12% of 20 orders is 2.4: three rows
+    }
+
+    @Test
+    void aTopValuesPercentageIsMoreThanNothingAndAtMostAll_andNotATopValuesCountAsWell() {
+        DesignView design = DesignView.of(List.of(CUSTOMERS), List.of(), List.of(field("Customers", "name")));
+        assertThatThrownBy(() -> design.withTopPercent(java.math.BigDecimal.ZERO)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> design.withTopPercent(new java.math.BigDecimal("100.5"))).isInstanceOf(IllegalArgumentException.class);
+        assertThat(design.withTopValues(5).withTopPercent(java.math.BigDecimal.TEN).topValues()).isNull();
+        assertThat(design.withTopPercent(java.math.BigDecimal.TEN).withTopValues(5).topPercent()).isNull();
+    }
+
     // ---------------- criteria rows mixing Where and grouped columns ----------------
 
     /**

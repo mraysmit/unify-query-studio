@@ -107,6 +107,23 @@ public final class SqlToDesign {
         private boolean totals;
         private int expressionNames;
 
+        /**
+         * The percentage of Top Values' QUALIFY, if the clause is exactly what {@link DesignToSql#topPercent} writes for
+         * the query's own sort; null for any other.
+         */
+        private static java.math.BigDecimal topPercent(SqlNode qualify, SqlNodeList orderList) {
+            if (qualify instanceof SqlBasicCall less && less.getKind() == SqlKind.LESS_THAN
+                    && less.operand(1) instanceof SqlBasicCall times && times.getKind() == SqlKind.TIMES
+                    && times.operand(1) instanceof SqlNumericLiteral n) {
+                java.math.BigDecimal p = n.bigDecimalValue();
+                if (p != null && p.signum() > 0 && p.compareTo(java.math.BigDecimal.valueOf(100)) <= 0
+                        && DesignToSql.topPercent(orderList, p).equalsDeep(qualify, org.apache.calcite.util.Litmus.IGNORE)) {
+                    return p;
+                }
+            }
+            return null;
+        }
+
         DesignView build(SqlNode node) {
             SqlNodeList orderList = null;
             SqlNode offset = null;
@@ -138,7 +155,14 @@ public final class SqlToDesign {
                 }
                 topValues = n.intValue(true);
             }
-            if (select.getWindowList() != null && !select.getWindowList().isEmpty() || select.getQualify() != null) {
+            java.math.BigDecimal topPercent = null;
+            if (select.getQualify() != null) {
+                topPercent = topPercent(select.getQualify(), orderList == null ? SqlNodeList.EMPTY : orderList);
+                if (topPercent == null || topValues != null) {
+                    throw new NotRepresentable("A QUALIFY clause can only be shown in SQL view, unless it is Top Values as a percentage.");
+                }
+            }
+            if (select.getWindowList() != null && !select.getWindowList().isEmpty()) {
                 throw new NotRepresentable("Window functions can only be shown in SQL view.");
             }
             rejectWindows(select.getSelectList());
@@ -175,7 +199,7 @@ public final class SqlToDesign {
                 }
                 withCriteria.add(columns.get(i).criteria(cellsInOrder));
             }
-            return new DesignView(sources, joins, withCriteria, totals, select.isDistinct(), topValues, false);
+            return new DesignView(sources, joins, withCriteria, totals, select.isDistinct(), topValues, false, topPercent);
         }
 
         // ---------------------------------------------------------------- FROM

@@ -85,6 +85,10 @@ class SqlToDesignTest {
                         field("Orders", "order_id"),
                         field("Orders", "total").sort(Direction.DESCENDING))).withTopValues(5),
                 DesignView.of(List.of(ORDERS), List.of(), List.of(field("Orders", "order_id"))).withTopValues(2),
+                // Top Values as a percentage (G30), with a sort and without one, and a fraction of a percent.
+                DesignView.of(List.of(ORDERS), List.of(), List.of(field("Orders", "order_id"),
+                        field("Orders", "total").sort(Direction.DESCENDING))).withTopPercent(new java.math.BigDecimal("25")),
+                DesignView.of(List.of(ORDERS), List.of(), List.of(field("Orders", "order_id"))).withTopPercent(new java.math.BigDecimal("12.5")),
                 DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(CUSTOMER_ORDERS), List.of(
                         field("Customers", "country").criteria("'USA'", "'UK'"),
                         field("Orders", "total").total(Total.aggregate(SqlStdOperatorTable.SUM)).criteria("> 100"),
@@ -259,6 +263,14 @@ class SqlToDesignTest {
     void subqueriesInFromAndWindowFunctionsStaySqlOnly() {
         sqlOnly("SELECT \"t\".\"name\" FROM (SELECT \"name\" FROM \"Customers\") AS \"t\"");
         sqlOnly("SELECT \"name\", RANK() OVER (ORDER BY \"name\") FROM \"Customers\"");
+    }
+
+    @Test
+    void onlyTheQualifyThatTopValuesWritesBecomesAPercentage_anyOtherStaysSqlOnly() {
+        sqlOnly("SELECT \"name\" FROM \"Customers\" QUALIFY ROW_NUMBER() OVER (ORDER BY \"name\") < 3");
+        // The row numbers must follow the query's own sort.
+        sqlOnly("SELECT \"name\" FROM \"Customers\" QUALIFY (ROW_NUMBER() OVER (ORDER BY \"city\") - 1) * 100 < COUNT(*) OVER () * 10 ORDER BY \"name\"");
+        sqlOnly("SELECT \"name\" FROM \"Customers\" QUALIFY (ROW_NUMBER() OVER () - 1) * 100 < COUNT(*) OVER () * 250");
     }
 
     @Test
