@@ -142,7 +142,7 @@ class NamedParametersTest {
 
     @Test
     void boundValuesRunTheQuery_withTheRowsOfTheSameQueryWrittenWithValues() throws Exception {
-        CompiledQuery bound = compiler.compile(BY_TOTAL_AND_STATUS).bind(Map.of("MinTotal", 100, "Status", "Completed"));
+        CompiledQuery bound = compiler.compile(BY_TOTAL_AND_STATUS).bind(java.util.Map.of("MinTotal", 100, "Status", "Completed"));
         assertThat(run(bound)).isNotEmpty().isEqualTo(run(compiler.compile("""
                 SELECT "Orders"."order_id" FROM "Orders"
                 WHERE "Orders"."total" >= 100 AND "Orders"."status" = 'Completed'
@@ -152,15 +152,15 @@ class NamedParametersTest {
     @Test
     void valuesAreCheckedAgainstTheParameterTypes() throws Exception {
         CompiledQuery q = compiler.compile(BY_TOTAL_AND_STATUS);
-        assertThatThrownBy(() -> q.bind(Map.of("Status", "Completed")))
+        assertThatThrownBy(() -> q.bind(java.util.Map.of("Status", "Completed")))
                 .isInstanceOf(ParameterException.class).hasMessageContaining(":MinTotal");
-        assertThatThrownBy(() -> q.bind(Map.of("MinTotal", "lots", "Status", "Completed")))
+        assertThatThrownBy(() -> q.bind(java.util.Map.of("MinTotal", "lots", "Status", "Completed")))
                 .isInstanceOf(ParameterException.class).hasMessageContaining(":MinTotal").hasMessageContaining("number");
 
         CompiledQuery dated = compiler.compile("""
                 SELECT "Orders"."order_id" FROM "Orders" WHERE "Orders"."order_date" >= :From ORDER BY "Orders"."order_id\"""");
-        assertThat(run(dated.bind(Map.of("From", "2026-10-15")))).isNotEmpty();
-        assertThatThrownBy(() -> dated.bind(Map.of("From", "15/10/2026")))
+        assertThat(run(dated.bind(java.util.Map.of("From", "2026-10-15")))).isNotEmpty();
+        assertThatThrownBy(() -> dated.bind(java.util.Map.of("From", "15/10/2026")))
                 .isInstanceOf(ParameterException.class).hasMessageContaining("date");
         Map<String, Object> nothing = new HashMap<>();
         nothing.put("From", null);
@@ -172,7 +172,40 @@ class NamedParametersTest {
         CompiledQuery q = compiler.compile("SELECT \"Orders\".\"order_id\" FROM \"Orders\" WHERE \"Orders\".\"status\" = 'a:b'");
         assertThat(q.queryParameters()).isEmpty();
         assertThat(q.sql()).contains("'a:b'");
-        assertThat(q.bind(Map.of()).parameters()).hasSize(1);
-        assertThat(List.of(q.bind(Map.of()).parameters().getFirst().value().toString())).containsExactly("a:b");
+        assertThat(q.bind(java.util.Map.of()).parameters()).hasSize(1);
+        assertThat(List.of(q.bind(java.util.Map.of()).parameters().getFirst().value().toString())).containsExactly("a:b");
+    }
+    /** Compiles with parameter types declared, as the Parameters dialog declares them. */
+    static CompiledQuery compile(String sql, java.util.Map<String, String> types) {
+        return compiler.withParameterTypes(types).compile(sql);
+    }
+
+    @Test
+    void aDeclaredTypeIsCastAtEveryUse_asAccesssQueryParametersDeclareIt() throws Exception {
+        CompiledQuery q = compile("SELECT \"order_id\" FROM \"Orders\" WHERE \"total\" >= :Low AND \"order_id\" > :Low",
+                java.util.Map.of("Low", "DECIMAL"));
+        assertThat(q.queryParameters()).extracting(p -> p.type().getSqlTypeName()).containsExactly(SqlTypeName.DECIMAL);
+        assertThat(q.sql()).contains("CAST(:Low AS DECIMAL(19, 6))");
+        assertThatThrownBy(() -> q.bind(java.util.Map.of("Low", "lots"))).isInstanceOf(ParameterException.class)
+                .hasMessage("The value for :Low must be a number.");
+        assertThat(compile("SELECT \"order_id\" FROM \"Orders\" WHERE \"order_date\" >= :From", java.util.Map.of("From", "DATE"))
+                .queryParameters()).extracting(p -> p.type().getSqlTypeName()).containsExactly(SqlTypeName.DATE);
+    }
+
+    @Test
+    void aParameterAloneInTheSelectListIsText_unlessItIsDeclared_asInAccess() throws Exception {
+        CompiledQuery text = compile("SELECT :Note AS \"note\", \"order_id\" FROM \"Orders\"", java.util.Map.of());
+        assertThat(text.queryParameters()).extracting(p -> p.type().getSqlTypeName()).containsExactly(SqlTypeName.VARCHAR);
+        assertThat(text.sql()).contains("CAST(:Note AS TEXT)"); // SQLite writes text casts as TEXT
+        CompiledQuery number = compile("SELECT :Note, \"order_id\" FROM \"Orders\"", java.util.Map.of("Note", "INTEGER"));
+        assertThat(number.queryParameters()).extracting(p -> p.type().getSqlTypeName()).containsExactly(SqlTypeName.INTEGER);
+        assertThat(number.sql()).contains("CAST(:Note AS INTEGER)").doesNotContain("TEXT");
+    }
+
+    @Test
+    void aDeclaredTypeMustBeOneTheDesignerOffers() {
+        assertThatThrownBy(() -> compile("SELECT \"order_id\" FROM \"Orders\" WHERE \"total\" > :X", java.util.Map.of("X", "MONEY")))
+                .isInstanceOf(CompilationException.class)
+                .hasMessageContaining("MONEY is not a type a parameter can be declared as.");
     }
 }

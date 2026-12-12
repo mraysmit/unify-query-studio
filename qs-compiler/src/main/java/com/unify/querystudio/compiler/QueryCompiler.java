@@ -1,5 +1,13 @@
 package com.unify.querystudio.compiler;
 
+import org.apache.calcite.sql.SqlCall;
+import org.apache.calcite.sql.SqlDynamicParam;
+import org.apache.calcite.sql.SqlSelect;
+import org.apache.calcite.sql.SqlNodeList;
+import org.apache.calcite.sql.SqlBasicTypeNameSpec;
+import org.apache.calcite.sql.SqlDataTypeSpec;
+import org.apache.calcite.sql.util.SqlShuttle;
+import org.apache.calcite.sql.fun.SqlStdOperatorTable;
 import com.unify.querystudio.dialects.DialectSupport;
 import org.apache.calcite.avatica.util.Casing;
 import org.apache.calcite.avatica.util.Quoting;
@@ -81,12 +89,22 @@ public final class QueryCompiler {
             .withQuotedCasing(Casing.UNCHANGED)
             .withCaseSensitive(true);
 
+    /** The types a parameter can be declared as in the Parameters dialog, as Access's Query Parameters. */
+    public static final Set<String> DECLARABLE = Set.of("VARCHAR", "INTEGER", "BIGINT", "DECIMAL", "DOUBLE", "DATE",
+            "TIME", "TIMESTAMP", "BOOLEAN");
+
     private final FrameworkConfig config;
     private final CalciteConnectionConfigImpl connection;
     private final DialectSupport dialect;
+    private final Map<String, SqlTypeName> parameterTypes;
 
     public QueryCompiler(SchemaPlus schema, DialectSupport dialect) {
+        this(schema, dialect, Map.of());
+    }
+
+    private QueryCompiler(SchemaPlus schema, DialectSupport dialect, Map<String, SqlTypeName> parameterTypes) {
         this.dialect = dialect;
+        this.parameterTypes = parameterTypes;
         Properties properties = new Properties();
         // The Planner takes NULL ordering from here, not from the validator config (phase 1 finding).
         properties.setProperty(CalciteConnectionProperty.DEFAULT_NULL_COLLATION.camelName(), dialect.nullCollation().name());
@@ -101,6 +119,24 @@ public final class QueryCompiler {
                 .build();
     }
 
+    /**
+     * This compiler with parameter types declared, as Access's Query Parameters dialog declares them: each use
+     * of a declared parameter is cast to its type, so Calcite types it so and the target SQL shows the type.
+     *
+     * @param types type names by parameter name (without its colon), each one of {@link #DECLARABLE}
+     * @throws CompilationException if a type is not one a parameter can be declared as
+     */
+    public QueryCompiler withParameterTypes(Map<String, String> types) {
+        Map<String, SqlTypeName> declared = new HashMap<>();
+        types.forEach((name, type) -> {
+            if (!DECLARABLE.contains(type)) {
+                throw new CompilationException(List.of(Diagnostic.whole(type + " is not a type a parameter can be declared as.")), null);
+            }
+            declared.put(name, SqlTypeName.valueOf(type));
+        });
+        return new QueryCompiler(config.getDefaultSchema(), dialect, Map.copyOf(declared));
+    }
+
     public CompiledQuery compile(String canonicalSql) {
         try {
             NamedParameters.Marked marked = NamedParameters.mark(canonicalSql);
@@ -108,7 +144,7 @@ public final class QueryCompiler {
             ParameterNames register = new ParameterNames(marked.names());
             Planner planner = Frameworks.getPlanner(Frameworks.newConfigBuilder(config)
                     .context(Contexts.of(connection, register)).build());
-            SqlNode parsed = planner.parse(marked.sql());
+            SqlNode parsed = typeParameters(planner.parse(marked.sql()), marked.names());
             if (!parsed.isA(SqlKind.QUERY)) {
                 throw new CompilationException(List.of(Diagnostic.whole("Only SELECT queries can be designed and run.")), null);
             }
@@ -156,6 +192,45 @@ public final class QueryCompiler {
                 default -> throw new IllegalStateException(e);
             }
         }
+    }
+
+    /**
+     * Casts each use of a declared parameter to its type. A parameter alone in a select list with no declared
+     * type has nothing to type it, so it is cast to VARCHAR: text, as Access makes an undeclared parameter.
+     */
+    private SqlNode typeParameters(SqlNode query, List<String> names) {
+        SqlNode typed = query.accept(new SqlShuttle() {
+            @Override
+            public SqlNode visit(SqlDynamicParam param) {
+                SqlTypeName type = param.getIndex() < names.size() ? parameterTypes.get(names.get(param.getIndex())) : null;
+                return type == null ? param : cast(param, type);
+            }
+        });
+        typed.accept(new SqlShuttle() {
+            @Override
+            public SqlNode visit(SqlCall call) {
+                if (call instanceof SqlSelect select) {
+                    SqlNodeList items = select.getSelectList();
+                    for (int i = 0; i < items.size(); i++) {
+                        SqlNode item = items.get(i);
+                        if (item instanceof SqlDynamicParam p) {
+                            items.set(i, cast(p, SqlTypeName.VARCHAR));
+                        } else if (item.getKind() == SqlKind.AS && ((SqlCall) item).operand(0) instanceof SqlDynamicParam p) {
+                            ((SqlCall) item).setOperand(0, cast(p, SqlTypeName.VARCHAR));
+                        }
+                    }
+                }
+                return super.visit(call);
+            }
+        });
+        return typed;
+    }
+
+    private static SqlNode cast(SqlNode value, SqlTypeName type) {
+        SqlBasicTypeNameSpec spec = type == SqlTypeName.DECIMAL
+                ? new SqlBasicTypeNameSpec(type, 19, 6, SqlParserPos.ZERO) // Calcite's bare DECIMAL has no decimals
+                : new SqlBasicTypeNameSpec(type, SqlParserPos.ZERO);
+        return SqlStdOperatorTable.CAST.createCall(SqlParserPos.ZERO, value, new SqlDataTypeSpec(spec, SqlParserPos.ZERO));
     }
 
     /**
