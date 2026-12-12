@@ -304,6 +304,89 @@ class CanvasTest extends BrowserTest {
         assertThat(page.locator(".grid-column:not(.blank)")).hasCount(1);
     }
 
+    Locator pick(String table) {
+        return page.locator("#pickList .pick:has([data-pick='" + table + "'])");
+    }
+
+    @Test
+    void v28_doubleClickingASourceInTheAddTablesPaneAddsIt_andThePaneStaysOpen() {
+        emptyDesign();
+        page.locator("#addTable").click();
+        pick("Orders").dblclick();
+        assertThat(card("Orders")).isVisible();
+        assertThat(page.locator("#addTables")).isVisible();
+        pick("Customers").dblclick();
+        assertThat(card("Customers")).isVisible();
+        assertThat(joins()).hasCount(1);
+        // A double-click ticks and clears the box, so Add adds nothing more.
+        page.locator("#addPicked").click();
+        assertThat(page.locator("#addTables")).isHidden();
+        assertThat(page.locator(".table-card")).hasCount(2);
+    }
+
+    @Test
+    void v26_clickingACardHeaderSelectsTheCard_andDeleteRemovesTheSourceWithItsColumnsAndJoins() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        addField("Customers", "name");
+        addField("Orders", "total");
+        card("Orders").locator(".table-head strong").click();
+        assertThat(card("Orders")).hasClass(Pattern.compile("\\bselected\\b"));
+        page.keyboard().press("Delete");
+        assertThat(card("Orders")).hasCount(0);
+        assertThat(joins()).hasCount(0);
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(1);
+        // Selecting a column lets go of the card, and Delete then removes the column.
+        card("Customers").locator(".table-head strong").click();
+        assertThat(card("Customers")).hasClass(Pattern.compile("\\bselected\\b"));
+        page.locator(".grid-column .column-name").first().click();
+        assertThat(card("Customers")).not().hasClass(Pattern.compile("\\bselected\\b"));
+        page.keyboard().press("Delete");
+        assertThat(card("Customers")).isVisible();
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(0);
+    }
+
+    @Test
+    void v25_aCardIsResizedByItsCornerAndEdgesOrTheKeyboard_andKeepsItsSizeWhenSavedAndOpened() {
+        emptyDesign();
+        Locator customers = addTable("Customers");
+        addField("Customers", "name");
+        var before = customers.boundingBox();
+        var corner = customers.locator(".resize-se").boundingBox();
+        page.mouse().move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+        page.mouse().down();
+        page.mouse().move(corner.x + corner.width / 2 + 60, corner.y + corner.height / 2 + 40, new com.microsoft.playwright.Mouse.MoveOptions().setSteps(4));
+        page.mouse().up();
+        var after = customers.boundingBox();
+        org.assertj.core.api.Assertions.assertThat(after.width).isCloseTo(before.width + 60, org.assertj.core.data.Offset.offset(2.0));
+        org.assertj.core.api.Assertions.assertThat(after.height).isCloseTo(before.height + 40, org.assertj.core.data.Offset.offset(2.0));
+        var right = customers.locator(".resize-e").boundingBox();
+        page.mouse().move(right.x + right.width / 2, right.y + right.height / 2);
+        page.mouse().down();
+        page.mouse().move(right.x + right.width / 2 - 30, right.y + right.height / 2, new com.microsoft.playwright.Mouse.MoveOptions().setSteps(4));
+        page.mouse().up();
+        org.assertj.core.api.Assertions.assertThat(customers.boundingBox().width).isCloseTo(before.width + 30, org.assertj.core.data.Offset.offset(2.0));
+        var bottom = customers.locator(".resize-s").boundingBox();
+        page.mouse().move(bottom.x + bottom.width / 2, bottom.y + bottom.height / 2);
+        page.mouse().down();
+        page.mouse().move(bottom.x + bottom.width / 2, bottom.y + bottom.height / 2 - 20, new com.microsoft.playwright.Mouse.MoveOptions().setSteps(4));
+        page.mouse().up();
+        org.assertj.core.api.Assertions.assertThat(customers.boundingBox().height).isCloseTo(before.height + 20, org.assertj.core.data.Offset.offset(2.0));
+        customers.locator(".table-head").focus();
+        page.keyboard().press("Shift+ArrowRight");
+        page.keyboard().press("Shift+ArrowDown");
+        var sized = customers.boundingBox();
+        org.assertj.core.api.Assertions.assertThat(sized.width).isCloseTo(before.width + 40, org.assertj.core.data.Offset.offset(2.0));
+        org.assertj.core.api.Assertions.assertThat(sized.height).isCloseTo(before.height + 30, org.assertj.core.data.Offset.offset(2.0));
+        String style = customers.getAttribute("style");
+        String name = unique("Sized");
+        SavingTest.saveAs(page, name);
+        reload();
+        page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).click();
+        assertThat(card("Customers")).hasAttribute("style", style);
+    }
+
     @Test
     void v15_pointingAtACardShowsTheArrowOverItsFields_andTheGrabHandOverItsHeader() {
         emptyDesign();
