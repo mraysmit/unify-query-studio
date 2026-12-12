@@ -166,6 +166,15 @@ class SharedSuiteTest {
                     JOIN {Orders} o ON o.customer_id = c.customer_id JOIN {OrderItems} i ON i.order_id = o.order_id
                     JOIN {Products} p ON p.product_id = i.product_id
                     WHERE c.country = 'USA' GROUP BY p.category ORDER BY p.category"""),
+            // COALESCE on text and a CAST to VARCHAR (which Calcite writes with a character set) and EXTRACT
+            // (which SQLite lacks): a cell may use any of them (phase 6 spike finding).
+            new Case("functions-in-cells", """
+                    SELECT "Orders"."order_id", COALESCE("Orders"."status", 'none') AS "status",
+                    CAST("Orders"."total" AS VARCHAR) AS "total_text"
+                    FROM {Orders} WHERE EXTRACT(MONTH FROM "Orders"."order_date") = 10
+                    ORDER BY "Orders"."order_id\"""", """
+                    SELECT order_id, status, CAST(total AS VARCHAR(40)) FROM {Orders}
+                    WHERE order_date >= '2026-10-01' AND order_date < '2026-11-01' ORDER BY order_id"""),
             new Case("parameters", """
                     SELECT "Orders"."order_id" FROM {Orders}
                     WHERE "Orders"."total" >= :MinTotal AND "Orders"."order_date" >= :From AND "Orders"."status" = :Status
