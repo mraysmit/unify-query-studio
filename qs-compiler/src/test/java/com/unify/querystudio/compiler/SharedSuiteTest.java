@@ -158,6 +158,14 @@ class SharedSuiteTest {
             new Case("unique-values", """
                     SELECT DISTINCT "Customers"."country" FROM {Customers} ORDER BY "Customers"."country\"""", """
                     SELECT country FROM {Customers} GROUP BY country ORDER BY country"""),
+            // Unique Records (G36): each customer once, the other sources filtering in a correlated EXISTS.
+            new Case("unique-records", """
+                    SELECT "Customers"."name" FROM {Customers}
+                    WHERE EXISTS (SELECT * FROM {OrderItems} INNER JOIN {Orders} ON "Orders"."order_id" = "OrderItems"."order_id"
+                    WHERE "Customers"."customer_id" = "Orders"."customer_id" AND "OrderItems"."quantity" >= 2)
+                    ORDER BY "Customers"."name\"""", """
+                    SELECT name FROM {Customers} WHERE customer_id IN (SELECT o.customer_id FROM {Orders} o
+                    JOIN {OrderItems} i ON i.order_id = o.order_id WHERE i.quantity >= 2) ORDER BY name"""),
             new Case("calculated-field-across-four-tables", """
                     SELECT "Products"."category", SUM("OrderItems"."quantity" * "OrderItems"."unit_price") AS "amount"
                     FROM {Customers}
