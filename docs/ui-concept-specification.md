@@ -166,7 +166,7 @@ Query-wide settings live in the toolbar for the common ones and in a property sh
 | --- | --- | --- |
 | Totals | Toolbar toggle (Σ) | Shows the Total row |
 | Unique Values | Toolbar toggle (the prototype's *Distinct*) and property sheet | Removes duplicate rows over the shown fields |
-| Unique Records | Property sheet, shown disabled | Not available yet; the sheet explains that Unique Values covers most needs. *Planned* (2026-12-12), as in Access: it returns each source row once when the shown fields come from one source, the other sources only filtering; setting it clears Unique Values, and setting Unique Values clears it. The SQL is standard, not Access's `DISTINCTROW`: the other sources move into a correlated `EXISTS`. It is offered only when every shown field comes from one source joined to the others by inner joins; otherwise the sheet says why |
+| Unique Records | Property sheet | As in Access, it returns each record of the source the shown fields come from once, the other sources only filtering; setting it clears Unique Values, and setting Unique Values clears it. With one source it changes nothing, as in Access. The SQL is standard, not Access's `DISTINCTROW`: the shown source is alone in FROM and the other sources move into a correlated `EXISTS`. It can't be written for a totals query, with Output All Fields, with shown or sorted fields from several sources, with a shown expression, or with an outer join to the shown source; the SQL tab then says why, as for any design error |
 | Column Headings | Property sheet, crosstab queries only (*Planned*) | Fixes which column headings a crosstab shows and in what order |
 | Top Values | Toolbar box (*Return*: 5, 25, 100, 5%, 25%, All, or typed on the property sheet) and property sheet | Returns the first *n* rows in sort order (`FETCH NEXT n ROWS ONLY`), or, as Access's Return box does, the first *n*% of them: a percentage such as `12%`, or a decimal between 0 and 1 (`0.2` is 20%). The share is rounded up, as Microsoft's SQL Server does, because Access documents no rule: 12% of 20 rows is 3 rows. Anything else is refused with the reason. The SQL is decided in the technical design |
 | Output All Fields | Property sheet | Outputs every field of every source, so the grid needs only sort and criteria columns |
@@ -321,7 +321,7 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 | A column's properties | Absent | Description, Format, Caption and other field properties on the property sheet | Access (built 2026-12-12) |
 | Crosstab queries | Absent | A query type with a Crosstab row | Access (*Planned*, 2026-12-12; out of scope until then) |
 | Parameter prompts | Not applicable | One prompt at a time | Access (built 2026-12-12) |
-| Unique Records | Absent | Unique Records property (`DISTINCTROW`) | Access (*Planned*, 2026-12-12), in standard SQL |
+| Unique Records | Absent | Unique Records property (`DISTINCTROW`) | Access (built 2026-12-12), in standard SQL |
 
 **Deliberate departures from Access**, all recorded as decisions in the technical design:
 
@@ -396,7 +396,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G10. The `Table.*` column has no Sort, Total or Criteria.
 - G11. Unique Values and Top Values change the SQL; Top Values back to All removes the limit.
 - G12. *Parameters* lists each `:name` with the type the criteria give it; with none, it says how to write one.
-- G13. F4 opens and closes the property sheet, and so do *Properties* and the sheet's close button; Output All Fields changes the SQL; Unique Records is shown disabled. Top Values and Unique Values set on the sheet change the SQL and the toolbar.
+- G13. F4 opens and closes the property sheet, and so do *Properties* and the sheet's close button; Output All Fields changes the SQL; Top Values and Unique Values set on the sheet change the SQL and the toolbar.
 - G14. Delete removes the selected grid column; clicking the row labels keeps the selection.
 - G15. *+ Add field* picks a source and field in a dialog; with no sources yet, it opens the Add Tables pane.
 - G16. A criteria or Field cell that cannot be read, or that names something the database does not have, underlines the characters at fault, once however often the design compiles; correcting the cell clears it.
@@ -419,6 +419,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G33. The *Options* dialog's *Show Table Names* and *Output All Fields* apply to new queries, and *Enable AutoJoin* to every source added (off: only foreign keys draw joins); the choices are kept for the user, and Cancel changes nothing.
 - G37. The Parameters dialog declares a type for a parameter, or leaves it as used: the SQL shows a declared type as a `CAST`, Run refuses a value that is not of it, and the declaration is saved with the query.
 - G34. Output All Fields, Unique Values and Unique Records are Yes/No drop-downs on the property sheet, and double-clicking one moves it to its next value.
+- G36. Unique Records, with the shown fields from one source and another source filtering, returns each record of that source once; setting it clears Unique Values, and setting Unique Values clears it; a design it can't be written for says why.
 
 **Output panel** (`OutputTest`)
 
@@ -479,6 +480,5 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 **Planned** (added 2026-12-12; no tests yet). These items come from comparing this specification with the Access query designer, and are phase 6 of the technical design's delivery plan, which sets their order. Each gets its browser test first, in the class named, and then moves into that class's list above.
 
 - G35. *Crosstab* adds the Crosstab row. A crosstab with one row heading, one column heading and one value shows a column per heading value, and the Column Headings property fixes the columns and their order. Without Column Headings, the headings are filled in from the data, and *Read headings again* refreshes them. A crosstab without exactly one column heading and one value says what is missing, and *Crosstab* again turns it back into a totals query (`GridTest`).
-- G36. Unique Records, with the shown fields from one source and another source filtering, returns each row of that source once; setting it clears Unique Values, and setting Unique Values clears it (`GridTest`).
 
 **Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
