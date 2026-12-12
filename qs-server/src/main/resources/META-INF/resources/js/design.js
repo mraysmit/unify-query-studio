@@ -206,8 +206,16 @@ export function layout(q) {
 }
 /** Puts cards back where a saved layout has them, at their saved size, and the grid's columns at their widths. */
 export function placeCards(q, saved) {
-  for (const s of q.sources) { const p = saved?.sources?.[s.alias]; if (p) Object.assign(s, p); }
-  q.columns.forEach((c, i) => { const w = saved?.columns?.[i]; if (w) c.width = w; const p = saved?.columnProps?.[i]; if (p) c.props = {...p}; });
+  // A layout is data the page did not make: only finite numbers are taken, as they go into the markup.
+  const number = v => v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined;
+  for (const s of q.sources) {
+    const p = saved?.sources?.[s.alias]; if (!p) continue;
+    const [x, y, w, h] = [p.x, p.y, p.w, p.h].map(number);
+    if (x !== undefined) s.x = x;
+    if (y !== undefined) s.y = y;
+    if (w !== undefined && h !== undefined) Object.assign(s, {w, h});
+  }
+  q.columns.forEach((c, i) => { const w = number(saved?.columns?.[i]); if (w) c.width = w; const p = saved?.columnProps?.[i]; if (p) c.props = {...p}; });
   if (saved?.parameters) q.parameterTypes = {...saved.parameters};
 }
 /** The Parameters dialog declared a type for a parameter, as Access's Query Parameters does; '' is as used. */
