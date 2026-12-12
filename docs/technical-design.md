@@ -538,7 +538,7 @@ Step 1 found two more things. The Parameters dialog cannot declare a type, which
 1. V27 (Ctrl- and Shift-click field selection), which removes V12 and its test. *Done 2026-12-12.*
 2. V28, V26, and V25 (card sizes, kept in the layout). *Done 2026-12-12.*
 3. G25, G24, G29, and G28 (grid column widths, kept in the layout). *Done 2026-12-12.*
-4. G26, K5, G32 and G34.
+4. G26, K5, G32 and G34. *Done 2026-12-12.*
 5. G23 (the Field and Table drop-downs), then V29 (Join Properties' *New…*).
 6. R13 (prompts one at a time). The run API already takes an explicit null, so an empty prompt is sent as null.
 7. The shortcut menus last, because they reuse every command above: one menu for the whole page (right-click, Shift+F10 and the Menu key, arrow keys, Enter, Esc), then V22, V23 and G22.

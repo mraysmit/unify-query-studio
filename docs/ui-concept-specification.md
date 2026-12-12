@@ -123,9 +123,9 @@ The grid sits below the canvas with one column per query field and one row per p
 - *+ Add field* at the right end opens a dialog to pick a source and field. Typing a name or expression into the empty column's Field cell also adds a field, as in Access.
 - Removing a source from the canvas removes its columns.
 - *Insert column* (beside *Insert row*, or the cell's shortcut menu) adds an empty column before the selected one, or at the end when none is selected, as Access's Insert Columns does. An empty column is left out of the SQL and of the field count until a field is typed into it. *Delete column* removes the selected column, as Access's Delete Columns does; it is disabled while no column is selected.
-- Ctrl+Space selects the column of the focused cell, as in Access; Delete then removes it. *Planned.*
+- Ctrl+Space selects the column of the focused cell, as in Access; Delete then removes it.
 - A column is made wider or narrower at its header's right edge, by dragging or with the arrow keys on the edge (10 px a step), as results columns are; double-clicking the edge fits the column to its contents, as in Access. Widths are saved with the layout.
-- *Table Names* in the toolbar hides or shows the Table row, as Access's Table Names button does. Whether a new query shows it is a designer option. *Planned.*
+- *Table Names* in the toolbar hides or shows the Table row, as Access's Table Names button does. Whether a new query shows it is a designer option (*Planned*).
 
 **Designer options** (*Planned*). An *Options* dialog, opened from the top bar, holds three settings that apply to new queries, as Access's Tables/Queries options do. Each user's choices are kept:
 
@@ -150,9 +150,9 @@ The grid sits below the canvas with one column per query field and one row per p
 
 **Editing a cell**
 
-- Shift+F2 opens a Zoom box for long expressions, as in Access: the cell's text in a large box. OK (or Enter) puts it back into the cell, which updates the design as typing would; Cancel (or Esc) leaves the cell. Either way the cell has focus again. A *Font* button changes the Zoom box's font and size, as Access's does; the choice is kept in the browser. *Planned* (the Font button).
+- Shift+F2 opens a Zoom box for long expressions, as in Access: the cell's text in a large box. OK (or Enter) puts it back into the cell, which updates the design as typing would; Cancel (or Esc) leaves the cell. Either way the cell has focus again. A *Font* button changes the Zoom box's font and size, as Access's does; the choice is kept in the browser for the next Zoom.
 - *Builder* (toolbar, Ctrl+F2, or the cell's shortcut menu) opens Expression Builder, laid out as Access's: the expression in a large box at the top, and three lists below that work together. *Expression Elements* lists the query's sources and the saved queries, then Functions, Constants and Operators. *Expression Categories* lists what the chosen element holds: a source's fields, groups of the standard SQL functions the connected database supports, or the operator groups Arithmetic, Comparison, Logical and String. *Expression Values* lists the items in the chosen category. Double-clicking a field, function, constant or operator inserts it at the cursor, and the box can be typed in. A row of operator buttons under the box inserts the common operators and parentheses. A function is inserted with its arguments as placeholders (`«value»`) that are clicked to select and then typed over or deleted. Fields are inserted qualified by their source (`"Orders"."Total"`), so they stay unambiguous. OK puts the expression into the cell, as Zoom's OK does. Access's forms, reports and Common Expressions are left out: Query Studio has no forms or reports. *Planned.*
-- F2 switches a cell between editing its text and moving between cells, as in Access: while moving, the arrow keys go to the neighbouring cell. Tab and Shift+Tab go to the next and previous cell. *Planned.*
+- F2 switches a cell between editing its text and moving between cells, as in Access: while moving, the arrow keys go to the neighbouring cell, skipping rows with nothing to edit, and typing replaces the cell's text. Tab moves along the row and on to the next row, Shift+Tab back; from the last cell, Tab goes to *+ Add field*.
 - Cell text is kept as typed. SQL edited in SQL view comes back into the grid in Calcite's standard SQL form, for example `IN ('A', 'B')` and `DATE '2026-11-01'`.
 - An invalid cell gets a red outline and the message on hover, with the characters at fault underlined. Other cells stay editable.
 
@@ -185,7 +185,7 @@ Query-wide settings live in the toolbar for the common ones and in a property sh
   - OK with nothing typed gives NULL.
   - A parameter alone in a Field cell outputs the value entered.
 - An undeclared parameter takes the type its use gives it, as standard SQL does; Access treats every undeclared parameter as text. A parameter whose use gives no type, such as one alone in a Field cell, is text, as in Access.
-- On the property sheet, double-clicking a value that has a drop-down list moves to the list's next value, as in Access. *Planned.*
+- On the property sheet, Output All Fields, Unique Values and Unique Records are Yes/No drop-downs, as in Access, and double-clicking one moves it to its next value.
 
 ## Crosstab queries
 
@@ -269,8 +269,10 @@ Everything the mouse can do has a keyboard route, using Access's keys where Acce
 | Esc | Close a dialog or a shortcut menu | Prototype |
 | Shift+F10, Menu key | Open the focused element's shortcut menu (*Planned*) | Access |
 | Ctrl+F2 | Builder for the current cell (*Planned*) | Access, *unverified*: recorded on 2026-11-28 from Microsoft's keyboard page, which no longer lists it on 2026-12-12; no other source read confirms it |
-| F2 | Switch a grid cell between editing and moving between cells (*Planned*) | Access |
-| Ctrl+Space | Select the focused cell's grid column (*Planned*) | Access |
+| F2 | Switch a grid cell between editing and moving between cells | Access |
+| Arrow keys, while moving in the grid | Go to the neighbouring cell | Access |
+| Tab, Shift+Tab in the grid | Go along the row, on to the next or previous row | Access |
+| Ctrl+Space | Select the focused cell's grid column | Access |
 | Delete on a selected card | Remove the source | Access |
 | Shift+arrow keys on a card header | Resize the card 10 px | Query Studio |
 | Ctrl-click on a field | Add the field to the selection or take it out | Access |
@@ -404,6 +406,9 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G25. A field dropped on a grid column is inserted before it, and a selection before it in card order; dropped on the empty column, it goes to the end.
 - G28. A grid column is resized at its header's edge, by dragging or with the arrow keys, and double-clicking the edge fits it to its contents; it keeps its width when the query is saved and opened again. Other keys, a drag with the right button and double-clicks elsewhere leave it.
 - G29. Sorts take priority from left to right: moving a sorted column changes the ORDER BY.
+- G26. *Table Names* hides and shows the Table row.
+- G32. The Zoom box's *Font* button changes its font and size, and the choice is kept for the next Zoom, also after a reload.
+- G34. Output All Fields, Unique Values and Unique Records are Yes/No drop-downs on the property sheet, and double-clicking one moves it to its next value.
 
 **Output panel** (`OutputTest`)
 
@@ -452,6 +457,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - K2. The borders of the canvas, the grid and the output panel have at least 4.5:1 contrast against the page and against the panel.
 - K3. The grid's lines have at least 4:1 contrast against the cells.
 - K4. A table card's border has at least 4.5:1 contrast against the canvas, its header and field lines 4:1 against the card, its header at least 1.3:1 against the field list, and its title 4.5:1 against the header.
+- K5. In the grid, F2 switches between editing and moving between cells; while moving, the arrow keys go to the neighbouring cell (skipping rows with nothing to edit), a key with nowhere to go leaves the selection, and typing replaces the text. Tab moves along a row and on to the next, Shift+Tab back, from the last cell to *+ Add field*; Ctrl+Space selects the column.
 
 **Layout** (`LayoutTest`)
 
@@ -466,18 +472,14 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V29. Join Properties' *New…* picks two sources and fields and adds a join; picking two sources already joined adds a field pair to their compound join (`CanvasTest`).
 - G22. Right-clicking a grid cell, or Shift+F10 in it, opens its menu. *Zoom…* and *Builder…* open on that cell, *Totals* and *Table Names* toggle, and the row and column items act on the cell's row and column (`GridTest`).
 - G23. The Field cell's drop-down lists `Table.*` and the fields of every source, or only of the source the Table row names; Alt+Down Arrow opens it and Enter chooses (`GridTest`).
-- G26. *Table Names* hides and shows the Table row (`GridTest`).
 - G27. *Builder* and Ctrl+F2 open Expression Builder with its three lists. Choosing an element fills the categories, choosing a category fills the values, double-clicking a field, function, constant or operator inserts it at the cursor, and OK puts the expression into the cell and updates the SQL. The operator buttons insert their operator; a function comes with its argument placeholders, and a field comes qualified by its source (`GridTest`).
 - G30. Top Values takes a percentage (5%, 25%, typed, or a decimal between 0 and 1) and returns that share of the rows in sort order (`GridTest`).
 - G31. A selected column's Description, Format, Decimal Places and Caption are set on the property sheet and saved with the query. The results preview shows the caption as the heading, the formatted values, and the description on pointing; the SQL does not change (`GridTest`).
-- G32. The Zoom box's *Font* button changes its font and size, and the choice is kept for the next Zoom (`GridTest`).
 - G33. The *Options* dialog's *Show Table Names*, *Enable AutoJoin* and *Output All Fields* apply to new queries and are kept for the user (`GridTest`).
-- G34. Double-clicking a property sheet value that has a drop-down list moves it to the list's next value (`GridTest`).
 - G35. *Crosstab* adds the Crosstab row. A crosstab with one row heading, one column heading and one value shows a column per heading value, and the Column Headings property fixes the columns and their order. Without Column Headings, the headings are filled in from the data, and *Read headings again* refreshes them. A crosstab without exactly one column heading and one value says what is missing, and *Crosstab* again turns it back into a totals query (`GridTest`).
 - G36. Unique Records, with the shown fields from one source and another source filtering, returns each row of that source once; setting it clears Unique Values, and setting Unique Values clears it (`GridTest`).
 - G37. The Parameters dialog declares a type for a parameter. The type is saved with the query and shown as a `CAST` in the SQL, and Run refuses a value that is not of that type (`GridTest`).
 - R13. Run asks for parameters one at a time. A value of the wrong type is reported and asked for again, Cancel stops the run, and OK with nothing typed gives NULL (`OutputTest`).
 - R14. A parameter alone in a Field cell outputs the value entered, as text unless the Parameters dialog declares its type (`OutputTest`).
-- K5. In the grid, F2 switches between editing and moving between cells, the arrow keys move between cells while moving, Tab and Shift+Tab go to the next and previous cell, and Ctrl+Space selects the column (`KeyboardTest`).
 
 **Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
