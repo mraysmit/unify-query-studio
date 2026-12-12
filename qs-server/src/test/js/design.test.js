@@ -37,7 +37,8 @@ test('addColumns adds a shown, unsorted Group By column for each field, each wit
   assert.deepEqual(fields(q), ['name', 'city']);
   assert.equal(added.length, 2);
   assert.notEqual(added[0].id, added[1].id);
-  assert.deepEqual({...added[0], id: null}, {id: null, table: 'Customers', field: 'name', expression: null, alias: '', total: 'GROUP_BY', sort: '', show: true});
+  assert.deepEqual({...added[0], id: null}, {id: null, table: 'Customers', field: 'name', expression: null, alias: '', total: 'GROUP_BY', sort: '', show: true,
+    crosstab: ''});
 });
 
 test('fieldText shows a field by name, all fields as Table.*, and an expression as typed', () => {
@@ -688,7 +689,7 @@ test('designJson sends the design without card positions, with Total only in a t
   design.setCriteria(q, 0, c.id, '>= 100');
   assert.deepEqual(design.designJson(q), {
     sources: [{alias: 'Orders', table: ['Orders']}], joins: [],
-    columns: [{id: c.id, table: 'Orders', field: 'total', expression: null, alias: null, total: null, sort: null, show: true}],
+    columns: [{id: c.id, table: 'Orders', field: 'total', expression: null, alias: null, total: null, sort: null, show: true, crosstab: null}],
     criteria: [{[c.id]: '>= 100'}, {}], totals: false, uniqueValues: false, uniqueRecords: false, topValues: null, topPercent: null,
     outputAllFields: false, parameterTypes: {}, crosstab: false, columnHeadings: []});
   design.toggleTotals(q);
@@ -707,7 +708,8 @@ test('applyDesign takes a design from the server, with new column ids and the cr
   assert.deepEqual(q.joins, [{type: 'LEFT', left: {source: 'Orders', column: 'order_id'}, right: {source: 'Orders', column: 'order_id'}}]);
   const [c] = q.columns;
   assert.notEqual(c.id, 'c1');
-  assert.deepEqual({...c, id: null}, {id: null, table: 'Orders', field: 'total', expression: null, alias: '', total: 'GROUP_BY', sort: 'DESC', show: false});
+  assert.deepEqual({...c, id: null}, {id: null, table: 'Orders', field: 'total', expression: null, alias: '', total: 'GROUP_BY', sort: 'DESC', show: false,
+    crosstab: ''});
   assert.deepEqual(q.criteria, [{[c.id]: '>= 100'}, {}]);
   assert.deepEqual([q.totals, q.uniqueValues, q.topValues, q.outputAllFields, q.sqlOnly], [true, true, 5, false, null]);
 });

@@ -83,13 +83,14 @@ function render() {
   renderDrift(); renderSidebar(); renderCards(); renderGrid(); syncTools();
 }
 function syncTools() {
-  for (const [id, on] of [['toggleTotals', q.totals], ['toggleUnique', q.uniqueValues]]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', String(on)); }
+  for (const [id, on] of [['toggleTotals', q.totals], ['toggleCrosstab', q.crosstab], ['toggleUnique', q.uniqueValues]]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', String(on)); }
   const top = Design.topValuesText(q);
   if (![...$('topValues').options].some(o => o.value === top)) $('topValues').add(new Option(top, top));
   $('topValues').value = top;
   $('propDescription').value = q.description || '';
   $('propOutputAll').value = q.outputAllFields ? 'yes' : 'no'; $('propUnique').value = q.uniqueValues ? 'yes' : 'no';
   $('propUniqueRecords').value = q.uniqueRecords ? 'yes' : 'no';
+  $('propColumnHeadings').value = Design.columnHeadingsText(q); $('propColumnHeadings').disabled = $('readHeadings').disabled = !q.crosstab;
   $('toggleTableNames').setAttribute('aria-pressed', String(tableNames)); $('toggleTableNames').classList.toggle('on', tableNames); $('propTopValues').value = Design.topValuesText(q);
   $('relationshipCount').textContent = `${q.sources.length} table${q.sources.length === 1 ? '' : 's'} · ${q.joins.length} join${q.joins.length === 1 ? '' : 's'}`;
   const fields = q.columns.filter(c => !Design.isEmpty(c)).length;
@@ -113,8 +114,12 @@ async function compile() {
     showSql(q.sources.length ? '-- Add fields to the grid: double-click a field on a card.' : '-- Add a table to begin your query, or click here and type SQL.');
     mark(); return;
   }
-  const r = await server.compile(conn.id, Design.designJson(q));
+  // A complete crosstab without Column Headings has them read from the data first; a reply that is no longer wanted is
+  // dropped with the compile's.
+  const h = q.crosstab && !q.columnHeadings.length && Design.crosstabComplete(q) ? await server.columnHeadings(conn.id, Design.designJson(q)) : null;
+  const r = h?.ok === false ? h : await server.compile(conn.id, {...Design.designJson(q), columnHeadings: h?.data.headings ?? q.columnHeadings});
   if (seq !== compileSeq) return;
+  if (h?.ok) { q.columnHeadings = h.data.headings; syncTools(); }
   compiled = r.ok ? r.data : null;
   diagnostics = r.ok ? [] : (r.data?.diagnostics || [{element: 'design', message: messageOf(r)}]);
   showSql(r.ok ? r.data.targetSql : (r.data?.canonicalSql || '-- The design has a problem: see the marked elements.'));
@@ -804,6 +809,7 @@ $('designGrid').addEventListener('change', e => {
   if (el.dataset.prop === 'table') { Design.setTable(q, c, el.value); changed(); }
   if (el.dataset.prop === 'total') { Design.setTotal(c, el.value); changed(); }
   if (el.dataset.prop === 'sort') { c.sort = el.value; changed(false); }
+  if (el.dataset.prop === 'crosstab') { c.crosstab = el.value; changed(false); }
   if (el.dataset.prop === 'show') {
     if (el.checked && !Design.canShow(q, c)) { el.checked = false; toast(Design.WHERE_SHOWN); return; }
     c.show = el.checked; changed(false);
@@ -1132,6 +1138,7 @@ $('insertColumn').onclick = () => { Design.insertColumn(q, selectedColumn); chan
 $('deleteColumn').onclick = () => { Design.removeColumn(q, selectedColumn); selectedColumn = null; changed(); };
 $('deleteRow').onclick = () => { criteriaRow = Design.deleteCriteriaRow(q, criteriaRow); changed(); };
 $('toggleTotals').onclick = () => { Design.toggleTotals(q); changed(); };
+$('toggleCrosstab').onclick = () => { Design.toggleCrosstab(q); changed(); };
 $('toggleUnique').onclick = () => { Design.setUniqueValues(q, !q.uniqueValues); changed(false); };
 $('topValues').onchange = () => { Object.assign(q, Design.readTopValues($('topValues').value)); changed(false); };
 $('propTopValues').onchange = () => {
@@ -1141,6 +1148,8 @@ $('propTopValues').onchange = () => {
 };
 $('propUnique').onchange = () => { Design.setUniqueValues(q, $('propUnique').value === 'yes'); changed(false); };
 $('propUniqueRecords').onchange = () => { Design.setUniqueRecords(q, $('propUniqueRecords').value === 'yes'); changed(false); };
+$('propColumnHeadings').onchange = () => { q.columnHeadings = Design.readColumnHeadings($('propColumnHeadings').value); changed(false); };
+$('readHeadings').onclick = () => { q.columnHeadings = []; changed(false); };
 $('propOutputAll').onchange = () => { q.outputAllFields = $('propOutputAll').value === 'yes'; changed(false); };
 // Double-clicking a value with a drop-down list moves it to the list's next value, as in Access's property sheet.
 for (const list of document.querySelectorAll('#propertySheet select')) {

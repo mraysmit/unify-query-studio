@@ -163,7 +163,7 @@ test('a crosstab has the Crosstab row below Total and no Show row, as in Access'
   assert.ok(html.indexOf('data-row="crosstab"') < html.indexOf('data-row="sort"'));
   assert.match(html, /<option value="" >\(not shown\)<\/option><option value="ROW_HEADING" >Row Heading<\/option><option value="COLUMN_HEADING" selected>Column Heading<\/option><option value="VALUE" >Value<\/option>/);
   // The empty column has a cell for each row the others have.
-  assert.equal(count(html.slice(html.indexOf('grid-column blank')), 'grid-cell'), design.rowLabels(q).length - 1);
+  assert.equal(count(html.slice(html.indexOf('grid-column blank')), 'grid-cell'), design.rowLabels(q).length);
   design.toggleCrosstab(q);
   assert.equal(count(view.gridHtml(q, null).html, 'data-row="crosstab"'), 0);
 });

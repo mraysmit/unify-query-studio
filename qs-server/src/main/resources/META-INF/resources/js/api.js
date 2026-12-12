@@ -30,6 +30,8 @@ export function createServer(fetch, {unreachable = () => {}} = {}) {
     /** Adds a table ({table: qualified name}) or a saved query ({query: id}) to `design` (null for its fields alone). */
     addSource: (connectionId, design, source) => request('POST', connection(connectionId, 'design:add-source'), {design, ...source}),
     renameSource: (connectionId, design, from, to) => request('POST', connection(connectionId, 'design:rename-source'), {design, from, to}),
+    /** A crosstab's Column Headings read from the data, as literals. */
+    columnHeadings: (connectionId, design) => request('POST', connection(connectionId, 'design:column-headings'), design),
     parse: (connectionId, sql) => request('POST', connection(connectionId, 'sql:parse'), {sql}),
     run: (connectionId, run) => request('POST', connection(connectionId, 'runs'), run),
     cancel: runId => request('DELETE', `api/runs/${encodeURIComponent(runId)}`),

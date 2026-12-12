@@ -807,6 +807,16 @@ class GridTest extends BrowserTest {
         page.locator("#readHeadings").click();
         assertThat(headings).hasValue("'Cancelled', 'Completed', 'Processing', 'Shipped'");
         page.locator("#closeSheet").click();
+        // Criteria with a parameter leave no headings to read, and the designer says so.
+        enter(cell(1, "c0").locator("input"), "<> :Not");
+        page.locator("#propertiesButton").click();
+        page.locator("#readHeadings").click();
+        assertThat(page.locator("#sqlNotice")).containsText(
+                "Column Headings can't be read from the data while the criteria have parameters; type the headings in Column Headings.");
+        assertThat(headings).hasValue("");
+        page.locator("#closeSheet").click();
+        enter(cell(1, "c0").locator("input"), "");
+        assertThat(sql()).containsText("AS \"Cancelled\"");
         // Crosstab again: a totals query, with the Show row back.
         page.locator("#toggleCrosstab").click();
         assertThat(page.locator("#toggleCrosstab")).hasAttribute("aria-pressed", "false");

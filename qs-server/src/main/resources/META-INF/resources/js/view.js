@@ -56,6 +56,8 @@ export function cardsHtml(q, {picked = null, selectedSource = null} = {}) {
  * The design grid: the row labels, a column per grid column (`selectedId` marked), the empty column and
  * Add field; `template` is its grid-template-columns.
  */
+/** The Crosstab row's choices, as in Access. */
+const CROSSTAB = [['', '(not shown)'], ['ROW_HEADING', 'Row Heading'], ['COLUMN_HEADING', 'Column Heading'], ['VALUE', 'Value']];
 const FIELD_DROP = '<button class="field-drop" tabindex="-1" aria-label="List the fields" title="List the fields (Alt+Down)">▾</button>';
 /** The Table row: a drop-down of the sources, as in Access; blank and fixed for an expression. */
 function tableSelect(q, c) {
@@ -77,8 +79,9 @@ export function gridHtml(q, selectedId, {tableNames = true} = {}) {
       ${tableNames ? `<div class="grid-cell" data-row="table">${tableSelect(q, c)}</div>` : ''}
       <div class="grid-cell" data-row="alias"><input data-prop="alias" value="${esc(c.alias)}" aria-label="Alias of ${esc(text)}" placeholder="Optional name" autocomplete="off" ${all ? 'disabled' : ''}></div>
       ${q.totals ? `<div class="grid-cell" data-row="total">${select('total', c, totals, all)}</div>` : ''}
+      ${q.crosstab ? `<div class="grid-cell" data-row="crosstab">${select('crosstab', c, CROSSTAB, all)}</div>` : ''}
       <div class="grid-cell" data-row="sort">${select('sort', c, [['', 'Not sorted'], ['ASC', 'Ascending'], ['DESC', 'Descending']], all)}</div>
-      <div class="grid-cell" data-row="show"><input type="checkbox" data-prop="show" aria-label="Show ${esc(text)}" ${c.show ? 'checked' : ''}></div>
+      ${q.crosstab ? '' : `<div class="grid-cell" data-row="show"><input type="checkbox" data-prop="show" aria-label="Show ${esc(text)}" ${c.show ? 'checked' : ''}></div>`}
       ${q.criteria.map((row, r) => `<div class="grid-cell criteria-cell" data-row="c${r}"><input data-criteria="${r}" value="${esc(row[c.id] || '')}" aria-label="${r === 0 ? 'Criteria' : 'or'} for ${esc(text)}" placeholder="${all ? 'Add the field separately' : r === 0 ? 'Add a condition…' : 'Or condition…'}" autocomplete="off" spellcheck="false" ${all ? 'disabled' : ''}></div>`).join('')}
     </div>`;
   }).join('');

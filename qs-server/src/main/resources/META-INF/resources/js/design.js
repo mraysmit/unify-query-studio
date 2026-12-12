@@ -14,7 +14,8 @@ function columnId() { return 'k' + (nextId++); }
 
 export function blank() {
   return {id: null, version: null, name: 'Untitled query', description: '', sources: [], joins: [], columns: [], criteria: [{}, {}],
-    totals: false, uniqueValues: false, uniqueRecords: false, topValues: null, topPercent: null, outputAllFields: false, sqlOnly: null, drift: [], parameterTypes: {}};
+    totals: false, uniqueValues: false, uniqueRecords: false, topValues: null, topPercent: null, outputAllFields: false, sqlOnly: null, drift: [], parameterTypes: {},
+    crosstab: false, columnHeadings: []};
 }
 
 // ---- Names
@@ -29,7 +30,7 @@ export function onCanvas(q, table) { return q.sources.some(s => sameName(s.table
 // ---- Grid columns
 
 function newColumn(props) {
-  return {id: columnId(), table: null, field: null, expression: null, alias: '', total: 'GROUP_BY', sort: '', show: true, ...props};
+  return {id: columnId(), table: null, field: null, expression: null, alias: '', total: 'GROUP_BY', sort: '', show: true, crosstab: '', ...props};
 }
 /** Adds a column for each of a source's fields, before a column (as a field dropped on it is) or at the end; returns them. */
 export function addColumns(q, alias, fields, beforeId = null) {
@@ -113,17 +114,37 @@ export function totalsFor(q, c) {
 export function toggleTotals(q) {
   q.totals = !q.totals;
   if (q.totals) q.columns.forEach(c => { c.total = 'GROUP_BY'; });
+  q.crosstab = q.crosstab && q.totals; // a crosstab is a totals query
 }
-/** Where clears Show, as in Access. */
+/** Crosstab, as in Access: a totals query with the Crosstab row; again, a totals query without it. */
+export function toggleCrosstab(q) {
+  if (!q.totals) toggleTotals(q);
+  q.crosstab = !q.crosstab;
+}
+/** A crosstab with its parts: a Row Heading or more, one Column Heading and one Value. */
+export function crosstabComplete(q) {
+  const roles = q.columns.filter(c => !isEmpty(c)).map(c => c.crosstab);
+  const count = role => roles.filter(r => r === role).length;
+  return q.crosstab && count('ROW_HEADING') > 0 && count('COLUMN_HEADING') === 1 && count('VALUE') === 1;
+}
+/** Column Headings as typed: SQL literals separated by commas, a comma inside quotes being part of its literal. */
+export function readColumnHeadings(text) {
+  return text.match(/(?:'(?:[^']|'')*'|[^,'])+/g)?.map(h => h.trim()).filter(Boolean) ?? [];
+}
+export function columnHeadingsText(q) {
+  return q.columnHeadings.join(', ');
+}
+/** Where clears Show, as in Access, and takes the column out of a crosstab. */
 export function setTotal(c, total) {
   c.total = total;
-  if (total === 'WHERE') c.show = false;
+  if (total === 'WHERE') Object.assign(c, {show: false, crosstab: ''});
 }
 /** A Where column cannot be shown while totals are on ({@link WHERE_SHOWN} says why). */
 export function canShow(q, c) { return !(q.totals && c.total === 'WHERE'); }
 /** The grid's row labels; the Table row only while Table Names is on, as in Access. */
 export function rowLabels(q, tableNames = true) {
-  return ['', 'Field', ...(tableNames ? ['Table'] : []), 'Alias', ...(q.totals ? ['Total'] : []), 'Sort', 'Show', ...q.criteria.map((_, r) => r === 0 ? 'Criteria' : 'or')];
+  return ['', 'Field', ...(tableNames ? ['Table'] : []), 'Alias', ...(q.totals ? ['Total'] : []), ...(q.crosstab ? ['Crosstab', 'Sort'] : ['Sort', 'Show']),
+    ...q.criteria.map((_, r) => r === 0 ? 'Criteria' : 'or')];
 }
 
 // ---- Criteria rows
@@ -368,10 +389,11 @@ export function designJson(q) {
     sources: q.sources.map(s => ({alias: s.alias, table: s.table})),
     joins: q.joins.map(j => ({type: j.type, left: j.left, right: j.right})),
     columns: q.columns.filter(c => !isEmpty(c)).map(c => ({id: c.id, table: c.table ?? null, field: c.field ?? null, expression: c.expression ?? null,
-      alias: c.alias || null, total: q.totals ? (c.total || 'GROUP_BY') : null, sort: c.sort || null, show: c.show})),
+      alias: c.alias || null, total: q.totals ? (c.total || 'GROUP_BY') : null, sort: c.sort || null, show: c.show,
+      crosstab: q.crosstab && c.crosstab || null})),
     criteria: q.criteria.map(row => Object.fromEntries(Object.entries(row).filter(([id]) => !isEmpty(q.columns.find(c => c.id === id) ?? {})))),
     totals: q.totals, uniqueValues: q.uniqueValues, uniqueRecords: q.uniqueRecords, topValues: q.topValues, topPercent: q.topPercent, outputAllFields: q.outputAllFields,
-    parameterTypes: q.parameterTypes
+    parameterTypes: q.parameterTypes, crosstab: q.crosstab, columnHeadings: q.columnHeadings
   };
 }
 /**
@@ -384,12 +406,13 @@ export function applyDesign(q, view, sources) {
   const ids = new Map();
   q.columns = view.columns.map(c => {
     const column = newColumn({table: c.table, field: c.field, expression: c.expression ?? null, alias: c.alias || '', total: c.total || 'GROUP_BY',
-      sort: c.sort || '', show: c.show !== false});
+      sort: c.sort || '', show: c.show !== false, crosstab: c.crosstab || ''});
     ids.set(c.id, column.id);
     return column;
   });
   q.criteria = (view.criteria || []).map(row => Object.fromEntries(Object.entries(row).map(([k, v]) => [ids.get(k), v])));
   while (q.criteria.length < 2) q.criteria.push({});
-  q.totals = !!view.totals; q.uniqueValues = !!view.uniqueValues; q.uniqueRecords = !!view.uniqueRecords; q.topValues = view.topValues ?? null; q.topPercent = view.topPercent ?? null; q.outputAllFields = !!view.outputAllFields;
+  q.totals = !!view.totals; q.uniqueValues = !!view.uniqueValues; q.uniqueRecords = !!view.uniqueRecords; q.crosstab = !!view.crosstab;
+  q.columnHeadings = view.columnHeadings || []; q.topValues = view.topValues ?? null; q.topPercent = view.topPercent ?? null; q.outputAllFields = !!view.outputAllFields;
   q.sqlOnly = null;
 }
