@@ -837,7 +837,7 @@ function gridMenu(control) {
   return [
     ['Totals', () => { Design.toggleTotals(q); changed(); }],
     ['Table Names', () => { tableNames = !tableNames; syncTools(); renderGrid(); }],
-    ...(isText(control) ? [['Cut', () => clipCell(control, true)], ['Copy', () => clipCell(control, false)], ['Paste', () => pasteCell(control)], ['Zoom…', () => zoom(control)]] : []),
+    ...(isText(control) ? [['Cut', () => clipCell(control, true)], ['Copy', () => clipCell(control, false)], ['Paste', () => pasteCell(control)], ['Builder…', () => openBuilder(control)], ['Zoom…', () => zoom(control)]] : []),
     ['Properties', () => toggleSheet(true)],
     ['Insert row', () => { Design.insertCriteriaRow(q, at); changed(); }],
     ['Delete row', () => { criteriaRow = Design.deleteCriteriaRow(q, at); changed(); }],
@@ -1000,10 +1000,54 @@ function addTyped(input) {
  * if typed, so the cell updates the design as usual; Cancel leaves the cell. Either way the cell has focus again.
  */
 const ZOOM_FAMILIES = [['inherit', 'Standard'], ['monospace', 'Monospace'], ['serif', 'Serif']];
+// ---- Expression Builder, as Access's: the expression above, operator buttons, and three lists that work together.
+let functionsCache = null, lastGridInput = null;
+async function builderFunctions() {
+  if (functionsCache?.id !== conn.id) { const r = await server.functions(conn.id); functionsCache = {id: conn.id, groups: r.ok ? r.data : []}; }
+  return functionsCache.groups;
+}
+const BUILDER_BUTTONS = ['+', '-', '*', '/', '||', '=', '<>', '<', '>', '<=', '>=', 'AND', 'OR', 'NOT', 'LIKE', '(', ')'];
+async function openBuilder(input) {
+  const functions = await builderFunctions(), cell = cellOf(input);
+  dialog('Expression Builder', `<textarea id="builderText" rows="4" spellcheck="false" aria-label="Expression"></textarea>
+    <div class="builder-ops">${BUILDER_BUTTONS.map(o => `<button class="btn" data-insert="${esc(o === '(' || o === ')' ? o : ` ${o} `)}">${esc(o)}</button>`).join('')}</div>
+    <div class="builder-lists"><div id="builderElements" role="listbox" aria-label="Expression Elements"></div><div id="builderCategories" role="listbox" aria-label="Expression Categories"></div><div id="builderValues" role="listbox" aria-label="Expression Values"></div></div>`,
+    '<button class="btn" data-close>Cancel</button><button class="btn primary" id="builderOk">OK</button>');
+  const text = $('builderText'); text.value = input.value;
+  let element = null, category = null;
+  // A double-click inserts at the cursor; a function's first «placeholder» is selected, to be typed over.
+  const insert = s => {
+    const at = text.selectionStart; text.value = text.value.slice(0, at) + s + text.value.slice(text.selectionEnd); text.focus();
+    const [from, to] = s.includes('«') ? Design.placeholderAt(text.value, at + s.indexOf('«')) : [at + s.length, at + s.length];
+    text.setSelectionRange(from, to);
+  };
+  const list = (id, items, chosen, click, double) => {
+    $(id).innerHTML = items.map(v => `<div role="option" class="${v === chosen ? 'active' : ''}" aria-selected="${v === chosen}">${esc(v)}</div>`).join('');
+    [...$(id).children].forEach((el, i) => { el.onclick = () => click(items[i]); if (double) el.ondblclick = () => double(items[i]); });
+  };
+  const show = () => {
+    const source = element && !['Functions', 'Constants', 'Operators'].includes(element);
+    list('builderElements', Design.builderElements(q), element, v => { element = v; category = null; show(); });
+    list('builderCategories', element ? Design.builderCategories(q, functions, element) : [], category, v => { category = v; show(); },
+      source ? v => insert(Design.builderInsert(functions, element, v)) : null);
+    list('builderValues', category ? Design.builderValues(functions, element, category) : [], null, () => {},
+      v => insert(Design.builderInsert(functions, element, category, v)));
+  };
+  show();
+  for (const b of document.querySelectorAll('.builder-ops button')) b.onclick = () => insert(b.dataset.insert);
+  text.onclick = () => { const p = Design.placeholderAt(text.value, text.selectionStart); if (p) text.setSelectionRange(p[0], p[1]); };
+  $('dialog').addEventListener('close', () => cell()?.focus(), {once: true});
+  $('builderOk').onclick = () => { const value = text.value.replace(/\s*\n\s*/g, ' '); closeDialog(); setCell(cell(), value); };
+  text.focus();
+}
 function zoomable(el) { return !!el.matches?.('#designGrid input:not([type=checkbox]):not(:disabled)'); }
-function zoom(input) {
+/** Finds a grid cell's input again after the grid is drawn anew, as dialogs that edit a cell need. */
+function cellOf(input) {
   const column = input.closest('[data-column]')?.dataset.column, row = input.closest('[data-row]').dataset.row;
-  const cell = () => column ? document.querySelector(`.grid-column[data-column="${CSS.escape(column)}"] [data-row="${row}"] input`) : document.querySelector('.grid-column.blank input');
+  return () => column ? document.querySelector(`.grid-column[data-column="${CSS.escape(column)}"] [data-row="${row}"] input`) : document.querySelector('.grid-column.blank input');
+}
+function zoom(input) {
+  const cell = cellOf(input);
   dialog('Zoom', `<label class="prop">${esc(input.getAttribute('aria-label'))}<textarea id="zoomText" rows="6" spellcheck="false"></textarea></label>
     <div class="zoom-font"><button class="btn" id="zoomFont" aria-expanded="false">Font…</button><span id="zoomFontPanel" hidden><select id="zoomFontFamily" aria-label="Font">${ZOOM_FAMILIES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select><select id="zoomFontSize" aria-label="Size">${[12, 14, 16, 18, 20, 24].map(n => `<option ${n === 14 ? 'selected' : ''}>${n}</option>`).join('')}</select></span></div>`,
     '<button class="btn" data-close>Cancel</button><button class="btn primary" id="zoomOk">OK</button>');
@@ -1095,6 +1139,9 @@ $('runQuery').onclick = run;
 $('saveQuery').onclick = () => save();
 $('newQuery').onclick = () => confirmUnsaved(newQuery);
 $('optionsButton').onclick = showOptions;
+// The toolbar's Builder works on the grid cell last used, if it is still there, or else the empty column.
+$('designGrid').addEventListener('focusin', e => { if (zoomable(e.target)) lastGridInput = e.target; });
+$('builderButton').onclick = () => openBuilder(lastGridInput?.isConnected ? lastGridInput : document.querySelector('.grid-column.blank input'));
 // A selected card's Alias property renames the source; the server rewrites the cells that name it.
 $('propSourceAlias').onchange = async () => {
   const from = selectedSource, to = $('propSourceAlias').value;
@@ -1134,6 +1181,7 @@ document.addEventListener('keydown', e => {
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !modal) { e.preventDefault(); save(); }
   else if (e.key === 'F4') { e.preventDefault(); toggleSheet(); }
   else if (e.key === 'F2' && e.shiftKey && !modal && zoomable(e.target)) { e.preventDefault(); zoom(e.target); }
+  else if (e.key === 'F2' && e.ctrlKey && !modal && zoomable(e.target)) { e.preventDefault(); openBuilder(e.target); }
   else if (e.key === 'F6' && !modal) { e.preventDefault(); nextPane(e.shiftKey ? -1 : 1); }
   else if (e.key === 'Escape' && picked && !modal) pick(null, []);
   else if (e.key === 'Delete' && !typing && !modal) {

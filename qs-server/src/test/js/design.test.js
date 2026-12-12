@@ -378,6 +378,38 @@ test('declared parameter types go with the design and are saved in the layout', 
   assert.deepEqual(other.parameterTypes, {MinTotal: 'DECIMAL'}); // a layout without types changes nothing
 });
 
+// ---- Expression Builder
+
+const FUNCTIONS = [{name: 'Text', functions: [{name: 'UPPER', template: 'UPPER(«text»)'}]},
+  {name: 'Numbers', functions: [{name: 'ROUND', template: 'ROUND(«number», «places»)'}]}];
+
+test('Expression Builder lists the sources, then Functions, Constants and Operators, as Access\'s Builder does', () => {
+  const q = query(CUSTOMERS, ORDERS);
+  assert.deepEqual(design.builderElements(q), ['Customers', 'Orders', 'Functions', 'Constants', 'Operators']);
+  assert.deepEqual(design.builderCategories(q, FUNCTIONS, 'Orders'), ['order_id', 'customer_id', 'total']);
+  assert.deepEqual(design.builderCategories(q, FUNCTIONS, 'Functions'), ['Text', 'Numbers']);
+  assert.deepEqual(design.builderCategories(q, FUNCTIONS, 'Constants'), ['Constants']);
+  assert.deepEqual(design.builderCategories(q, FUNCTIONS, 'Operators'), ['Arithmetic', 'Comparison', 'Logical', 'String']);
+  assert.deepEqual(design.builderValues(FUNCTIONS, 'Functions', 'Numbers'), ['ROUND']);
+  assert.deepEqual(design.builderValues(FUNCTIONS, 'Constants', 'Constants'), ['TRUE', 'FALSE', 'NULL']);
+  assert.deepEqual(design.builderValues(FUNCTIONS, 'Operators', 'Comparison'), ['=', '<>', '<', '>', '<=', '>=']);
+  assert.deepEqual(design.builderValues(FUNCTIONS, 'Orders', 'total'), []);
+});
+
+test('what Expression Builder inserts: a field named with its source, a function\'s template, an operator or a constant', () => {
+  assert.equal(design.builderInsert(FUNCTIONS, 'Orders', 'total'), '"Orders"."total"');
+  assert.equal(design.builderInsert(FUNCTIONS, 'Functions', 'Numbers', 'ROUND'), 'ROUND(«number», «places»)');
+  assert.equal(design.builderInsert(FUNCTIONS, 'Operators', 'Logical', 'AND'), ' AND ');
+  assert.equal(design.builderInsert(FUNCTIONS, 'Constants', 'Constants', 'NULL'), 'NULL');
+});
+
+test('placeholderAt finds the «placeholder» a position is in, for the Builder to select it', () => {
+  assert.deepEqual(design.placeholderAt('ROUND(«number», «places»)', 9), [6, 14]);
+  assert.deepEqual(design.placeholderAt('ROUND(«number», «places»)', 20), [16, 24]);
+  assert.equal(design.placeholderAt('ROUND(«number», «places»)', 2), null);
+  assert.equal(design.placeholderAt('ROUND(1, 2)', 7), null);
+});
+
 // ---- Renaming a source
 
 test('renameSource applies the server\'s renamed design, keeping the columns, their ids and the card', () => {

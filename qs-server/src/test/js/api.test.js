@@ -49,6 +49,7 @@ test('each call goes to its endpoint, with the connection id encoded', async () 
   const server = createServer(fetch);
   const design = {sources: []};
   await server.catalog('a b');
+  await server.functions('a b');
   await server.compile('a b', design);
   await server.addSource('a b', design, {table: ['Orders']});
   await server.addSource('a b', null, {query: 'q1'});
@@ -63,6 +64,7 @@ test('each call goes to its endpoint, with the connection id encoded', async () 
   await server.saveQuery('q1', {name: 'n'});
   assert.deepEqual(calls.map(c => `${c.method} ${c.path}`), [
     'GET api/connections/a%20b/catalog',
+    'GET api/connections/a%20b/functions',
     'POST api/connections/a%20b/design:compile',
     'POST api/connections/a%20b/design:add-source',
     'POST api/connections/a%20b/design:add-source',
@@ -75,8 +77,9 @@ test('each call goes to its endpoint, with the connection id encoded', async () 
     'GET api/queries/q1/versions',
     'POST api/queries',
     'PUT api/queries/q1']);
-  assert.deepEqual(JSON.parse(calls[2].body), {design, table: ['Orders']});
-  assert.deepEqual(JSON.parse(calls[3].body), {design: null, query: 'q1'});
+  assert.deepEqual(JSON.parse(calls[3].body), {design, table: ['Orders']});
+  assert.deepEqual(JSON.parse(calls[4].body), {design: null, query: 'q1'});
+  assert.deepEqual(JSON.parse(calls[5].body), {design, from: 'Customers', to: 'Buyers'});
 });
 
 test('messageOf gives the server\'s message, else its diagnostics, else the status', () => {

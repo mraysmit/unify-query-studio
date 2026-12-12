@@ -25,6 +25,7 @@ export function createServer(fetch, {unreachable = () => {}} = {}) {
   return {
     connections: () => request('GET', 'api/connections'),
     catalog: connectionId => request('GET', connection(connectionId, 'catalog')),
+    functions: connectionId => request('GET', connection(connectionId, 'functions')),
     compile: (connectionId, design) => request('POST', connection(connectionId, 'design:compile'), design),
     /** Adds a table ({table: qualified name}) or a saved query ({query: id}) to `design` (null for its fields alone). */
     addSource: (connectionId, design, source) => request('POST', connection(connectionId, 'design:add-source'), {design, ...source}),

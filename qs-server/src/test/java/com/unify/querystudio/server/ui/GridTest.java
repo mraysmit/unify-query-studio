@@ -1004,7 +1004,9 @@ class GridTest extends BrowserTest {
     }
 
     Locator builderItem(String id, String text) {
-        return page.locator("#" + id + " [role=option]", new Page.LocatorOptions().setHasText(Pattern.compile("^" + Pattern.quote(text) + "$")));
+        // The browser runs the pattern, and JavaScript has no \Q…\E: escape the text by hand.
+        String exact = "^" + text.replaceAll("[.*+?^${}()|\\[\\]\\\\]", "\\\\$0") + "$";
+        return page.locator("#" + id + " [role=option]", new Page.LocatorOptions().setHasText(Pattern.compile(exact)));
     }
 
     @Test
@@ -1043,6 +1045,12 @@ class GridTest extends BrowserTest {
         assertThat(sql()).containsText("UPPER");
     }
 
+    /** Where the text box shows the character at `index`, measured in the page with the box's own font. */
+    static double x(Locator box, int index) {
+        return ((Number) box.evaluate("(el, i) => { const c = document.createElement('canvas').getContext('2d'); const s = getComputedStyle(el);"
+                + " c.font = s.font; return parseFloat(s.paddingLeft) + c.measureText(el.value.slice(0, i)).width + 2; }", index)).doubleValue();
+    }
+
     @Test
     void g27_clickingAPlaceholderSelectsIt_theToolbarsBuilderAddsToTheEmptyColumn_andTheGridMenuOpensIt() {
         emptyDesign();
@@ -1056,10 +1064,10 @@ class GridTest extends BrowserTest {
         builderItem("builderValues", "ROUND").dblclick();
         Locator text = page.locator("#builderText");
         assertThat(text).hasValue("ROUND(«number», «places»)");
-        text.click(new Locator.ClickOptions().setPosition(110, 10)); // on «places»
+        text.click(new Locator.ClickOptions().setPosition(x(text, 19), 10)); // on «places»
         org.assertj.core.api.Assertions.assertThat((String) text.evaluate("el => el.value.slice(el.selectionStart, el.selectionEnd)")).isEqualTo("«places»");
         page.keyboard().type("1");
-        text.click(new Locator.ClickOptions().setPosition(60, 10)); // on «number»
+        text.click(new Locator.ClickOptions().setPosition(x(text, 9), 10)); // on «number»
         page.keyboard().type("\"Customers\".\"customer_id\" / 3");
         page.locator("#builderOk").click();
         assertThat(page.locator(".grid-column:not(.blank)")).hasCount(2);
@@ -1071,5 +1079,27 @@ class GridTest extends BrowserTest {
         page.locator("#builderText").fill("'changed'");
         page.keyboard().press("Escape");
         assertThat(cell(0, "c0").locator("input")).hasValue("");
+    }
+    @Test
+    void g27_withNoCellUsedTheToolbarsBuilderUsesTheEmptyColumn_aFunctionListThatCannotBeReadIsEmpty_andOtherClicksSelectNothing() {
+        emptyDesign();
+        addTable("Customers");
+        answer("**/functions", 500, "");
+        page.locator("#builderButton").click(); // no cell used yet: the empty column
+        builderItem("builderElements", "Functions").click();
+        assertThat(builderList("builderCategories")).hasCount(0);
+        Locator text = page.locator("#builderText");
+        text.fill("ROUND(«number», 1)");
+        text.click(new Locator.ClickOptions().setPosition(x(text, 2), 10)); // on ROUND, not a placeholder
+        org.assertj.core.api.Assertions.assertThat((Boolean) text.evaluate("el => el.selectionStart === el.selectionEnd")).isTrue();
+        page.locator("#builderOk").click();
+        assertThat(cell(0, "field").locator("input")).hasValue("ROUND(«number», 1)");
+        // A cell used, then drawn anew, is no longer there: the empty column again.
+        cell(0, "c0").locator("input").focus();
+        addField("Customers", "city");
+        page.locator("#builderButton").click();
+        assertThat(text).hasValue("");
+        page.keyboard().press("Escape");
+        assertThat(page.locator(".grid-column.blank input")).isFocused();
     }
 }

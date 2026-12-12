@@ -225,6 +225,40 @@ export function clickField(q, picked, alias, field, {ctrl = false, shift = false
   return {source: alias, fields: [field], anchor: field};
 }
 
+// ---- Expression Builder, as Access's: elements, their categories, and the values in a category
+
+export const BUILDER_OPERATORS = [['Arithmetic', ['+', '-', '*', '/']], ['Comparison', ['=', '<>', '<', '>', '<=', '>=']],
+  ['Logical', ['AND', 'OR', 'NOT']], ['String', ['||', 'LIKE']]];
+/** The Builder's elements: the query's sources (saved queries among them), then Functions, Constants and Operators. */
+export function builderElements(q) { return [...q.sources.map(s => s.alias), 'Functions', 'Constants', 'Operators']; }
+/** What an element holds: a source's fields, the function groups, the constants, or the operator groups. */
+export function builderCategories(q, functions, element) {
+  if (element === 'Functions') return functions.map(g => g.name);
+  if (element === 'Constants') return ['Constants'];
+  if (element === 'Operators') return BUILDER_OPERATORS.map(([group]) => group);
+  return q.sources.find(s => s.alias === element).fields.map(f => f.name);
+}
+/** The items in a category; a source's fields are inserted from the categories themselves. */
+export function builderValues(functions, element, category) {
+  if (element === 'Functions') return functions.find(g => g.name === category).functions.map(f => f.name);
+  if (element === 'Constants') return ['TRUE', 'FALSE', 'NULL'];
+  if (element === 'Operators') return BUILDER_OPERATORS.find(([group]) => group === category)[1];
+  return [];
+}
+/** What a double-click inserts: a field named with its source, a function's template, an operator or a constant. */
+export function builderInsert(functions, element, category, value) {
+  if (element === 'Functions') return functions.find(g => g.name === category).functions.find(f => f.name === value).template;
+  if (element === 'Operators') return ` ${value} `;
+  if (element === 'Constants') return value;
+  return `"${element.replaceAll('"', '""')}"."${category.replaceAll('"', '""')}"`;
+}
+/** The «placeholder» around a position, as [start, end), for the Builder to select it; null if there is none. */
+export function placeholderAt(text, at) {
+  const open = text.lastIndexOf('«', at); if (open < 0) return null;
+  const close = text.indexOf('»', open);
+  return close >= at ? [open, close + 1] : null;
+}
+
 // ---- Renaming a source
 
 /**
