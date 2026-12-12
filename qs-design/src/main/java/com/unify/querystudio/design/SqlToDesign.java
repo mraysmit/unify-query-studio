@@ -166,6 +166,9 @@ public final class SqlToDesign {
                 throw new NotRepresentable("Window functions can only be shown in SQL view.");
             }
             rejectWindows(select.getSelectList());
+            if (select.getFrom() == null) {
+                throw new NotRepresentable("A query without a FROM clause can only be shown in SQL view.");
+            }
 
             SqlSelect uniqueRecords = uniqueRecordsSubquery(select);
             from(select.getFrom());
