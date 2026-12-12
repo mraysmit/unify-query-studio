@@ -256,6 +256,14 @@ class OutputTest extends BrowserTest {
         return page.locator("#sqlEditor");
     }
 
+    /**
+     * Gives the page time to act on a reply it has just had: before checking that it did nothing, as there
+     * is then nothing to wait for.
+     */
+    void settle() {
+        page.waitForTimeout(300);
+    }
+
     /** Counts the calls the page makes to a path ending like this, from now on. */
     java.util.concurrent.atomic.AtomicInteger calls(String ending) {
         var n = new java.util.concurrent.atomic.AtomicInteger();
@@ -349,13 +357,15 @@ class OutputTest extends BrowserTest {
     void s6_aReplyToSqlThatHasSinceChangedIsIgnored() {
         emptyDesign();
         hold("/sql:parse");
-        Locator editor = typeSql("SELECT \"name\" FROM " + table("Customers"));
+        Locator editor = typeSql("SELECT \"name\" FROM " + table("Customers") + " WHERE");
         waitUntilHeld();
-        page.waitForResponse("**/sql:parse", () -> editor.pressSequentially(" WHERE"));
-        page.waitForResponse("**/sql:parse", this::release);
-        assertThat(page.locator("#sqlNotice")).isVisible();
-        assertThat(page.locator(".table-card")).hasCount(0);
-        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(0);
+        // The finished SQL fills the design, which is then compiled (and the compile clears any problem shown).
+        page.waitForResponse("**/design:compile", () -> editor.pressSequentially(" \"city\" = 'Paris'"));
+        assertThat(card("Customers")).isVisible();
+        page.waitForResponse("**/sql:parse", this::release); // the reply to the unfinished SQL comes last
+        settle();
+        assertThat(page.locator("#sqlNotice")).isHidden();
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(2);
     }
 
     @Test
@@ -366,6 +376,7 @@ class OutputTest extends BrowserTest {
         waitUntilHeld();
         page.waitForResponse("**/sql:parse", () -> editor.pressSequentially(" WHERE"));
         page.waitForResponse("**/design:add-source", this::release);
+        settle();
         editor.press("Escape");
         page.locator("#resetLayout").click(); // draws the cards again
         assertThat(page.locator(".table-card")).hasCount(0);

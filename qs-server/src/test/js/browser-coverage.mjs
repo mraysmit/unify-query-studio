@@ -21,7 +21,8 @@ for (const name of dirs.flatMap(dir => readdirSync(dir).filter(n => n.endsWith('
     const module = script.url.match(/\/js\/([\w-]+\.js)$/)?.[1];
     if (!module) continue;
     if (!files.has(module)) {
-      const source = readFileSync(new URL(module, MODULES), 'utf8').replace(/\r\n/g, '\n');
+      // As served, line endings and all, so V8's offsets fall where they should; a \r counts as white space.
+      const source = readFileSync(new URL(module, MODULES), 'utf8');
       files.set(module, {source, covered: new Array(source.length).fill(false)});
     }
     const {source, covered} = files.get(module);
