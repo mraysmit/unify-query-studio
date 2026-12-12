@@ -70,7 +70,7 @@ The canvas shows each source as a card with its field list, and each join as a l
 - Double-click a field, press Enter on a focused field, or drag it onto the grid. Dragging `*` adds `Table.*`.
 - Double-clicking a card's header selects all its fields; dragging that selection adds them all, as in Access. Clicking a field selects it alone. From the keyboard, Enter on the header selects all the fields and Enter on a selected field adds them all.
 - As in Access's field lists, Ctrl-click adds a field to the selection or takes it out, and Shift-click selects the range from the last field clicked; dragging the selection adds all its fields, in the card's order.
-- A field dropped on a grid column is inserted before that column; dropped on the empty column, it goes to the end. *Planned* (today every dropped field goes to the end).
+- A field (or a selection of fields) dropped on a grid column is inserted before that column, as in Access; dropped on the empty column, it goes to the end.
 
 **Creating joins**
 
@@ -122,9 +122,9 @@ The grid sits below the canvas with one column per query field and one row per p
 - The column header shows the field name with ‹ and › to move the column and × to remove it, as in the prototype. Columns can also be dragged by the header: a column dropped on another takes its place, and one dropped on the empty column goes to the end.
 - *+ Add field* at the right end opens a dialog to pick a source and field. Typing a name or expression into the empty column's Field cell also adds a field, as in Access.
 - Removing a source from the canvas removes its columns.
-- *Insert column* (toolbar, or the cell's shortcut menu) adds an empty column before the selected one, as Access's Insert Columns does, and *Delete column* removes the selected column, as Access's Delete Columns does. *Planned.*
+- *Insert column* (beside *Insert row*, or the cell's shortcut menu) adds an empty column before the selected one, or at the end when none is selected, as Access's Insert Columns does. An empty column is left out of the SQL and of the field count until a field is typed into it. *Delete column* removes the selected column, as Access's Delete Columns does; it is disabled while no column is selected.
 - Ctrl+Space selects the column of the focused cell, as in Access; Delete then removes it. *Planned.*
-- A column is made wider or narrower at its header's right edge, by dragging or with the arrow keys on the edge (10 px a step), as results columns are; double-clicking the edge fits the column to its contents, as in Access. Widths are saved with the layout. *Planned.*
+- A column is made wider or narrower at its header's right edge, by dragging or with the arrow keys on the edge (10 px a step), as results columns are; double-clicking the edge fits the column to its contents, as in Access. Widths are saved with the layout.
 - *Table Names* in the toolbar hides or shows the Table row, as Access's Table Names button does. Whether a new query shows it is a designer option. *Planned.*
 
 **Designer options** (*Planned*). An *Options* dialog, opened from the top bar, holds three settings that apply to new queries, as Access's Tables/Queries options do. Each user's choices are kept:
@@ -400,6 +400,10 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G19. A column's Field cell takes a field of its own source (preferred when another source has the same name), `Table.field`, `Table.*` or `Name: expression`; emptying it changes nothing.
 - G20. The Alias, Sort and Show rows change the SQL.
 - G21. The grid takes only fields and columns dropped on it; text dragged out of a cell or a card header starts no move.
+- G24. *Insert column* adds an empty column before the selected one, or at the end; the SQL leaves empty columns out until a field is typed into one, and a grid of empty columns has no SQL yet. *Delete column* removes the selected column, and is disabled while none is selected.
+- G25. A field dropped on a grid column is inserted before it, and a selection before it in card order; dropped on the empty column, it goes to the end.
+- G28. A grid column is resized at its header's edge, by dragging or with the arrow keys, and double-clicking the edge fits it to its contents; it keeps its width when the query is saved and opened again. Other keys, a drag with the right button and double-clicks elsewhere leave it.
+- G29. Sorts take priority from left to right: moving a sorted column changes the ORDER BY.
 
 **Output panel** (`OutputTest`)
 
@@ -462,12 +466,8 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V29. Join Properties' *New…* picks two sources and fields and adds a join; picking two sources already joined adds a field pair to their compound join (`CanvasTest`).
 - G22. Right-clicking a grid cell, or Shift+F10 in it, opens its menu. *Zoom…* and *Builder…* open on that cell, *Totals* and *Table Names* toggle, and the row and column items act on the cell's row and column (`GridTest`).
 - G23. The Field cell's drop-down lists `Table.*` and the fields of every source, or only of the source the Table row names; Alt+Down Arrow opens it and Enter chooses (`GridTest`).
-- G24. *Insert column* adds an empty column before the selected one; *Delete column* removes the selected column (`GridTest`).
-- G25. A field dropped on a grid column is inserted before it; dropped on the empty column, it goes to the end (`GridTest`).
 - G26. *Table Names* hides and shows the Table row (`GridTest`).
 - G27. *Builder* and Ctrl+F2 open Expression Builder with its three lists. Choosing an element fills the categories, choosing a category fills the values, double-clicking a field, function, constant or operator inserts it at the cursor, and OK puts the expression into the cell and updates the SQL. The operator buttons insert their operator; a function comes with its argument placeholders, and a field comes qualified by its source (`GridTest`).
-- G28. A grid column is resized at its header's edge, by dragging or with the arrow keys, and double-clicking the edge fits it to its contents; it keeps its width when the query is saved and opened again (`GridTest`).
-- G29. Sorts take priority from left to right: moving a sorted column changes the ORDER BY (`GridTest`).
 - G30. Top Values takes a percentage (5%, 25%, typed, or a decimal between 0 and 1) and returns that share of the rows in sort order (`GridTest`).
 - G31. A selected column's Description, Format, Decimal Places and Caption are set on the property sheet and saved with the query. The results preview shows the caption as the heading, the formatted values, and the description on pointing; the SQL does not change (`GridTest`).
 - G32. The Zoom box's *Font* button changes its font and size, and the choice is kept for the next Zoom (`GridTest`).
