@@ -634,4 +634,109 @@ class CanvasTest extends BrowserTest {
         assertThat(joins()).hasCount(2);
         assertThat(sql()).containsText(Pattern.compile("\"customer_id\" = \\S*\"customer_id\" AND \\S*\"city\" = \\S*\"status\""));
     }
+    Locator menu() {
+        return page.locator("#contextMenu");
+    }
+
+    Locator menuItem(String label) {
+        return menu().getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions().setName(label).setExact(true));
+    }
+
+    static final Locator.ClickOptions RIGHT = new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT);
+
+    @Test
+    void v22_rightClickingAJoinLineOffersJoinPropertiesAndDelete() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        joins().first().locator(".join-label").click(RIGHT);
+        assertThat(menu()).isVisible();
+        assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Join Properties…", "Delete"});
+        menuItem("Join Properties…").click();
+        assertThat(menu()).isHidden();
+        assertThat(page.locator("#dialogTitle")).hasText("Join Properties");
+        assertThat(page.locator("#dialog input[name=joinType][value=INNER]")).isChecked();
+        page.keyboard().press("Escape");
+        // From the keyboard: Shift+F10 on the focused line; the arrow keys move, Esc gives the focus back.
+        Locator label = joins().first().locator(".join-label");
+        label.focus();
+        page.keyboard().press("Shift+F10");
+        assertThat(menuItem("Join Properties…")).isFocused();
+        page.keyboard().press("ArrowDown");
+        assertThat(menuItem("Delete")).isFocused();
+        page.keyboard().press("ArrowDown"); // round to the first
+        assertThat(menuItem("Join Properties…")).isFocused();
+        page.keyboard().press("ArrowUp");
+        assertThat(menuItem("Delete")).isFocused();
+        page.keyboard().press("Escape");
+        assertThat(menu()).isHidden();
+        assertThat(label).isFocused();
+        page.keyboard().press("ContextMenu");
+        page.keyboard().press("ArrowDown");
+        page.keyboard().press("Enter");
+        assertThat(joins()).hasCount(0);
+    }
+
+    @Test
+    void v23_aCardsHeaderOffersPropertiesAndRemoveTable_aFieldAddToGridAndProperties() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        field("Customers", "email").click(RIGHT);
+        assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Add to grid", "Properties"});
+        menuItem("Add to grid").click();
+        assertThat(cell(0, "field").locator("input")).hasValue("email");
+        field("Customers", "email").click(RIGHT);
+        menuItem("Properties").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Field Properties");
+        assertThat(page.locator("#dialog")).containsText("Customers.email");
+        assertThat(page.locator("#dialog")).containsText("VARCHAR");
+        page.keyboard().press("Escape");
+        field("Customers", "*").click(RIGHT); // all fields: nothing to show the properties of
+        assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Add to grid"});
+        page.keyboard().press("Escape");
+        card("Orders").locator(".table-head strong").click(RIGHT);
+        assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Properties", "Remove table"});
+        menuItem("Properties").click();
+        assertThat(page.locator("#propertySheet")).isVisible();
+        page.keyboard().press("F4");
+        card("Orders").locator(".table-head strong").click(RIGHT);
+        menuItem("Remove table").click();
+        assertThat(card("Orders")).hasCount(0);
+        // A click elsewhere closes a menu and chooses nothing.
+        field("Customers", "city").click(RIGHT);
+        page.locator("#canvasViewport").click(new Locator.ClickOptions().setPosition(5, 5));
+        assertThat(menu()).isHidden();
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(1);
+    }
+
+    @Test
+    void v23_theEmptyCanvasOffersAddTableParametersPropertiesAndSql() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        Locator empty = page.locator("#canvasViewport");
+        empty.click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT).setPosition(600, 20));
+        assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Add table…", "Parameters…", "Properties", "SQL"});
+        menuItem("Add table…").click();
+        assertThat(page.locator("#addTables")).isVisible();
+        page.keyboard().press("Escape");
+        empty.click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT).setPosition(600, 20));
+        menuItem("Parameters…").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Query Parameters");
+        page.keyboard().press("Escape");
+        empty.click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT).setPosition(600, 20));
+        menuItem("Properties").click();
+        assertThat(page.locator("#propertySheet")).isVisible();
+        page.keyboard().press("F4");
+        page.locator("#resultsTab").click();
+        empty.click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT).setPosition(600, 20));
+        menuItem("SQL").click();
+        assertThat(page.locator("#sqlView")).isVisible();
+        // Shift+F10 on the canvas itself opens its menu too.
+        empty.focus();
+        page.keyboard().press("Shift+F10");
+        assertThat(menuItem("Add table…")).isFocused();
+        page.keyboard().press("Escape");
+    }
 }
