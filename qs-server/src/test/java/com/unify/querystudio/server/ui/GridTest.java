@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-/** UI concept specification, "Query design grid" and "Query properties and parameters" (checklist G1–G18). */
+/** UI concept specification, "Query design grid" and "Query properties and parameters" (checklist G1–G21). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -287,6 +287,292 @@ class GridTest extends BrowserTest {
         page.keyboard().press("Escape");
         assertThat(page.locator("#dialog")).isHidden();
         assertThat(criteria).hasValue(">= 250");
+        assertThat(criteria).isFocused();
+    }
+
+    Locator blank() {
+        return page.locator(".grid-column.blank [data-row='field'] input");
+    }
+
+    /** Types into a cell and leaves it, as a user commits an edit. */
+    void enter(Locator input, String text) {
+        input.fill(text);
+        input.press("Tab");
+    }
+
+    @Test
+    void g19_aColumnsFieldCellTakesAFieldATableStarOrAnExpression() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        addField("Customers", "name");
+        Locator field = cell(0, "field").locator("input");
+        enter(field, "city");
+        assertThat(cell(0, "table")).hasText("Customers");
+        assertThat(sql()).containsText("SELECT \"Customers\".\"city\"");
+        // Both tables have customer_id: the column's own table is meant.
+        enter(field, "customer_id");
+        assertThat(cell(0, "table")).hasText("Customers");
+        assertThat(sql()).containsText("SELECT \"Customers\".\"customer_id\"");
+        enter(field, "Orders.total");
+        assertThat(cell(0, "table")).hasText("Orders");
+        assertThat(sql()).containsText("SELECT \"Orders\".\"total\"");
+        enter(field, "Customers.*");
+        assertThat(cell(0, "sort").locator("select")).isDisabled();
+        enter(cell(0, "field").locator("input"), "Doubled: \"total\" * 2");
+        assertThat(cell(0, "alias").locator("input")).hasValue("Doubled");
+        assertThat(cell(0, "table")).hasText("");
+        assertThat(sql()).containsText("\"total\" * 2 AS \"Doubled\"");
+        // Emptying the cell changes nothing.
+        enter(cell(0, "field").locator("input"), "");
+        assertThat(cell(0, "field").locator("input")).hasValue("\"total\" * 2");
+    }
+
+    @Test
+    void g9_aFieldTypedIntoTheEmptyColumnIsAddedWhenTheCellIsLeft_andBlankTextAddsNothing() {
+        emptyDesign();
+        addTable("Customers");
+        blank().press("Enter");
+        enter(blank(), "   ");
+        assertThat(columns()).hasCount(0);
+        enter(blank(), "Customers.city");
+        assertThat(columns()).hasCount(1);
+        assertThat(cell(0, "table")).hasText("Customers");
+        enter(blank(), "Customers.*");
+        assertThat(columns()).hasCount(2);
+        assertThat(cell(1, "field").locator("input")).hasValue("Customers.*");
+    }
+
+    @Test
+    void g20_theAliasSortAndShowRowsChangeTheSql() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        addField("Customers", "city");
+        cell(0, "alias").locator("input").fill("Customer");
+        assertThat(sql()).containsText("\"name\" AS \"Customer\"");
+        cell(1, "sort").locator("select").selectOption("DESC");
+        assertThat(sql()).containsText("ORDER BY \"city\" DESC");
+        cell(1, "show").locator("input").uncheck();
+        assertThat(sql()).not().containsText("\"city\" FROM");
+        assertThat(sql()).containsText("SELECT \"name\" AS \"Customer\"\nFROM");
+        cell(1, "show").locator("input").check();
+        assertThat(sql()).containsText("\"city\"\nFROM");
+    }
+
+    @Test
+    void g6_anEmptiedCriteriaCellDropsItsCondition() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "city");
+        cell(0, "c0").locator("input").fill("'London'");
+        assertThat(sql()).containsText("WHERE");
+        cell(0, "c0").locator("input").fill("");
+        assertThat(sql()).not().containsText("WHERE");
+    }
+
+    @Test
+    void g7_deleteRowEmptiesARowWhenOnlyTwoAreLeft() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "city");
+        cell(0, "c1").locator("input").fill("'Paris'");
+        assertThat(sql()).containsText("WHERE");
+        cell(0, "c1").locator("input").focus();
+        page.locator("#deleteRow").click();
+        assertThat(column(0).locator("[data-row^='c']")).hasCount(2);
+        assertThat(cell(0, "c1").locator("input")).hasValue("");
+        assertThat(sql()).not().containsText("WHERE");
+    }
+
+    @Test
+    void g17_aColumnDroppedOnTheEmptyColumnGoesToTheEnd_andOneDroppedOnItselfStays() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        addField("Customers", "city");
+        page.locator("#runQuery").click();
+        assertThat(page.locator("#resultsView .result-table")).isVisible();
+        cell(0, "head").dragTo(cell(0, "head"), new Locator.DragToOptions()
+                .setSourcePosition(10, 10).setTargetPosition(60, 12)); // within its own header
+        assertThat(cell(0, "field").locator("input")).hasValue("name");
+        assertThat(page.locator("#resultsView .result-table")).isVisible(); // nothing changed
+        cell(0, "head").dragTo(page.locator(".grid-column.blank"));
+        assertThat(cell(0, "field").locator("input")).hasValue("city");
+        assertThat(cell(1, "field").locator("input")).hasValue("name");
+    }
+
+    @Test
+    void g17_theDropMarkGoesWhenTheColumnIsDraggedOutOfTheGrid() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        addField("Customers", "city");
+        page.evaluate("""
+                () => {
+                  const dataTransfer = new DataTransfer();
+                  dataTransfer.setData('application/x-qs-column', 'any');
+                  const target = document.querySelectorAll('.grid-column[data-column]')[1];
+                  target.dispatchEvent(new DragEvent('dragover', {bubbles: true, cancelable: true, dataTransfer}));
+                }""");
+        assertThat(column(1)).hasClass(Pattern.compile("drop-target"));
+        page.evaluate("""
+                () => {
+                  const within = document.querySelectorAll('.grid-column[data-column]')[0];
+                  within.dispatchEvent(new DragEvent('dragleave', {bubbles: true, relatedTarget: document.querySelector('#designGrid .grid-labels')}));
+                }""");
+        assertThat(column(1)).hasClass(Pattern.compile("drop-target")); // still over the grid
+        page.evaluate("""
+                () => {
+                  const within = document.querySelectorAll('.grid-column[data-column]')[1];
+                  within.dispatchEvent(new DragEvent('dragleave', {bubbles: true, relatedTarget: document.querySelector('#canvasViewport')}));
+                }""");
+        assertThat(page.locator(".grid-column.drop-target")).hasCount(0);
+    }
+
+    @Test
+    void g1_aFieldDraggedOntoTheGridAddsAColumn() {
+        emptyDesign();
+        addTable("Customers");
+        field("Customers", "city").dragTo(page.locator(".grid-column.blank"));
+        assertThat(columns()).hasCount(1);
+        assertThat(cell(0, "field").locator("input")).hasValue("city");
+    }
+
+    @Test
+    void g21_theGridTakesOnlyFieldsAndColumns_andTextDraggedFromACellOrACardHeaderMovesNothing() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        @SuppressWarnings("unchecked")
+        java.util.List<Object> r = (java.util.List<Object>) page.evaluate("""
+                () => {
+                  const drag = (type, el, text) => {
+                    const dataTransfer = new DataTransfer();
+                    if (text) dataTransfer.setData('text/plain', text);
+                    const e = new DragEvent(type, {bubbles: true, cancelable: true, dataTransfer});
+                    el.dispatchEvent(e);
+                    return e;
+                  };
+                  const over = drag('dragover', document.querySelector('.grid-column.blank input'), 'some text');
+                  const fromCell = drag('dragstart', document.querySelector('.grid-column[data-column] [data-row=field] input'));
+                  const fromHeader = drag('dragstart', document.querySelector('.table-card .table-head'));
+                  return [over.defaultPrevented, fromCell.dataTransfer.types.length, fromHeader.dataTransfer.types.length];
+                }""");
+        org.assertj.core.api.Assertions.assertThat(r).containsExactly(false, 0, 0);
+    }
+
+    @Test
+    void g8_aProblemStaysMarkedWhileOtherCellsAreEdited_andIsClearedOnceFixed() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        addTable("OrderItems");
+        addField("Customers", "name");
+        Locator join = page.locator("#connections .join").first();
+        join.locator(".join-hit").dblclick(new Locator.DblclickOptions().setForce(true));
+        page.locator("#dialog input[value='LEFT']").check();
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("OK")).click();
+        assertThat(card("Orders")).hasClass(Pattern.compile("error"));
+        page.waitForResponse("**/design:compile", () -> cell(0, "c0").locator("input").fill("'Ann'"));
+        assertThat(card("Orders")).hasClass(Pattern.compile("error"));
+        assertThat(card("Orders")).hasAttribute("title", Pattern.compile("ambiguous outer joins"));
+        join.locator(".join-hit").dblclick(new Locator.DblclickOptions().setForce(true));
+        page.locator("#dialog input[value='INNER']").check();
+        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("OK")).click();
+        assertThat(sql()).containsText("'Ann'");
+        assertThat(card("Orders")).not().hasClass(Pattern.compile("error"));
+        assertThat(card("Orders")).not().hasAttribute("title", Pattern.compile(".*"));
+    }
+
+    @Test
+    void g16_anUnderlineIsKeptOnceWhileAnotherCellIsEdited() {
+        emptyDesign();
+        addTable("Orders");
+        addField("Orders", "total");
+        addField("Orders", "status");
+        cell(0, "c0").locator("input").fill(">= 1 0");
+        assertThat(cell(0, "c0").locator(".cell-fault")).hasText("0");
+        page.waitForResponse("**/design:compile", () -> cell(1, "c0").locator("input").fill("'open'"));
+        assertThat(page.locator(".cell-fault-layer")).hasCount(1);
+    }
+
+    @Test
+    void g14_clickingTheRowLabelsKeepsTheSelectedColumn() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        addField("Customers", "city");
+        column(0).locator(".column-name").click();
+        page.locator(".grid-labels .grid-label").nth(2).click();
+        assertThat(column(0)).hasClass(Pattern.compile("selected"));
+        page.keyboard().press("Delete");
+        assertThat(cell(0, "field").locator("input")).hasValue("city");
+    }
+
+    @Test
+    void g15_addFieldWithNoSourcesOpensAddTables() {
+        emptyDesign();
+        page.locator("#addFieldButton").click();
+        assertThat(page.locator("#addTables")).isVisible();
+    }
+
+    @Test
+    void g11_topValuesBackToAllRemovesTheLimit() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "country");
+        page.locator("#topValues").selectOption("5");
+        assertThat(sql()).containsText(onEach("LIMIT 5", "FETCH NEXT 5 ROWS ONLY"));
+        page.locator("#topValues").selectOption("");
+        assertThat(sql()).not().containsText(onEach("LIMIT", "FETCH"));
+    }
+
+    @Test
+    void g13_thePropertySheetSetsTopAndUniqueValues_andOpensAndClosesWithItsButtons() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "country");
+        page.locator("#propertiesButton").click();
+        Locator sheet = page.locator("#propertySheet");
+        assertThat(sheet).isVisible();
+        enter(page.locator("#propTopValues"), "3");
+        assertThat(sql()).containsText(onEach("LIMIT 3", "FETCH NEXT 3 ROWS ONLY"));
+        assertThat(page.locator("#topValues")).hasValue("3");
+        enter(page.locator("#propTopValues"), "0");
+        assertThat(sql()).not().containsText(onEach("LIMIT", "FETCH"));
+        page.locator("#propUnique").check();
+        assertThat(page.locator("#toggleUnique")).hasAttribute("aria-pressed", "true");
+        assertThat(sql()).containsText("GROUP BY \"country\"");
+        page.locator("#closeSheet").click();
+        assertThat(sheet).isHidden();
+    }
+
+    @Test
+    void g12_aQueryWithoutParametersSaysHowToWriteOne() {
+        emptyDesign();
+        page.locator("#parametersButton").click();
+        assertThat(page.locator("#dialog")).containsText("This query has no parameters. Write one as :name in a criteria cell");
+    }
+
+    @Test
+    void g18_theZoomBoxOfTheEmptyColumnAddsAColumn_enterIsOk_andOkWithoutAChangeLeavesTheCell() {
+        emptyDesign();
+        addTable("Customers");
+        blank().press("Shift+F2");
+        page.locator("#zoomText").fill("city");
+        page.locator("#zoomText").press("Enter");
+        assertThat(columns()).hasCount(1);
+        assertThat(cell(0, "field").locator("input")).hasValue("city");
+        assertThat(blank()).isFocused();
+        Locator criteria = cell(0, "c0").locator("input");
+        criteria.fill("'Paris'");
+        page.locator("#runQuery").click();
+        assertThat(page.locator("#resultsView .result-table, #resultsView .empty-state")).isVisible();
+        criteria.press("Shift+F2");
+        page.locator("#zoomOk").click();
+        assertThat(criteria).hasValue("'Paris'");
+        assertThat(page.locator("#queryStatus")).not().containsText("Query changed");
         assertThat(criteria).isFocused();
     }
 }

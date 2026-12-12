@@ -40,6 +40,8 @@ abstract class BrowserTest {
 
     BrowserContext context;
     Page page;
+    /** Errors the page's scripts threw and did not catch: any fails the test. */
+    final java.util.List<String> pageErrors = new java.util.ArrayList<>();
 
     /**
      * Where to write which parts of the page's script each test ran, when asked for with
@@ -69,6 +71,7 @@ abstract class BrowserTest {
                 .setPermissions(java.util.List.of("clipboard-read", "clipboard-write")));
         context.setDefaultTimeout(10_000);
         page = context.newPage();
+        page.onPageError(pageErrors::add);
         if (JS_COVERAGE != null) {
             coverage = context.newCDPSession(page);
             coverage.send("Profiler.enable");
@@ -90,6 +93,7 @@ abstract class BrowserTest {
             }
         }
         context.close();
+        org.assertj.core.api.Assertions.assertThat(pageErrors).as("errors thrown in the page").isEmpty();
     }
 
     /** Reloads the page, as a user would; with coverage on, what the page ran until now is kept first. */

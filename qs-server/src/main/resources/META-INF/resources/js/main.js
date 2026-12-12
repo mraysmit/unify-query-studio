@@ -690,8 +690,7 @@ $('designGrid').addEventListener('input', e => {
 $('designGrid').addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.blank != null) { addTyped(el); return; }
-  const col = el.closest('[data-column]'); if (!col) return;
-  const c = q.columns.find(x => x.id === col.dataset.column);
+  const c = q.columns.find(x => x.id === el.closest('[data-column]').dataset.column); // every other input is a column's
   if (el.dataset.prop === 'field') { Design.setField(q, c, el.value); changed(); }
   if (el.dataset.prop === 'total') { Design.setTotal(c, el.value); changed(); }
   if (el.dataset.prop === 'sort') { c.sort = el.value; changed(false); }

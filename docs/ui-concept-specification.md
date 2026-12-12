@@ -294,24 +294,27 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 
 **Query design grid and properties** (`GridTest`)
 
-- G1. Double-clicking a field adds a grid column, marks the field on its card, and updates the SQL.
+- G1. Double-clicking a field adds a grid column, marks the field on its card, and updates the SQL; so does dragging the field onto the grid.
 - G2. Enter on a focused field adds it.
 - G3. ‹ and › move a column; × removes it.
 - G4. *Totals* adds the Total row set to Group By; Sum, Avg, StDev and Var are offered only for number fields.
 - G5. Choosing Where clears Show; ticking Show on a Where column is refused in Access's words.
-- G6. Criteria on one row are ANDed; rows are ORed.
-- G7. *Insert row* adds a criteria row above the selected one; *Delete row* removes it.
-- G8. An invalid cell is outlined, marked invalid for screen readers, and shows the message on hover.
-- G9. Typing `Name: expression` into the empty column adds a calculated field with that alias.
+- G6. Criteria on one row are ANDed; rows are ORed. Emptying a cell drops its condition.
+- G7. *Insert row* adds a criteria row above the selected one; *Delete row* removes it, or empties it when only two rows are left.
+- G8. An invalid cell is outlined, marked invalid for screen readers, and shows the message on hover. A problem stays marked while other cells are edited, and its mark and message go once it is fixed.
+- G9. Typing `Name: expression` into the empty column adds a calculated field with that alias. A field, `Table.field` or `Table.*` typed there is added when the cell is left; blank text adds nothing.
 - G10. The `Table.*` column has no Sort, Total or Criteria.
-- G11. Unique Values and Top Values change the SQL.
-- G12. *Parameters* lists each `:name` with the type the criteria give it.
-- G13. F4 opens and closes the property sheet; Output All Fields changes the SQL; Unique Records is shown disabled.
-- G14. Delete removes the selected grid column.
-- G15. *+ Add field* picks a source and field in a dialog.
-- G16. A criteria or Field cell that cannot be read, or that names something the database does not have, underlines the characters at fault; correcting the cell clears it.
-- G17. A column dragged by its header onto another column takes that column's place.
-- G18. Shift+F2 in a cell opens the Zoom box with the cell's text; OK puts the edited text into the cell and updates the SQL, Cancel leaves the cell, and the cell has focus again.
+- G11. Unique Values and Top Values change the SQL; Top Values back to All removes the limit.
+- G12. *Parameters* lists each `:name` with the type the criteria give it; with none, it says how to write one.
+- G13. F4 opens and closes the property sheet, and so do *Properties* and the sheet's close button; Output All Fields changes the SQL; Unique Records is shown disabled. Top Values and Unique Values set on the sheet change the SQL and the toolbar.
+- G14. Delete removes the selected grid column; clicking the row labels keeps the selection.
+- G15. *+ Add field* picks a source and field in a dialog; with no sources yet, it opens the Add Tables pane.
+- G16. A criteria or Field cell that cannot be read, or that names something the database does not have, underlines the characters at fault, once however often the design compiles; correcting the cell clears it.
+- G17. A column dragged by its header onto another column takes that column's place; dropped on the empty column it goes to the end, and dropped on itself nothing changes. The drop mark goes when the drag leaves the grid.
+- G18. Shift+F2 in a cell opens the Zoom box with the cell's text; OK (or Enter) puts the edited text into the cell and updates the SQL, Cancel leaves the cell, and the cell has focus again. In the empty column, OK adds the column; OK without a change leaves the cell and the results as they were.
+- G19. A column's Field cell takes a field of its own source (preferred when another source has the same name), `Table.field`, `Table.*` or `Name: expression`; emptying it changes nothing.
+- G20. The Alias, Sort and Show rows change the SQL.
+- G21. The grid takes only fields and columns dropped on it; text dragged out of a cell or a card header starts no move.
 
 **Output panel** (`OutputTest`)
 
