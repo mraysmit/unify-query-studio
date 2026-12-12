@@ -136,6 +136,20 @@ class DesignResourceTest {
     }
 
     @Test
+    void autoJoinIsOnUnlessTheRequestTurnsItOff_asAccesssEnableAutoJoinOption() {
+        // In the large catalog every table has an "id" key: t5 and t7 have no foreign key between them, so
+        // AutoJoin joins id to id; with it off, nothing is drawn.
+        String request = """
+                {"design": {"sources": [{"alias": "t5", "table": ["t5"]}]}, "table": ["t7"]%s}""";
+        RequestSpecification perf = given().auth().oauth2(Users.token("alice", "perf")).contentType("application/json");
+        perf.body(request.formatted("")).when().post("/api/connections/large/design:add-source").then()
+                .statusCode(200).body("joins[0].left.column", equalTo("id")).body("joins[0].right.column", equalTo("id"));
+        given().auth().oauth2(Users.token("alice", "perf")).contentType("application/json")
+                .body(request.formatted(", \"autoJoin\": false")).when().post("/api/connections/large/design:add-source").then()
+                .statusCode(200).body("joins", empty());
+    }
+
+    @Test
     void addingAnUnknownTableIsRefused() {
         alice().body("""
                 {"design": {"sources": []}, "table": ["Nope"]}""").when().post("/api/connections/northstar/design:add-source")

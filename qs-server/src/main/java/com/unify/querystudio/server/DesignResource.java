@@ -50,7 +50,8 @@ public class DesignResource {
      * schemas), or a saved query by ID, to add to the canvas, and the design it is added to (its
      * sources and joins are read).
      */
-    public record AddSource(DesignJson design, List<String> table, String query) {
+    /** A source to add; {@code autoJoin} is Access's Enable AutoJoin option, on unless it is false. */
+    public record AddSource(DesignJson design, List<String> table, String query, Boolean autoJoin) {
     }
 
     /**
@@ -152,7 +153,7 @@ public class DesignResource {
         DesignView after;
         List<FieldInfo> fields;
         try {
-            after = request.table() != null ? Canvas.addSource(before, schema, request.table())
+            after = request.table() != null ? Canvas.addSource(before, schema, request.table(), !Boolean.FALSE.equals(request.autoJoin()))
                     : Canvas.addSavedQuery(before, schema, request.query(), savedQueryName(request.query()));
             fields = fields(schema, after.sources().getLast().table());
         } catch (DesignException e) {

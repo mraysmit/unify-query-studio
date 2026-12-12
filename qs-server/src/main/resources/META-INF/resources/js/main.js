@@ -38,7 +38,7 @@ async function useConnection(id, addTables = true) {
   $('statusConnection').textContent = conn.name + ' · ' + conn.dialect;
   catalog = {tables: []}; // none of another connection's tables, should this one's not be read
   await Promise.all([loadCatalog(), loadSaved()]);
-  load(Design.blank());
+  load(freshQuery());
   if (addTables) showAddTables();
 }
 /** Reads the connection's tables; if they cannot be read, says why and keeps the list as it was. */
@@ -166,7 +166,7 @@ let queue = Promise.resolve();
 function serial(task) { queue = queue.then(task, task); return queue; }
 function addSource(request, position) {
   return serial(async () => {
-    const r = await server.addSource(conn.id, Design.designJson(q), request);
+    const r = await server.addSource(conn.id, Design.designJson(q), {...request, autoJoin: options.autoJoin});
     if (!r.ok) { toast(messageOf(r)); return; }
     const {source, joins, fields} = r.data;
     Design.addSource(q, source, fields, joins, position, catalogTable(source)?.type);
@@ -574,7 +574,25 @@ function confirmUnsaved(action) {
   $('discardContinue').onclick = () => { closeDialog(); dirty = false; action(); };
   $('saveContinue').onclick = () => { closeDialog(); save(action); };
 }
-function newQuery() { load(Design.blank()); showAddTables(); }
+function newQuery() { load(freshQuery()); showAddTables(); }
+/**
+ * The designer's options, as Access's Tables/Queries options: Show Table Names and Output All Fields for new
+ * queries, and Enable AutoJoin when sources are added. Kept in the browser for each user.
+ */
+const options = {showTableNames: true, autoJoin: true, outputAllFields: false, ...JSON.parse(localStorage.getItem('qs.options') || '{}')};
+function freshQuery() {
+  tableNames = options.showTableNames;
+  return {...Design.blank(), outputAllFields: options.outputAllFields};
+}
+function showOptions() {
+  const box = (id, on, label, note) => `<label class="prop check"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}> ${label} <small>${note}</small></label>`;
+  dialog('Options', `<p>These apply to new queries, as Access's Tables/Queries options do.</p>${box('optShowTableNames', options.showTableNames, 'Show Table Names', 'The grid shows the Table row.')}${box('optAutoJoin', options.autoJoin, 'Enable AutoJoin', 'A source added is joined on a field of the same name and type that is a key, besides its foreign keys.')}${box('optOutputAll', options.outputAllFields, 'Output All Fields', 'A new query outputs every field of every source.')}`,
+    '<button class="btn" data-close>Cancel</button><button class="btn primary" id="saveOptions">OK</button>');
+  $('saveOptions').onclick = () => {
+    Object.assign(options, {showTableNames: $('optShowTableNames').checked, autoJoin: $('optAutoJoin').checked, outputAllFields: $('optOutputAll').checked});
+    localStorage.setItem('qs.options', JSON.stringify(options)); closeDialog();
+  };
+}
 
 // ---- Dialogs ----
 function dialog(title, body, foot) {
@@ -1070,6 +1088,7 @@ $('resetLayout').onclick = () => { Design.arrange(q); dirty = true; renderCards(
 $('runQuery').onclick = run;
 $('saveQuery').onclick = () => save();
 $('newQuery').onclick = () => confirmUnsaved(newQuery);
+$('optionsButton').onclick = showOptions;
 $('historyButton').onclick = history;
 $('sqlTab').onclick = () => setTab('sql'); $('resultsTab').onclick = () => setTab('results');
 $('sqlCode').addEventListener('click', openSqlEditor);
