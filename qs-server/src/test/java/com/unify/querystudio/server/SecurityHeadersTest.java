@@ -24,7 +24,9 @@ class SecurityHeadersTest {
     @Test
     void thePageAndTheApiSendAContentSecurityPolicy_andRefuseFramingAndSniffing() {
         for (String path : new String[] {"/index.html", "/js/main.js", "/api/connections"}) {
-            given().auth().oauth2(Users.token("alice")).get(path).then().statusCode(200)
+            // The page's paths answer a request without a sign-in session with a redirect to sign in: its own
+            // answer, not the identity provider's page, is what is checked.
+            given().redirects().follow(false).auth().oauth2(Users.token("alice")).get(path).then()
                     .header("Content-Security-Policy", containsString("default-src 'self'"))
                     .header("Content-Security-Policy", containsString("script-src 'self'"))
                     .header("Content-Security-Policy", containsString("object-src 'none'"))

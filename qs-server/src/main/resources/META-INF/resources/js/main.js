@@ -9,10 +9,13 @@ const uuid = () => globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx
 
 let connections = [], conn = null, catalog = {tables: []}, saved = [];
 let q = Design.blank(), dirty = false, compiled = null, diagnostics = [], compileSeq = 0, compileTimer = null, compiling = Promise.resolve();
-let result = null, running = null, selectedJoin = null, selectedColumn = null, selectedSource = null, picked = null, criteriaRow = 0, toastTimer, tableNames = true;
+let result = null, running = null, selectedJoin = null, selectedColumn = null, selectedSource = null, picked = null, criteriaRow = 0, tableNames = true;
 const parameterValues = JSON.parse(sessionStorage.getItem('qs.parameters') || '{}');
 
-function toast(message) { $('toast').textContent = message; $('toast').classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('visible'), 4000); }
+function toast(message) { $('toast').textContent = message; $('toast').classList.add('visible'); }
+// A message stays until the next key or click, as Access's message boxes stay until answered (K11). Heard first,
+// in the capture phase, so the key or click that brings a new message takes away the one before.
+for (const type of ['keydown', 'pointerdown']) document.addEventListener(type, () => $('toast').classList.remove('visible'), true);
 
 // ---- Talking to the server ----
 const server = createServer((path, options) => fetch(path, options),
