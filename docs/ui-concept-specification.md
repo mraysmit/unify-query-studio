@@ -172,7 +172,7 @@ Query-wide settings live in the toolbar for the common ones and in a property sh
 | Output All Fields | Property sheet | Outputs every field of every source, so the grid needs only sort and criteria columns |
 | Description | Property sheet | Free text shown with the saved query |
 | Alias of a source | Property sheet, while a card is selected | Renames the source in the query, as a field list's Alias property does in Access; see *Renaming a source* |
-| A column's properties | Property sheet, while a grid column is selected (*Planned*) | As Access's field properties in a query: Description (shown when pointing at the results column's heading, where Access uses the status bar), Format, Decimal Places and Caption (the results column's heading; the field's name and the SQL do not change). They are saved with the query and do not change its SQL. Access's Input Mask, Smart Tags and Lookup properties are left out: they act on editing, and the preview is read-only |
+| A column's properties | Property sheet, while a grid column is selected | As Access's field properties in a query: Caption (the results column's heading; the field's name and the SQL do not change), Description (shown when pointing at the heading, where Access uses the status bar), Format (Access's named formats for the column's kind: number, date and time, or Yes/No; all of them for an expression; none for text) and Decimal Places (for the number formats with places). The results preview applies them at once. They are saved with the query and do not change its SQL. Access's Input Mask, Smart Tags and Lookup properties are left out: they act on editing, and the preview is read-only |
 
 **Parameters**
 
@@ -318,7 +318,7 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 | Shift-click on a field | Starts a join | Selects a range of fields | Access (decided and built 2026-12-12). The Shift-click join (V12) was removed; joins are made by dragging and through the Join dialog |
 | Shortcut menus | Absent | On join lines, field lists, the upper pane and the grid | Access (built 2026-12-12) |
 | Top Values as a percentage | Absent | The Return box offers percentages | Access (*Planned*, 2026-12-12; dropped on 2026-11-29 because Calcite does not write `FETCH … PERCENT`, which is now the technical design's problem to solve) |
-| A column's properties | Absent | Description, Format, Caption and other field properties on the property sheet | Access (*Planned*, 2026-12-12) |
+| A column's properties | Absent | Description, Format, Caption and other field properties on the property sheet | Access (built 2026-12-12) |
 | Crosstab queries | Absent | A query type with a Crosstab row | Access (*Planned*, 2026-12-12; out of scope until then) |
 | Parameter prompts | Not applicable | One prompt at a time | Access (built 2026-12-12) |
 | Unique Records | Absent | Unique Records property (`DISTINCTROW`) | Access (*Planned*, 2026-12-12), in standard SQL |
@@ -411,6 +411,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G25. A field dropped on a grid column is inserted before it, and a selection before it in card order; dropped on the empty column, it goes to the end.
 - G28. A grid column is resized at its header's edge, by dragging or with the arrow keys, and double-clicking the edge fits it to its contents; it keeps its width when the query is saved and opened again. Other keys, a drag with the right button and double-clicks elsewhere leave it.
 - G29. Sorts take priority from left to right: moving a sorted column changes the ORDER BY.
+- G31. A selected column's Caption, Description, Format and Decimal Places are set on the property sheet and saved with the query; Format offers the formats of the column's kind (none for text, all for an expression). The results preview shows the caption as the heading, the description on pointing and the formatted values, also at once after a change; the SQL does not change.
 - G26. *Table Names* hides and shows the Table row.
 - G27. *Builder*, Ctrl+F2 and the grid menu open Expression Builder with its three lists. Choosing an element fills the categories, choosing a category fills the values, double-clicking a field, function, constant or operator inserts it at the cursor, and OK puts the expression into the cell and updates the SQL. The operator buttons insert their operator; a function comes with its argument placeholders, the first selected, and a click on one selects it; a field comes qualified by its source. Only the functions the database runs are offered (no OVERLAY on SQLite), and a list the server cannot give is empty.
 - G32. The Zoom box's *Font* button changes its font and size, and the choice is kept for the next Zoom, also after a reload.
@@ -477,7 +478,6 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 **Planned** (added 2026-12-12; no tests yet). These items come from comparing this specification with the Access query designer, and are phase 6 of the technical design's delivery plan, which sets their order. Each gets its browser test first, in the class named, and then moves into that class's list above.
 
 - G30. Top Values takes a percentage (5%, 25%, typed, or a decimal between 0 and 1) and returns that share of the rows in sort order (`GridTest`).
-- G31. A selected column's Description, Format, Decimal Places and Caption are set on the property sheet and saved with the query. The results preview shows the caption as the heading, the formatted values, and the description on pointing; the SQL does not change (`GridTest`).
 - G35. *Crosstab* adds the Crosstab row. A crosstab with one row heading, one column heading and one value shows a column per heading value, and the Column Headings property fixes the columns and their order. Without Column Headings, the headings are filled in from the data, and *Read headings again* refreshes them. A crosstab without exactly one column heading and one value says what is missing, and *Crosstab* again turns it back into a totals query (`GridTest`).
 - G36. Unique Records, with the shown fields from one source and another source filtering, returns each row of that source once; setting it clears Unique Values, and setting Unique Values clears it (`GridTest`).
 

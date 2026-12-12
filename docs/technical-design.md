@@ -548,7 +548,7 @@ Step 1 found two more things. The Parameters dialog cannot declare a type, which
 1. G33, the *Options* dialog. *Show Table Names* and *Output All Fields* are the page's own. *Enable AutoJoin* adds an `autoJoin` flag to `design:add-source`, and `Canvas.addSource` honours it. *Done 2026-12-12.*
 2. V24, renaming a source. `qs-design` renames the alias in the canonical `SqlSelect`, including every identifier that names it in the grid's cells, so the cells are rewritten from the parse rather than as text. A duplicate or invalid alias is refused. *Done 2026-12-12:* `Canvas.renameSource` and `CellSql.renameSource`, behind `design:rename-source`.
 3. G37 (declared parameter types, applied as casts by the compiler) and R14 (*done 2026-12-12:* `QueryCompiler.withParameterTypes`, and a lone select-list parameter cast to VARCHAR), then G27 (the functions API and the Builder dialog; *done 2026-12-12:* `Functions` in `qs-dialects`, `FunctionsTest` runs every offered function on both databases, `GET …/functions`).
-4. G31, column properties, applied by the results preview.
+4. G31, column properties, applied by the results preview. *Done 2026-12-12:* Access's named formats in `text.js`, the properties in the layout's `columnProps`.
 5. G30, G36, and G35 last, because crosstab is the largest item. It adds a Crosstab row to the design, the SQL decided in step 1, SQL view's recognition of it, and its result columns.
 
 *Step 4: closing the gaps in the Access reference.* Some items rest on Access behaviour that no source read on 2026-12-12 confirms:
