@@ -31,12 +31,25 @@ export function onCanvas(q, table) { return q.sources.some(s => sameName(s.table
 function newColumn(props) {
   return {id: columnId(), table: null, field: null, expression: null, alias: '', total: 'GROUP_BY', sort: '', show: true, ...props};
 }
-/** Adds a column for each of a source's fields, at the end of the grid; returns the new columns. */
-export function addColumns(q, alias, fields) {
+/** Adds a column for each of a source's fields, before a column (as a field dropped on it is) or at the end; returns them. */
+export function addColumns(q, alias, fields, beforeId = null) {
   const added = fields.map(field => newColumn({table: alias, field}));
-  q.columns.push(...added);
+  const at = q.columns.findIndex(c => c.id === beforeId);
+  q.columns.splice(at < 0 ? q.columns.length : at, 0, ...added);
   return added;
 }
+/** Adds an empty column before a column, or at the end, as Access's Insert Columns does; returns it. */
+export function insertColumn(q, beforeId) {
+  const c = newColumn({}), at = q.columns.findIndex(x => x.id === beforeId);
+  q.columns.splice(at < 0 ? q.columns.length : at, 0, c);
+  return c;
+}
+/** A column with nothing in its Field cell yet; Access leaves such columns out of the query. */
+export function isEmpty(c) { return !c.field && c.expression == null; }
+/** Whether the grid has a column with a field or an expression. */
+export function hasFields(q) { return q.columns.some(c => !isEmpty(c)); }
+/** A grid column's width, set at its header's edge; between 60 and 1000 px. */
+export function setColumnWidth(c, width) { c.width = Math.round(Math.min(1000, Math.max(60, width))); }
 export function removeColumn(q, id) { q.columns = q.columns.filter(c => c.id !== id); }
 /** Swaps a column with its neighbour (‹ and ›); false at either end. */
 export function moveColumnBy(q, id, step) {
@@ -54,7 +67,7 @@ export function moveColumn(q, id, targetId) {
   return true;
 }
 /** The Field cell's text: the field's name, Table.* or the expression. */
-export function fieldText(c) { return c.expression != null ? c.expression : c.field === '*' ? c.table + '.*' : c.field; }
+export function fieldText(c) { return c.expression != null ? c.expression : c.field === '*' ? c.table + '.*' : c.field ?? ''; }
 export function fieldType(q, c) { return q.sources.find(s => s.alias === c.table)?.fields.find(f => f.name === c.field)?.type; }
 
 /**
@@ -157,13 +170,20 @@ export function addJoin(q, left, right, type = 'INNER') {
 export function removeJoin(q, index) { q.joins.splice(index, 1); }
 /** Lays the cards out in rows of three. */
 export function arrange(q) { q.sources.forEach((s, i) => Object.assign(s, defaultPlace(i))); }
-/** Each card's place, and its size once resized, by alias, as saved with the query. */
+/**
+ * Each card's place, and its size once resized, by alias; and the grid's column widths once one is set, by
+ * position among the columns that are saved (empty ones are not), as saved with the query.
+ */
 export function layout(q) {
-  return {sources: Object.fromEntries(q.sources.map(s => [s.alias, s.w ? {x: s.x, y: s.y, w: s.w, h: s.h} : {x: s.x, y: s.y}]))};
+  const saved = {sources: Object.fromEntries(q.sources.map(s => [s.alias, s.w ? {x: s.x, y: s.y, w: s.w, h: s.h} : {x: s.x, y: s.y}]))};
+  const columns = q.columns.filter(c => !isEmpty(c));
+  if (columns.some(c => c.width)) saved.columns = columns.map(c => c.width ?? null);
+  return saved;
 }
-/** Puts cards back where a saved layout has them, at their saved size. */
+/** Puts cards back where a saved layout has them, at their saved size, and the grid's columns at their widths. */
 export function placeCards(q, saved) {
   for (const s of q.sources) { const p = saved?.sources?.[s.alias]; if (p) Object.assign(s, p); }
+  q.columns.forEach((c, i) => { const w = saved?.columns?.[i]; if (w) c.width = w; });
 }
 /** Resizes a card, as Access's field lists are resized: never smaller than a header and a field, nor off the canvas. */
 export function resizeCard(q, alias, w, h) {
@@ -205,9 +225,10 @@ export function designJson(q) {
   return {
     sources: q.sources.map(s => ({alias: s.alias, table: s.table})),
     joins: q.joins.map(j => ({type: j.type, left: j.left, right: j.right})),
-    columns: q.columns.map(c => ({id: c.id, table: c.table ?? null, field: c.field ?? null, expression: c.expression ?? null,
+    columns: q.columns.filter(c => !isEmpty(c)).map(c => ({id: c.id, table: c.table ?? null, field: c.field ?? null, expression: c.expression ?? null,
       alias: c.alias || null, total: q.totals ? (c.total || 'GROUP_BY') : null, sort: c.sort || null, show: c.show})),
-    criteria: q.criteria, totals: q.totals, uniqueValues: q.uniqueValues, topValues: q.topValues, outputAllFields: q.outputAllFields
+    criteria: q.criteria.map(row => Object.fromEntries(Object.entries(row).filter(([id]) => !isEmpty(q.columns.find(c => c.id === id) ?? {})))),
+    totals: q.totals, uniqueValues: q.uniqueValues, topValues: q.topValues, outputAllFields: q.outputAllFields
   };
 }
 /**

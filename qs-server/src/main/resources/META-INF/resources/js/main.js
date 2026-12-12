@@ -3,7 +3,7 @@
 import {esc, colorSql, driftMessage} from './text.js';
 import * as Design from './design.js';
 import {createServer, messageOf} from './api.js';
-import {ico, connectionsHtml, catalogHtml, savedQueriesHtml, cardsHtml, gridHtml, resultsHtml, picksHtml} from './view.js';
+import {ico, connectionsHtml, catalogHtml, savedQueriesHtml, cardsHtml, gridHtml, gridTemplate, resultsHtml, picksHtml} from './view.js';
 const $ = id => document.getElementById(id);
 const uuid = () => globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
 
@@ -90,7 +90,8 @@ function syncTools() {
   $('propDescription').value = q.description || '';
   $('propOutputAll').checked = q.outputAllFields; $('propUnique').checked = q.uniqueValues; $('propTopValues').value = q.topValues ?? '';
   $('relationshipCount').textContent = `${q.sources.length} table${q.sources.length === 1 ? '' : 's'} · ${q.joins.length} join${q.joins.length === 1 ? '' : 's'}`;
-  $('fieldCount').textContent = `${q.columns.length} field${q.columns.length === 1 ? '' : 's'}`;
+  const fields = q.columns.filter(c => !Design.isEmpty(c)).length;
+  $('fieldCount').textContent = `${fields} field${fields === 1 ? '' : 's'}`;
 }
 /** The design changed: results are stale, and the SQL is compiled again. `redraw` re-renders the canvas and grid. */
 function changed(redraw = true) {
@@ -105,7 +106,7 @@ function compileNow() { clearTimeout(compileTimer); compiling = compile(); retur
 async function compile() {
   const seq = ++compileSeq;
   if (q.sqlOnly) { compiled = null; diagnostics = []; showSql(q.sqlOnly.sql); mark(); return; }
-  if (!q.columns.length && !q.outputAllFields) {
+  if (!Design.hasFields(q) && !q.outputAllFields) {
     compiled = null; diagnostics = [];
     showSql(q.sources.length ? '-- Add fields to the grid: double-click a field on a card.' : '-- Add a table to begin your query, or click here and type SQL.');
     mark(); return;
@@ -263,16 +264,18 @@ function showNewJoin() {
 }
 
 // ---- The design grid ----
-function addColumn(alias, field) { addColumns(alias, [field]); }
-function addColumns(alias, fields) {
-  Design.addColumns(q, alias, fields);
+function addColumn(alias, field, beforeId) { addColumns(alias, [field], beforeId); }
+/** Adds fields before a column (as a drop on it does), or at the end, which the grid then scrolls to. */
+function addColumns(alias, fields, beforeId = null) {
+  Design.addColumns(q, alias, fields, beforeId);
   changed();
-  requestAnimationFrame(() => { $('gridScroll').scrollLeft = $('gridScroll').scrollWidth; });
+  if (!beforeId) requestAnimationFrame(() => { $('gridScroll').scrollLeft = $('gridScroll').scrollWidth; });
 }
 function renderGrid() {
   const {html, template} = gridHtml(q, selectedColumn);
   $('designGrid').style.gridTemplateColumns = template;
   $('designGrid').innerHTML = html;
+  $('deleteColumn').disabled = !selectedColumn;
   markDrift(); mark();
 }
 function showAddField() {
@@ -683,6 +686,7 @@ $('canvasViewport').addEventListener('drop', e => {
 });
 // A column is moved by dragging its header onto another column; it takes that column's place, as in Access.
 $('designGrid').addEventListener('dragstart', e => {
+  if (gridColumnDrag) { e.preventDefault(); return; } // the header's edge is being dragged: a resize, not a move
   const head = e.target.closest('.grid-cell.head[draggable]'); if (!head) return;
   e.dataTransfer.setData('application/x-qs-column', head.closest('[data-column]').dataset.column);
   e.dataTransfer.effectAllowed = 'move';
@@ -702,14 +706,17 @@ $('designGrid').addEventListener('drop', e => {
   const moved = e.dataTransfer.getData('application/x-qs-column');
   if (moved) { moveColumn(moved, e.target.closest('.grid-column')); return; }
   const one = e.dataTransfer.getData('application/x-qs-field'), several = e.dataTransfer.getData('application/x-qs-fields');
-  if (several) { const f = JSON.parse(several); addColumns(f.source, f.columns); }
-  else if (one) { const f = JSON.parse(one); addColumn(f.source, f.column); }
+  // Dropped on a column, fields go before it, as in Access; dropped anywhere else, at the end.
+  const before = e.target.closest('.grid-column[data-column]')?.dataset.column ?? null;
+  if (several) { const f = JSON.parse(several); addColumns(f.source, f.columns, before); }
+  else if (one) { const f = JSON.parse(one); addColumn(f.source, f.column, before); }
 });
 // Selection changes classes in place: redrawing would replace the element under the pointer and lose a double-click.
 function markSelection() {
   document.querySelectorAll('#cards .table-card').forEach(el => el.classList.toggle('selected', el.dataset.alias === selectedSource));
   document.querySelectorAll('#connections .join').forEach(g => g.classList.toggle('selected', Number(g.dataset.join) === selectedJoin));
   document.querySelectorAll('.grid-column[data-column]').forEach(el => el.classList.toggle('selected', el.dataset.column === selectedColumn));
+  $('deleteColumn').disabled = !selectedColumn;
 }
 $('connections').addEventListener('click', e => { const g = e.target.closest('.join'); if (g) { selectedJoin = Number(g.dataset.join); selectedColumn = null; selectedSource = null; markSelection(); } });
 $('connections').addEventListener('dblclick', e => { const g = e.target.closest('.join'); if (g) showJoinProperties(Number(g.dataset.join)); });
@@ -744,6 +751,39 @@ $('designGrid').addEventListener('change', e => {
   }
 });
 $('designGrid').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.blank != null) { e.preventDefault(); addTyped(e.target); } });
+// A grid column is resized at its header's edge, by dragging or the arrow keys; a double-click fits it to its text, as in Access.
+const measure = document.createElement('canvas').getContext('2d');
+function sizeGridColumn(id, width) {
+  Design.setColumnWidth(q.columns.find(c => c.id === id), width);
+  $('designGrid').style.gridTemplateColumns = gridTemplate(q); dirty = true;
+}
+function fitGridColumn(col) {
+  let need = 60;
+  for (const el of col.querySelectorAll('.column-name, input:not([type=checkbox]), select')) {
+    const style = getComputedStyle(el);
+    measure.font = style.font;
+    const text = el.tagName === 'SELECT' ? el.options[el.selectedIndex].text : el.value ?? el.textContent;
+    need = Math.max(need, measure.measureText(text).width + col.offsetWidth - el.clientWidth + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 4);
+  }
+  sizeGridColumn(col.dataset.column, need);
+}
+let gridColumnDrag = null;
+$('designGrid').addEventListener('pointerdown', e => {
+  const edge = e.target.closest('.col-resize'); if (!edge || e.button !== 0) return;
+  e.preventDefault(); edge.setPointerCapture(e.pointerId);
+  const col = edge.closest('[data-column]');
+  gridColumnDrag = {id: col.dataset.column, x: e.clientX, w: col.offsetWidth};
+});
+$('designGrid').addEventListener('pointermove', e => { if (gridColumnDrag) sizeGridColumn(gridColumnDrag.id, gridColumnDrag.w + e.clientX - gridColumnDrag.x); });
+const endGridColumnDrag = () => { gridColumnDrag = null; };
+$('designGrid').addEventListener('pointerup', endGridColumnDrag); $('designGrid').addEventListener('pointercancel', endGridColumnDrag);
+$('designGrid').addEventListener('dblclick', e => { const edge = e.target.closest('.col-resize'); if (edge) fitGridColumn(edge.closest('[data-column]')); });
+$('designGrid').addEventListener('keydown', e => {
+  const edge = e.target.closest('.col-resize'); if (!edge || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  e.preventDefault();
+  const col = edge.closest('[data-column]');
+  sizeGridColumn(col.dataset.column, col.offsetWidth + (e.key === 'ArrowRight' ? 10 : -10));
+});
 /**
  * Adds the column typed into the blank column. The input is emptied first: redrawing the grid removes
  * it while focused, which fires its change event, and that must not add the column a second time.
@@ -821,6 +861,8 @@ for (const bar of document.querySelectorAll('.splitter')) {
   });
 }
 $('insertRow').onclick = () => { Design.insertCriteriaRow(q, criteriaRow); changed(); };
+$('insertColumn').onclick = () => { Design.insertColumn(q, selectedColumn); changed(); };
+$('deleteColumn').onclick = () => { Design.removeColumn(q, selectedColumn); selectedColumn = null; changed(); };
 $('deleteRow').onclick = () => { criteriaRow = Design.deleteCriteriaRow(q, criteriaRow); changed(); };
 $('toggleTotals').onclick = () => { Design.toggleTotals(q); changed(); };
 $('toggleUnique').onclick = () => { q.uniqueValues = !q.uniqueValues; changed(false); };

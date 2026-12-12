@@ -95,7 +95,10 @@ test('the grid has a label column, a column per grid column, the empty column an
   const q = query(ORDERS);
   design.addColumns(q, 'Orders', ['status', 'total']);
   const {html, template} = view.gridHtml(q, null);
-  assert.equal(template, '102px repeat(3, var(--column-width)) 106px');
+  assert.equal(template, '102px var(--column-width) var(--column-width) var(--column-width) 106px');
+  q.columns[1].width = 240;
+  assert.equal(view.gridHtml(q, null).template, '102px var(--column-width) 240px var(--column-width) 106px');
+  assert.match(part(html, 'data-row="head"', 'div'), /<span class="col-resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the column status"><\/span>/);
   assert.deepEqual([...html.matchAll(/<div class="grid-label">([^<]*)<\/div>/g)].map(m => m[1]), ['', 'Field', 'Table', 'Alias', 'Sort', 'Show', 'Criteria', 'or']);
   assert.equal(count(html, /class="grid-column (selected)? ?"/), 2);
   assert.equal(count(html, 'class="grid-column blank"'), 1);

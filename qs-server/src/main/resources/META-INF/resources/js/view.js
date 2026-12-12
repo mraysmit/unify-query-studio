@@ -56,13 +56,17 @@ export function cardsHtml(q, {picked = null, selectedSource = null} = {}) {
  * The design grid: the row labels, a column per grid column (`selectedId` marked), the empty column and
  * Add field; `template` is its grid-template-columns.
  */
+/** The grid's columns: the labels, each column at its own width or the default, the empty column and Add field. */
+export function gridTemplate(q) {
+  return `102px ${[...q.columns.map(c => c.width ? c.width + 'px' : 'var(--column-width)'), 'var(--column-width)'].join(' ')} 106px`;
+}
 export function gridHtml(q, selectedId) {
   const labels = Design.rowLabels(q);
   const select = (row, c, options, disabled) => `<select data-prop="${row}" aria-label="${esc(Design.fieldText(c))} ${row}" ${disabled ? 'disabled' : ''}>${options.map(([v, l]) => `<option value="${v}" ${(c[row] || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   const columns = q.columns.map((c, i) => {
     const all = c.field === '*', totals = Design.totalsFor(q, c), text = Design.fieldText(c);
     return `<div class="grid-column ${selectedId === c.id ? 'selected' : ''}" data-column="${esc(c.id)}">
-      <div class="grid-cell head" data-row="head" draggable="true" title="Drag to move the column"><span class="column-name" tabindex="0" title="Select the column; Delete removes it">${esc(c.alias || text)}</span><div class="column-controls"><button data-move="-1" aria-label="Move ${esc(text)} left" ${i === 0 ? 'disabled' : ''}>‹</button><button data-move="1" aria-label="Move ${esc(text)} right" ${i === q.columns.length - 1 ? 'disabled' : ''}>›</button><button data-remove aria-label="Remove ${esc(text)}">×</button></div></div>
+      <div class="grid-cell head" data-row="head" draggable="true" title="Drag to move the column"><span class="column-name" tabindex="0" title="Select the column; Delete removes it">${esc(c.alias || text)}</span><span class="col-resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the column ${esc(text)}"></span><div class="column-controls"><button data-move="-1" aria-label="Move ${esc(text)} left" ${i === 0 ? 'disabled' : ''}>‹</button><button data-move="1" aria-label="Move ${esc(text)} right" ${i === q.columns.length - 1 ? 'disabled' : ''}>›</button><button data-remove aria-label="Remove ${esc(text)}">×</button></div></div>
       <div class="grid-cell" data-row="field"><input data-prop="field" value="${esc(text)}" aria-label="Field" autocomplete="off" spellcheck="false"></div>
       <div class="grid-cell" data-row="table"><span class="table-value">${esc(c.expression != null ? '' : c.table)}</span></div>
       <div class="grid-cell" data-row="alias"><input data-prop="alias" value="${esc(c.alias)}" aria-label="Alias of ${esc(text)}" placeholder="Optional name" autocomplete="off" ${all ? 'disabled' : ''}></div>
@@ -74,7 +78,7 @@ export function gridHtml(q, selectedId) {
   }).join('');
   const blankColumn = `<div class="grid-column blank"><div class="grid-cell head" data-row="head"></div><div class="grid-cell" data-row="field"><input data-blank aria-label="New field or expression" placeholder="Field or expression" autocomplete="off" spellcheck="false"></div>${labels.slice(3).map(() => '<div class="grid-cell"></div>').join('')}</div>`;
   return {
-    template: `102px repeat(${q.columns.length + 1}, var(--column-width)) 106px`,
+    template: gridTemplate(q),
     html: `<div class="grid-labels">${labels.map(l => `<div class="grid-label">${l}</div>`).join('')}</div>${columns}${blankColumn}<div class="grid-add"><button id="addFieldButton" title="Pick a source and field">+ Add field</button></div>`
   };
 }

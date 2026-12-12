@@ -688,4 +688,22 @@ class GridTest extends BrowserTest {
         org.assertj.core.api.Assertions.assertThat(column(0).boundingBox().width).isCloseTo(before + 40, org.assertj.core.api.Assertions.within(2.0));
         org.assertj.core.api.Assertions.assertThat(column(1).boundingBox().width).isCloseTo(fitted, org.assertj.core.api.Assertions.within(2.0));
     }
+    @Test
+    void g28_otherKeysTheRightButtonAndDoubleClicksElsewhereLeaveAColumnsWidth_andArrowRightWidensIt() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        Locator edge = column(0).locator(".col-resize");
+        double before = column(0).boundingBox().width;
+        edge.focus();
+        page.keyboard().press("Enter");
+        edge.click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT));
+        page.keyboard().press("Escape");
+        cell(0, "alias").locator("input").dblclick();
+        org.assertj.core.api.Assertions.assertThat(column(0).boundingBox().width).isCloseTo(before, org.assertj.core.api.Assertions.within(1.0));
+        assertThat(column(0)).not().hasClass(Pattern.compile("selected"));
+        edge.focus();
+        page.keyboard().press("ArrowRight");
+        org.assertj.core.api.Assertions.assertThat(column(0).boundingBox().width).isCloseTo(before + 10, org.assertj.core.api.Assertions.within(1.0));
+    }
 }

@@ -362,6 +362,61 @@ test('Shift-click selects the range from the anchor, which stays, as in Access',
 
 // ---- To and from the server
 
+test('addColumns puts new columns before a column, or at the end', () => {
+  const q = query(CUSTOMERS);
+  const [name] = design.addColumns(q, 'Customers', ['name']);
+  design.addColumns(q, 'Customers', ['customer_id', 'city'], name.id);
+  assert.deepEqual(q.columns.map(c => c.field), ['customer_id', 'city', 'name']);
+  design.addColumns(q, 'Customers', ['name'], 'no-such-column');
+  assert.deepEqual(q.columns.map(c => c.field), ['customer_id', 'city', 'name', 'name']);
+});
+
+test('insertColumn adds an empty column before a column, or at the end, as Access\'s Insert Columns does', () => {
+  const q = query(CUSTOMERS);
+  const [name] = design.addColumns(q, 'Customers', ['name']);
+  const before = design.insertColumn(q, name.id), last = design.insertColumn(q, null);
+  assert.deepEqual(q.columns.map(c => c.id), [before.id, name.id, last.id]);
+  assert.equal(design.isEmpty(before), true);
+  assert.equal(design.isEmpty(name), false);
+  assert.equal(design.fieldText(before), '');
+  assert.equal(design.hasFields(q), true);
+  assert.equal(design.hasFields({columns: [before]}), false);
+  design.setField(q, before, 'city');
+  assert.deepEqual([before.table, before.field], ['Customers', 'city']);
+});
+
+test('designJson leaves empty columns and their criteria out, as Access leaves them out of the SQL', () => {
+  const q = query(CUSTOMERS);
+  const [name] = design.addColumns(q, 'Customers', ['name']);
+  const empty = design.insertColumn(q, null);
+  design.setCriteria(q, 0, empty.id, "'x'");
+  design.setCriteria(q, 0, name.id, "'y'");
+  const gone = design.addColumns(q, 'Customers', ['city'])[0];
+  design.setCriteria(q, 1, gone.id, "'z'");
+  design.removeColumn(q, gone.id); // a removed column's criteria stay behind in the rows
+  const json = design.designJson(q);
+  assert.deepEqual(json.columns.map(c => c.id), [name.id]);
+  assert.deepEqual(json.criteria, [{[name.id]: "'y'"}, {}]);
+});
+
+test('setColumnWidth keeps a grid column between 60 and 1000 px, and the layout keeps the widths by position', () => {
+  const q = query(CUSTOMERS);
+  design.arrange(q);
+  const [name, city] = design.addColumns(q, 'Customers', ['name', 'city']);
+  assert.equal(design.layout(q).columns, undefined);
+  design.setColumnWidth(name, 20.4);
+  design.setColumnWidth(city, 5000);
+  assert.deepEqual([name.width, city.width], [60, 1000]);
+  design.insertColumn(q, city.id); // empty columns are not saved, so they take no place
+  assert.deepEqual(design.layout(q).columns, [60, 1000]);
+  const other = query(CUSTOMERS);
+  design.addColumns(other, 'Customers', ['name', 'city', 'name']);
+  design.placeCards(other, design.layout(q));
+  assert.deepEqual(other.columns.map(c => c.width), [60, 1000, undefined]);
+  name.width = undefined;
+  assert.deepEqual(design.layout(q).columns, [null, 1000]);
+});
+
 test('designJson sends the design without card positions, with Total only in a totals query and empty aliases as null', () => {
   const q = query(ORDERS);
   const [c] = design.addColumns(q, 'Orders', ['total']);
