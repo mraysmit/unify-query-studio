@@ -840,14 +840,17 @@ function menuFor(target) {
   const head = target.closest('.table-head'), row = target.closest('.table-field');
   if (head || row) {
     const alias = target.closest('[data-alias]').dataset.alias;
-    if (head) return [[['Properties', () => toggleSheet(true)], ['Remove table', () => removeSource(alias)]], head];
+    // Access's field list menu, in its order, less Open and Design View: Query Studio opens no table datasheet or design.
+    if (head) return [[['Size to Fit', () => { Design.sizeToFit(q, alias); dirty = true; renderCards(); }], ['Remove table', () => removeSource(alias)], ['Properties', () => toggleSheet(true)]], head];
     const add = ['Add to grid', () => addColumn(alias, row.dataset.field)];
     return [row.dataset.field === '*' ? [add] : [add, ['Properties', () => dialog('Field Properties', `<div class="form-row"><label>Field<b>${esc(alias + '.' + row.dataset.field)}</b></label><label>Type<b>${esc(row.title)}</b></label></div>`)]], row];
   }
   const control = target.closest('#designGrid .grid-cell:not(.head) input, #designGrid .grid-cell:not(.head) select');
   if (control) return [gridMenu(control), control];
   if (target.closest('#canvasViewport')) {
-    return [[['Add table…', showAddTables], ['Parameters…', async () => { await compileNow(); showParameters(); }], ['Properties', () => toggleSheet(true)], ['SQL', () => setTab('sql')]], $('canvasViewport')];
+    // Access's upper pane menu, in its order, less Query Type, SQL Specific, Relationships and Close.
+    return [[['SQL View', () => setTab('sql')], ['Datasheet View', run], ['Add table…', showAddTables], ['Parameters…', async () => { await compileNow(); showParameters(); }],
+      ['Properties', () => toggleSheet(true)]], $('canvasViewport')];
   }
   return null;
 }

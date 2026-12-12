@@ -219,6 +219,11 @@ export function resizeCard(q, alias, w, h) {
   const clamp = (v, min) => Math.min(2000, Math.max(min, Math.round(v)));
   Object.assign(q.sources.find(s => s.alias === alias), {w: clamp(w, 160), h: clamp(h, 80)});
 }
+/** Size to Fit, as on Access's field list menu: the card takes the size that shows all its fields again. */
+export function sizeToFit(q, alias) {
+  const s = q.sources.find(x => x.alias === alias);
+  delete s.w; delete s.h;
+}
 
 // ---- Selecting fields on a card
 

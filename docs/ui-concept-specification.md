@@ -244,11 +244,11 @@ Right-clicking the canvas or the grid opens a shortcut menu of the commands for 
 
 | Right-click on | Items | Access |
 | --- | --- | --- |
-| A join line | *Join Properties…* (the dialog where the join type is chosen), *Delete* | Both documented |
-| A card's header | *Properties* (the source's Alias), *Remove table* | Access sets the Alias from the field list's property sheet; the menu's contents are not documented |
-| A field on a card | *Add to grid*, *Properties* (the declared type and whether the field is required); `*` has only *Add to grid* | Not documented |
-| The empty canvas | *Add table…*, *Parameters…*, *Properties*, *SQL* | Properties is documented; the other items are not |
-| A grid cell | *Totals*, *Table Names*, *Cut*, *Copy*, *Paste*, *Builder…*, *Zoom…*, *Properties*, *Insert row*, *Delete row*, *Insert column*, *Delete column*. A list or check box has no Cut, Copy, Paste or Zoom; the empty column has no Delete column. Row and column commands act on the cell's own row and column (outside the criteria rows, on the criteria row last used) | Zoom and Properties are documented; Totals, Table Names, Cut, Copy, Paste and Build are recalled, not documented; the row and column items are Query Studio's |
+| A join line | *Join Properties…* (the dialog where the join type is chosen), *Delete* | The same, read from Access |
+| A card's header | *Size to Fit* (the card shows all its fields again), *Remove table*, *Properties* (the source's Alias) | Access's field list menu, read from Access: *Open*, *Design View*, *Size to Fit*, *Remove Table*, *Properties…*. Query Studio has no table datasheet or design to open |
+| A field on a card | *Add to grid*, *Properties* (the declared type and whether the field is required); `*` has only *Add to grid* | Query Studio's: Access shows its field list menu on a field too |
+| The empty canvas | *SQL View*, *Datasheet View* (runs the query), *Add table…*, *Parameters…*, *Properties* | Access's upper pane menu, read from Access: *SQL View*, *Datasheet View*, *Show Table…*, *Parameters…*, *Query Type*, *SQL Specific*, *Relationships…*, *Properties…*, *Close*. Query Type is the toolbar's Totals and Crosstab; SQL Specific queries, relationships and closing a window are not part of Query Studio |
+| A grid cell | *Totals*, *Table Names*, *Cut*, *Copy*, *Paste*, *Builder…*, *Zoom…*, *Properties*, *Insert row*, *Delete row*, *Insert column*, *Delete column*. A list or check box has no Cut, Copy, Paste or Zoom; the empty column has no Delete column. Row and column commands act on the cell's own row and column (outside the criteria rows, on the criteria row last used) | Access's grid menu, read from Access: *Totals*, *Table Names*, *Cut*, *Copy*, *Paste*, *Build…*, *Zoom…*, *Properties…*. The row and column items are Query Studio's |
 
 The browser's own menu still appears in the SQL editor and in text fields, where its cut, copy and paste are what the user expects.
 
@@ -376,7 +376,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V20. A source the server cannot add is reported, and no card is drawn.
 - V21. *Help*, and the link on the empty canvas, show the quick guide.
 - V22. Right-clicking a join line, or Shift+F10 or the Menu key on a focused line, opens a menu with *Join Properties…* and *Delete*; the arrow keys move round it, Enter chooses, and Esc closes it and gives the focus back.
-- V23. Right-clicking a card's header offers *Properties* and *Remove table*; a field *Add to grid* and *Properties* (`*` only *Add to grid*); the empty canvas *Add table…*, *Parameters…*, *Properties* and *SQL*, also from Shift+F10 on the canvas. A click elsewhere closes a menu.
+- V23. Right-clicking a card's header offers *Size to Fit*, which gives a resized card back the size that shows all its fields, *Remove table* and *Properties*; a field *Add to grid* and *Properties* (`*` only *Add to grid*); the empty canvas *SQL View*, *Datasheet View*, which runs the query, *Add table…*, *Parameters…* and *Properties*, also from Shift+F10 on the canvas. A click elsewhere closes a menu.
 - V24. A selected card's Alias property renames the source: the card, its joins, the Table row and the criteria that name it follow, and the name survives saving and opening; a name in use or not a name is refused, and the alias stays. Without a selected card, the sheet shows no alias.
 - V25. A card is resized by its right edge, bottom edge and corner, or with Shift+arrow keys on its header, and keeps its size when the query is saved and opened again; a click or the right button on a handle changes nothing.
 - V26. Clicking a card's header selects the card, and Delete removes the source with its columns and joins; selecting a column lets go of the card.

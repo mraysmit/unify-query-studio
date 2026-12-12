@@ -442,6 +442,7 @@ test('Column Headings are read as literals separated by commas, and written back
   assert.deepEqual(design.readColumnHeadings(" 'Completed', 'It''s, here',3 ,, DATE '2026-11-01' "),
     ["'Completed'", "'It''s, here'", '3', "DATE '2026-11-01'"]);
   assert.deepEqual(design.readColumnHeadings('  '), []);
+  assert.deepEqual(design.readColumnHeadings(''), []);
   const q = query(ORDERS);
   q.columnHeadings = ["'A'", '3'];
   assert.equal(design.columnHeadingsText(q), "'A', 3");

@@ -561,6 +561,8 @@ Step 1 found two more things. The Parameters dialog cannot declare a type, which
 
 Each is checked in a copy of Access before its item closes, and the reference is updated. If no copy of Access is available, the item keeps the specification's behaviour, and the reference says it is unverified.
 
+*Done 2026-12-12.* Access is installed on the development machine, and its shortcut menus were read from it through its COM object model. The join line and grid menus were as built. Following Access, the card's header gained *Size to Fit*, and the canvas menu became *SQL View*, *Datasheet View*, *Add table…*, *Parameters…*, *Properties*, in Access's order (V23). Ctrl+F2, the Return box's list and whether the Table row limits the Field drop-down could not be read that way: they keep the specification's behaviour and the reference says they are unverified.
+
 *Gate.* The gate has three parts:
 
 - Every *Planned* item, G37 included, is in the checklist with a browser test passing on SQLite and PostgreSQL, and V12 and R3 are gone.
