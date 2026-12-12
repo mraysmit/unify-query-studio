@@ -9,7 +9,7 @@ const uuid = () => globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx
 
 let connections = [], conn = null, catalog = {tables: []}, saved = [];
 let q = Design.blank(), dirty = false, compiled = null, diagnostics = [], compileSeq = 0, compileTimer = null, compiling = Promise.resolve();
-let result = null, running = null, selectedJoin = null, selectedColumn = null, picked = null, criteriaRow = 0, toastTimer;
+let result = null, running = null, selectedJoin = null, selectedColumn = null, selectedSource = null, picked = null, criteriaRow = 0, toastTimer;
 const parameterValues = JSON.parse(sessionStorage.getItem('qs.parameters') || '{}');
 
 function toast(message) { $('toast').textContent = message; $('toast').classList.add('visible'); clearTimeout(toastTimer); toastTimer = setTimeout(() => $('toast').classList.remove('visible'), 4000); }
@@ -69,7 +69,7 @@ function renderSidebar() {
 
 // ---- The open query ----
 function load(query) {
-  q = query; dirty = false; compiled = null; diagnostics = []; result = null; selectedJoin = null; selectedColumn = null; picked = null;
+  q = query; dirty = false; compiled = null; diagnostics = []; result = null; selectedJoin = null; selectedColumn = null; selectedSource = null; picked = null;
   setTab('sql'); clearResults('Ready to run');
   closeSqlEditor();
   render(); compileNow();
@@ -183,7 +183,7 @@ function removeSource(alias) {
 }
 function renderCards() {
   $('canvasHint').hidden = q.sources.length > 0;
-  $('cards').innerHTML = cardsHtml(q, {picked});
+  $('cards').innerHTML = cardsHtml(q, {picked, selectedSource});
   markDrift(); updateCanvasSize(); drawJoins(); mark();
 }
 function cardFor(alias) { return [...$('cards').children].find(el => el.dataset.alias === alias); }
@@ -204,13 +204,16 @@ function pickAll(alias) { pick(alias, Design.selectAll(q, alias).fields); }
 /** What a field brings to the grid: the whole selection if it is part of it, otherwise the field alone. */
 function pickedWith(alias, field) { return Design.pickedWith(picked, alias, field); }
 function updateCanvasSize() {
-  const width = Math.max(760, ...q.sources.map(s => s.x + 280)), height = Math.max(282, ...q.sources.map(s => s.y + 72 + (s.fields.length + 1) * 31));
+  const width = Math.max(760, ...q.sources.map(s => s.x + (s.w || 240) + 40)), height = Math.max(282, ...q.sources.map(s => s.y + (s.h || 72 + (s.fields.length + 1) * 31)));
   for (const el of [$('canvas'), $('connections')]) { el.style.width = width + 'px'; el.style.height = height + 'px'; }
 }
 function fieldPoint(alias, field, side) {
   const card = cardFor(alias); if (!card) return null;
   const row = [...card.querySelectorAll('.table-field')].find(el => el.dataset.field === field); if (!row) return null;
-  return {x: card.offsetLeft + (side === 'right' ? card.offsetWidth : 0), y: card.offsetTop + row.offsetTop + row.offsetHeight / 2};
+  // A resized card scrolls its fields: a line ends at the field, or at the edge of the list when it is out of sight.
+  const list = card.querySelector('.card-fields'), middle = row.offsetTop - list.scrollTop + row.offsetHeight / 2;
+  const y = Math.min(list.offsetTop + list.clientHeight, Math.max(list.offsetTop, middle));
+  return {x: card.offsetLeft + (side === 'right' ? card.offsetWidth : 0), y: card.offsetTop + y};
 }
 /** One line per join; an outer join carries an arrow pointing at the side that shows only matching rows, as in Access. */
 function drawJoins() {
@@ -564,10 +567,12 @@ function renderPicks() {
   const search = $('pickSearch').value.toLowerCase();
   $('pickList').innerHTML = picksHtml(catalog.tables, saved, q.id, pickTab, search);
 }
+/** The source a box in the Add Tables pane stands for. */
+function pickSource(p) { return p.dataset.pick ? {table: Design.tableName(p.dataset.pick, p.dataset.pickSchema)} : {query: p.dataset.pickQuery}; }
 async function addPicked() {
   const picks = [...$('pickList').querySelectorAll('input:checked')];
   $('addTables').close();
-  for (const p of picks) await addSource(p.dataset.pick ? {table: Design.tableName(p.dataset.pick, p.dataset.pickSchema)} : {query: p.dataset.pickQuery});
+  for (const p of picks) await addSource(pickSource(p));
 }
 function showParameters() {
   const params = compiled?.parameters || [];
@@ -594,6 +599,9 @@ $('savedQueries').addEventListener('click', e => {
 });
 $('cards').addEventListener('click', e => {
   const remove = e.target.closest('.remove-table'); if (remove) { removeSource(remove.closest('[data-alias]').dataset.alias); return; }
+  // Clicking a header selects the card, as in Access; Delete then removes the source.
+  const head = e.target.closest('.table-head');
+  if (head) { selectedSource = head.closest('[data-alias]').dataset.alias; selectedJoin = null; selectedColumn = null; markSelection(); return; }
   const row = e.target.closest('.table-field');
   // As in Access's field lists: Ctrl-click adds or removes a field, Shift-click selects a range.
   if (row && row.dataset.field !== '*') {
@@ -612,7 +620,11 @@ $('cards').addEventListener('keydown', e => {
   if (row && e.key === 'Enter') { e.preventDefault(); const alias = row.closest('[data-alias]').dataset.alias; addColumns(alias, pickedWith(alias, row.dataset.field)); }
   const head = e.target.closest('.table-head');
   if (head && e.target === head && e.key === 'Enter') { e.preventDefault(); pickAll(head.closest('[data-alias]').dataset.alias); }
-  if (head && e.target === head && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+  if (head && e.target === head && e.shiftKey && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+    e.preventDefault();
+    const card = head.parentElement, by = {ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10]}[e.key];
+    resizeCard(card, card.offsetWidth + by[0], card.offsetHeight + by[1]); dirty = true;
+  } else if (head && e.target === head && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
     e.preventDefault();
     const s = q.sources.find(x => x.alias === head.closest('[data-alias]').dataset.alias);
     s.x = Math.max(0, s.x + (e.key === 'ArrowLeft' ? -10 : e.key === 'ArrowRight' ? 10 : 0));
@@ -621,18 +633,37 @@ $('cards').addEventListener('keydown', e => {
     updateCanvasSize(); drawJoins(); mark(); dirty = true;
   }
 });
-let moving = null;
+/** Resizes a card by its handles or Shift+arrow keys, as Access's field lists are resized. */
+function resizeCard(card, w, h) {
+  const s = q.sources.find(x => x.alias === card.dataset.alias);
+  Design.resizeCard(q, s.alias, w, h);
+  card.style.width = s.w + 'px'; card.style.height = s.h + 'px';
+  updateCanvasSize(); drawJoins();
+}
+let moving = null, sizing = null;
 $('cards').addEventListener('pointerdown', e => {
+  const grip = e.target.closest('.resize-e, .resize-s, .resize-se');
+  if (grip && e.button === 0) {
+    const card = grip.closest('.table-card');
+    sizing = {card, x: e.clientX, y: e.clientY, w: card.offsetWidth, h: card.offsetHeight, across: !grip.matches('.resize-s'), down: !grip.matches('.resize-e'), moved: false};
+    grip.setPointerCapture(e.pointerId); e.preventDefault(); return;
+  }
   const head = e.target.closest('.table-head'); if (!head || e.target.closest('button') || e.button !== 0) return;
   const card = head.parentElement, s = q.sources.find(x => x.alias === card.dataset.alias);
   moving = {card, s, x: e.clientX, y: e.clientY, ox: s.x, oy: s.y}; head.setPointerCapture(e.pointerId); card.style.zIndex = 3;
 });
 $('cards').addEventListener('pointermove', e => {
+  if (sizing) {
+    const r = sizing; r.moved = true;
+    resizeCard(r.card, r.w + (r.across ? e.clientX - r.x : 0), r.h + (r.down ? e.clientY - r.y : 0)); return;
+  }
   if (!moving) return;
   const m = moving; m.s.x = Math.min(10000, Math.max(0, m.ox + e.clientX - m.x)); m.s.y = Math.min(10000, Math.max(0, m.oy + e.clientY - m.y));
   m.card.style.left = m.s.x + 'px'; m.card.style.top = m.s.y + 'px'; updateCanvasSize(); drawJoins();
 });
-function endMove() { if (!moving) return; moving.card.style.zIndex = ''; if (moving.s.x !== moving.ox || moving.s.y !== moving.oy) dirty = true; moving = null; mark(); }
+function endMove() {
+  if (sizing) { if (sizing.moved) dirty = true; sizing = null; return; }
+  if (!moving) return; moving.card.style.zIndex = ''; if (moving.s.x !== moving.ox || moving.s.y !== moving.oy) dirty = true; moving = null; mark(); }
 $('cards').addEventListener('pointerup', endMove); $('cards').addEventListener('pointercancel', endMove);
 $('cards').addEventListener('dragstart', e => {
   const row = e.target.closest('.table-field'); if (!row) return;
@@ -676,10 +707,11 @@ $('designGrid').addEventListener('drop', e => {
 });
 // Selection changes classes in place: redrawing would replace the element under the pointer and lose a double-click.
 function markSelection() {
+  document.querySelectorAll('#cards .table-card').forEach(el => el.classList.toggle('selected', el.dataset.alias === selectedSource));
   document.querySelectorAll('#connections .join').forEach(g => g.classList.toggle('selected', Number(g.dataset.join) === selectedJoin));
   document.querySelectorAll('.grid-column[data-column]').forEach(el => el.classList.toggle('selected', el.dataset.column === selectedColumn));
 }
-$('connections').addEventListener('click', e => { const g = e.target.closest('.join'); if (g) { selectedJoin = Number(g.dataset.join); selectedColumn = null; markSelection(); } });
+$('connections').addEventListener('click', e => { const g = e.target.closest('.join'); if (g) { selectedJoin = Number(g.dataset.join); selectedColumn = null; selectedSource = null; markSelection(); } });
 $('connections').addEventListener('dblclick', e => { const g = e.target.closest('.join'); if (g) showJoinProperties(Number(g.dataset.join)); });
 $('connections').addEventListener('keydown', e => { const g = e.target.closest('.join'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showJoinProperties(Number(g.dataset.join)); } });
 $('designGrid').addEventListener('click', e => {
@@ -689,7 +721,7 @@ $('designGrid').addEventListener('click', e => {
   if (e.target.closest('[data-remove]')) { Design.removeColumn(q, q.columns[i].id); changed(); return; }
   const move = e.target.closest('[data-move]');
   if (move) { Design.moveColumnBy(q, q.columns[i].id, Number(move.dataset.move)); changed(); return; }
-  if (e.target.closest('.column-name')) { selectedColumn = q.columns[i].id; selectedJoin = null; markSelection(); }
+  if (e.target.closest('.column-name')) { selectedColumn = q.columns[i].id; selectedJoin = null; selectedSource = null; markSelection(); }
 });
 $('designGrid').addEventListener('focusin', e => { const el = e.target.closest('[data-criteria]'); if (el) criteriaRow = Number(el.dataset.criteria); });
 $('designGrid').addEventListener('input', e => {
@@ -823,6 +855,10 @@ for (const d of [$('dialog'), $('addTables')]) d.addEventListener('click', e => 
 document.querySelectorAll('[data-pick-tab]').forEach(t => t.onclick = () => { pickTab = t.dataset.pickTab; renderPicks(); });
 $('pickSearch').addEventListener('input', renderPicks);
 $('addPicked').onclick = addPicked;
+// Double-clicking a source adds it at once and leaves the pane open, as Access's Show Table does.
+$('pickList').addEventListener('dblclick', e => { const p = e.target.closest('.pick')?.querySelector('input'); if (p) addSource(pickSource(p)); });
+// A resized card's field list scrolls, and its join lines follow (scroll events do not bubble).
+$('cards').addEventListener('scroll', drawJoins, true);
 document.addEventListener('keydown', e => {
   if (!conn) return;
   const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
@@ -836,6 +872,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Delete' && !typing && !modal) {
     if (selectedJoin != null) { Design.removeJoin(q, selectedJoin); selectedJoin = null; changed(); }
     else if (selectedColumn) { Design.removeColumn(q, selectedColumn); selectedColumn = null; changed(); }
+    else if (selectedSource) { const alias = selectedSource; selectedSource = null; pick(null, []); removeSource(alias); }
   }
 });
 window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });

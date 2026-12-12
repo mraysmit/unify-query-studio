@@ -318,6 +318,11 @@ class CanvasTest extends BrowserTest {
         pick("Customers").dblclick();
         assertThat(card("Customers")).isVisible();
         assertThat(joins()).hasCount(1);
+        // Double-clicking where there is no source adds nothing.
+        page.locator("#pickSearch").fill("zzz");
+        page.locator("#pickList p").dblclick();
+        assertThat(page.locator(".table-card")).hasCount(2);
+        page.locator("#pickSearch").fill("");
         // A double-click ticks and clears the box, so Add adds nothing more.
         page.locator("#addPicked").click();
         assertThat(page.locator("#addTables")).isHidden();
@@ -347,13 +352,19 @@ class CanvasTest extends BrowserTest {
         assertThat(page.locator(".grid-column:not(.blank)")).hasCount(0);
     }
 
+    /** A card's resize handle, scrolled into view first, as a user would scroll the canvas to reach it. */
+    com.microsoft.playwright.options.BoundingBox handle(Locator card, String handle) {
+        card.locator(handle).scrollIntoViewIfNeeded();
+        return card.locator(handle).boundingBox();
+    }
+
     @Test
     void v25_aCardIsResizedByItsCornerAndEdgesOrTheKeyboard_andKeepsItsSizeWhenSavedAndOpened() {
         emptyDesign();
         Locator customers = addTable("Customers");
         addField("Customers", "name");
         var before = customers.boundingBox();
-        var corner = customers.locator(".resize-se").boundingBox();
+        var corner = handle(customers, ".resize-se");
         page.mouse().move(corner.x + corner.width / 2, corner.y + corner.height / 2);
         page.mouse().down();
         page.mouse().move(corner.x + corner.width / 2 + 60, corner.y + corner.height / 2 + 40, new com.microsoft.playwright.Mouse.MoveOptions().setSteps(4));
@@ -361,13 +372,13 @@ class CanvasTest extends BrowserTest {
         var after = customers.boundingBox();
         org.assertj.core.api.Assertions.assertThat(after.width).isCloseTo(before.width + 60, org.assertj.core.data.Offset.offset(2.0));
         org.assertj.core.api.Assertions.assertThat(after.height).isCloseTo(before.height + 40, org.assertj.core.data.Offset.offset(2.0));
-        var right = customers.locator(".resize-e").boundingBox();
+        var right = handle(customers, ".resize-e");
         page.mouse().move(right.x + right.width / 2, right.y + right.height / 2);
         page.mouse().down();
         page.mouse().move(right.x + right.width / 2 - 30, right.y + right.height / 2, new com.microsoft.playwright.Mouse.MoveOptions().setSteps(4));
         page.mouse().up();
         org.assertj.core.api.Assertions.assertThat(customers.boundingBox().width).isCloseTo(before.width + 30, org.assertj.core.data.Offset.offset(2.0));
-        var bottom = customers.locator(".resize-s").boundingBox();
+        var bottom = handle(customers, ".resize-s");
         page.mouse().move(bottom.x + bottom.width / 2, bottom.y + bottom.height / 2);
         page.mouse().down();
         page.mouse().move(bottom.x + bottom.width / 2, bottom.y + bottom.height / 2 - 20, new com.microsoft.playwright.Mouse.MoveOptions().setSteps(4));
@@ -385,6 +396,25 @@ class CanvasTest extends BrowserTest {
         reload();
         page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).click();
         assertThat(card("Customers")).hasAttribute("style", style);
+    }
+
+    @Test
+    void v25_aClickOrTheRightButtonOnAResizeHandleChangesNothing() {
+        emptyDesign();
+        Locator customers = addTable("Customers");
+        addField("Customers", "name");
+        SavingTest.saveAs(page, unique("Unsized"));
+        String style = customers.getAttribute("style");
+        var corner = handle(customers, ".resize-se");
+        page.mouse().click(corner.x + corner.width / 2, corner.y + corner.height / 2);
+        page.mouse().move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+        page.mouse().down(new com.microsoft.playwright.Mouse.DownOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT));
+        page.mouse().move(corner.x + 50, corner.y + 50, new com.microsoft.playwright.Mouse.MoveOptions().setSteps(3));
+        page.mouse().up(new com.microsoft.playwright.Mouse.UpOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT));
+        page.keyboard().press("Escape");
+        assertThat(customers).hasAttribute("style", style);
+        page.locator("#newQuery").click();
+        assertThat(page.locator("#addTables")).isVisible();
     }
 
     @Test

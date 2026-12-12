@@ -276,6 +276,26 @@ test('layout keeps each card\'s place by alias, and placeCards puts them back', 
   design.placeCards(q, undefined);
 });
 
+test('a resized card keeps its size in the layout, and placeCards puts it back', () => {
+  const q = query(CUSTOMERS, ORDERS);
+  design.arrange(q);
+  design.resizeCard(q, 'Customers', 300, 200);
+  assert.deepEqual(design.layout(q).sources.Customers, {x: 40, y: 30, w: 300, h: 200});
+  assert.deepEqual(design.layout(q).sources.Orders, {x: 340, y: 30});
+  const saved = design.layout(q);
+  const other = query(CUSTOMERS, ORDERS);
+  design.placeCards(other, saved);
+  assert.deepEqual([other.sources[0].w, other.sources[0].h, other.sources[1].w], [300, 200, undefined]);
+});
+
+test('resizeCard keeps a card big enough to show its header and a field, and on the canvas', () => {
+  const q = query(CUSTOMERS);
+  design.resizeCard(q, 'Customers', 20, 10);
+  assert.deepEqual([q.sources[0].w, q.sources[0].h], [160, 80]);
+  design.resizeCard(q, 'Customers', 9000, 9000);
+  assert.deepEqual([q.sources[0].w, q.sources[0].h], [2000, 2000]);
+});
+
 test('onCanvas says whether a catalog table has a card, by its qualified name', () => {
   const q = query({...ORDERS, table: ['public', 'Orders']});
   assert.equal(design.onCanvas(q, {qualifiedName: ['public', 'Orders']}), true);

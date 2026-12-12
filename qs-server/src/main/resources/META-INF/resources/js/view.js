@@ -37,7 +37,7 @@ const COLORS = ['violet', 'blue', 'teal', 'amber'];
  * A card per source: `*` and each field, with a key on the primary key, a type badge and the declared type
  * on hover; a dot on fields in the grid; `picked` the selected fields.
  */
-export function cardsHtml(q, {picked = null} = {}) {
+export function cardsHtml(q, {picked = null, selectedSource = null} = {}) {
   return q.sources.map((s, i) => {
     const used = new Set(q.columns.filter(c => c.table === s.alias).map(c => c.field));
     const rows = [{name: '*', type: null}, ...s.fields].map(f => {
@@ -45,7 +45,8 @@ export function cardsHtml(q, {picked = null} = {}) {
       const on = Design.isPicked(picked, s.alias, f.name);
       return `<div class="table-field ${used.has(f.name) ? 'selected' : ''} ${on ? 'picked' : ''}" draggable="true" tabindex="0" role="button" aria-pressed="${on}" data-field="${esc(f.name)}" title="${esc(title)}" aria-label="${esc(s.alias + '.' + f.name)}"><span class="field-key">${s.pk.includes(f.name) ? ico('key') : '·'}</span><span>${esc(f.name)}</span>${f.type ? `<span class="datatype">${esc(badge(f.type))}</span>` : ''}${used.has(f.name) ? '<span class="selected-dot"></span>' : ''}</div>`;
     }).join('');
-    return `<article class="table-card" data-alias="${esc(s.alias)}" style="left: ${s.x}px; top: ${s.y}px;"><div class="table-head ${s.kind === 'query' ? 'amber' : COLORS[i % 4]}" tabindex="0" role="button" title="Drag to move; arrow keys move it 10 px" aria-label="Move ${esc(s.alias)}">${ico(s.kind === 'query' ? 'query' : 'table')}<strong>${esc(s.alias)}</strong>${s.kind === 'view' ? '<small class="kind">view</small>' : ''}<button class="icon-button remove-table" title="Remove ${esc(s.alias)} with its grid columns and joins" aria-label="Remove ${esc(s.alias)}">${ico('close')}</button></div>${rows}</article>`;
+    const size = s.w ? ` width: ${s.w}px; height: ${s.h}px;` : '';
+    return `<article class="table-card${s.alias === selectedSource ? ' selected' : ''}" data-alias="${esc(s.alias)}" style="left: ${s.x}px; top: ${s.y}px;${size}"><div class="table-head ${s.kind === 'query' ? 'amber' : COLORS[i % 4]}" tabindex="0" role="button" title="Drag to move; arrow keys move it 10 px" aria-label="Move ${esc(s.alias)}">${ico(s.kind === 'query' ? 'query' : 'table')}<strong>${esc(s.alias)}</strong>${s.kind === 'view' ? '<small class="kind">view</small>' : ''}<button class="icon-button remove-table" title="Remove ${esc(s.alias)} with its grid columns and joins" aria-label="Remove ${esc(s.alias)}">${ico('close')}</button></div><div class="card-fields">${rows}</div><div class="resize-e" title="Drag to resize"></div><div class="resize-s" title="Drag to resize"></div><div class="resize-se" title="Drag to resize"></div></article>`;
   }).join('');
 }
 

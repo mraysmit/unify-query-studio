@@ -58,6 +58,20 @@ test('a card shows * first, then each field with a key on the primary key, a typ
   assert.match(part(html, 'data-field="status"', 'div'), /title="VARCHAR".*<span class="field-key">·<\/span>.*abc/s);
 });
 
+test('a card has handles on its right edge, bottom edge and corner, and a resized card its size', () => {
+  const q = query(ORDERS);
+  assert.match(view.cardsHtml(q, {}), /<div class="resize-e"[^>]*><\/div><div class="resize-s"[^>]*><\/div><div class="resize-se"[^>]*><\/div><\/article>/);
+  assert.doesNotMatch(view.cardsHtml(q, {}), /width:/);
+  Object.assign(q.sources[0], {w: 300, h: 200});
+  assert.match(view.cardsHtml(q, {}), /style="left: 40px; top: 30px; width: 300px; height: 200px;"/);
+});
+
+test('the selected card is marked', () => {
+  const html = view.cardsHtml(query(ORDERS), {selectedSource: 'Orders'});
+  assert.match(html, /class="table-card selected" data-alias="Orders"/);
+  assert.match(view.cardsHtml(query(ORDERS), {}), /class="table-card" data-alias="Orders"/);
+});
+
 test('a field in the grid has a dot, and a selected field is pressed', () => {
   const q = query(ORDERS);
   design.addColumns(q, 'Orders', ['total']);

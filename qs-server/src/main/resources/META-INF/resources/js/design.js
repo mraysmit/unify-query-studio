@@ -157,11 +157,18 @@ export function addJoin(q, left, right, type = 'INNER') {
 export function removeJoin(q, index) { q.joins.splice(index, 1); }
 /** Lays the cards out in rows of three. */
 export function arrange(q) { q.sources.forEach((s, i) => Object.assign(s, defaultPlace(i))); }
-/** Each card's place, by alias, as saved with the query. */
-export function layout(q) { return {sources: Object.fromEntries(q.sources.map(s => [s.alias, {x: s.x, y: s.y}]))}; }
-/** Puts cards back where a saved layout has them. */
+/** Each card's place, and its size once resized, by alias, as saved with the query. */
+export function layout(q) {
+  return {sources: Object.fromEntries(q.sources.map(s => [s.alias, s.w ? {x: s.x, y: s.y, w: s.w, h: s.h} : {x: s.x, y: s.y}]))};
+}
+/** Puts cards back where a saved layout has them, at their saved size. */
 export function placeCards(q, saved) {
-  for (const s of q.sources) { const p = saved?.sources?.[s.alias]; if (p) { s.x = p.x; s.y = p.y; } }
+  for (const s of q.sources) { const p = saved?.sources?.[s.alias]; if (p) Object.assign(s, p); }
+}
+/** Resizes a card, as Access's field lists are resized: never smaller than a header and a field, nor off the canvas. */
+export function resizeCard(q, alias, w, h) {
+  const clamp = (v, min) => Math.min(2000, Math.max(min, Math.round(v)));
+  Object.assign(q.sources.find(s => s.alias === alias), {w: clamp(w, 160), h: clamp(h, 80)});
 }
 
 // ---- Selecting fields on a card
