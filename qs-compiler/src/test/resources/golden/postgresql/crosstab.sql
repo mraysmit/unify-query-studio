@@ -1,0 +1,5 @@
+SELECT "Customers"."country", SUM(CASE WHEN "Orders"."status" = 'Completed' THEN "Orders"."total" ELSE NULL END) AS "Completed", SUM(CASE WHEN "Orders"."status" = 'Shipped' THEN "Orders"."total" ELSE NULL END) AS "Shipped"
+FROM "public"."Customers"
+INNER JOIN "public"."Orders" ON "Customers"."customer_id" = "Orders"."customer_id"
+GROUP BY "Customers"."country"
+ORDER BY "Customers"."country"

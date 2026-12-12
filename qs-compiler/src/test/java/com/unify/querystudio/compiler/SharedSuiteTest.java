@@ -166,6 +166,16 @@ class SharedSuiteTest {
                     ORDER BY "Customers"."name\"""", """
                     SELECT name FROM {Customers} WHERE customer_id IN (SELECT o.customer_id FROM {Orders} o
                     JOIN {OrderItems} i ON i.order_id = o.order_id WHERE i.quantity >= 2) ORDER BY name"""),
+            // Crosstab (G35): a row per country, a column per status, the order totals where they meet.
+            new Case("crosstab", """
+                    SELECT "Customers"."country",
+                    SUM(CASE WHEN "Orders"."status" = 'Completed' THEN "Orders"."total" END) AS "Completed",
+                    SUM(CASE WHEN "Orders"."status" = 'Shipped' THEN "Orders"."total" END) AS "Shipped"
+                    FROM {Customers} INNER JOIN {Orders} ON "Customers"."customer_id" = "Orders"."customer_id"
+                    GROUP BY "Customers"."country"
+                    ORDER BY "Customers"."country\"""", """
+                    SELECT c.country, SUM(o.total) FILTER (WHERE o.status = 'Completed'), SUM(o.total) FILTER (WHERE o.status = 'Shipped')
+                    FROM {Customers} c JOIN {Orders} o ON o.customer_id = c.customer_id GROUP BY c.country ORDER BY c.country"""),
             new Case("calculated-field-across-four-tables", """
                     SELECT "Products"."category", SUM("OrderItems"."quantity" * "OrderItems"."unit_price") AS "amount"
                     FROM {Customers}
