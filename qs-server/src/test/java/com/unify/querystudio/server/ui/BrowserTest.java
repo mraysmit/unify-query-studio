@@ -119,18 +119,33 @@ abstract class BrowserTest {
         page.route(path, Route::abort, new Page.RouteOptions().setTimes(1));
     }
 
-    /** A call held on its way to the server until {@link #release()}: a slow server. */
-    final java.util.concurrent.atomic.AtomicReference<Route> held = new java.util.concurrent.atomic.AtomicReference<>();
+    /**
+     * Holds the page's next call to a path ending like this on its way to the server, until {@link #release()}:
+     * a slow server. The page must be open. (A route cannot hold a call in Playwright for Java: one its
+     * handler does not answer goes on at once.)
+     */
+    void hold(String ending) {
+        page.evaluate("""
+                ending => {
+                  const fetch = window.fetch;
+                  window.heldCalls = [];
+                  window.fetch = (path, options) => {
+                    if (!String(path).endsWith(ending) || window.fetch.held) return fetch(path, options);
+                    window.fetch.held = true;
+                    return new Promise(resolve => window.heldCalls.push(() => resolve(fetch(path, options))));
+                  };
+                }""", ending);
+    }
 
-    /** Holds the next call to this path; {@link #release()} sends it on. */
-    void hold(String path) {
-        page.route(path, held::set, new Page.RouteOptions().setTimes(1));
+    /** Waits until the held call has been made. */
+    void waitUntilHeld() {
+        page.waitForFunction("() => window.heldCalls.length > 0");
     }
 
     /** Waits until the held call has been made, then sends it on to the server. */
     void release() {
-        page.waitForCondition(() -> held.get() != null);
-        held.getAndSet(null).resume();
+        waitUntilHeld();
+        page.evaluate("() => window.heldCalls.shift()()");
     }
 
     /** The message the page shows briefly at the bottom. */

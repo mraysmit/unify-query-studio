@@ -319,19 +319,26 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 **Output panel** (`OutputTest`)
 
 - S1. The SQL tab shows the complete SQL with line numbers, updated as the design changes.
-- S2. Edited SQL, applied with Ctrl+Enter, rebuilds the canvas and grid.
-- S3. SQL the designer cannot show switches the query to SQL only; it still runs.
-- S4. *Copy SQL* puts the complete SQL on the clipboard.
-- S5. *Export* downloads the SQL as a `.sql` file.
-- S6. Typed SQL fills the canvas and grid without Ctrl+Enter, and the editor keeps the focus; unfinished SQL leaves the design and says what is wrong; SQL the designer cannot show becomes SQL only only when applied.
+- S2. Clicking the SQL, or Enter on it, opens it for editing. Edited SQL, applied with Ctrl+Enter or by leaving the editor, rebuilds the canvas and grid, and cards keep their places; Esc closes the editor without applying. Saved queries used as sources keep their fields; a source whose fields cannot be read shows only `*`.
+- S3. SQL the designer cannot show switches the query to SQL only; it still runs, and the editor, *Copy SQL* and *Export* use its SQL.
+- S4. *Copy SQL* puts the complete SQL on the clipboard; with no SQL yet, or no clipboard, it says so.
+- S5. *Export* downloads the SQL as a `.sql` file named after the query (`query.sql` if the name has no letters or digits); with no SQL yet, it says so.
+- S6. Typed SQL fills the canvas and grid without Ctrl+Enter, and the editor keeps the focus; unfinished SQL leaves the design and says what is wrong; SQL the designer cannot show becomes SQL only only when applied. A reply about SQL that has since changed is ignored, also when it comes while the fields of its sources are read, and a server error is shown.
 - S7. `SELECT *` comes into the grid as the table's `Table.*` column.
+- S8. Ctrl+Enter on SQL that cannot be read says why, and the editor stays open with the design as it was; SQL naming a field its table does not have still fills the design, with the field marked.
+- S9. An emptied query name becomes "Untitled query"; Enter leaves the name.
 - R1. *Run query* shows a results table with a row-number column and numbers right-aligned, and the status line gives the row count.
 - R2. More than 100 rows shows `100+` and says the preview holds the first 100.
-- R3. Parameters are asked for on Run; a wrong value is refused with the parameter named; values are offered again in the same session.
+- R3. Parameters are asked for on Run, together when there are several; a wrong value is refused with the parameter named; values are offered again in the same session.
 - R4. A design error is shown in place of results.
 - R5. Any change to the design clears the results and says the query changed.
 - R6. Ctrl+Enter runs the query.
-- R7. A results column is resized at its header's edge, by dragging or with the arrow keys, and keeps its width when the query runs again.
+- R7. A results column is resized at its header's edge, by dragging or with the arrow keys, and keeps its width when the query runs again, also after a run with no rows. Other keys, clicks and the right button leave it.
+- R8. *Run query* while a query runs cancels it.
+- R9. *Run query* while the SQL is being edited runs the edited SQL; with no fields, it says to add some.
+- R10. An empty value shows as a grey NULL; one row is "1 row"; no rows says "No matching rows".
+- R11. The SQL and Results tabs switch the output panel.
+- R12. A run starts on a page the browser gives no random UUIDs, as over plain HTTP.
 
 **Saving and opening queries** (`SavingTest`)
 

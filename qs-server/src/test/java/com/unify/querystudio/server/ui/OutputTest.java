@@ -16,7 +16,7 @@ import java.util.regex.Pattern;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** UI concept specification, "Output panel" (checklist S1–S7, R1–R7). */
+/** UI concept specification, "Output panel" (checklist S1–S9, R1–R12). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -250,5 +250,312 @@ class OutputTest extends BrowserTest {
         page.locator("#runQuery").click();
         assertThat(headers).hasCount(5);
         assertThat(headers.nth(2).boundingBox().width).isCloseTo(before + 60, org.assertj.core.api.Assertions.within(2.0));
+    }
+
+    Locator editor() {
+        return page.locator("#sqlEditor");
+    }
+
+    /** Counts the calls the page makes to a path ending like this, from now on. */
+    java.util.concurrent.atomic.AtomicInteger calls(String ending) {
+        var n = new java.util.concurrent.atomic.AtomicInteger();
+        page.onRequest(r -> { if (r.url().endsWith(ending)) n.incrementAndGet(); });
+        return n;
+    }
+
+    @Test
+    void s8_ctrlEnterOnSqlThatCannotBeReadSaysWhy_andTheEditorStaysOpen() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        assertThat(sql()).containsText("FROM");
+        editSql("SELECT FROM WHERE");
+        assertThat(page.locator("#sqlNotice")).isVisible();
+        assertThat(editor()).isVisible();
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(1);
+    }
+
+    @Test
+    void s8_sqlNamingAFieldTheTableDoesNotHaveStillFillsTheDesign_andTheFieldIsMarked() {
+        emptyDesign();
+        editSql("SELECT \"Customers\".\"name\", \"Customers\".\"nope\" FROM " + table("Customers"));
+        assertThat(card("Customers")).isVisible();
+        assertThat(cell(1, "field").locator("input")).hasValue("nope");
+        assertThat(cell(1, "field").locator("input")).hasClass(Pattern.compile("criteria-error"));
+    }
+
+    @Test
+    void s2_theEditorOpensOnTheDesignsSql_andEnterEscapeAndLeavingItWorkAsExpected() {
+        emptyDesign();
+        Locator customers = addTable("Customers");
+        addField("Customers", "name");
+        customers.locator(".table-head").focus();
+        page.keyboard().press("ArrowRight"); // the card is at 50, 30 now
+        assertThat(sql()).containsText("FROM");
+        var parses = calls("sql:parse");
+        // Enter on the SQL opens the editor on the design's SQL; applying it unchanged just closes it.
+        sql().focus();
+        page.keyboard().press("Enter");
+        assertThat(editor()).isVisible();
+        assertThat(editor()).hasValue(Pattern.compile("SELECT .*\"name\".*FROM", Pattern.DOTALL));
+        editor().press("Control+Enter");
+        assertThat(editor()).isHidden();
+        // Esc closes it without applying what was typed.
+        sql().click();
+        editor().fill("SELECT \"city\" FROM " + table("Customers"));
+        editor().press("Escape");
+        assertThat(editor()).isHidden();
+        assertThat(cell(0, "field").locator("input")).hasValue("name");
+        page.waitForTimeout(600); // the pause after typing has passed, with the editor closed
+        org.assertj.core.api.Assertions.assertThat(parses.get()).isZero();
+        // Leaving it applies it, and the card stays where it was.
+        sql().click();
+        editor().fill("SELECT \"city\" FROM " + table("Customers"));
+        page.locator("#canvasViewport").click(new Locator.ClickOptions().setPosition(700, 250));
+        assertThat(cell(0, "field").locator("input")).hasValue("city");
+        assertThat(editor()).isHidden();
+        assertThat(customers).hasAttribute("style", Pattern.compile("left: 50px; top: 30px"));
+    }
+
+    @Test
+    void s2_aSavedQuerySourceKeepsItsFieldsWhenTheSqlIsApplied() {
+        emptyDesign();
+        addTable("Orders");
+        addField("Orders", "total");
+        String name = unique("Inner");
+        SavingTest.saveAs(page, name);
+        page.locator("#newQuery").click();
+        page.keyboard().press("Escape");
+        page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).locator(".add-source").click();
+        addField(name, "total");
+        assertThat(sql()).containsText("FROM");
+        sql().click();
+        editor().fill(editor().inputValue() + "\n");
+        editor().press("Control+Enter");
+        assertThat(editor()).isHidden();
+        assertThat(card(name).locator(".table-field[data-field='total']")).isVisible();
+    }
+
+    @Test
+    void s2_aSourceWhoseFieldsCannotBeReadShowsOnlyStar() {
+        emptyDesign();
+        answer("**/design:add-source", 500, "");
+        editSql("SELECT \"name\" FROM " + table("Customers"));
+        assertThat(card("Customers")).isVisible();
+        assertThat(card("Customers").locator(".table-field")).hasCount(1);
+    }
+
+    @Test
+    void s6_aReplyToSqlThatHasSinceChangedIsIgnored() {
+        emptyDesign();
+        hold("/sql:parse");
+        Locator editor = typeSql("SELECT \"name\" FROM " + table("Customers"));
+        waitUntilHeld();
+        page.waitForResponse("**/sql:parse", () -> editor.pressSequentially(" WHERE"));
+        page.waitForResponse("**/sql:parse", this::release);
+        assertThat(page.locator("#sqlNotice")).isVisible();
+        assertThat(page.locator(".table-card")).hasCount(0);
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(0);
+    }
+
+    @Test
+    void s6_sqlChangedWhileItsFieldsAreReadLeavesTheDesignAsItWas() {
+        emptyDesign();
+        hold("/design:add-source");
+        Locator editor = typeSql("SELECT \"name\" FROM " + table("Customers"));
+        waitUntilHeld();
+        page.waitForResponse("**/sql:parse", () -> editor.pressSequentially(" WHERE"));
+        page.waitForResponse("**/design:add-source", this::release);
+        editor.press("Escape");
+        page.locator("#resetLayout").click(); // draws the cards again
+        assertThat(page.locator(".table-card")).hasCount(0);
+        assertThat(page.locator("#fieldCount")).hasText("0 fields");
+    }
+
+    @Test
+    void s6_aServerErrorWhileTypingIsShown() {
+        emptyDesign();
+        answer("**/sql:parse", 500, "");
+        typeSql("SELECT");
+        assertThat(page.locator("#sqlNotice")).containsText("The server answered 500.");
+    }
+
+    @Test
+    void s3_theEditorCopyAndExportOfASqlOnlyQueryUseItsSql() throws Exception {
+        emptyDesign();
+        String union = "SELECT \"name\" FROM " + table("Customers") + " UNION SELECT \"name\" FROM " + table("Products");
+        editSql(union);
+        assertThat(page.locator("#sqlOnlyNotice")).isVisible();
+        sql().click();
+        assertThat(editor()).hasValue(union);
+        editor().press("Escape");
+        page.locator("#copySql").click();
+        assertThat(toast()).containsText("copied");
+        assertThat((String) page.evaluate("navigator.clipboard.readText()")).contains("UNION");
+        Download download = page.waitForDownload(() -> page.locator("#exportSql").click());
+        assertThat(Files.readString(download.path())).contains("UNION");
+    }
+
+    @Test
+    void s4_withNoSqlOrNoClipboardCopySaysWhy() {
+        emptyDesign();
+        page.locator("#copySql").click();
+        assertThat(toast()).hasText("There is no SQL yet: add fields, or fix the marked problems.");
+        addTable("Customers");
+        addField("Customers", "name");
+        assertThat(sql()).containsText("FROM");
+        page.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(new Error('denied')); }");
+        page.locator("#copySql").click();
+        assertThat(toast()).hasText("The clipboard is not available here. Use Export to download the SQL.");
+    }
+
+    @Test
+    void s5_withNoSqlExportSaysWhy_aNameWithoutLettersGivesQuerySql_andTheDownloadIsLetGo() throws Exception {
+        emptyDesign();
+        page.locator("#exportSql").click();
+        assertThat(toast()).hasText("There is no SQL yet: add fields, or fix the marked problems.");
+        addTable("Customers");
+        addField("Customers", "name");
+        Locator name = page.locator("#queryName");
+        name.click();
+        page.keyboard().press("Control+A");
+        page.keyboard().type("???");
+        page.keyboard().press("Enter");
+        assertThat(name).not().isFocused();
+        assertThat(name).hasText("???");
+        page.evaluate("() => { window.revoked = []; const revoke = URL.revokeObjectURL; URL.revokeObjectURL = url => { window.revoked.push(url); revoke(url); }; }");
+        Download download = page.waitForDownload(() -> page.locator("#exportSql").click());
+        assertThat(download.suggestedFilename()).isEqualTo("query.sql");
+        org.assertj.core.api.Assertions.assertThat(page.evaluate("() => window.revoked.length")).isEqualTo(0);
+        page.waitForFunction("() => window.revoked.length === 1"); // a second after the download
+    }
+
+    @Test
+    void s9_anEmptiedQueryNameIsUntitled_andTheShownNameIsTidiedOnLeaving() {
+        emptyDesign();
+        Locator name = page.locator("#queryName");
+        name.click();
+        page.keyboard().press("Control+A");
+        page.keyboard().type("   ");
+        page.keyboard().press("Enter");
+        assertThat(name).hasText("Untitled query");
+    }
+
+    @Test
+    void r8_runAgainWhileRunningCancelsTheRun() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        assertThat(sql()).containsText("FROM");
+        hold("/runs");
+        page.locator("#runQuery").click();
+        assertThat(page.locator("#runLabel")).hasText("Cancel");
+        com.microsoft.playwright.Request cancel = page.waitForRequest("**/api/runs/*", () -> page.locator("#runQuery").click());
+        org.assertj.core.api.Assertions.assertThat(cancel.method()).isEqualTo("DELETE");
+        release();
+        assertThat(page.locator("#runLabel")).hasText("Run query");
+    }
+
+    @Test
+    void r9_runWhileEditingSqlRunsTheEditedSql() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        assertThat(sql()).containsText("FROM");
+        sql().click();
+        editor().fill("SELECT \"city\" FROM " + table("Customers"));
+        page.locator("#runQuery").click();
+        assertThat(page.locator("#resultsView .result-table thead th")).hasText(new String[]{"#", "city"});
+    }
+
+    @Test
+    void r9_runWithNoFieldsSaysToAddSome() {
+        emptyDesign();
+        page.locator("#runQuery").click();
+        assertThat(page.locator("#resultsView .error-state")).containsText("Add fields to the grid first.");
+    }
+
+    @Test
+    void r3_twoParametersAreAskedForTogether() {
+        emptyDesign();
+        addTable("Orders");
+        addField("Orders", "total");
+        cell(0, "c0").locator("input").fill(">= :Low AND <= :High");
+        assertThat(sql()).containsText(":High");
+        page.locator("#runQuery").click();
+        assertThat(page.locator("#dialog")).containsText("The query asks for these values.");
+        assertThat(page.locator("#dialog [data-param]")).hasCount(2);
+    }
+
+    @Test
+    void r10_emptyValuesShowAsNull_oneRowIsOneRow_andNoRowsSaysSo() throws Exception {
+        String scratch = "Nulls_" + java.util.UUID.randomUUID().toString().substring(0, 8);
+        SavingTest.execute("CREATE TABLE \"" + scratch + "\" (a INTEGER, b VARCHAR(10))", "INSERT INTO \"" + scratch + "\" VALUES (1, NULL)");
+        try {
+            emptyDesign();
+            page.locator("#refreshCatalog").click();
+            addTable(scratch);
+            addField(scratch, "a");
+            addField(scratch, "b");
+            page.locator("#runQuery").click();
+            assertThat(page.locator("#resultsView tbody td .null-value")).hasText("NULL");
+            assertThat(page.locator("#queryStatus")).containsText("1 row ·");
+            cell(0, "c0").locator("input").fill("2");
+            page.locator("#runQuery").click();
+            assertThat(page.locator("#resultsView .empty-state")).containsText("No matching rows");
+            assertThat(page.locator("#queryStatus")).containsText("0 rows");
+        } finally {
+            SavingTest.execute("DROP TABLE \"" + scratch + "\"");
+        }
+    }
+
+    @Test
+    void r7_otherKeysClicksAndRightButtonsLeaveAColumnsWidth_andArrowRightWidensIt() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        page.locator("#runQuery").click();
+        Locator th = page.locator("#resultsView .result-table thead th").nth(1);
+        Locator handle = th.locator(".col-resize");
+        double before = th.boundingBox().width;
+        handle.focus();
+        page.keyboard().press("Enter");
+        page.locator("#resultsView tbody td").nth(1).click();
+        handle.click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT));
+        assertThat(th.boundingBox().width).isCloseTo(before, org.assertj.core.api.Assertions.within(1.0));
+        handle.focus();
+        page.keyboard().press("ArrowRight");
+        assertThat(th.boundingBox().width).isCloseTo(before + 10, org.assertj.core.api.Assertions.within(1.0));
+        // A kept width waits for a run that has rows.
+        cell(0, "c0").locator("input").fill("'Nobody'");
+        page.locator("#runQuery").click();
+        assertThat(page.locator("#resultsView .empty-state")).containsText("No matching rows");
+        cell(0, "c0").locator("input").fill("");
+        page.locator("#runQuery").click();
+        assertThat(th).isVisible();
+        assertThat(th.boundingBox().width).isCloseTo(before + 10, org.assertj.core.api.Assertions.within(1.0));
+    }
+
+    @Test
+    void r11_theSqlAndResultsTabsSwitchTheOutputPanel() {
+        emptyDesign();
+        page.locator("#resultsTab").click();
+        assertThat(page.locator("#resultsView")).isVisible();
+        assertThat(page.locator("#sqlView")).isHidden();
+        page.locator("#sqlTab").click();
+        assertThat(page.locator("#sqlView")).isVisible();
+        assertThat(page.locator("#resultsTab")).hasAttribute("aria-selected", "false");
+    }
+
+    @Test
+    void r12_aRunStartsOnAPageWithoutRandomUuids_asOverPlainHttp() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        assertThat(sql()).containsText("FROM");
+        page.evaluate("() => { Object.defineProperty(Crypto.prototype, 'randomUUID', {value: undefined}); }");
+        com.microsoft.playwright.Request run = page.waitForRequest("**/runs", () -> page.locator("#runQuery").click());
+        assertThat(run.postData()).containsPattern("\"runId\":\"[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\"");
+        assertThat(page.locator("#resultsView .result-table")).isVisible();
     }
 }

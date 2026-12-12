@@ -295,31 +295,34 @@ function markDrift() {
 }
 
 // ---- SQL view ----
-let editingSql = false, applyingSql = false;
+let editingSql = false, applyingSql = null;
+/** Opens the editor in place of the SQL, which is hidden meanwhile: so it is never opened twice. */
 function openSqlEditor() {
-  if (editingSql) return;
   editingSql = true;
   $('sqlEditor').value = q.sqlOnly ? q.sqlOnly.sql : (compiled?.canonicalSql || '');
   $('sqlEditor').dataset.original = $('sqlEditor').value;
   $('sqlCode').hidden = true; $('sqlLines').hidden = true; $('sqlEditor').hidden = false; $('sqlEditor').focus();
 }
 function closeSqlEditor() { editingSql = false; $('sqlEditor').hidden = true; $('sqlCode').hidden = false; $('sqlLines').hidden = false; }
-/** Applies edited SQL: the canvas and grid are rebuilt from it, or the query becomes SQL only. */
-async function applySql() {
+/**
+ * Applies edited SQL: the canvas and grid are rebuilt from it, or the query becomes SQL only. While one
+ * apply is under way, another call waits for it: leaving the editor for Run starts one, and Run waits.
+ */
+function applySql() {
+  applyingSql ??= applyEditedSql().finally(() => { applyingSql = null; });
+  return applyingSql;
+}
+async function applyEditedSql() {
   const sql = $('sqlEditor').value;
-  if (applyingSql) return;
   clearTimeout(liveTimer); liveSeq++; // an explicit apply supersedes the one pending from typing
   if (sql === $('sqlEditor').dataset.original) { closeSqlEditor(); return; }
-  applyingSql = true;
-  try {
-    const r = await server.parse(conn.id, sql);
-    if (!r.ok && !r.data?.design) {
-      diagnostics = r.data?.diagnostics || [{element: 'sql', message: messageOf(r)}]; mark(); return;
-    }
-    closeSqlEditor();
-    if (r.data.representable) await fromDesign(r.data.design); else { q.sqlOnly = {sql, reason: r.data.reason}; }
-    changed();
-  } finally { applyingSql = false; }
+  const r = await server.parse(conn.id, sql);
+  if (!r.ok && !r.data?.design) {
+    diagnostics = r.data?.diagnostics || [{element: 'sql', message: messageOf(r)}]; mark(); return;
+  }
+  closeSqlEditor();
+  if (r.data.representable) await fromDesign(r.data.design); else { q.sqlOnly = {sql, reason: r.data.reason}; }
+  changed();
 }
 /**
  * Typing in the SQL editor fills the design: after a pause, SQL the designer can show rebuilds the canvas
@@ -334,8 +337,7 @@ async function liveSql() {
   const current = () => seq === liveSeq && editingSql && !applyingSql && $('sqlEditor').value === sql;
   if (!current()) return;
   if (r.ok && r.data.representable) {
-    await serial(() => fromDesign(r.data.design));
-    if (!current()) return;
+    if (!await serial(() => fromDesign(r.data.design, current))) return;
     $('sqlEditor').dataset.original = sql;
     changed();
   } else {
@@ -344,15 +346,21 @@ async function liveSql() {
     mark();
   }
 }
-/** Replaces the canvas and grid with a design from the server; cards keep their places where they can. */
-async function fromDesign(view) {
+/**
+ * Replaces the canvas and grid with a design from the server; cards keep their places where they can.
+ * Reading the sources' fields takes a while: if `wanted` then says the design is no longer wanted (the SQL
+ * has changed meanwhile), nothing is replaced and the answer is false.
+ */
+async function fromDesign(view, wanted = () => true) {
   const places = new Map(q.sources.map(s => [s.alias, s]));
   const sources = [];
   for (const s of view.sources) {
     const fields = await fieldsOf(s.table), old = places.get(s.alias);
     sources.push(Design.sourceOf(s, fields, sources.length, old ? {x: old.x, y: old.y} : null, catalogTable(s)?.type));
   }
+  if (!wanted()) return false;
   Design.applyDesign(q, view, sources);
+  return true;
 }
 function currentSql() { return q.sqlOnly ? q.sqlOnly.sql : compiled?.targetSql; }
 async function copySql() {
