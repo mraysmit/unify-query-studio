@@ -773,4 +773,70 @@ class GridTest extends BrowserTest {
         page.locator("#propUniqueRecords").dblclick(new Locator.DblclickOptions().setForce(true));
         assertThat(page.locator("#propUniqueRecords")).hasValue("no");
     }
+    Locator fieldList() {
+        return page.locator("#fieldList");
+    }
+
+    @Test
+    void g23_theFieldCellsDropDownListsTheColumnsSourcesFields_andEnterChoosesOne() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        addField("Customers", "name");
+        Locator field = cell(0, "field").locator("input");
+        field.focus();
+        page.keyboard().press("Alt+ArrowDown");
+        assertThat(fieldList()).isVisible();
+        // The Table row names Customers, so only its fields, with Customers.* first, as in Access.
+        assertThat(fieldList().locator("[role=option]")).hasText(new String[] {"Customers.*", "customer_id", "name", "email", "city", "country"});
+        page.keyboard().press("ArrowDown");
+        page.keyboard().press("ArrowDown");
+        page.keyboard().press("ArrowDown");
+        page.keyboard().press("ArrowDown");
+        page.keyboard().press("Enter");
+        assertThat(fieldList()).isHidden();
+        assertThat(field).hasValue("city");
+        assertThat(sql()).containsText("\"city\"");
+        assertThat(field).isFocused();
+        // Esc closes the list and changes nothing; the button opens it too.
+        cell(0, "field").locator(".field-drop").click();
+        assertThat(fieldList()).isVisible();
+        page.keyboard().press("ArrowDown");
+        page.keyboard().press("Escape");
+        assertThat(fieldList()).isHidden();
+        assertThat(field).hasValue("city");
+        // Clicking an option chooses it.
+        cell(0, "field").locator(".field-drop").click();
+        fieldList().locator("[role=option]", new Locator.LocatorOptions().setHasText("country")).click();
+        assertThat(field).hasValue("country");
+    }
+
+    @Test
+    void g23_theTableRowChoosesASource_whichLimitsTheFieldList_andTheEmptyColumnListsEverySourcesFields() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        addField("Customers", "name");
+        Locator table = cell(0, "table").locator("select");
+        assertThat(table).hasValue("Customers");
+        table.selectOption("Orders"); // Orders has no field "name": the column waits for a field of Orders
+        assertThat(cell(0, "field").locator("input")).hasValue("");
+        cell(0, "field").locator(".field-drop").click();
+        assertThat(fieldList().locator("[role=option]").first()).hasText("Orders.*");
+        fieldList().locator("[role=option]", new Locator.LocatorOptions().setHasText("total")).click();
+        assertThat(cell(0, "field").locator("input")).hasValue("total");
+        assertThat(sql()).containsText("\"total\"");
+        table.selectOption("Customers"); // Customers has no total either
+        table.selectOption("Orders");
+        // The empty column lists every source's fields, each named with its source.
+        Locator blank = page.locator(".grid-column.blank input");
+        blank.focus();
+        page.keyboard().press("Alt+ArrowDown");
+        assertThat(fieldList().locator("[role=option]").first()).hasText("Customers.*");
+        assertThat(fieldList().locator("[role=option]", new Locator.LocatorOptions().setHasText(Pattern.compile("^Orders\\.status$")))).hasCount(1);
+        fieldList().locator("[role=option]", new Locator.LocatorOptions().setHasText(Pattern.compile("^Orders\\.status$"))).click();
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(2);
+        assertThat(cell(1, "field").locator("input")).hasValue("status");
+        assertThat(cell(1, "table").locator("select")).hasValue("Orders");
+    }
 }
