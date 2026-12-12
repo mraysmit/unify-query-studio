@@ -96,7 +96,7 @@ The dialog names the left and right source and field, and offers Access's three 
 
 The dialog also has a *Remove join* button, kept from the prototype. Joining fields of different types is refused with an explanation.
 
-*Planned:* a *New…* button, as Access's Join Properties has, picks two sources and fields for another join. Picking the same two sources again adds a field pair to their compound join. Dragging also joins one field pair at a time, even when several fields are selected.
+A *New…* button, as Access's Join Properties has, picks two sources and fields for another join, starting from the join's own two sources; another pair of fields between them makes a compound join. Dragging also joins one field pair at a time, even when several fields are selected.
 
 **Ambiguous outer joins.** When an outer join points toward an inner join, or two outer joins point toward each other, the lines involved are highlighted and Access's message is shown: "The SQL statement could not be executed because it contains ambiguous outer joins. To force one of the joins to be performed first, create a separate query that performs the first join and then include that query in your SQL statement."
 
@@ -108,8 +108,8 @@ The grid sits below the canvas with one column per query field and one row per p
 
 | Row | Shown | Content |
 | --- | --- | --- |
-| Field | Always | Field name, `Table.*`, or an expression; accepts Access's `Alias: expression`. *Planned:* also a drop-down, as in Access, listing `Table.*` and every field of every source, or of the column's source once the Table row names one. Alt+Down Arrow opens it, the arrow keys move through it, and Enter chooses |
-| Table | Unless *Table Names* is off | The source's name or alias, read-only. *Planned:* a drop-down of the sources, which limits the Field drop-down, as in Access |
+| Field | Always | Field name, `Table.*`, or an expression; accepts Access's `Alias: expression`. Also a drop-down, as in Access (its ▾ or Alt+Down), listing `Table.*` and the fields of the column's source, or every source's fields named with it in the empty column; it opens on the cell's own field, the arrow keys move, Enter or a click chooses, and Esc or a click elsewhere closes it |
+| Table | Unless *Table Names* is off | A drop-down of the sources, as in Access, which limits the Field drop-down; a source without the column's field leaves the column waiting for one of its fields. Blank and fixed for an expression |
 | Alias | Always | Output name; kept in step with an `Alias:` typed in the Field row |
 | Total | When *Totals* is on | Group By, Sum, Avg, Min, Max, Count, StDev, Var, Expression, Where |
 | Sort | Always | Not sorted, Ascending, Descending. Sorts take priority from left to right across the grid, as in Access, so moving a column changes the order |
@@ -178,12 +178,11 @@ Query-wide settings live in the toolbar for the common ones and in a property sh
 
 - A named parameter is written `:name` in a criteria cell or expression, for example `>= :MinTotal` (decided 2026-11-28), and is prompted for at Run. The same parameter used twice asks once. The SQL Query Studio hands on keeps `:MinTotal`. A saved query used as a source brings its parameters with it: Run asks for them after the query's own, and a name used in both asks once.
 - *Parameters* in the toolbar opens a dialog listing each prompt with its data type, as Access's Query Parameters dialog does. Today it shows the type the criteria give each parameter. *Planned* (G37): as in Access, a type can be declared there for each parameter, and Run then refuses a value that is not of that type. Declared types are saved with the query, and the SQL Query Studio hands on shows each as a `CAST`.
-- On Run, a dialog asks for each parameter in turn, one at a time, as Access's Enter Parameter Value does. The values are remembered for the session and offered again next time. *Planned,* as in Access:
-  - Today all the prompts are in one dialog; they become one at a time.
-  - A value of the wrong type is reported and asked for again.
+- On Run, a dialog asks for each parameter in turn, one at a time, as Access's Enter Parameter Value does. The values are remembered for the session and offered again next time. As in Access:
+  - A value of the wrong type is reported and asked for again, and the query runs again.
   - Cancel stops the run.
   - OK with nothing typed gives NULL.
-  - A parameter alone in a Field cell outputs the value entered.
+  - A parameter alone in a Field cell outputs the value entered. *Planned* (R14).
 - An undeclared parameter takes the type its use gives it, as standard SQL does; Access treats every undeclared parameter as text. A parameter whose use gives no type, such as one alone in a Field cell, is text, as in Access.
 - On the property sheet, Output All Fields, Unique Values and Unique Records are Yes/No drop-downs, as in Access, and double-clicking one moves it to its next value.
 
@@ -321,7 +320,7 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 | Top Values as a percentage | Absent | The Return box offers percentages | Access (*Planned*, 2026-12-12; dropped on 2026-11-29 because Calcite does not write `FETCH … PERCENT`, which is now the technical design's problem to solve) |
 | A column's properties | Absent | Description, Format, Caption and other field properties on the property sheet | Access (*Planned*, 2026-12-12) |
 | Crosstab queries | Absent | A query type with a Crosstab row | Access (*Planned*, 2026-12-12; out of scope until then) |
-| Parameter prompts | Not applicable | One prompt at a time | Access (*Planned*, 2026-12-12); today one dialog asks for them all |
+| Parameter prompts | Not applicable | One prompt at a time | Access (built 2026-12-12) |
 | Unique Records | Absent | Unique Records property (`DISTINCTROW`) | Access (*Planned*, 2026-12-12), in standard SQL |
 
 **Deliberate departures from Access**, all recorded as decisions in the technical design:
@@ -378,6 +377,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V26. Clicking a card's header selects the card, and Delete removes the source with its columns and joins; selecting a column lets go of the card.
 - V27. Ctrl-click adds a field to the selection or takes it out, Shift-click selects a range of fields and joins nothing, and dragging the selection adds all its fields in card order. Dragging it onto another source's field joins only the field dragged. (V12, the prototype's Shift-click join, was removed for it on 2026-12-12.)
 - V28. Double-clicking a source in the Add Tables pane adds it, and the pane stays open.
+- V29. Join Properties' *New…* starts from the join's two sources and adds a join; another pair of fields between the same sources makes a compound join.
 
 **Query design grid and properties** (`GridTest`)
 
@@ -402,6 +402,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G19. A column's Field cell takes a field of its own source (preferred when another source has the same name), `Table.field`, `Table.*` or `Name: expression`; emptying it changes nothing.
 - G20. The Alias, Sort and Show rows change the SQL.
 - G21. The grid takes only fields and columns dropped on it; text dragged out of a cell or a card header starts no move.
+- G23. The Field cell's drop-down (▾ or Alt+Down) lists `Table.*` and the fields of the column's source, opening on the cell's own field; the arrow keys, Enter, a click, Esc and a click elsewhere work it. The Table row is a drop-down of the sources that limits the Field list, and the empty column lists every source's fields named with it.
 - G24. *Insert column* adds an empty column before the selected one, or at the end; the SQL leaves empty columns out until a field is typed into one, and a grid of empty columns has no SQL yet. *Delete column* removes the selected column, and is disabled while none is selected.
 - G25. A field dropped on a grid column is inserted before it, and a selection before it in card order; dropped on the empty column, it goes to the end.
 - G28. A grid column is resized at its header's edge, by dragging or with the arrow keys, and double-clicking the edge fits it to its contents; it keeps its width when the query is saved and opened again. Other keys, a drag with the right button and double-clicks elsewhere leave it.
@@ -423,7 +424,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - S9. An emptied query name becomes "Untitled query"; Enter leaves the name.
 - R1. *Run query* shows a results table with a row-number column and numbers right-aligned, and the status line gives the row count.
 - R2. More than 100 rows shows `100+` and says the preview holds the first 100.
-- R3. Parameters are asked for on Run, together when there are several; a wrong value is refused with the parameter named; values are offered again in the same session. *To change* (2026-12-12): R13 asks one at a time, as Access does.
+- R3. A parameter is prompted for on Run, and its value is offered again in the same session.
 - R4. A design error is shown in place of results.
 - R5. Any change to the design clears the results and says the query changed.
 - R6. Ctrl+Enter runs the query.
@@ -433,6 +434,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - R10. An empty value shows as a grey NULL; one row is "1 row"; no rows says "No matching rows".
 - R11. The SQL and Results tabs switch the output panel.
 - R12. A run starts on a page the browser gives no random UUIDs, as over plain HTTP.
+- R13. Run asks for parameters one at a time. A value the database refuses is reported and asked for again, and the query runs again; Cancel stops the run, also then; OK with nothing typed gives NULL; a run refused for another reason asks for nothing again.
 
 **Saving and opening queries** (`SavingTest`)
 
@@ -469,9 +471,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V22. Right-clicking a join line, or Shift+F10 on a focused line, opens a menu with *Join Properties…* and *Delete*. *Join Properties…* opens the dialog with the line's join type chosen, and *Delete* removes the line (`CanvasTest`).
 - V23. Right-clicking a card's header offers *Properties* and *Remove table*; right-clicking a field offers *Add to grid* and *Properties*; right-clicking the empty canvas offers *Add table…*, *Parameters…*, *Properties* and *SQL*. Each item does what its button does, and Esc closes the menu (`CanvasTest`).
 - V24. A selected card's Alias property renames the source. The SQL, the card and the Table row follow, and a duplicate or invalid alias is refused (`CanvasTest`).
-- V29. Join Properties' *New…* picks two sources and fields and adds a join; picking two sources already joined adds a field pair to their compound join (`CanvasTest`).
 - G22. Right-clicking a grid cell, or Shift+F10 in it, opens its menu. *Zoom…* and *Builder…* open on that cell, *Totals* and *Table Names* toggle, and the row and column items act on the cell's row and column (`GridTest`).
-- G23. The Field cell's drop-down lists `Table.*` and the fields of every source, or only of the source the Table row names; Alt+Down Arrow opens it and Enter chooses (`GridTest`).
 - G27. *Builder* and Ctrl+F2 open Expression Builder with its three lists. Choosing an element fills the categories, choosing a category fills the values, double-clicking a field, function, constant or operator inserts it at the cursor, and OK puts the expression into the cell and updates the SQL. The operator buttons insert their operator; a function comes with its argument placeholders, and a field comes qualified by its source (`GridTest`).
 - G30. Top Values takes a percentage (5%, 25%, typed, or a decimal between 0 and 1) and returns that share of the rows in sort order (`GridTest`).
 - G31. A selected column's Description, Format, Decimal Places and Caption are set on the property sheet and saved with the query. The results preview shows the caption as the heading, the formatted values, and the description on pointing; the SQL does not change (`GridTest`).
@@ -479,7 +479,6 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G35. *Crosstab* adds the Crosstab row. A crosstab with one row heading, one column heading and one value shows a column per heading value, and the Column Headings property fixes the columns and their order. Without Column Headings, the headings are filled in from the data, and *Read headings again* refreshes them. A crosstab without exactly one column heading and one value says what is missing, and *Crosstab* again turns it back into a totals query (`GridTest`).
 - G36. Unique Records, with the shown fields from one source and another source filtering, returns each row of that source once; setting it clears Unique Values, and setting Unique Values clears it (`GridTest`).
 - G37. The Parameters dialog declares a type for a parameter. The type is saved with the query and shown as a `CAST` in the SQL, and Run refuses a value that is not of that type (`GridTest`).
-- R13. Run asks for parameters one at a time. A value of the wrong type is reported and asked for again, Cancel stops the run, and OK with nothing typed gives NULL (`OutputTest`).
 - R14. A parameter alone in a Field cell outputs the value entered, as text unless the Parameters dialog declares its type (`OutputTest`).
 
 **Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
