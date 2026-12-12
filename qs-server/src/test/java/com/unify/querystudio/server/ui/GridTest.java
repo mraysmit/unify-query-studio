@@ -697,7 +697,11 @@ class GridTest extends BrowserTest {
         double before = column(0).boundingBox().width;
         edge.focus();
         page.keyboard().press("Enter");
-        edge.click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT));
+        var e = edge.boundingBox(); // a drag with the right button resizes nothing
+        page.mouse().move(e.x + e.width / 2, e.y + e.height / 2);
+        page.mouse().down(new com.microsoft.playwright.Mouse.DownOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT));
+        page.mouse().move(e.x + 60, e.y + e.height / 2, new com.microsoft.playwright.Mouse.MoveOptions().setSteps(3));
+        page.mouse().up(new com.microsoft.playwright.Mouse.UpOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT));
         page.keyboard().press("Escape");
         cell(0, "alias").locator("input").dblclick();
         org.assertj.core.api.Assertions.assertThat(column(0).boundingBox().width).isCloseTo(before, org.assertj.core.api.Assertions.within(1.0));
