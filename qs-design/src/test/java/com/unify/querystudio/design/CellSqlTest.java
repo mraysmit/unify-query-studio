@@ -133,10 +133,22 @@ class CellSqlTest {
             "`= 1 2`           ~ `2`",
             "`IN (1,, 2)`      ~ `,`",
             "`>= )`            ~ `>= )`",    // every token the parser names
+            "`>=   `           ~ `>=`",      // nothing after the comparison: its end, without the spaces
+            "`\"Orders.total  ` ~ `\"Orders.total`", // an unclosed quoted name, to its last character
+            "`>= 1\n  0`       ~ `0`",       // a fault on the cell's second line
     })
     void aCriteriaCellThatCannotBeReadNamesTheCharactersAtFault(String cell, String atFault) {
         CriteriaException e = error(() -> CellSql.predicate(cell, TOTAL));
         assertThat(underlined(cell, e)).isEqualTo(atFault);
+    }
+
+    @Test
+    void anEmptyFieldCell_aBareQuestionMark_andAnUnclosedNameAreRefusedWithTheReason() {
+        assertThat(error(() -> CellSql.expression("  ")).getMessage()).isEqualTo("The Field cell is empty.");
+        assertThat(error(() -> CellSql.predicate("?", TOTAL)).getMessage()).contains(":name");
+        assertThat(error(() -> CellSql.predicate("= \"Orders", TOTAL)).getMessage()).isEqualTo("Close the quote around the name.");
+        // A cell with a bare ? cannot be read, so no position is in it.
+        assertThat(CellSql.range("?", true, 1, new SqlParserPos(1, 1))).isNull();
     }
 
     @Test

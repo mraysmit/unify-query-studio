@@ -228,6 +228,15 @@ class DesignToSqlTest {
 
         DesignView sorted = DesignView.of(List.of(ORDERS), List.of(), List.of(GridColumn.allFields("Orders").sort(Direction.ASCENDING)));
         assertThatThrownBy(() -> DesignToSql.toSql(sorted)).isInstanceOf(DesignException.class).hasMessageContaining("asterisk");
+        DesignView criteria = DesignView.of(List.of(ORDERS), List.of(), List.of(GridColumn.allFields("Orders").criteria("", "> 1")));
+        assertThatThrownBy(() -> DesignToSql.toSql(criteria)).isInstanceOf(DesignException.class)
+                .hasMessage("You can't specify criteria for the asterisk (*). Add the field to the grid and clear its Show check box.");
+        // Blank cells are no criteria.
+        assertThat(DesignToSql.toSql(DesignView.of(List.of(ORDERS), List.of(), List.of(GridColumn.allFields("Orders").criteria(" ")))))
+                .isEqualTo(DesignToSql.toSql(all));
+        DesignView totalled = DesignView.of(List.of(ORDERS), List.of(), List.of(GridColumn.allFields("Orders"))).withTotals(true);
+        assertThatThrownBy(() -> DesignToSql.toSql(totalled)).isInstanceOf(DesignException.class)
+                .hasMessage("You can't calculate totals on the asterisk (*).");
     }
 
     @Test
@@ -339,6 +348,15 @@ class DesignToSqlTest {
                 INNER JOIN "Orders" ON "Customers"."customer_id" = "Orders"."customer_id"
                 INNER JOIN "OrderItems" ON "Orders"."order_id" = "OrderItems"."order_id"
                 WHERE "OrderItems"."quantity" > 4 OR "OrderItems"."quantity" < 0""").size());
+    }
+
+    @Test
+    void uniqueRecordsOverASourceWithNoJoinOrCriteria_onlyNeedsItToHaveARow() {
+        DesignView design = DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(), List.of(field("Customers", "name"))).withUniqueRecords(true);
+        assertThat(oneLine(DesignToSql.toSql(design))).isEqualTo("SELECT \"Customers\".\"name\" FROM \"Customers\" WHERE EXISTS (SELECT * FROM \"Orders\")");
+        // With nothing shown or sorted there is no source to return rows of: the query is written as it stands.
+        DesignView hidden = DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(CUSTOMER_ORDERS), List.of(field("Customers", "name").show(false)));
+        assertThat(DesignToSql.toSql(hidden.withUniqueRecords(true))).isEqualTo(DesignToSql.toSql(hidden));
     }
 
     @Test
@@ -461,6 +479,13 @@ class DesignToSqlTest {
     }
 
     @Test
+    void aNegativeHeadingIsNamedByItsValue_howeverItIsWritten() {
+        assertThat(DesignToSql.heading("-3").name()).isEqualTo("-3");
+        assertThat(DesignToSql.heading("-(3)").name()).isEqualTo("-3");
+        assertThat(DesignToSql.heading("- 2.5").name()).isEqualTo("-2.5");
+    }
+
+    @Test
     void crosstabIsATotalsQuery_andTurningTotalsOffEndsIt() {
         DesignView design = totalsByCountryAndStatus("'Completed'");
         assertThat(design.withTotals(false).crosstab()).isFalse();
@@ -493,6 +518,12 @@ class DesignToSqlTest {
                 .isEqualTo("A crosstab needs its Column Headings: the values of its Column Heading to show, such as 'Shipped' or 3.");
         assertThat(refusal(List.of(row, heading, value), "'A'", "\"Orders\".\"status\""))
                 .isEqualTo("A column heading is a value, such as 'Shipped' or 3; \"Orders\".\"status\" is not.");
+        assertThat(refusal(List.of(row, heading, value), "'Open")).isEqualTo("A column heading is a value, such as 'Shipped' or 3; 'Open is not.");
+        assertThat(refusal(List.of(row, heading, value), "NULL")).isEqualTo("A column heading is a value, such as 'Shipped' or 3; NULL is not.");
+        assertThat(refusal(List.of(row, heading, value), "-\"x\"")).isEqualTo("A column heading is a value, such as 'Shipped' or 3; -\"x\" is not.");
+        // A blank criteria cell on the Value is no criterion.
+        assertThat(DesignToSql.toSql(DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(CUSTOMER_ORDERS), List.of(row, heading, value.criteria(" ")))
+                .withCrosstab(true).withColumnHeadings(List.of("'A'")))).contains("AS \"A\"");
     }
 
     static String refusal(List<GridColumn> columns, String... headings) {
