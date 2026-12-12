@@ -146,4 +146,75 @@ class KeyboardTest extends BrowserTest {
         page.keyboard().press("Shift+F6");
         assertThat(page.locator("#sqlTab")).isFocused();
     }
+    /** Whether the whole of an input's text is selected, as when moving between cells. */
+    static boolean selectedWhole(Locator input) {
+        return (Boolean) input.evaluate("el => el.selectionStart === 0 && el.selectionEnd === el.value.length");
+    }
+
+    @Test
+    void k5_inTheGridF2SwitchesBetweenEditingAndMovingBetweenCells_andTheArrowKeysMoveWhileMoving() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        addField("Customers", "city");
+        Locator name = cell(0, "field").locator("input"), city = cell(1, "field").locator("input");
+        name.click();
+        page.keyboard().press("End");
+        page.keyboard().press("ArrowLeft"); // editing: the arrow keys move within the text
+        assertThat(name).isFocused();
+        page.keyboard().press("F2");
+        org.assertj.core.api.Assertions.assertThat(selectedWhole(name)).isTrue();
+        page.keyboard().press("ArrowRight");
+        assertThat(city).isFocused();
+        org.assertj.core.api.Assertions.assertThat(selectedWhole(city)).isTrue();
+        page.keyboard().press("ArrowDown"); // the Table row has nothing to edit: on to Alias
+        assertThat(cell(1, "alias").locator("input")).isFocused();
+        page.keyboard().press("ArrowLeft");
+        assertThat(cell(0, "alias").locator("input")).isFocused();
+        page.keyboard().press("ArrowDown");
+        assertThat(cell(0, "sort").locator("select")).isFocused();
+        page.keyboard().press("ArrowDown"); // a list moves on too, its value unchanged
+        assertThat(cell(0, "show").locator("input")).isFocused();
+        assertThat(cell(0, "sort").locator("select")).hasValue("");
+        page.keyboard().press("ArrowUp");
+        page.keyboard().press("ArrowUp");
+        page.keyboard().press("ArrowUp");
+        assertThat(name).isFocused();
+        page.keyboard().press("ArrowUp"); // nowhere to go
+        assertThat(name).isFocused();
+        page.keyboard().press("F2");
+        org.assertj.core.api.Assertions.assertThat((Boolean) name.evaluate("el => el.selectionStart === el.value.length && el.selectionEnd === el.value.length")).isTrue();
+        page.keyboard().press("ArrowRight");
+        assertThat(name).isFocused();
+    }
+
+    @Test
+    void k5_tabMovesAlongARowAndOnToTheNext_shiftTabBack_andCtrlSpaceSelectsTheColumn() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        addField("Customers", "city");
+        Locator name = cell(0, "field").locator("input");
+        name.click();
+        page.keyboard().press("Tab");
+        assertThat(cell(1, "field").locator("input")).isFocused();
+        org.assertj.core.api.Assertions.assertThat(selectedWhole(cell(1, "field").locator("input"))).isTrue();
+        page.keyboard().press("Tab");
+        assertThat(page.locator(".grid-column.blank input")).isFocused();
+        page.keyboard().press("Tab"); // past the empty column, on to the next row that has cells
+        assertThat(cell(0, "alias").locator("input")).isFocused();
+        page.keyboard().press("Shift+Tab");
+        assertThat(page.locator(".grid-column.blank input")).isFocused();
+        page.keyboard().press("Shift+Tab");
+        page.keyboard().press("Shift+Tab");
+        assertThat(name).isFocused();
+        page.keyboard().press("Control+Space");
+        assertThat(column(0)).hasClass(java.util.regex.Pattern.compile("\\bselected\\b"));
+        // Tab from the grid's last cell leaves the grid, as usual.
+        Locator last = cell(1, "c1").locator("input");
+        last.click();
+        page.keyboard().press("Tab");
+        assertThat(last).not().isFocused();
+        org.assertj.core.api.Assertions.assertThat((Boolean) page.evaluate("() => document.getElementById('designGrid').contains(document.activeElement)")).isFalse();
+    }
 }
