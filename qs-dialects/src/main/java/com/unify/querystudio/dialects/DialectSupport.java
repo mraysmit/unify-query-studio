@@ -21,6 +21,7 @@ import java.util.function.Predicate;
  * @param systemSchema schemas the catalog never shows (a database without schemas reports none)
  * @param systemTable  tables the catalog never shows
  * @param readOnly     driver properties that open a connection read-only
+ * @param lacks        the standard functions (by {@link Functions.Function#name()}) the database cannot run
  */
 public record DialectSupport(
         String id,
@@ -30,19 +31,23 @@ public record DialectSupport(
         ParameterBinder binder,
         Predicate<String> systemSchema,
         Predicate<String> systemTable,
-        Properties readOnly) {
+        Properties readOnly,
+        java.util.Set<String> lacks) {
 
     private static final Map<String, DialectSupport> SUPPORTED = Map.of(
             "sqlite", new DialectSupport("sqlite", "SQLite", QueryStudioSqliteDialect.INSTANCE,
                     new SqliteColumnTypeResolver(), new SqliteParameterBinder(),
                     schema -> false, name -> name.startsWith("sqlite_"),
                     // SQLITE_OPEN_READONLY (0x01) without SQLITE_OPEN_CREATE: no writes, and a missing file is an error.
-                    properties("open_mode", "1")),
+                    properties("open_mode", "1"),
+                    // SQLite has no OVERLAY syntax (phase 6 spike); EXTRACT is written with strftime.
+                    java.util.Set.of("OVERLAY")),
             "postgresql", new DialectSupport("postgresql", "PostgreSQL", QueryStudioPostgresqlDialect.INSTANCE,
                     new PostgresqlColumnTypeResolver(), new PostgresqlParameterBinder(),
                     DialectSupport::isPostgresqlSystemSchema, name -> false,
                     // Every transaction on the connection is READ ONLY, autocommit included.
-                    properties("readOnly", "true", "readOnlyMode", "always")));
+                    properties("readOnly", "true", "readOnlyMode", "always"),
+                    java.util.Set.of()));
 
     /** PostgreSQL's catalog, the standard information schema, TOAST storage and temporary schemas. */
     private static boolean isPostgresqlSystemSchema(String schema) {
@@ -55,6 +60,12 @@ public record DialectSupport(
             throw new IllegalArgumentException("Unsupported database: " + id);
         }
         return support;
+    }
+
+    /** The functions Expression Builder offers on this database: the standard ones it can run, by group. */
+    public java.util.List<Functions.Group> functions() {
+        return Functions.STANDARD.stream().map(g -> new Functions.Group(g.name(),
+                g.functions().stream().filter(f -> !lacks.contains(f.name())).toList())).toList();
     }
 
     /** Where the database sorts NULLs; the compiler makes Calcite follow it. */
