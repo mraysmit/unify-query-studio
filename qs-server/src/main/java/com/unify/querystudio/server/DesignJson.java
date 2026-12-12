@@ -20,7 +20,7 @@ import java.util.Map;
 public record DesignJson(List<SourceJson> sources, List<JoinJson> joins, List<ColumnJson> columns,
                          List<Map<String, String>> criteria, Boolean totals, Boolean uniqueValues, Integer topValues,
                          Boolean outputAllFields, Map<String, String> parameterTypes, java.math.BigDecimal topPercent,
-                         Boolean uniqueRecords) {
+                         Boolean uniqueRecords, Boolean crosstab, List<String> columnHeadings) {
 
     /** The parameter types the Parameters dialog declares, by name; none when the design declares none. */
     public Map<String, String> declaredTypes() {
@@ -40,10 +40,11 @@ public record DesignJson(List<SourceJson> sources, List<JoinJson> joins, List<Co
     /**
      * A grid column: a field of a table ({@code "*"} for all fields), or an expression in standard SQL.
      * {@code total} is GROUP_BY (default), WHERE, EXPRESSION, SUM, AVG, MIN, MAX, COUNT, STDEV or VAR;
-     * {@code sort} is ASC or DESC.
+     * {@code sort} is ASC or DESC; {@code crosstab}, in a crosstab, is ROW_HEADING, COLUMN_HEADING or VALUE, or null for
+     * (not shown).
      */
     public record ColumnJson(String id, String table, String field, String expression, String alias,
-                             String total, String sort, Boolean show) {
+                             String total, String sort, Boolean show, String crosstab) {
     }
 
     /** The design view; IllegalArgumentException names what is malformed. */
@@ -61,13 +62,15 @@ public record DesignJson(List<SourceJson> sources, List<JoinJson> joins, List<Co
             g = g.total(total(x.total()));
             if (x.sort() != null) g = g.sort(sort(x.sort()));
             if (x.show() != null) g = g.show(x.show());
+            if (x.crosstab() != null) g = g.crosstab(com.unify.querystudio.design.Crosstab.valueOf(x.crosstab()));
             if (!rows.isEmpty()) {
                 g = g.criteria(rows.stream().map(r -> r.getOrDefault(x.id(), "")).toArray(String[]::new));
             }
             c.add(g);
         }
         return new DesignView(s, j, c, Boolean.TRUE.equals(totals), Boolean.TRUE.equals(uniqueValues), topValues,
-                Boolean.TRUE.equals(outputAllFields), topPercent, Boolean.TRUE.equals(uniqueRecords));
+                Boolean.TRUE.equals(outputAllFields), topPercent, Boolean.TRUE.equals(uniqueRecords), Boolean.TRUE.equals(crosstab),
+                columnHeadings);
     }
 
     /** The ID of the column at this grid position. */
@@ -90,7 +93,8 @@ public record DesignJson(List<SourceJson> sources, List<JoinJson> joins, List<Co
             GridColumn g = view.columns().get(i);
             String id = "c" + (i + 1);
             c.add(new ColumnJson(id, g.table(), g.field(), g.expression(), g.alias(), totalName(g.total()),
-                    g.sort() == null ? null : g.sort() == Direction.DESCENDING ? "DESC" : "ASC", g.show()));
+                    g.sort() == null ? null : g.sort() == Direction.DESCENDING ? "DESC" : "ASC", g.show(),
+                    g.crosstab() == null ? null : g.crosstab().name()));
             for (int r = 0; r < g.criteria().size(); r++) {
                 if (!g.criteria().get(r).isBlank()) {
                     rows.get(r).put(id, g.criteria().get(r));
@@ -98,7 +102,7 @@ public record DesignJson(List<SourceJson> sources, List<JoinJson> joins, List<Co
             }
         }
         return new DesignJson(s, j, c, rows, view.totals(), view.uniqueValues(), view.topValues(),
-                view.outputAllFields(), null, view.topPercent(), view.uniqueRecords());
+                view.outputAllFields(), null, view.topPercent(), view.uniqueRecords(), view.crosstab(), view.columnHeadings());
     }
 
     private static String totalName(Total total) {

@@ -82,6 +82,70 @@ public class DesignResource {
     @Inject
     Catalogs catalogs;
 
+    @Inject
+    AuditLog audit;
+
+    @Inject
+    QueryStudioConfig config;
+
+    /** A crosstab's Column Headings read from the data, each a SQL literal; or why they can't be read. */
+    public record Headings(List<String> headings, List<DiagnosticJson> diagnostics) {
+    }
+
+    /** The most headings read from the data; a Column Heading with more has them typed. */
+    static final int MAX_HEADINGS = 200;
+
+    /**
+     * Reads a crosstab's Column Headings from the data (G35): its Column Heading's values, sorted, that its WHERE
+     * criteria keep. It runs a query, so it needs the right to run one, and it is audited as a run.
+     */
+    @POST
+    @Path("design:column-headings")
+    public Response columnHeadings(@PathParam("id") String id, DesignJson design) throws SQLException {
+        TargetDatabases.Target target = databases.runnable(id);
+        DesignView view;
+        try {
+            view = design.toDesignView();
+        } catch (IllegalArgumentException | NullPointerException e) {
+            throw new BadRequestException("Malformed design: " + e.getMessage());
+        }
+        String sql;
+        com.unify.querystudio.compiler.CompiledQuery query;
+        try {
+            sql = com.unify.querystudio.design.ColumnHeadings.query(view);
+            query = new QueryCompiler(catalogs.withSavedQueries(target), target.dialect()).compile(sql);
+        } catch (DesignException e) {
+            return Response.status(422).entity(new Headings(List.of(), List.of(diagnostic(design, e)))).build();
+        } catch (CompilationException e) {
+            return Response.status(422).entity(new Headings(List.of(),
+                    e.diagnostics().stream().map(DiagnosticJson::sql).toList())).build();
+        }
+        if (!query.queryParameters().isEmpty()) {
+            return Response.status(422).entity(new Headings(List.of(), List.of(DiagnosticJson.design(
+                    "Column Headings can't be read from the data while the criteria have parameters; type the headings in "
+                            + "Column Headings.")))).build();
+        }
+        AuditLog.Attempt attempt = new AuditLog.Attempt(identity.getPrincipal().getName(), id, null, sql, null, null);
+        com.unify.querystudio.execution.RunResult result;
+        try (java.sql.Connection connection = databases.open(target)) {
+            result = new com.unify.querystudio.execution.QueryRunner(target.dialect())
+                    .run(connection, query, MAX_HEADINGS, config.run().timeout());
+        } catch (RuntimeException e) {
+            audit.run(attempt, query.targetSql(), null, null, "FAILED", e.getMessage());
+            return Response.status(502).entity(new Headings(List.of(), List.of(DiagnosticJson.design(
+                    "The database could not read the column headings: " + e.getMessage())))).build();
+        }
+        audit.run(attempt, query.targetSql(), result.rows().size(), result.elapsed(), "OK", null);
+        if (result.truncated()) {
+            return Response.status(422).entity(new Headings(List.of(), List.of(DiagnosticJson.design(
+                    "The Column Heading has more than " + MAX_HEADINGS + " values; type the headings in Column Headings."))))
+                    .build();
+        }
+        org.apache.calcite.sql.type.SqlTypeName type = result.columns().getFirst().type().getSqlTypeName();
+        return Response.ok(new Headings(result.rows().stream()
+                .map(row -> com.unify.querystudio.design.ColumnHeadings.literal(row.getFirst(), type)).toList(), List.of())).build();
+    }
+
     @POST
     @Path("design:compile")
     public Response compile(@PathParam("id") String id, DesignJson design) throws SQLException {
