@@ -933,4 +933,39 @@ class GridTest extends BrowserTest {
         menuItem("Paste").click();
         assertThat(toast()).hasText("The clipboard is not available here.");
     }
+    @Test
+    void g33_theOptionsDialogsSettingsApplyToNewQueries_andAreKeptForTheUser() {
+        emptyDesign();
+        page.locator("#optionsButton").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Options");
+        assertThat(page.locator("#optShowTableNames")).isChecked();
+        assertThat(page.locator("#optAutoJoin")).isChecked();
+        assertThat(page.locator("#optOutputAll")).not().isChecked();
+        page.locator("#optShowTableNames").uncheck();
+        page.locator("#optAutoJoin").uncheck();
+        page.locator("#optOutputAll").check();
+        page.locator("#saveOptions").click();
+        assertThat(page.locator("#toggleTableNames")).hasAttribute("aria-pressed", "true"); // the open query keeps its own
+        page.locator("#newQuery").click();
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#toggleTableNames")).hasAttribute("aria-pressed", "false");
+        // AutoJoin off: the page asks the server to draw only foreign-key joins.
+        com.microsoft.playwright.Request added = page.waitForRequest("**/design:add-source",
+                () -> page.locator("#catalog [data-table='Customers']").click());
+        org.assertj.core.api.Assertions.assertThat(added.postData()).contains("\"autoJoin\":false");
+        addField("Customers", "name");
+        assertThat(cell(0, "table")).hasCount(0);
+        page.keyboard().press("F4");
+        assertThat(page.locator("#propOutputAll")).hasValue("yes");
+        // Kept for the next visit; Cancel changes nothing.
+        reload();
+        page.locator("#optionsButton").click();
+        assertThat(page.locator("#optShowTableNames")).not().isChecked();
+        assertThat(page.locator("#optAutoJoin")).not().isChecked();
+        assertThat(page.locator("#optOutputAll")).isChecked();
+        page.locator("#optAutoJoin").check();
+        page.keyboard().press("Escape");
+        page.locator("#optionsButton").click();
+        assertThat(page.locator("#optAutoJoin")).not().isChecked();
+    }
 }

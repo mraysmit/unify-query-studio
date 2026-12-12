@@ -137,6 +137,14 @@ class CanvasTest {
     }
 
     @Test
+    void autoJoin_offDrawsOnlyForeignKeyJoins_asAccesssEnableAutoJoinOptionDoes() {
+        DesignView store = Canvas.addSource(DesignView.of(List.of(), List.of(), List.of()), noForeignKeys, List.of("Store"), false);
+        assertThat(Canvas.addSource(store, noForeignKeys, List.of("Region"), false).joins()).isEmpty();
+        assertThat(Canvas.addSource(store, noForeignKeys, List.of("Linked"), false).joins()).containsExactly(
+                new JoinLine("Store", "store_id", "Linked", "store_id", JoinType.INNER));
+    }
+
+    @Test
     void autoJoin_isNeverUsedWithAView() {
         assertThat(add(noForeignKeys, "Store", "RegionView").joins()).isEmpty();
     }

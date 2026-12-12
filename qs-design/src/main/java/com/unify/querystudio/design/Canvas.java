@@ -47,6 +47,14 @@ public final class Canvas {
      * @throws DesignException if the connection has no such table
      */
     public static DesignView addSource(DesignView design, SchemaPlus schema, List<String> table) {
+        return addSource(design, schema, table, true);
+    }
+
+    /**
+     * Adds a table or view as {@link #addSource(DesignView, SchemaPlus, List)} does, with Access's Enable
+     * AutoJoin option: when it is off, only foreign keys draw joins.
+     */
+    public static DesignView addSource(DesignView design, SchemaPlus schema, List<String> table, boolean autoJoin) {
         if (table.size() == 2 && table.getFirst().equals(SavedQuerySchema.NAME)) {
             throw new DesignException(SavedQuerySchema.RESERVED, null);
         }
@@ -70,7 +78,7 @@ public final class Canvas {
                 }
                 List<JoinLine> keyed = foreignKeyJoins(new Named(name, table, added),
                         new Named(existing.alias(), existing.table(), otherTable));
-                joins.addAll(keyed.isEmpty() ? autoJoins(name, added, existing.alias(), otherTable) : keyed);
+                joins.addAll(keyed.isEmpty() && autoJoin ? autoJoins(name, added, existing.alias(), otherTable) : keyed);
             }
         }
         return new DesignView(sources, joins, design.columns(), design.totals(), design.uniqueValues(),
