@@ -541,7 +541,7 @@ Step 1 found two more things. The Parameters dialog cannot declare a type, which
 4. G26, K5, G32 and G34. *Done 2026-12-12.*
 5. G23 (the Field and Table drop-downs), then V29 (Join Properties' *New…*). *Done 2026-12-12.*
 6. R13 (prompts one at a time). The run API already takes an explicit null, so an empty prompt is sent as null. *Done 2026-12-12.*
-7. The shortcut menus last, because they reuse every command above: one menu for the whole page (right-click, Shift+F10 and the Menu key, arrow keys, Enter, Esc), then V22, V23 and G22.
+7. The shortcut menus last, because they reuse every command above: one menu for the whole page (right-click, Shift+F10 and the Menu key, arrow keys, Enter, Esc), then V22, V23 and G22. *Done 2026-12-12; step 2 is complete.*
 
 *Step 3: items that change the server or the SQL.* Each needs its step 1 decision first:
 

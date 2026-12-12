@@ -84,7 +84,7 @@ The canvas shows each source as a card with its field list, and each join as a l
 - A line connects the two fields. For an outer join it carries an arrow pointing to the side that shows only matching rows, as in Access. The prototype's label (`INNER`, `LEFT`, `RIGHT`) stays on the line as well.
 - Several lines between the same two sources form one compound join.
 - Clicking a line selects it; Delete removes it. Double-clicking opens Join Properties.
-- Right-clicking a line opens its shortcut menu, as in Access: *Join Properties…*, where the join type is chosen, and *Delete*. *Planned;* see *Shortcut menus*.
+- Right-clicking a line opens its shortcut menu, as in Access: *Join Properties…*, where the join type is chosen, and *Delete*; see *Shortcut menus*.
 
 **Join Properties dialog**
 
@@ -238,15 +238,15 @@ Queries are saved on the server with every version kept, and reopen in the view 
 
 ## Shortcut menus
 
-*Planned (2026-12-12).* Right-clicking the canvas or the grid opens a shortcut menu of the commands for the thing clicked, as in Access. Shift+F10 or the Menu key opens the same menu for the focused element. The arrow keys move through the menu, Enter chooses, and Esc closes it and gives the focus back. Every command on a menu is also available without the menu.
+Right-clicking the canvas or the grid opens a shortcut menu of the commands for the thing clicked, as in Access (built 2026-12-12). Shift+F10 or the Menu key opens the same menu for the focused element. The arrow keys move through the menu (round from the last item to the first), Enter chooses, Esc closes it and gives the focus back, and a click elsewhere closes it. The menu stays inside the window. Every command on a menu is also available without the menu.
 
 | Right-click on | Items | Access |
 | --- | --- | --- |
 | A join line | *Join Properties…* (the dialog where the join type is chosen), *Delete* | Both documented |
 | A card's header | *Properties* (the source's Alias), *Remove table* | Access sets the Alias from the field list's property sheet; the menu's contents are not documented |
-| A field on a card | *Add to grid*, *Properties* (the declared type and whether the field is required) | Not documented |
+| A field on a card | *Add to grid*, *Properties* (the declared type and whether the field is required); `*` has only *Add to grid* | Not documented |
 | The empty canvas | *Add table…*, *Parameters…*, *Properties*, *SQL* | Properties is documented; the other items are not |
-| A grid cell | *Totals*, *Table Names*, *Cut*, *Copy*, *Paste*, *Builder…*, *Zoom…*, *Properties*, *Insert row*, *Delete row*, *Insert column*, *Delete column* | Zoom and Properties are documented; Totals, Table Names, Cut, Copy, Paste and Build are recalled, not documented; the row and column items are Query Studio's |
+| A grid cell | *Totals*, *Table Names*, *Cut*, *Copy*, *Paste*, *Builder…* (with G27), *Zoom…*, *Properties*, *Insert row*, *Delete row*, *Insert column*, *Delete column*. A list or check box has no Cut, Copy, Paste or Zoom; the empty column has no Delete column. Row and column commands act on the cell's own row and column (outside the criteria rows, on the criteria row last used) | Zoom and Properties are documented; Totals, Table Names, Cut, Copy, Paste and Build are recalled, not documented; the row and column items are Query Studio's |
 
 The browser's own menu still appears in the SQL editor and in text fields, where its cut, copy and paste are what the user expects.
 
@@ -266,7 +266,7 @@ Everything the mouse can do has a keyboard route, using Access's keys where Acce
 | Arrow keys on a card header | Move the card 10 px | Prototype |
 | Delete | Remove the selected join line or grid column | Access |
 | Esc | Close a dialog or a shortcut menu | Prototype |
-| Shift+F10, Menu key | Open the focused element's shortcut menu (*Planned*) | Access |
+| Shift+F10, Menu key | Open the focused element's shortcut menu | Access |
 | Ctrl+F2 | Builder for the current cell (*Planned*) | Access, *unverified*: recorded on 2026-11-28 from Microsoft's keyboard page, which no longer lists it on 2026-12-12; no other source read confirms it |
 | F2 | Switch a grid cell between editing and moving between cells | Access |
 | Arrow keys, while moving in the grid | Go to the neighbouring cell | Access |
@@ -316,7 +316,7 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 | Field type badges | Shown on each field | Not shown | Prototype |
 | Top Values, Parameters, property sheet | Absent | Present | Access |
 | Shift-click on a field | Starts a join | Selects a range of fields | Access (decided and built 2026-12-12). The Shift-click join (V12) was removed; joins are made by dragging and through the Join dialog |
-| Shortcut menus | Absent | On join lines, field lists, the upper pane and the grid | Access (*Planned*) |
+| Shortcut menus | Absent | On join lines, field lists, the upper pane and the grid | Access (built 2026-12-12) |
 | Top Values as a percentage | Absent | The Return box offers percentages | Access (*Planned*, 2026-12-12; dropped on 2026-11-29 because Calcite does not write `FETCH … PERCENT`, which is now the technical design's problem to solve) |
 | A column's properties | Absent | Description, Format, Caption and other field properties on the property sheet | Access (*Planned*, 2026-12-12) |
 | Crosstab queries | Absent | A query type with a Crosstab row | Access (*Planned*, 2026-12-12; out of scope until then) |
@@ -373,6 +373,8 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V19. A database view is marked as a view in the table list, in the Add Tables pane and on its card.
 - V20. A source the server cannot add is reported, and no card is drawn.
 - V21. *Help*, and the link on the empty canvas, show the quick guide.
+- V22. Right-clicking a join line, or Shift+F10 or the Menu key on a focused line, opens a menu with *Join Properties…* and *Delete*; the arrow keys move round it, Enter chooses, and Esc closes it and gives the focus back.
+- V23. Right-clicking a card's header offers *Properties* and *Remove table*; a field *Add to grid* and *Properties* (`*` only *Add to grid*); the empty canvas *Add table…*, *Parameters…*, *Properties* and *SQL*, also from Shift+F10 on the canvas. A click elsewhere closes a menu.
 - V25. A card is resized by its right edge, bottom edge and corner, or with Shift+arrow keys on its header, and keeps its size when the query is saved and opened again; a click or the right button on a handle changes nothing.
 - V26. Clicking a card's header selects the card, and Delete removes the source with its columns and joins; selecting a column lets go of the card.
 - V27. Ctrl-click adds a field to the selection or takes it out, Shift-click selects a range of fields and joins nothing, and dragging the selection adds all its fields in card order. Dragging it onto another source's field joins only the field dragged. (V12, the prototype's Shift-click join, was removed for it on 2026-12-12.)
@@ -402,6 +404,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G19. A column's Field cell takes a field of its own source (preferred when another source has the same name), `Table.field`, `Table.*` or `Name: expression`; emptying it changes nothing.
 - G20. The Alias, Sort and Show rows change the SQL.
 - G21. The grid takes only fields and columns dropped on it; text dragged out of a cell or a card header starts no move.
+- G22. Right-clicking a grid cell, or Shift+F10 in it, opens its menu; Cut, Copy and Paste use the clipboard (and say so when the browser refuses it), Zoom opens on the cell, Totals and Table Names toggle, and the row and column commands act on the cell's own row and column. A list or check box has no Cut, Copy, Paste or Zoom, and the empty column no Delete column; the menu stays inside the window.
 - G23. The Field cell's drop-down (▾ or Alt+Down) lists `Table.*` and the fields of the column's source, opening on the cell's own field; the arrow keys, Enter, a click, Esc and a click elsewhere work it. The Table row is a drop-down of the sources that limits the Field list, and the empty column lists every source's fields named with it.
 - G24. *Insert column* adds an empty column before the selected one, or at the end; the SQL leaves empty columns out until a field is typed into one, and a grid of empty columns has no SQL yet. *Delete column* removes the selected column, and is disabled while none is selected.
 - G25. A field dropped on a grid column is inserted before it, and a selection before it in card order; dropped on the empty column, it goes to the end.
@@ -468,10 +471,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 
 **Planned** (added 2026-12-12; no tests yet). These items come from comparing this specification with the Access query designer, and are phase 6 of the technical design's delivery plan, which sets their order. Each gets its browser test first, in the class named, and then moves into that class's list above.
 
-- V22. Right-clicking a join line, or Shift+F10 on a focused line, opens a menu with *Join Properties…* and *Delete*. *Join Properties…* opens the dialog with the line's join type chosen, and *Delete* removes the line (`CanvasTest`).
-- V23. Right-clicking a card's header offers *Properties* and *Remove table*; right-clicking a field offers *Add to grid* and *Properties*; right-clicking the empty canvas offers *Add table…*, *Parameters…*, *Properties* and *SQL*. Each item does what its button does, and Esc closes the menu (`CanvasTest`).
 - V24. A selected card's Alias property renames the source. The SQL, the card and the Table row follow, and a duplicate or invalid alias is refused (`CanvasTest`).
-- G22. Right-clicking a grid cell, or Shift+F10 in it, opens its menu. *Zoom…* and *Builder…* open on that cell, *Totals* and *Table Names* toggle, and the row and column items act on the cell's row and column (`GridTest`).
 - G27. *Builder* and Ctrl+F2 open Expression Builder with its three lists. Choosing an element fills the categories, choosing a category fills the values, double-clicking a field, function, constant or operator inserts it at the cursor, and OK puts the expression into the cell and updates the SQL. The operator buttons insert their operator; a function comes with its argument placeholders, and a field comes qualified by its source (`GridTest`).
 - G30. Top Values takes a percentage (5%, 25%, typed, or a decimal between 0 and 1) and returns that share of the rows in sort order (`GridTest`).
 - G31. A selected column's Description, Format, Decimal Places and Caption are set on the property sheet and saved with the query. The results preview shows the caption as the heading, the formatted values, and the description on pointing; the SQL does not change (`GridTest`).
