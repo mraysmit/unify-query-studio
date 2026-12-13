@@ -218,10 +218,10 @@ test('deleteCriteriaRow removes a row but always keeps two, and says which row i
 // ---- Sources and joins
 
 test('sourceOf places a new card in rows of three unless dropped somewhere, and knows views and saved queries', () => {
-  const fieldsIn = [{name: 'id', type: 'INTEGER', key: true, nullable: false}, {name: 'x', type: 'VARCHAR', key: false, nullable: true}];
+  const fieldsIn = [{name: 'id', type: 'INTEGER', key: true, nullable: false}, {name: 'x', type: 'VARCHAR', key: false, nullable: true, references: {table: ['U'], column: 'id'}}];
   const s = design.sourceOf({alias: 'T', table: ['T']}, fieldsIn, 4, null, 'TABLE');
   assert.deepEqual([s.x, s.y, s.kind, s.pk], [340, 280, 'table', ['id']]);
-  assert.deepEqual(s.fields, [{name: 'id', type: 'INTEGER', nullable: false}, {name: 'x', type: 'VARCHAR', nullable: true}]);
+  assert.deepEqual(s.fields, [{name: 'id', type: 'INTEGER', nullable: false, references: null}, {name: 'x', type: 'VARCHAR', nullable: true, references: {table: ['U'], column: 'id'}}]);
   assert.deepEqual(design.sourceOf({alias: 'V', table: ['V']}, [], 0, {x: 10.4, y: 20.6}, 'VIEW'), {alias: 'V', table: ['V'], x: 10, y: 21, kind: 'view', pk: [], fields: []});
   assert.equal(design.sourceOf({alias: 'Q', table: ['queries', 'abc']}, [], 0, null, null).kind, 'query');
 });

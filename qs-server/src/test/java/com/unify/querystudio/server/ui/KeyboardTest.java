@@ -325,8 +325,7 @@ class KeyboardTest extends BrowserTest {
         emptyDesign();
         addTable("Customers");
         assertThat(page.locator("button button, [role=button] button, [role=button] input, button [role=button], a button")).hasCount(0);
-        Locator remove = card("Customers").locator(".remove-table");
-        assertThat(remove).hasAccessibleName("Remove Customers");
+        assertThat(card("Customers").locator(".table-head")).hasAccessibleName("Move Customers");
         // WCAG 2.5.3: a control that shows words has them in its name, so it can be called by what it shows.
         addTable("Orders");
         addField("Customers", "name");
@@ -339,7 +338,8 @@ class KeyboardTest extends BrowserTest {
                   .filter(([label, text]) => /[A-Za-z0-9]/.test(text) && !label.toLowerCase().includes(text.toLowerCase()))
                   .map(([label, text]) => label + ' | shows ' + text)""");
         org.assertj.core.api.Assertions.assertThat(mismatched).as("names that leave out the words shown").isEmpty();
-        remove.click();
+        card("Customers").locator(".table-head").click();
+        page.keyboard().press("Delete");
         assertThat(card("Customers")).hasCount(0);
     }
 

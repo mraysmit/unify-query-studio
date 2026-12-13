@@ -1,6 +1,6 @@
 // The page's markup: each function returns the HTML for one part of the page from the data it shows,
 // without touching the page itself, so all of it is unit-tested in src/test/js. main.js puts it in place.
-import {esc, NUMERIC, badge, formatValue} from './text.js';
+import {esc, NUMERIC, formatValue} from './text.js';
 import * as Design from './design.js';
 
 export const ico = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -32,21 +32,20 @@ export function savedQueriesHtml(saved, openId) {
 
 // ---- Table cards
 
-const COLORS = ['violet', 'blue', 'teal', 'amber'];
 /**
- * A card per source: `*` and each field, with a key on the primary key, a type badge and the declared type
- * on hover; a dot on fields in the grid; `picked` the selected fields.
+ * A card per source, as Access's field list: a title bar with its name, then `*` and each field, with a key on
+ * the primary key and the declared type on hover; `picked` the selected fields.
  */
+const KIND = {table: 'Table', view: 'View', query: 'Saved query'};
 export function cardsHtml(q, {picked = null, selectedSource = null} = {}) {
   return q.sources.map((s, i) => {
-    const used = new Set(q.columns.filter(c => c.table === s.alias).map(c => c.field));
     const rows = [{name: '*', type: null}, ...s.fields].map(f => {
       const title = f.name === '*' ? 'All fields' : `${f.type}${f.nullable === false ? ' · required' : ''}`;
       const on = Design.isPicked(picked, s.alias, f.name);
-      return `<div class="table-field ${used.has(f.name) ? 'selected' : ''} ${on ? 'picked' : ''}" draggable="true" tabindex="0" role="button" aria-pressed="${on}" data-field="${esc(f.name)}" title="${esc(title)}" aria-label="${esc(s.alias + '.' + f.name)}"><span class="field-key" aria-hidden="true">${s.pk.includes(f.name) ? ico('key') : '·'}</span><span>${esc(f.name)}</span>${f.type ? `<span class="datatype">${esc(badge(f.type))}</span>` : ''}${used.has(f.name) ? '<span class="selected-dot"></span>' : ''}</div>`;
+      return `<div class="table-field ${on ? 'picked' : ''}" draggable="true" tabindex="0" role="button" aria-pressed="${on}" data-field="${esc(f.name)}" title="${esc(title)}" aria-label="${esc(s.alias + '.' + f.name)}"><span class="field-key" aria-hidden="true">${s.pk.includes(f.name) ? ico('key') : ''}</span><span>${esc(f.name)}</span></div>`;
     }).join('');
     const size = s.w ? ` width: ${s.w}px; height: ${s.h}px;` : '';
-    return `<article class="table-card${s.alias === selectedSource ? ' selected' : ''}" data-alias="${esc(s.alias)}" style="left: ${s.x}px; top: ${s.y}px;${size}"><div class="table-head ${s.kind === 'query' ? 'amber' : COLORS[i % 4]}" tabindex="0" role="button" title="Drag to move; arrow keys move it 10 px" aria-label="Move ${esc(s.alias)}">${ico(s.kind === 'query' ? 'query' : 'table')}<strong>${esc(s.alias)}</strong>${s.kind === 'view' ? '<small class="kind">view</small>' : ''}</div><button class="icon-button remove-table" title="Remove ${esc(s.alias)} with its grid columns and joins" aria-label="Remove ${esc(s.alias)}">${ico('close')}</button><div class="card-fields">${rows}</div><div class="resize-e" title="Drag to resize"></div><div class="resize-s" title="Drag to resize"></div><div class="resize-se" title="Drag to resize"></div></article>`;
+    return `<article class="table-card${s.alias === selectedSource ? ' selected' : ''}" data-alias="${esc(s.alias)}" style="left: ${s.x}px; top: ${s.y}px;${size}"><div class="table-head" tabindex="0" role="button" title="${esc(KIND[s.kind])}: drag to move; arrow keys move it 10 px" aria-label="Move ${esc(s.alias)}"><strong>${esc(s.alias)}</strong></div><div class="card-fields">${rows}</div><div class="resize-e" title="Drag to resize"></div><div class="resize-s" title="Drag to resize"></div><div class="resize-se" title="Drag to resize"></div></article>`;
   }).join('');
 }
 

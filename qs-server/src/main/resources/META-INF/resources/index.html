@@ -98,6 +98,14 @@
 .grid-cell .field-drop{opacity:0}.grid-cell:hover .field-drop,.grid-cell:focus-within .field-drop{opacity:1}
 .grid-cell[data-row=show]{justify-content:center}.grid-cell input[type=checkbox]{margin:0}
 .grid-filler{background-image:linear-gradient(to right,transparent calc(var(--column-width) - 1px),var(--grid-line) 0);background-size:var(--column-width) 100%;min-height:100%}
+/* Access's field lists and join lines (L6) */
+.table-card{width:180px;border-radius:0;box-shadow:none}
+.table-head,.table-card .table-head{height:26px;justify-content:center;padding:3px 8px!important;background:#dcdfe8;color:#20293e;border-bottom:1px solid var(--grid-line)}
+.table-head strong{font-size:13px;font-weight:400;color:#20293e;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.table-field,.table-card .table-field{height:22px;padding:0 8px;gap:5px;font-size:13px;border-bottom:0}
+.join-path{stroke:#20293e;stroke-width:1.3}.join.selected .join-path{stroke:#4c3d9a;stroke-width:2.5}.join-arrow{fill:#20293e}
+.join-label rect{fill:transparent;stroke:none}.join.selected .join-label rect{stroke:#4c3d9a;stroke-width:2}
+.join-end{font-size:13px;font-weight:700;fill:#20293e;pointer-events:none}
 @media(max-width:700px){.app{height:auto;overflow:visible;grid-template-columns:minmax(0,1fr);grid-template-rows:none}.nav-pane,.query-window{grid-row:auto}.nav-pane{max-height:260px;border-right:0;border-bottom:1px solid #b9bfcc}.ribbon-body,.group-items{flex-wrap:wrap}.title-text{padding-right:0}.query-window>.content{overflow:visible}}
 </style>
 </head>

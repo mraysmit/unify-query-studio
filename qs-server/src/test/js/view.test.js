@@ -55,7 +55,7 @@ test('a card shows * first, then each field by name with a key on the primary ke
   assert.deepEqual([...html.matchAll(/data-field="([^"]+)"/g)].map(m => m[1]), ['*', 'order_id', 'status', 'total']);
   assert.match(part(html, 'data-field="*"', 'div'), /title="All fields"/);
   assert.match(part(html, 'data-field="order_id"', 'div'), /title="INTEGER · required".*#i-key.*<span>order_id<\/span><\/div>/s);
-  assert.match(part(html, 'data-field="status"', 'div'), /title="VARCHAR".*<span class="field-key" aria-hidden="true">·<\/span><span>status<\/span><\/div>/s);
+  assert.match(part(html, 'data-field="status"', 'div'), /title="VARCHAR".*<span class="field-key" aria-hidden="true"><\/span><span>status<\/span><\/div>/s);
   assert.doesNotMatch(html, /datatype/); // no type badge, as in Access
 });
 

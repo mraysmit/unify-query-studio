@@ -184,8 +184,11 @@ async function fieldsOf(table) {
   const r = await server.addSource(conn.id, null, request);
   return r.ok ? r.data.fields : [];
 }
+/** Removes a source; its selected fields go with it, and so does its selection, if it had it. */
 function removeSource(alias) {
-  Design.removeSource(q, alias); // its selected fields were let go by the click on its ×
+  if (picked?.source === alias) picked = null;
+  if (selectedSource === alias) selectedSource = null;
+  Design.removeSource(q, alias);
   selectedJoin = null; changed();
 }
 function renderCards() {
@@ -228,12 +231,17 @@ function drawJoins() {
     const forward = a.offsetLeft <= b.offsetLeft;
     const p = fieldPoint(j.left.source, j.left.column, forward ? 'right' : 'left'), t = fieldPoint(j.right.source, j.right.column, forward ? 'left' : 'right');
     if (!p || !t) return '';
-    const d = Math.max(40, Math.abs(t.x - p.x) * .48), s = forward ? 1 : -1;
-    const path = `M ${p.x} ${p.y} C ${p.x + d * s} ${p.y}, ${t.x - d * s} ${t.y}, ${t.x} ${t.y}`;
+    // As Access draws it: a short level stub from each field, and a straight line between the stubs.
+    const s = forward ? 1 : -1, STUB = 14;
+    const path = `M ${p.x} ${p.y} h ${STUB * s} L ${t.x - STUB * s} ${t.y} h ${STUB * s}`;
     const mx = (p.x + t.x) / 2, my = (p.y + t.y) / 2;
     const head = j.type === 'LEFT' ? {at: t, dir: forward ? 1 : -1} : j.type === 'RIGHT' ? {at: p, dir: forward ? -1 : 1} : null;
     const arrow = head ? `<path class="join-arrow" d="M ${head.at.x} ${head.at.y} l ${-9 * head.dir} -5 l 0 10 Z"/>` : '';
-    return `<g class="join ${selectedJoin === i ? 'selected' : ''}" data-join="${i}"><path class="join-path" d="${path}"/><path class="join-hit" d="${path}"/><circle cx="${p.x}" cy="${p.y}" r="3.5"/><circle cx="${t.x}" cy="${t.y}" r="3.5"/>${arrow}<g class="join-label" tabindex="0" role="button" aria-label="${esc(j.type)} join between ${esc(j.left.source)} and ${esc(j.right.source)}"><rect x="${mx - 26}" y="${my - 10}" width="52" height="20" rx="4"/><text x="${mx}" y="${my + 3.5}" text-anchor="middle">${esc(j.type)}</text></g></g>`;
+    // 1 at the key's end and ∞ at the foreign key's, where a foreign key backs the join, as Access marks them.
+    const one = Design.oneEnd(q, j);
+    const mark = (at, dir, text) => `<text class="join-end" x="${at.x + 7 * dir}" y="${at.y - 4}" text-anchor="${dir > 0 ? 'start' : 'end'}">${text}</text>`;
+    const ends = one ? mark(p, s, one === 'left' ? '1' : '∞') + mark(t, -s, one === 'left' ? '∞' : '1') : '';
+    return `<g class="join ${selectedJoin === i ? 'selected' : ''}" data-join="${i}"><path class="join-path" d="${path}"/><path class="join-hit" d="${path}"/>${arrow}${ends}<g class="join-label" tabindex="0" role="button" aria-label="${esc(j.type)} join between ${esc(j.left.source)} and ${esc(j.right.source)}"><rect x="${mx - 9}" y="${my - 9}" width="18" height="18" rx="9"/></g></g>`;
   }).join('');
 }
 function addJoin(left, right, type) {
@@ -651,7 +659,6 @@ $('savedQueries').addEventListener('click', e => {
   confirmUnsaved(() => open(row.dataset.query));
 });
 $('cards').addEventListener('click', e => {
-  const remove = e.target.closest('.remove-table'); if (remove) { removeSource(remove.closest('[data-alias]').dataset.alias); return; }
   // Clicking a header selects the card, as in Access; Delete then removes the source.
   const head = e.target.closest('.table-head');
   if (head) { selectedSource = head.closest('[data-alias]').dataset.alias; selectedJoin = null; selectedColumn = null; markSelection(); return; }
@@ -1270,7 +1277,7 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'Delete' && !typing && !modal) {
     if (selectedJoin != null) { Design.removeJoin(q, selectedJoin); selectedJoin = null; changed(); }
     else if (selectedColumn) { Design.removeColumn(q, selectedColumn); selectedColumn = null; changed(); }
-    else if (selectedSource) { const alias = selectedSource; selectedSource = null; pick(null, []); removeSource(alias); }
+    else if (selectedSource) removeSource(selectedSource);
   }
 });
 window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });

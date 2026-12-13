@@ -31,7 +31,6 @@ class GridTest extends BrowserTest {
         assertThat(columns()).hasCount(1);
         assertThat(cell(0, "field").locator("input")).hasValue("name");
         assertThat(cell(0, "table")).hasText("Customers");
-        assertThat(field("Customers", "name").locator(".selected-dot")).isVisible();
         assertThat(sql()).containsText("SELECT \"name\"");
         assertThat(sql()).containsText("FROM " + table("Customers"));
     }

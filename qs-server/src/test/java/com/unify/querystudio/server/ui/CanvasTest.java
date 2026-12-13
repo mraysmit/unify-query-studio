@@ -31,8 +31,8 @@ class CanvasTest extends BrowserTest {
         assertThat(card.locator(".table-field")).hasCount(6); // * then five fields
         assertThat(field("Customers", "*")).isVisible();
         assertThat(field("Customers", "customer_id").locator(".field-key .icon")).isVisible();
-        assertThat(field("Customers", "customer_id").locator(".datatype")).hasText("123");
-        assertThat(field("Customers", "name").locator(".datatype")).hasText("abc");
+        assertThat(field("Customers", "customer_id")).hasText("customer_id"); // the name alone, as in Access
+        assertThat(card.locator(".datatype")).hasCount(0);
         assertThat(field("Customers", "name")).hasAttribute("title", Pattern.compile("VARCHAR"));
     }
 
@@ -59,7 +59,7 @@ class CanvasTest extends BrowserTest {
         addTable("Customers");
         addTable("Orders");
         assertThat(joins()).hasCount(1);
-        assertThat(joins().first().locator(".join-label")).hasText("INNER");
+        assertThat(joins().first().locator(".join-label")).hasAttribute("aria-label", "INNER join between Customers and Orders");
     }
 
     @Test
@@ -69,7 +69,8 @@ class CanvasTest extends BrowserTest {
         addTable("Orders");
         addField("Orders", "total");
         addField("Customers", "name");
-        card("Orders").locator(".remove-table").click();
+        card("Orders").locator(".table-head").click(); // selected, as Access's title bar is; Delete removes it
+        page.keyboard().press("Delete");
         assertThat(card("Orders")).hasCount(0);
         assertThat(joins()).hasCount(0);
         assertThat(page.locator(".grid-column:not(.blank)")).hasCount(1);
@@ -100,7 +101,7 @@ class CanvasTest extends BrowserTest {
         assertThat(dialog).containsText("Include ALL records from 'Customers' and only those records from 'Orders' where the joined fields are equal.");
         dialog.locator("input[value='LEFT']").check();
         dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("OK")).click();
-        assertThat(joins().first().locator(".join-label")).hasText("LEFT");
+        assertThat(joins().first().locator(".join-label")).hasAttribute("aria-label", Pattern.compile("^LEFT join"));
         assertThat(joins().first().locator(".join-arrow")).hasCount(1);
         assertThat(sql()).containsText("LEFT JOIN " + table("Orders"));
     }
@@ -434,7 +435,8 @@ class CanvasTest extends BrowserTest {
         addTable("Orders");
         field("Orders", "total").click();
         assertThat(picked("Orders")).hasCount(1);
-        card("Orders").locator(".remove-table").click();
+        card("Orders").locator(".table-head").click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT));
+        menuItem("Remove table").click();
         addTable("Orders");
         assertThat(picked("Orders")).hasCount(0);
     }
@@ -511,7 +513,7 @@ class CanvasTest extends BrowserTest {
         page.locator("#dialog input[value='LEFT']").check();
         page.locator("#createJoin").click();
         assertThat(joins()).hasCount(1);
-        assertThat(joins().first().locator(".join-label")).hasText("LEFT");
+        assertThat(joins().first().locator(".join-label")).hasAttribute("aria-label", Pattern.compile("^LEFT join"));
         addField("Customers", "name");
         assertThat(sql()).containsText("LEFT JOIN " + table("Products") + " ON \"Customers\".\"name\" = \"Products\".\"name\"");
 
@@ -566,7 +568,7 @@ class CanvasTest extends BrowserTest {
             assertThat(pick.locator("small")).hasText("view");
             pick.locator("input").check();
             page.locator("#addPicked").click();
-            assertThat(card(view).locator(".table-head .kind")).hasText("view");
+            assertThat(card(view).locator(".table-head")).hasAttribute("title", Pattern.compile("^View: "));
         } finally {
             SavingTest.execute("DROP VIEW \"" + view + "\"");
         }

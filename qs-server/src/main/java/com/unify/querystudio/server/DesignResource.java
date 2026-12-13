@@ -11,9 +11,12 @@ import com.unify.querystudio.compiler.SavedQuerySchema;
 import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.inject.Inject;
 import org.apache.calcite.jdbc.JavaTypeFactoryImpl;
+import org.apache.calcite.rel.RelReferentialConstraint;
+import org.apache.calcite.rel.type.RelDataTypeField;
 import org.apache.calcite.schema.SchemaPlus;
 import org.apache.calcite.schema.Table;
 import org.apache.calcite.util.ImmutableBitSet;
+import org.apache.calcite.util.mapping.IntPair;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ForbiddenException;
 import jakarta.ws.rs.NotFoundException;
@@ -23,8 +26,10 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.core.Response;
 
 import java.sql.SQLException;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.UUID;
 
 @Path("/api/connections/{id}")
@@ -66,10 +71,17 @@ public class DesignResource {
     /**
      * A field of a source, for its card.
      *
-     * @param key      the field alone is the table's primary key
-     * @param nullable the field may be empty; false for a required field
+     * @param key        the field alone is the table's primary key
+     * @param nullable   the field may be empty; false for a required field
+     * @param references for a foreign key's field, the table and column it refers to; null otherwise.
+     *                   A join between the two shows 1 and ∞ at its ends, as Access shows them where a
+     *                   relationship enforces referential integrity
      */
-    public record FieldInfo(String name, String type, boolean key, boolean nullable) {
+    public record FieldInfo(String name, String type, boolean key, boolean nullable, Reference references) {
+    }
+
+    /** The table, by qualified name, and the column a foreign key's field refers to. */
+    public record Reference(List<String> table, String column) {
     }
 
     @Inject
@@ -291,18 +303,51 @@ public class DesignResource {
         }
     }
 
-    /** A source's fields, typed as Calcite's validator sees them, with the table's key from its statistic. */
+    /**
+     * A source's fields, typed as Calcite's validator sees them, with the table's key and foreign keys
+     * from its statistic.
+     */
     private static List<FieldInfo> fields(SchemaPlus schema, List<String> qualifiedName) {
+        Table table = table(schema, qualifiedName);
+        List<ImmutableBitSet> keys = table.getStatistic().getKeys();
+        Map<Integer, Reference> references = references(schema, table);
+        return table.getRowType(new JavaTypeFactoryImpl()).getFieldList().stream()
+                .map(f -> new FieldInfo(f.getName(), f.getType().getSqlTypeName().getName(),
+                        keys != null && keys.contains(ImmutableBitSet.of(f.getIndex())), f.getType().isNullable(),
+                        references.get(f.getIndex())))
+                .toList();
+    }
+
+    /** A table by qualified name; null if a schema on the way, or the table, is not in the catalog. */
+    private static Table table(SchemaPlus schema, List<String> qualifiedName) {
         SchemaPlus s = schema;
         for (String part : qualifiedName.subList(0, qualifiedName.size() - 1)) {
             s = s.subSchemas().get(part);
+            if (s == null) {
+                return null;
+            }
         }
-        Table table = s.tables().get(qualifiedName.getLast());
-        List<ImmutableBitSet> keys = table.getStatistic().getKeys();
-        return table.getRowType(new JavaTypeFactoryImpl()).getFieldList().stream()
-                .map(f -> new FieldInfo(f.getName(), f.getType().getSqlTypeName().getName(),
-                        keys != null && keys.contains(ImmutableBitSet.of(f.getIndex())), f.getType().isNullable()))
-                .toList();
+        return s.tables().get(qualifiedName.getLast());
+    }
+
+    /**
+     * What each foreign-key column refers to, by the column's position. A foreign key to a table the
+     * catalog does not show is left out: its join could not be on the canvas.
+     */
+    private static Map<Integer, Reference> references(SchemaPlus schema, Table table) {
+        Map<Integer, Reference> references = new HashMap<>();
+        List<RelReferentialConstraint> constraints = table.getStatistic().getReferentialConstraints();
+        for (RelReferentialConstraint fk : constraints == null ? List.<RelReferentialConstraint>of() : constraints) {
+            Table target = table(schema, fk.getTargetQualifiedName());
+            if (target == null) {
+                continue;
+            }
+            List<RelDataTypeField> targetFields = target.getRowType(new JavaTypeFactoryImpl()).getFieldList();
+            for (IntPair pair : fk.getColumnPairs()) {
+                references.put(pair.source, new Reference(fk.getTargetQualifiedName(), targetFields.get(pair.target).getName()));
+            }
+        }
+        return references;
     }
 
     private static Response unprocessable(Object entity) {
