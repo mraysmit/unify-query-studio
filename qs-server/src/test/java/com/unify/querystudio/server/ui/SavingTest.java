@@ -181,7 +181,7 @@ class SavingTest extends BrowserTest {
     @Test
     void q8_ctrlSWhileEditingSqlSavesTheEditedSql() {
         ordersDesign();
-        sql().click();
+        editSql();
         page.locator("#sqlEditor").fill("SELECT \"city\" FROM " + table("Customers"));
         page.locator("#sqlEditor").press("Control+s");
         String name = unique("Edited");
@@ -197,7 +197,7 @@ class SavingTest extends BrowserTest {
     @Test
     void q8_saveClickedWhileEditingSqlSavesTheEditedSql() {
         ordersDesign();
-        sql().click();
+        editSql();
         page.locator("#sqlEditor").fill("SELECT \"city\" FROM " + table("Customers"));
         page.locator("#saveQuery").click(); // leaving the editor starts applying the SQL; Save waits for it
         String name = unique("Clicked");
@@ -213,7 +213,7 @@ class SavingTest extends BrowserTest {
     @Test
     void q15_aQuerySavedInSqlViewOpensInSqlView_andSavedFromTheDesignOpensInTheDesign() {
         ordersDesign();
-        sql().click();
+        editSql();
         assertThat(page.locator("#sqlEditor")).isVisible();
         page.locator("#sqlEditor").press("Control+s");
         String name = unique("In SQL view");
@@ -239,7 +239,7 @@ class SavingTest extends BrowserTest {
     @Test
     void q9_aSqlOnlyQueryIsSavedAndOpensAsSqlOnly() {
         emptyDesign();
-        sql().click();
+        editSql();
         page.locator("#sqlEditor").fill("SELECT \"name\" FROM " + table("Customers") + " UNION SELECT \"name\" FROM " + table("Products"));
         page.locator("#sqlEditor").press("Control+Enter");
         assertThat(page.locator("#sqlOnlyNotice")).isVisible();
@@ -258,7 +258,7 @@ class SavingTest extends BrowserTest {
         execute("CREATE TABLE \"" + scratch + "\" (a INTEGER)");
         emptyDesign();
         page.locator("#refreshCatalog").click();
-        sql().click();
+        editSql();
         page.locator("#sqlEditor").fill("SELECT \"a\" FROM " + table(scratch) + " UNION SELECT \"a\" FROM " + table(scratch));
         page.locator("#sqlEditor").press("Control+Enter");
         assertThat(page.locator("#sqlOnlyNotice")).isVisible();

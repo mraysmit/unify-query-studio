@@ -69,7 +69,7 @@ function renderSidebar() {
 // ---- The open query ----
 function load(query) {
   q = query; dirty = false; compiled = null; diagnostics = []; result = null; selectedJoin = null; selectedColumn = null; selectedSource = null; picked = null;
-  setTab('sql'); clearResults('Ready to run');
+  setView('design'); clearResults('Ready to run');
   closeSqlEditor();
   render(); compileNow();
 }
@@ -77,7 +77,7 @@ function render() {
   $('queryName').textContent = q.name;
   $('historyButton').disabled = !q.id;
   $('sqlOnlyNotice').hidden = !q.sqlOnly;
-  if (q.sqlOnly) $('sqlOnlyNotice').innerHTML = `${ico('info')} <span><strong>SQL only.</strong> ${esc(q.sqlOnly.reason)} The query still runs and saves; edit it in the SQL tab.</span>`;
+  if (q.sqlOnly) $('sqlOnlyNotice').innerHTML = `${ico('info')} <span><strong>SQL only.</strong> ${esc(q.sqlOnly.reason)} The query still runs and saves; edit it in SQL view.</span>`;
   $('canvasSection').hidden = !!q.sqlOnly; $('gridSection').hidden = !!q.sqlOnly;
   renderDrift(); renderSidebar(); renderCards(); renderGrid(); syncTools();
 }
@@ -91,9 +91,6 @@ function syncTools() {
   $('propUniqueRecords').value = q.uniqueRecords ? 'yes' : 'no';
   $('propColumnHeadings').value = Design.columnHeadingsText(q); $('propColumnHeadings').disabled = $('readHeadings').disabled = !q.crosstab;
   $('toggleTableNames').setAttribute('aria-pressed', String(tableNames)); $('toggleTableNames').classList.toggle('on', tableNames); $('propTopValues').value = Design.topValuesText(q);
-  $('relationshipCount').textContent = `${q.sources.length} table${q.sources.length === 1 ? '' : 's'} · ${q.joins.length} join${q.joins.length === 1 ? '' : 's'}`;
-  const fields = q.columns.filter(c => !Design.isEmpty(c)).length;
-  $('fieldCount').textContent = `${fields} field${fields === 1 ? '' : 's'}`;
 }
 /** The design changed: results are stale, and the SQL is compiled again. `redraw` re-renders the canvas and grid. */
 function changed(redraw = true) {
@@ -128,7 +125,7 @@ function showSql(sql) {
   $('sqlCode').innerHTML = colorSql(sql);
   $('sqlLines').textContent = sql.split('\n').map((_, i) => i + 1).join('\n');
 }
-/** Puts each diagnostic on the element at fault: a cell, a column, a source card or a join line; the rest in the SQL tab. */
+/** Puts each diagnostic on the element at fault: a cell, a column, a source card or a join line; the rest in a notice. */
 function mark() {
   document.querySelectorAll('.criteria-error').forEach(el => { el.classList.remove('criteria-error'); el.removeAttribute('aria-invalid'); el.title = ''; });
   document.querySelectorAll('.cell-fault-layer').forEach(el => el.remove());
@@ -143,6 +140,9 @@ function mark() {
     if (d.element === 'join') { const line = document.querySelector(`#connections .join[data-join="${d.join}"]`); if (line) line.classList.add('error'); }
     if (!el) notes.push(d.message);
   }
+  // In Design view, what no cell or card shows is said above the panes; SQL view lists every problem above the SQL.
+  $('designNotice').hidden = !notes.length;
+  $('designNotice').innerHTML = ico('info') + ' <span>' + [...new Set(notes)].map(esc).join('<br>') + '</span>';
   $('sqlNotice').hidden = !notes.length && !diagnostics.length;
   $('sqlNotice').innerHTML = diagnostics.length ? ico('info') + ' ' + [...new Set(diagnostics.map(d => d.message))].map(esc).join('<br>') : '';
 }
@@ -189,7 +189,6 @@ function removeSource(alias) {
   selectedJoin = null; changed();
 }
 function renderCards() {
-  $('canvasHint').hidden = q.sources.length > 0;
   $('cards').innerHTML = cardsHtml(q, {picked, selectedSource});
   markDrift(); updateCanvasSize(); drawJoins(); mark();
 }
@@ -317,7 +316,7 @@ function markDrift() {
 let editingSql = false, applyingSql = null;
 /** Opens the editor in place of the SQL, which is hidden meanwhile: so it is never opened twice. */
 function openSqlEditor() {
-  editingSql = true;
+  setView('sql'); editingSql = true;
   $('sqlEditor').value = q.sqlOnly ? q.sqlOnly.sql : (compiled?.canonicalSql || '');
   $('sqlEditor').dataset.original = $('sqlEditor').value;
   $('sqlCode').hidden = true; $('sqlLines').hidden = true; $('sqlEditor').hidden = false; $('sqlEditor').focus();
@@ -398,9 +397,15 @@ async function exportSql() {
 }
 
 // ---- Running a preview ----
-function setTab(tab) {
-  for (const name of ['sql', 'results']) { $(name + 'Tab').classList.toggle('active', name === tab); $(name + 'Tab').setAttribute('aria-selected', String(name === tab)); $(name + 'View').hidden = name !== tab; }
+/** Design view, SQL view or Datasheet view, which replace one another in the query window, as in Access. */
+let shownView = 'design';
+function setView(view) {
+  shownView = view;
+  $('designView').hidden = view !== 'design'; $('sqlView').hidden = view !== 'sql'; $('datasheetView').hidden = view !== 'datasheet';
+  for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === view));
+  if (view === 'design') { drawJoins(); mark(); }
 }
+const VIEWS = {design: () => setView('design'), sql: () => setView('sql'), datasheet: () => run()};
 function clearResults(status) {
   $('resultCount').textContent = '—'; $('resultLimit').textContent = 'Preview limit: 100 rows';
   $('queryStatus').innerHTML = ico(status === 'Ready to run' ? 'check' : 'info') + ' ' + esc(status);
@@ -409,7 +414,7 @@ function clearResults(status) {
 function showRunError(message) {
   $('resultCount').textContent = '!';
   $('resultsView').innerHTML = `<div class="empty-state error-state">${ico('info')}<strong>Check your query</strong><span>${esc(message)}</span></div>`;
-  $('queryStatus').innerHTML = ico('info') + ' Query needs attention'; setTab('results');
+  $('queryStatus').innerHTML = ico('info') + ' Query needs attention'; setView('datasheet');
 }
 async function run() {
   if (running) { await server.cancel(running); return; }
@@ -465,7 +470,7 @@ async function execute(sql, values) {
   showResult();
   $('queryStatus').innerHTML = ico('check') + ` ${result.rows.length}${result.truncated ? '+' : ''} row${result.rows.length === 1 ? '' : 's'} · ${result.durationMs} ms`;
   $('resultLimit').textContent = result.truncated ? 'Showing the first 100 rows; there are more.' : 'Preview limit: 100 rows';
-  setTab('results');
+  setView('datasheet');
   return null;
 }
 
@@ -518,7 +523,7 @@ async function savableSql() {
   return compiled.canonicalSql;
 }
 async function save(then) {
-  const view = editingSql ? 'sql' : null; // the view it is saved in, before applying the SQL closes the editor
+  const view = shownView === 'sql' ? 'sql' : null; // the view it is saved in, as Access keeps it
   const sql = await savableSql(); if (sql == null) return false;
   if (!q.id) return askName(sql, then, view);
   const r = await server.saveQuery(q.id, {name: q.name, connectionId: conn.id, sql, layout: Design.layout(q, view), baseVersion: q.version, description: q.description});
@@ -852,7 +857,7 @@ function menuFor(target) {
   if (control) return [gridMenu(control), control];
   if (target.closest('#canvasViewport')) {
     // Access's upper pane menu, in its order, less Query Type, SQL Specific, Relationships and Close.
-    return [[['SQL View', () => setTab('sql')], ['Datasheet View', run], ['Add table…', showAddTables], ['Parameters…', async () => { await compileNow(); showParameters(); }],
+    return [[['SQL View', VIEWS.sql], ['Datasheet View', VIEWS.datasheet], ['Add table…', showAddTables], ['Parameters…', async () => { await compileNow(); showParameters(); }],
       ['Properties', () => toggleSheet(true)]], $('canvasViewport')];
   }
   return null;
@@ -1132,12 +1137,12 @@ function zoom(input) {
  * Access's F6 moves between its panes. Each pane gets back the element that last had focus in it.
  */
 const PANES = [['canvasSection', () => document.querySelector('#cards .table-head') || $('canvasViewport')],
-  ['gridSection', () => document.querySelector('#designGrid [data-row="field"] input')],
-  ['outputPanel', () => document.querySelector('#outputPanel .tab.active')]];
+  ['gridSection', () => document.querySelector('#designGrid [data-row="field"] input')]];
 const paneFocus = new Map();
 document.addEventListener('focusin', e => { const pane = PANES.find(([id]) => $(id).contains(e.target)); if (pane) paneFocus.set(pane[0], e.target); });
 function nextPane(step) {
-  const shown = PANES.filter(([id]) => !$(id).hidden);
+  const shown = PANES.filter(([id]) => $(id).checkVisibility());
+  if (!shown.length) return; // only Design view has panes
   const at = shown.findIndex(([id]) => $(id).contains(document.activeElement));
   const [id, first] = shown[at < 0 ? (step > 0 ? 0 : shown.length - 1) : (at + step + shown.length) % shown.length];
   const last = paneFocus.get(id);
@@ -1235,7 +1240,9 @@ $('fileMenu').addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fileMenu(false); $('fileTab').focus(); }
 });
 document.addEventListener('pointerdown', e => { if (!$('fileMenu').hidden && !e.target.closest('#fileMenu, #fileTab')) fileMenu(false); }, true);
-$('sqlTab').onclick = () => setTab('sql'); $('resultsTab').onclick = () => setTab('results');
+// The status bar's view buttons and the View button's list switch views, as Access's do.
+for (const b of document.querySelectorAll('[data-view]')) b.onclick = VIEWS[b.dataset.view];
+$('viewButton').onclick = () => { const r = $('viewButton').getBoundingClientRect(); openMenu([[['Design View', VIEWS.design], ['SQL View', VIEWS.sql], ['Datasheet View', VIEWS.datasheet]], $('viewButton')], r.left, r.bottom); };
 $('sqlCode').addEventListener('click', openSqlEditor);
 $('sqlCode').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); openSqlEditor(); } });
 $('sqlEditor').addEventListener('keydown', e => {
@@ -1245,7 +1252,7 @@ $('sqlEditor').addEventListener('keydown', e => {
 $('sqlEditor').addEventListener('input', () => { clearTimeout(liveTimer); liveTimer = setTimeout(liveSql, 400); });
 $('sqlEditor').addEventListener('blur', () => { if (editingSql) applySql(); });
 $('copySql').onclick = copySql; $('exportSql').onclick = exportSql;
-$('helpButton').onclick = help; $('canvasHelp').onclick = help;
+$('helpButton').onclick = help;
 $('queryName').addEventListener('input', () => { q.name = $('queryName').textContent.trim().slice(0, 200) || 'Untitled query'; dirty = true; });
 $('queryName').addEventListener('blur', () => { $('queryName').textContent = q.name; });
 $('queryName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });

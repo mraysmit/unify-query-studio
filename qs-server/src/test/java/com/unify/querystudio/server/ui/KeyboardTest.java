@@ -297,6 +297,7 @@ class KeyboardTest extends BrowserTest {
         assertThat(page.locator("#propertySheet")).isVisible();
         assertTextContrast("the property sheet");
         page.locator("#closeSheet").click();
+        view("Design View");
         cell(0, "field").locator("input").click();
         page.locator("#builderButton").click();
         assertThat(page.locator("#dialogTitle")).hasText("Expression Builder");
@@ -368,7 +369,7 @@ class KeyboardTest extends BrowserTest {
             if (at.startsWith("none")) without.add(at.substring(5));
         }
         org.assertj.core.api.Assertions.assertThat(reached).as("Tab reaches the join line").anyMatch(at -> at.contains("\"INNER join between"));
-        sql().click();
+        editSql();
         assertThat(page.locator("#sqlEditor")).isFocused();
         String editor = (String) page.evaluate(FOCUS_RING);
         if (editor.startsWith("none")) without.add(editor.substring(5));
@@ -446,7 +447,7 @@ class KeyboardTest extends BrowserTest {
         addTable("Orders");
         addField("Customers", "name");
         assertControlContrast("the design");
-        sql().click();
+        editSql();
         assertThat(page.locator("#sqlEditor")).isVisible();
         assertControlContrast("the SQL editor");
         page.keyboard().press("Escape");
@@ -533,7 +534,7 @@ class KeyboardTest extends BrowserTest {
         page.keyboard().type("<");
         assertThat(criteria).hasValue("<>= 5001");
         // In the SQL editor, overtype stops at the end of a line.
-        sql().click();
+        editSql();
         Locator editor = page.locator("#sqlEditor");
         editor.fill("SELECT 12\nFROM x");
         page.keyboard().press("Control+Home");

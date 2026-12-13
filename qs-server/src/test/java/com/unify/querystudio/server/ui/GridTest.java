@@ -168,7 +168,6 @@ class GridTest extends BrowserTest {
         assertThat(cell(1, "alias").locator("input")).hasValue("Doubled");
         assertThat(sql()).containsText("\"total\" * 2 AS \"Doubled\"");
         // Enter adds it once: the change event that follows must not add it again.
-        assertThat(page.locator("#fieldCount")).hasText("2 fields");
         assertThat(sql()).not().containsText("AS \"Doubled\", \"total\" * 2");
     }
 
@@ -412,10 +411,11 @@ class GridTest extends BrowserTest {
         addField("Customers", "city");
         page.locator("#runQuery").click();
         assertThat(page.locator("#resultsView .result-table")).isVisible();
+        view("Design View");
         cell(0, "head").dragTo(cell(0, "head"), new Locator.DragToOptions()
                 .setSourcePosition(10, 10).setTargetPosition(60, 12)); // within its own header
         assertThat(cell(0, "field").locator("input")).hasValue("name");
-        assertThat(page.locator("#resultsView .result-table")).isVisible(); // nothing changed
+        assertThat(page.locator("#queryStatus")).not().containsText("Query changed"); // nothing changed
         cell(0, "head").dragTo(page.locator(".grid-column.blank"));
         assertThat(cell(0, "field").locator("input")).hasValue("city");
         assertThat(cell(1, "field").locator("input")).hasValue("name");
@@ -587,6 +587,7 @@ class GridTest extends BrowserTest {
         criteria.fill("'Paris'");
         page.locator("#runQuery").click();
         assertThat(page.locator("#resultsView .result-table, #resultsView .empty-state")).isVisible();
+        view("Design View");
         criteria.press("Shift+F2");
         page.locator("#zoomOk").click();
         assertThat(criteria).hasValue("'Paris'");
@@ -629,7 +630,6 @@ class GridTest extends BrowserTest {
         page.locator("#insertColumn").click(); // nothing selected: at the end
         assertThat(page.locator(".grid-column:not(.blank)")).hasCount(3);
         assertThat(fieldInput(2)).hasValue("");
-        assertThat(page.locator("#fieldCount")).hasText("2 fields");
         column(1).locator(".column-name").click();
         assertThat(page.locator("#deleteColumn")).isEnabled();
         page.locator("#insertColumn").click();
@@ -640,7 +640,6 @@ class GridTest extends BrowserTest {
         fieldInput(1).fill("email");
         fieldInput(1).press("Tab");
         assertThat(sql()).containsText(Pattern.compile("SELECT \"name\", \"email\", \"city\""));
-        assertThat(page.locator("#fieldCount")).hasText("3 fields");
         column(2).locator(".column-name").click();
         page.locator("#deleteColumn").click();
         assertThat(fieldInput(2)).hasValue("");
@@ -654,7 +653,6 @@ class GridTest extends BrowserTest {
         emptyDesign();
         addTable("Customers");
         page.locator("#insertColumn").click();
-        assertThat(page.locator("#fieldCount")).hasText("0 fields");
         assertThat(sql()).containsText("Add fields to the grid");
     }
 
@@ -826,6 +824,7 @@ class GridTest extends BrowserTest {
         page.locator("#readHeadings").click();
         assertThat(headings).hasValue("'Cancelled', 'Completed', 'Processing', 'Shipped'");
         page.locator("#closeSheet").click();
+        view("Design View");
         // Criteria with a parameter leave no headings to read, and the designer says so.
         enter(cell(1, "c0").locator("input"), "<> :Not");
         page.locator("#propertiesButton").click();
@@ -871,6 +870,7 @@ class GridTest extends BrowserTest {
         page.locator("#propUniqueRecords").selectOption("yes");
         assertThat(page.locator("#propUnique")).hasValue("no");
         // A design Unique Records can't be written as says why.
+        view("Design View");
         cell(1, "show").locator("input").check();
         assertThat(page.locator("#designNotice")).containsText(
                 "Unique Records needs every shown or sorted field to come from one source; this query has fields from Customers and Orders.");
@@ -1237,11 +1237,13 @@ class GridTest extends BrowserTest {
         assertThat(amount).hasAttribute("title", "What they paid");
         assertThat(page.locator("#resultsView tbody")).containsText("03-Oct-26");
         assertThat(page.locator("#resultsView tbody td.num", new Page.LocatorOptions().setHasText(Pattern.compile("^248$")))).hasCount(1);
-        // A change shows at once in the results; saved and opened again, the properties are kept.
+        // A change shows in the results; saved and opened again, the properties are kept.
+        view("Design View");
         page.keyboard().press("F4");
         column(1).locator(".column-name").click();
         page.locator("#propCaption").fill("Paid");
         page.locator("#propCaption").press("Tab");
+        view("Datasheet View");
         assertThat(amount).hasText("Paid");
         page.locator("#closeSheet").click();
         String name = unique("Formatted");
@@ -1252,12 +1254,15 @@ class GridTest extends BrowserTest {
         assertThat(cell(1, "field").locator("input")).hasValue("total");
         page.locator("#runQuery").click();
         assertThat(amount).hasText("Paid");
+        view("Design View");
         page.keyboard().press("F4");
         column(1).locator(".column-name").click();
         assertThat(page.locator("#propDecimals")).hasValue("0");
         page.locator("#propDecimals").selectOption(""); // back to Auto
+        view("Datasheet View");
         assertThat(page.locator("#resultsView tbody td.num", new Page.LocatorOptions().setHasText(Pattern.compile("^248\\.00$")))).hasCount(1);
         // An expression may take any format.
+        view("Design View");
         Locator blank = page.locator(".grid-column.blank input");
         blank.fill("Twice: \"Orders\".\"total\" * 2");
         blank.press("Enter");

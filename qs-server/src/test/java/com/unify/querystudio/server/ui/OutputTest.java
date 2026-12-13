@@ -23,7 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 class OutputTest extends BrowserTest {
 
     void editSql(String text) {
-        sql().click();
+        editSql();
         Locator editor = page.locator("#sqlEditor");
         assertThat(editor).isVisible();
         editor.fill(text);
@@ -46,6 +46,7 @@ class OutputTest extends BrowserTest {
         editSql("SELECT \"Orders\".\"status\", \"Customers\".\"name\" FROM " + table("Customers") + " "
                 + "INNER JOIN " + table("Orders") + " ON \"Customers\".\"customer_id\" = \"Orders\".\"customer_id\" "
                 + "WHERE \"Orders\".\"total\" > 100");
+        view("Design View");
         assertThat(card("Customers")).isVisible();
         assertThat(card("Orders")).isVisible();
         assertThat(page.locator("#connections .join")).hasCount(1);
@@ -59,7 +60,7 @@ class OutputTest extends BrowserTest {
     /** Opens the SQL editor on an empty design and types into it, key by key, without applying. */
     Locator typeSql(String text) {
         assertThat(sql()).containsText("type SQL");
-        sql().click();
+        editSql();
         Locator editor = page.locator("#sqlEditor");
         editor.pressSequentially(text);
         return editor;
@@ -69,7 +70,7 @@ class OutputTest extends BrowserTest {
     void s6_typedSqlFillsTheDesignWithoutCtrlEnter_andTheEditorKeepsTheFocus() {
         emptyDesign();
         Locator editor = typeSql("SELECT \"name\", \"city\" FROM " + table("Customers") + " WHERE \"city\" = 'Seattle'");
-        assertThat(card("Customers")).isVisible();
+        assertThat(card("Customers")).isAttached(); // in Design view, behind SQL view
         assertThat(page.locator(".grid-column:not(.blank)")).hasCount(2);
         assertThat(cell(0, "field").locator("input")).hasValue("name");
         assertThat(cell(1, "field").locator("input")).hasValue("city");
@@ -123,6 +124,7 @@ class OutputTest extends BrowserTest {
         addTable("Customers");
         addField("Customers", "name");
         assertThat(sql()).containsText("FROM " + table("Customers"));
+        view("SQL View");
         page.locator("#copySql").click();
         assertThat(page.locator("#toast")).containsText("copied");
         String clipboard = (String) page.evaluate("navigator.clipboard.readText()");
@@ -135,6 +137,7 @@ class OutputTest extends BrowserTest {
         addTable("Customers");
         addField("Customers", "name");
         assertThat(sql()).containsText("FROM " + table("Customers"));
+        view("SQL View");
         Download download = page.waitForDownload(() -> page.locator("#exportSql").click());
         assertThat(download.suggestedFilename()).endsWith(".sql");
         assertThat(Files.readString(download.path())).contains("FROM " + table("Customers"));
@@ -203,6 +206,7 @@ class OutputTest extends BrowserTest {
         addField("Customers", "name");
         page.locator("#runQuery").click();
         assertThat(page.locator("#resultsView .result-table")).isVisible();
+        view("Design View");
         addField("Customers", "city");
         assertThat(page.locator("#resultsView .result-table")).hasCount(0);
         assertThat(page.locator("#queryStatus")).containsText("Query changed");
@@ -243,6 +247,7 @@ class OutputTest extends BrowserTest {
         page.keyboard().press("ArrowLeft");
         page.keyboard().press("ArrowLeft");
         assertThat(headers.nth(2).boundingBox().width).isCloseTo(before + 60, org.assertj.core.api.Assertions.within(2.0));
+        view("Design View");
         addField("Customers", "city");
         page.locator("#runQuery").click();
         assertThat(headers).hasCount(5);
@@ -293,6 +298,7 @@ class OutputTest extends BrowserTest {
     void s8_sqlNamingAFieldTheTableDoesNotHaveStillFillsTheDesign_andTheFieldIsMarked() {
         emptyDesign();
         editSql("SELECT \"Customers\".\"name\", \"Customers\".\"nope\" FROM " + table("Customers"));
+        view("Design View");
         assertThat(card("Customers")).isVisible();
         assertThat(cell(1, "field").locator("input")).hasValue("nope");
         assertThat(cell(1, "field").locator("input")).hasClass(Pattern.compile("criteria-error"));
@@ -308,6 +314,7 @@ class OutputTest extends BrowserTest {
         assertThat(sql()).containsText("FROM");
         var parses = calls("sql:parse");
         // Enter on the SQL opens the editor on the design's SQL; applying it unchanged just closes it.
+        view("SQL View");
         sql().focus();
         page.keyboard().press("Enter");
         assertThat(editor()).isVisible();
@@ -315,17 +322,17 @@ class OutputTest extends BrowserTest {
         editor().press("Control+Enter");
         assertThat(editor()).isHidden();
         // Esc closes it without applying what was typed.
-        sql().click();
+        editSql();
         editor().fill("SELECT \"city\" FROM " + table("Customers"));
         editor().press("Escape");
         assertThat(editor()).isHidden();
         assertThat(cell(0, "field").locator("input")).hasValue("name");
         page.waitForTimeout(600); // the pause after typing has passed, with the editor closed
         org.assertj.core.api.Assertions.assertThat(parses.get()).isZero();
-        // Leaving it applies it, and the card stays where it was.
-        sql().click();
+        // Leaving it for Design view applies it, and the card stays where it was.
+        editSql();
         editor().fill("SELECT \"city\" FROM " + table("Customers"));
-        page.locator("#canvasViewport").click(new Locator.ClickOptions().setPosition(700, 250));
+        view("Design View");
         assertThat(cell(0, "field").locator("input")).hasValue("city");
         assertThat(editor()).isHidden();
         assertThat(customers).hasAttribute("style", Pattern.compile("left: 50px; top: 30px"));
@@ -343,10 +350,11 @@ class OutputTest extends BrowserTest {
         page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).locator(".add-source").click();
         addField(name, "total");
         assertThat(sql()).containsText("FROM");
-        sql().click();
+        editSql();
         editor().fill(editor().inputValue() + "\n");
         editor().press("Control+Enter");
         assertThat(editor()).isHidden();
+        view("Design View");
         assertThat(card(name).locator(".table-field[data-field='total']")).isVisible();
     }
 
@@ -355,6 +363,7 @@ class OutputTest extends BrowserTest {
         emptyDesign();
         answer("**/design:add-source", 500, "");
         editSql("SELECT \"name\" FROM " + table("Customers"));
+        view("Design View");
         assertThat(card("Customers")).isVisible();
         assertThat(card("Customers").locator(".table-field")).hasCount(1);
     }
@@ -367,7 +376,7 @@ class OutputTest extends BrowserTest {
         waitUntilHeld();
         // The finished SQL fills the design, which is then compiled (and the compile clears any problem shown).
         page.waitForResponse("**/design:compile", () -> editor.pressSequentially(" \"city\" = 'Paris'"));
-        assertThat(card("Customers")).isVisible();
+        assertThat(card("Customers")).isAttached(); // in Design view, behind SQL view
         page.waitForResponse("**/sql:parse", this::release); // the reply to the unfinished SQL comes last
         settle();
         assertThat(page.locator("#sqlNotice")).isHidden();
@@ -386,7 +395,7 @@ class OutputTest extends BrowserTest {
         editor.press("Escape");
         page.locator("#resetLayout").click(); // draws the cards again
         assertThat(page.locator(".table-card")).hasCount(0);
-        assertThat(page.locator("#fieldCount")).hasText("0 fields");
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(0);
     }
 
     @Test
@@ -403,7 +412,7 @@ class OutputTest extends BrowserTest {
         String union = "SELECT \"name\" FROM " + table("Customers") + " UNION SELECT \"name\" FROM " + table("Products");
         editSql(union);
         assertThat(page.locator("#sqlOnlyNotice")).isVisible();
-        sql().click();
+        editSql();
         assertThat(editor()).hasValue(union);
         editor().press("Escape");
         page.locator("#copySql").click();
@@ -416,11 +425,14 @@ class OutputTest extends BrowserTest {
     @Test
     void s4_withNoSqlOrNoClipboardCopySaysWhy() {
         emptyDesign();
+        view("SQL View");
         page.locator("#copySql").click();
         assertThat(toast()).hasText("There is no SQL yet: add fields, or fix the marked problems.");
+        view("Design View");
         addTable("Customers");
         addField("Customers", "name");
         assertThat(sql()).containsText("FROM");
+        view("SQL View");
         page.evaluate("() => { navigator.clipboard.writeText = () => Promise.reject(new Error('denied')); }");
         page.locator("#copySql").click();
         assertThat(toast()).hasText("The clipboard is not available here. Use Export to download the SQL.");
@@ -429,8 +441,10 @@ class OutputTest extends BrowserTest {
     @Test
     void s5_withNoSqlExportSaysWhy_aNameWithoutLettersGivesQuerySql_andTheDownloadIsLetGo() throws Exception {
         emptyDesign();
+        view("SQL View");
         page.locator("#exportSql").click();
         assertThat(toast()).hasText("There is no SQL yet: add fields, or fix the marked problems.");
+        view("Design View");
         addTable("Customers");
         addField("Customers", "name");
         Locator name = page.locator("#queryName");
@@ -440,6 +454,7 @@ class OutputTest extends BrowserTest {
         page.keyboard().press("Enter");
         assertThat(name).not().isFocused();
         assertThat(name).hasText("???");
+        view("SQL View");
         page.evaluate("() => { window.revoked = []; const revoke = URL.revokeObjectURL; URL.revokeObjectURL = url => { window.revoked.push(url); revoke(url); }; }");
         Download download = page.waitForDownload(() -> page.locator("#exportSql").click());
         assertThat(download.suggestedFilename()).isEqualTo("query.sql");
@@ -479,7 +494,7 @@ class OutputTest extends BrowserTest {
         addTable("Customers");
         addField("Customers", "name");
         assertThat(sql()).containsText("FROM");
-        sql().click();
+        editSql();
         editor().fill("SELECT \"city\" FROM " + table("Customers"));
         page.locator("#runQuery").click();
         assertThat(page.locator("#resultsView .result-table thead th")).hasText(new String[]{"#", "city"});
@@ -505,6 +520,7 @@ class OutputTest extends BrowserTest {
             page.locator("#runQuery").click();
             assertThat(page.locator("#resultsView tbody td .null-value")).hasText("NULL");
             assertThat(page.locator("#queryStatus")).containsText("1 row ·");
+            view("Design View");
             cell(0, "c0").locator("input").fill("2");
             page.locator("#runQuery").click();
             assertThat(page.locator("#resultsView .empty-state")).containsText("No matching rows");
@@ -532,24 +548,15 @@ class OutputTest extends BrowserTest {
         page.keyboard().press("ArrowRight");
         assertThat(th.boundingBox().width).isCloseTo(before + 10, org.assertj.core.api.Assertions.within(1.0));
         // A kept width waits for a run that has rows.
+        view("Design View");
         cell(0, "c0").locator("input").fill("'Nobody'");
         page.locator("#runQuery").click();
         assertThat(page.locator("#resultsView .empty-state")).containsText("No matching rows");
+        view("Design View");
         cell(0, "c0").locator("input").fill("");
         page.locator("#runQuery").click();
         assertThat(th).isVisible();
         assertThat(th.boundingBox().width).isCloseTo(before + 10, org.assertj.core.api.Assertions.within(1.0));
-    }
-
-    @Test
-    void r11_theSqlAndResultsTabsSwitchTheOutputPanel() {
-        emptyDesign();
-        page.locator("#resultsTab").click();
-        assertThat(page.locator("#resultsView")).isVisible();
-        assertThat(page.locator("#sqlView")).isHidden();
-        page.locator("#sqlTab").click();
-        assertThat(page.locator("#sqlView")).isVisible();
-        assertThat(page.locator("#resultsTab")).hasAttribute("aria-selected", "false");
     }
 
     @Test
