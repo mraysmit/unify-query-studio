@@ -236,7 +236,7 @@ class CanvasTest extends BrowserTest {
         assertThat(picked("Customers")).hasCount(5);
         assertThat(field("Customers", "*")).not().hasClass(Pattern.compile("picked"));
         assertThat(page.locator(".grid-column:not(.blank)")).hasCount(0);
-        field("Customers", "city").dragTo(page.locator(".grid-column.blank"));
+        field("Customers", "city").dragTo(page.locator(".grid-column.blank [data-row='head']")) /* its top: nine criteria rows make it taller than its panel */;
         assertThat(page.locator(".grid-column:not(.blank)")).hasCount(5);
         assertThat(cell(0, "field").locator("input")).hasValue("customer_id");
         assertThat(cell(4, "field").locator("input")).hasValue("country");
@@ -280,7 +280,7 @@ class CanvasTest extends BrowserTest {
         field("Customers", "customer_id").click(SHIFT);
         assertThat(picked("Customers")).hasCount(3); // customer_id, name, email: the range runs from email, the last field clicked
         field("Customers", "country").click(SHIFT);
-        field("Customers", "city").dragTo(page.locator(".grid-column.blank"));
+        field("Customers", "city").dragTo(page.locator(".grid-column.blank [data-row='head']")) /* its top: nine criteria rows make it taller than its panel */;
         assertThat(page.locator(".grid-column:not(.blank)")).hasCount(3);
         assertThat(cell(0, "field").locator("input")).hasValue("email");
         assertThat(cell(1, "field").locator("input")).hasValue("city");

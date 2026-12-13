@@ -103,12 +103,13 @@ class GridTest extends BrowserTest {
         emptyDesign();
         addTable("Customers");
         addField("Customers", "city");
-        assertThat(column(0).locator("[data-row^='c']")).hasCount(2);
+        cell(0, "c1").locator("input").fill("'Paris'");
         cell(0, "c1").locator("input").focus();
-        page.locator("#insertRow").click();
-        assertThat(column(0).locator("[data-row^='c']")).hasCount(3);
+        page.locator("#insertRow").click(); // above the row: its criteria move down one
+        assertThat(cell(0, "c1").locator("input")).hasValue("");
+        assertThat(cell(0, "c2").locator("input")).hasValue("'Paris'");
         page.locator("#deleteRow").click();
-        assertThat(column(0).locator("[data-row^='c']")).hasCount(2);
+        assertThat(cell(0, "c1").locator("input")).hasValue("'Paris'");
     }
 
     @Test
@@ -397,7 +398,6 @@ class GridTest extends BrowserTest {
         assertThat(sql()).containsText("WHERE");
         cell(0, "c1").locator("input").focus();
         page.locator("#deleteRow").click();
-        assertThat(column(0).locator("[data-row^='c']")).hasCount(2);
         assertThat(cell(0, "c1").locator("input")).hasValue("");
         assertThat(sql()).not().containsText("WHERE");
     }
@@ -414,7 +414,7 @@ class GridTest extends BrowserTest {
                 .setSourcePosition(10, 10).setTargetPosition(60, 12)); // within its own header
         assertThat(cell(0, "field").locator("input")).hasValue("name");
         assertThat(page.locator("#resultsView .result-table")).isVisible(); // nothing changed
-        cell(0, "head").dragTo(page.locator(".grid-column.blank"));
+        cell(0, "head").dragTo(page.locator(".grid-column.blank [data-row='head']")) /* its top: nine criteria rows make it taller than its panel */;
         assertThat(cell(0, "field").locator("input")).hasValue("city");
         assertThat(cell(1, "field").locator("input")).hasValue("name");
     }
@@ -451,7 +451,7 @@ class GridTest extends BrowserTest {
     void g1_aFieldDraggedOntoTheGridAddsAColumn() {
         emptyDesign();
         addTable("Customers");
-        field("Customers", "city").dragTo(page.locator(".grid-column.blank"));
+        field("Customers", "city").dragTo(page.locator(".grid-column.blank [data-row='head']")) /* its top: nine criteria rows make it taller than its panel */;
         assertThat(columns()).hasCount(1);
         assertThat(cell(0, "field").locator("input")).hasValue("city");
     }
@@ -602,16 +602,16 @@ class GridTest extends BrowserTest {
         addTable("Customers");
         addField("Customers", "name");
         addField("Customers", "city");
-        field("Customers", "email").dragTo(column(1));
+        field("Customers", "email").dragTo(column(1).locator("[data-row='head']"));
         assertThat(fieldInput(0)).hasValue("name");
         assertThat(fieldInput(1)).hasValue("email");
         assertThat(fieldInput(2)).hasValue("city");
-        field("Customers", "country").dragTo(page.locator(".grid-column.blank"));
+        field("Customers", "country").dragTo(page.locator(".grid-column.blank [data-row='head']")) /* its top: nine criteria rows make it taller than its panel */;
         assertThat(fieldInput(3)).hasValue("country");
         // A selection dropped on a column goes before it, in the card's order.
         field("Customers", "customer_id").click();
         field("Customers", "country").click(new Locator.ClickOptions().setModifiers(java.util.List.of(com.microsoft.playwright.options.KeyboardModifier.CONTROL)));
-        field("Customers", "country").dragTo(column(0));
+        field("Customers", "country").dragTo(column(0).locator("[data-row='head']"));
         assertThat(fieldInput(0)).hasValue("customer_id");
         assertThat(fieldInput(1)).hasValue("country");
         assertThat(fieldInput(2)).hasValue("name");

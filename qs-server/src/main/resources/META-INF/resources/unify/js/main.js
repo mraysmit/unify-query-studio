@@ -813,7 +813,6 @@ $('designGrid').addEventListener('input', e => {
   const el = e.target; const col = el.closest('[data-column]'); if (!col) return;
   const c = q.columns.find(x => x.id === col.dataset.column);
   if (el.dataset.criteria != null) { Design.setCriteria(q, Number(el.dataset.criteria), c.id, el.value); changed(false); }
-  else if (el.dataset.prop === 'alias') { c.alias = el.value; changed(false); }
 });
 $('designGrid').addEventListener('change', e => {
   const el = e.target;
