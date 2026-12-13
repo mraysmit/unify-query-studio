@@ -210,6 +210,28 @@ public class SavedQueryStore {
         });
     }
 
+    /** Deletes a query of the owner's with every version; false if the owner has no such query. */
+    public boolean delete(UUID id, String owner) throws SQLException {
+        return inTransaction(c -> {
+            try (PreparedStatement s = c.prepareStatement("SELECT id FROM saved_query WHERE id = ? AND owner = ? FOR UPDATE")) {
+                s.setObject(1, id);
+                s.setString(2, owner);
+                try (ResultSet r = s.executeQuery()) {
+                    if (!r.next()) {
+                        return false;
+                    }
+                }
+            }
+            for (String sql : new String[] {"DELETE FROM query_version WHERE query_id = ?", "DELETE FROM saved_query WHERE id = ?"}) {
+                try (PreparedStatement s = c.prepareStatement(sql)) {
+                    s.setObject(1, id);
+                    s.executeUpdate();
+                }
+            }
+            return true;
+        });
+    }
+
     private Optional<QueryView> latest(Connection c, UUID id, String owner) throws SQLException {
         try (PreparedStatement s = c.prepareStatement(
                 VIEW + "WHERE q.id = ? AND q.owner = ? AND v.version = q.latest_version")) {
