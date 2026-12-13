@@ -23,7 +23,7 @@ import java.util.regex.Pattern;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static io.restassured.RestAssured.given;
 
-/** On the Unify-styled page (yesterday's layout, 2f631a2): UI concept specification, "Saving and opening queries" (checklist Q1–Q14). */
+/** UI concept specification, "Saving and opening queries" (checklist Q1–Q14). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -79,13 +79,13 @@ class SavingTest extends BrowserTest {
     @Test
     void q3_unsavedChangesAskBeforeANewQuery() {
         ordersDesign();
-        page.locator("#newQuery").click();
+        fromFile("newQuery");
         Locator dialog = page.locator("#dialog");
         assertThat(dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Cancel"))).isVisible();
         assertThat(dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Save & continue"))).isVisible();
         dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Cancel")).click();
         assertThat(card("Orders")).isVisible();
-        page.locator("#newQuery").click();
+        fromFile("newQuery");
         dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Discard & continue")).click();
         assertThat(card("Orders")).hasCount(0);
         assertThat(page.locator("#queryName")).hasText("Untitled query");
@@ -156,7 +156,7 @@ class SavingTest extends BrowserTest {
         addField("Customers", "city");
         page.locator("body").press("Control+s");
         assertThat(page.locator("#toast")).containsText("version 2");
-        page.locator("#historyButton").click();
+        fromFile("historyButton");
         assertThat(page.locator("#dialog .version")).hasCount(2);
     }
 
@@ -181,7 +181,7 @@ class SavingTest extends BrowserTest {
     @Test
     void q8_ctrlSWhileEditingSqlSavesTheEditedSql() {
         ordersDesign();
-        sql().click();
+        editSql();
         page.locator("#sqlEditor").fill("SELECT \"city\" FROM " + table("Customers"));
         page.locator("#sqlEditor").press("Control+s");
         String name = unique("Edited");
@@ -197,7 +197,7 @@ class SavingTest extends BrowserTest {
     @Test
     void q8_saveClickedWhileEditingSqlSavesTheEditedSql() {
         ordersDesign();
-        sql().click();
+        editSql();
         page.locator("#sqlEditor").fill("SELECT \"city\" FROM " + table("Customers"));
         page.locator("#saveQuery").click(); // leaving the editor starts applying the SQL; Save waits for it
         String name = unique("Clicked");
@@ -213,7 +213,7 @@ class SavingTest extends BrowserTest {
     @Test
     void q15_aQuerySavedInSqlViewOpensInSqlView_andSavedFromTheDesignOpensInTheDesign() {
         ordersDesign();
-        sql().click();
+        editSql();
         assertThat(page.locator("#sqlEditor")).isVisible();
         page.locator("#sqlEditor").press("Control+s");
         String name = unique("In SQL view");
@@ -239,7 +239,7 @@ class SavingTest extends BrowserTest {
     @Test
     void q9_aSqlOnlyQueryIsSavedAndOpensAsSqlOnly() {
         emptyDesign();
-        sql().click();
+        editSql();
         page.locator("#sqlEditor").fill("SELECT \"name\" FROM " + table("Customers") + " UNION SELECT \"name\" FROM " + table("Products"));
         page.locator("#sqlEditor").press("Control+Enter");
         assertThat(page.locator("#sqlOnlyNotice")).isVisible();
@@ -258,7 +258,7 @@ class SavingTest extends BrowserTest {
         execute("CREATE TABLE \"" + scratch + "\" (a INTEGER)");
         emptyDesign();
         page.locator("#refreshCatalog").click();
-        sql().click();
+        editSql();
         page.locator("#sqlEditor").fill("SELECT \"a\" FROM " + table(scratch) + " UNION SELECT \"a\" FROM " + table(scratch));
         page.locator("#sqlEditor").press("Control+Enter");
         assertThat(page.locator("#sqlOnlyNotice")).isVisible();
@@ -323,7 +323,7 @@ class SavingTest extends BrowserTest {
     @Test
     void q3_saveAndContinueSavesFirst_aNewQueryAsksForItsName() {
         ordersDesign();
-        page.locator("#newQuery").click();
+        fromFile("newQuery");
         button("Save & continue").click();
         String name = unique("Continued");
         page.locator("#saveName").fill(name);
@@ -336,7 +336,7 @@ class SavingTest extends BrowserTest {
         savedQuery(name).locator(".open-query").click();
         assertThat(page.locator("#queryName")).hasText(name);
         addField("Customers", "city");
-        page.locator("#newQuery").click();
+        fromFile("newQuery");
         button("Save & continue").click();
         assertThat(page.locator("#addTables")).isVisible();
         page.keyboard().press("Escape");
@@ -372,7 +372,7 @@ class SavingTest extends BrowserTest {
         addField("Customers", "city");
         page.locator("body").press("Control+s");
         assertThat(toast()).containsText("version 2");
-        page.locator("#historyButton").click();
+        fromFile("historyButton");
         page.locator("#dialogBody").click(new Locator.ClickOptions().setPosition(2, 2)); // not on a version
         assertThat(dialog()).isVisible();
         page.locator("#dialog .version[data-version='1']").click();
@@ -380,7 +380,7 @@ class SavingTest extends BrowserTest {
         assertThat(page.locator(".grid-column:not(.blank)")).hasCount(2);
         page.locator("body").press("Control+s");
         assertThat(toast()).hasText("Saved version 3.");
-        page.locator("#historyButton").click();
+        fromFile("historyButton");
         assertThat(page.locator("#dialog .version")).hasCount(3);
     }
 
@@ -390,9 +390,9 @@ class SavingTest extends BrowserTest {
         String name = unique("Unreadable");
         saveAs(page, name);
         answer("**/api/queries/*/versions", 500, "{\"message\":\"The history is unavailable.\"}");
-        page.locator("#historyButton").click();
+        fromFile("historyButton");
         assertThat(toast()).hasText("The history is unavailable.");
-        page.locator("#newQuery").click();
+        fromFile("newQuery");
         page.keyboard().press("Escape");
         answer("**/api/queries/*", 404, "");
         savedQuery(name).locator(".open-query").click();

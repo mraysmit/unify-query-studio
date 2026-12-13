@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-/** On the Unify-styled page (yesterday's layout, 2f631a2): UI concept specification, "Query design grid" and "Query properties and parameters" (checklist G1–G21). */
+/** UI concept specification, "Query design grid" and "Query properties and parameters" (checklist G1–G21). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -31,7 +31,6 @@ class GridTest extends BrowserTest {
         assertThat(columns()).hasCount(1);
         assertThat(cell(0, "field").locator("input")).hasValue("name");
         assertThat(cell(0, "table")).hasText("Customers");
-        assertThat(field("Customers", "name").locator(".selected-dot")).isVisible();
         assertThat(sql()).containsText("SELECT \"name\"");
         assertThat(sql()).containsText("FROM " + table("Customers"));
     }
@@ -45,16 +44,26 @@ class GridTest extends BrowserTest {
         assertThat(cell(0, "field").locator("input")).hasValue("city");
     }
 
+    /** Moves a column one place left with its cell's shortcut menu, the way to move it from the keyboard. */
+    void moveLeft(int column) {
+        cell(column, "c0").locator("input").focus();
+        page.keyboard().press("Shift+F10");
+        page.locator("#contextMenu").getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions().setName("Move Column Left")).click();
+    }
+
     @Test
     void g3_columnsMoveAndAreRemoved() {
         emptyDesign();
         addTable("Customers");
         addField("Customers", "name");
         addField("Customers", "city");
-        column(1).locator("[data-move='-1']").click();
+        moveLeft(1);
         assertThat(cell(0, "field").locator("input")).hasValue("city");
         assertThat(sql()).containsText("SELECT \"city\", \"name\"");
-        column(0).locator("[data-remove]").click();
+        moveLeft(0); // the first column stays first
+        assertThat(cell(0, "field").locator("input")).hasValue("city");
+        cell(0, "head").click(); // its selector bar selects it, and Delete removes it
+        page.keyboard().press("Delete");
         assertThat(columns()).hasCount(1);
         assertThat(cell(0, "field").locator("input")).hasValue("name");
     }
@@ -169,7 +178,6 @@ class GridTest extends BrowserTest {
         assertThat(cell(1, "field").locator("input")).hasValue("Doubled: \"total\" * 2"); // the name stays in the cell, as in Access
         assertThat(sql()).containsText("\"total\" * 2 AS \"Doubled\"");
         // Enter adds it once: the change event that follows must not add it again.
-        assertThat(page.locator("#fieldCount")).hasText("2 fields");
         assertThat(sql()).not().containsText("AS \"Doubled\", \"total\" * 2");
     }
 
@@ -189,7 +197,9 @@ class GridTest extends BrowserTest {
         emptyDesign();
         addTable("Customers");
         addField("Customers", "country");
-        page.locator("#toggleUnique").click();
+        page.locator("#propertiesButton").click();
+        page.locator("#propUnique").selectOption("yes");
+        page.locator("#closeSheet").click();
         // Calcite writes Unique Values over one field as a GROUP BY.
         assertThat(sql()).containsText("GROUP BY \"country\"");
         page.locator("#topValues").selectOption("5");
@@ -234,17 +244,6 @@ class GridTest extends BrowserTest {
         page.keyboard().press("Delete");
         assertThat(columns()).hasCount(1);
         assertThat(cell(0, "field").locator("input")).hasValue("city");
-    }
-
-    @Test
-    void g15_addFieldOpensADialogToPickASourceAndField() {
-        emptyDesign();
-        addTable("Customers");
-        page.locator("#addFieldButton").click();
-        page.locator("#fieldSource").selectOption("Customers");
-        page.locator("#fieldName").selectOption("email");
-        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Add field").setExact(true)).last().click();
-        assertThat(cell(0, "field").locator("input")).hasValue("email");
     }
 
     @Test
@@ -410,11 +409,12 @@ class GridTest extends BrowserTest {
         addField("Customers", "city");
         page.locator("#runQuery").click();
         assertThat(page.locator("#resultsView .result-table")).isVisible();
+        view("Design View");
         cell(0, "head").dragTo(cell(0, "head"), new Locator.DragToOptions()
-                .setSourcePosition(10, 10).setTargetPosition(60, 12)); // within its own header
+                .setSourcePosition(10, 5).setTargetPosition(60, 5)); // within its own selector bar
         assertThat(cell(0, "field").locator("input")).hasValue("name");
-        assertThat(page.locator("#resultsView .result-table")).isVisible(); // nothing changed
-        cell(0, "head").dragTo(page.locator(".grid-column.blank [data-row='head']")) /* its top: nine criteria rows make it taller than its panel */;
+        assertThat(page.locator("#queryStatus")).not().containsText("Query changed"); // nothing changed
+        cell(0, "head").dragTo(page.locator(".grid-column.blank"));
         assertThat(cell(0, "field").locator("input")).hasValue("city");
         assertThat(cell(1, "field").locator("input")).hasValue("name");
     }
@@ -451,7 +451,7 @@ class GridTest extends BrowserTest {
     void g1_aFieldDraggedOntoTheGridAddsAColumn() {
         emptyDesign();
         addTable("Customers");
-        field("Customers", "city").dragTo(page.locator(".grid-column.blank [data-row='head']")) /* its top: nine criteria rows make it taller than its panel */;
+        field("Customers", "city").dragTo(page.locator(".grid-column.blank"));
         assertThat(columns()).hasCount(1);
         assertThat(cell(0, "field").locator("input")).hasValue("city");
     }
@@ -528,13 +528,6 @@ class GridTest extends BrowserTest {
     }
 
     @Test
-    void g15_addFieldWithNoSourcesOpensAddTables() {
-        emptyDesign();
-        page.locator("#addFieldButton").click();
-        assertThat(page.locator("#addTables")).isVisible();
-    }
-
-    @Test
     void g11_topValuesBackToAllRemovesTheLimit() {
         emptyDesign();
         addTable("Customers");
@@ -559,7 +552,6 @@ class GridTest extends BrowserTest {
         enter(page.locator("#propTopValues"), "0");
         assertThat(sql()).not().containsText(onEach("LIMIT", "FETCH"));
         page.locator("#propUnique").selectOption("yes");
-        assertThat(page.locator("#toggleUnique")).hasAttribute("aria-pressed", "true");
         assertThat(sql()).containsText("GROUP BY \"country\"");
         page.locator("#closeSheet").click();
         assertThat(sheet).isHidden();
@@ -585,7 +577,9 @@ class GridTest extends BrowserTest {
         Locator criteria = cell(0, "c0").locator("input");
         criteria.fill("'Paris'");
         page.locator("#runQuery").click();
-        assertThat(page.locator("#resultsView .result-table, #resultsView .empty-state")).isVisible();
+        // The run's end, not the placeholder Datasheet view shows while it runs.
+        assertThat(page.locator("#queryStatus")).containsText(Pattern.compile("rows? ·"));
+        view("Design View");
         criteria.press("Shift+F2");
         page.locator("#zoomOk").click();
         assertThat(criteria).hasValue("'Paris'");
@@ -602,16 +596,16 @@ class GridTest extends BrowserTest {
         addTable("Customers");
         addField("Customers", "name");
         addField("Customers", "city");
-        field("Customers", "email").dragTo(column(1).locator("[data-row='head']"));
+        field("Customers", "email").dragTo(column(1));
         assertThat(fieldInput(0)).hasValue("name");
         assertThat(fieldInput(1)).hasValue("email");
         assertThat(fieldInput(2)).hasValue("city");
-        field("Customers", "country").dragTo(page.locator(".grid-column.blank [data-row='head']")) /* its top: nine criteria rows make it taller than its panel */;
+        field("Customers", "country").dragTo(page.locator(".grid-column.blank"));
         assertThat(fieldInput(3)).hasValue("country");
         // A selection dropped on a column goes before it, in the card's order.
         field("Customers", "customer_id").click();
         field("Customers", "country").click(new Locator.ClickOptions().setModifiers(java.util.List.of(com.microsoft.playwright.options.KeyboardModifier.CONTROL)));
-        field("Customers", "country").dragTo(column(0).locator("[data-row='head']"));
+        field("Customers", "country").dragTo(column(0));
         assertThat(fieldInput(0)).hasValue("customer_id");
         assertThat(fieldInput(1)).hasValue("country");
         assertThat(fieldInput(2)).hasValue("name");
@@ -628,7 +622,6 @@ class GridTest extends BrowserTest {
         page.locator("#insertColumn").click(); // nothing selected: at the end
         assertThat(page.locator(".grid-column:not(.blank)")).hasCount(3);
         assertThat(fieldInput(2)).hasValue("");
-        assertThat(page.locator("#fieldCount")).hasText("2 fields");
         column(1).locator(".column-name").click();
         assertThat(page.locator("#deleteColumn")).isEnabled();
         page.locator("#insertColumn").click();
@@ -639,7 +632,6 @@ class GridTest extends BrowserTest {
         fieldInput(1).fill("email");
         fieldInput(1).press("Tab");
         assertThat(sql()).containsText(Pattern.compile("SELECT \"name\", \"email\", \"city\""));
-        assertThat(page.locator("#fieldCount")).hasText("3 fields");
         column(2).locator(".column-name").click();
         page.locator("#deleteColumn").click();
         assertThat(fieldInput(2)).hasValue("");
@@ -653,7 +645,6 @@ class GridTest extends BrowserTest {
         emptyDesign();
         addTable("Customers");
         page.locator("#insertColumn").click();
-        assertThat(page.locator("#fieldCount")).hasText("0 fields");
         assertThat(sql()).containsText("Add fields to the grid");
     }
 
@@ -666,7 +657,7 @@ class GridTest extends BrowserTest {
         cell(0, "sort").locator("select").selectOption("DESC");
         cell(1, "sort").locator("select").selectOption("ASC");
         assertThat(sql()).containsText("ORDER BY \"country\" DESC, \"name\"");
-        column(1).locator("[data-move='-1']").click();
+        moveLeft(1);
         assertThat(sql()).containsText("ORDER BY \"name\", \"country\" DESC");
     }
 
@@ -764,7 +755,7 @@ class GridTest extends BrowserTest {
         assertThat(zoom).hasCSS("font-size", "20px");
         page.keyboard().press("Escape");
         reload();
-        page.locator("#catalog [data-table='Customers'] .plus").click();
+        addSourceFromPane("Customers");
         field("Customers", "name").dblclick();
         cell(0, "c0").locator("input").focus();
         page.keyboard().press("Shift+F2");
@@ -786,10 +777,10 @@ class GridTest extends BrowserTest {
         assertThat(outputAll).hasValue("no");
         assertThat(sql()).not().containsText("\"email\"");
         page.locator("#propUnique").dblclick();
-        assertThat(page.locator("#toggleUnique")).hasAttribute("aria-pressed", "true");
+        assertThat(page.locator("#propUnique")).hasValue("yes");
         page.locator("#propUniqueRecords").dblclick();
         assertThat(page.locator("#propUniqueRecords")).hasValue("yes");
-        assertThat(page.locator("#toggleUnique")).hasAttribute("aria-pressed", "false");
+        assertThat(page.locator("#propUnique")).hasValue("no");
     }
 
     @Test
@@ -805,7 +796,7 @@ class GridTest extends BrowserTest {
         assertThat(page.locator("#toggleTotals")).hasAttribute("aria-pressed", "true");
         assertThat(page.locator(".grid-label", new Page.LocatorOptions().setHasText("Crosstab"))).hasCount(1);
         assertThat(cell(0, "show")).hasCount(0); // a crosstab has no Show row
-        assertThat(page.locator("#sqlNotice")).containsText("A crosstab needs at least one Row Heading, one Column Heading and one Value.");
+        assertThat(page.locator("#designNotice")).containsText("A crosstab needs at least one Row Heading, one Column Heading and one Value.");
         cell(0, "crosstab").locator("select").selectOption("ROW_HEADING");
         cell(1, "crosstab").locator("select").selectOption("COLUMN_HEADING");
         cell(2, "total").locator("select").selectOption("SUM");
@@ -825,11 +816,12 @@ class GridTest extends BrowserTest {
         page.locator("#readHeadings").click();
         assertThat(headings).hasValue("'Cancelled', 'Completed', 'Processing', 'Shipped'");
         page.locator("#closeSheet").click();
+        view("Design View");
         // Criteria with a parameter leave no headings to read, and the designer says so.
         enter(cell(1, "c0").locator("input"), "<> :Not");
         page.locator("#propertiesButton").click();
         page.locator("#readHeadings").click();
-        assertThat(page.locator("#sqlNotice")).containsText(
+        assertThat(page.locator("#designNotice")).containsText(
                 "Column Headings can't be read from the data while the criteria have parameters; type the headings in Column Headings.");
         assertThat(headings).hasValue("");
         page.locator("#closeSheet").click();
@@ -869,10 +861,10 @@ class GridTest extends BrowserTest {
         page.locator("#propertiesButton").click();
         page.locator("#propUniqueRecords").selectOption("yes");
         assertThat(page.locator("#propUnique")).hasValue("no");
-        assertThat(page.locator("#toggleUnique")).hasAttribute("aria-pressed", "false");
         // A design Unique Records can't be written as says why.
+        view("Design View");
         cell(1, "show").locator("input").check();
-        assertThat(page.locator("#sqlNotice")).containsText(
+        assertThat(page.locator("#designNotice")).containsText(
                 "Unique Records needs every shown or sorted field to come from one source; this query has fields from Customers and Orders.");
     }
     Locator fieldList() {
@@ -1023,7 +1015,7 @@ class GridTest extends BrowserTest {
     @Test
     void g33_theOptionsDialogsSettingsApplyToNewQueries_andAreKeptForTheUser() {
         emptyDesign();
-        page.locator("#optionsButton").click();
+        fromFile("optionsButton");
         assertThat(page.locator("#dialogTitle")).hasText("Options");
         assertThat(page.locator("#optShowTableNames")).isChecked();
         assertThat(page.locator("#optAutoJoin")).isChecked();
@@ -1033,12 +1025,12 @@ class GridTest extends BrowserTest {
         page.locator("#optOutputAll").check();
         page.locator("#saveOptions").click();
         assertThat(page.locator("#toggleTableNames")).hasAttribute("aria-pressed", "true"); // the open query keeps its own
-        page.locator("#newQuery").click();
+        fromFile("newQuery");
         page.keyboard().press("Escape");
         assertThat(page.locator("#toggleTableNames")).hasAttribute("aria-pressed", "false");
         // AutoJoin off: the page asks the server to draw only foreign-key joins.
         com.microsoft.playwright.Request added = page.waitForRequest("**/design:add-source",
-                () -> page.locator("#catalog [data-table='Customers'] .plus").click());
+                () -> addSourceFromPane("Customers"));
         org.assertj.core.api.Assertions.assertThat(added.postData()).contains("\"autoJoin\":false");
         addField("Customers", "name");
         assertThat(cell(0, "table")).hasCount(0);
@@ -1046,13 +1038,13 @@ class GridTest extends BrowserTest {
         assertThat(page.locator("#propOutputAll")).hasValue("yes");
         // Kept for the next visit; Cancel changes nothing.
         reload();
-        page.locator("#optionsButton").click();
+        fromFile("optionsButton");
         assertThat(page.locator("#optShowTableNames")).not().isChecked();
         assertThat(page.locator("#optAutoJoin")).not().isChecked();
         assertThat(page.locator("#optOutputAll")).isChecked();
         page.locator("#optAutoJoin").check();
         page.keyboard().press("Escape");
-        page.locator("#optionsButton").click();
+        fromFile("optionsButton");
         assertThat(page.locator("#optAutoJoin")).not().isChecked();
     }
     @Test
@@ -1222,11 +1214,13 @@ class GridTest extends BrowserTest {
         assertThat(amount).hasAttribute("title", "What they paid");
         assertThat(page.locator("#resultsView tbody")).containsText("03-Oct-26");
         assertThat(page.locator("#resultsView tbody td.num", new Page.LocatorOptions().setHasText(Pattern.compile("^248$")))).hasCount(1);
-        // A change shows at once in the results; saved and opened again, the properties are kept.
+        // A change shows in the results; saved and opened again, the properties are kept.
+        view("Design View");
         page.keyboard().press("F4");
         column(1).locator(".column-name").click();
         page.locator("#propCaption").fill("Paid");
         page.locator("#propCaption").press("Tab");
+        view("Datasheet View");
         assertThat(amount).hasText("Paid");
         page.locator("#closeSheet").click();
         String name = unique("Formatted");
@@ -1237,12 +1231,15 @@ class GridTest extends BrowserTest {
         assertThat(cell(1, "field").locator("input")).hasValue("total");
         page.locator("#runQuery").click();
         assertThat(amount).hasText("Paid");
+        view("Design View");
         page.keyboard().press("F4");
         column(1).locator(".column-name").click();
         assertThat(page.locator("#propDecimals")).hasValue("0");
         page.locator("#propDecimals").selectOption(""); // back to Auto
+        view("Datasheet View"); // runs again; going back to Design view meanwhile, the user stays there
         assertThat(page.locator("#resultsView tbody td.num", new Page.LocatorOptions().setHasText(Pattern.compile("^248\\.00$")))).hasCount(1);
         // An expression may take any format.
+        view("Design View");
         Locator blank = page.locator(".grid-column.blank input");
         blank.fill("Twice: \"Orders\".\"total\" * 2");
         blank.press("Enter");

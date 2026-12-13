@@ -63,6 +63,7 @@ test('each call goes to its endpoint, with the connection id encoded', async () 
   await server.versions('q1');
   await server.createQuery({name: 'n'});
   await server.saveQuery('q1', {name: 'n'});
+  await server.deleteQuery('q1');
   assert.deepEqual(calls.map(c => `${c.method} ${c.path}`), [
     'GET api/connections/a%20b/catalog',
     'GET api/connections/a%20b/functions',
@@ -78,7 +79,8 @@ test('each call goes to its endpoint, with the connection id encoded', async () 
     'GET api/queries/q1',
     'GET api/queries/q1/versions',
     'POST api/queries',
-    'PUT api/queries/q1']);
+    'PUT api/queries/q1',
+    'DELETE api/queries/q1']);
   assert.deepEqual(JSON.parse(calls[3].body), {design, table: ['Orders']});
   assert.deepEqual(JSON.parse(calls[4].body), {design: null, query: 'q1'});
   assert.deepEqual(JSON.parse(calls[5].body), {design, from: 'Customers', to: 'Buyers'});

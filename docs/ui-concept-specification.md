@@ -34,6 +34,8 @@ The screen is Access's workspace, as the [Access reference](access-reference.md#
 
 **Functions brought over from the Access page** (asked for 2026-12-13), each in the Unify page's own styles, its look unchanged: Access's shortcut menus, item for item, as the *Shortcut menus* section has them, less the document tabs this layout has no place for, with *SQL View* and *Datasheet View* choosing the output panel's tabs; renaming and deleting saved queries; the results' Copy, Field Width, Hide and Unhide Fields; *1* and *∞* on join lines a foreign key backs, and *Relationships…*; the grid's `Name: expression` in the Field cell in place of the Alias row, Move Column Left and Right on a cell's menu, and nine criteria rows, only the first two labelled; opening a table read-only, in the Results tab, labelled as the table's; and the property sheet showing what is selected and only its properties. Opening a table takes a double-click, so a click on a table in the sidebar selects it, as in Access, and its ✓ or + adds it.
 
+**The Access layout, in Unify's styling** (asked for 2026-12-13, after the functions above). The Unify page then took every layout point of the Access page, so the two pages now differ in their styling alone: the title bar, the ribbon and its File tab's Backstage view; the Navigation Pane, with *All Objects*, its « shutter and its groups; the query window, whose Design, SQL and Datasheet views replace one another, chosen from the View button, the status bar's view buttons or the document tab's menu; tables opened in their own document tabs; Add Tables and the Property Sheet docked at the right, with their tabs; and Access's field lists, join lines and grid. It is the Access page's markup and script, copied, with the Access page's checklist run against it (`unifyui`, on SQLite and PostgreSQL), in Unify's styling: its rail (`#11223b`) for the title bar and the Navigation Pane, the soft page, the blue accent for Run, the chosen ribbon tab underlined in blue, Inter and Cascadia Code, the Unify brand in the title bar, and the Unify mockup's chevron on the Navigation Pane's groups. The Access page's violets are turned to Unify's blues at the same lightness, as for U1. U1–U9 described the page before this; their behaviour is now the Access page's checklist's.
+
 
 ## Connecting and the table list
 
@@ -535,7 +537,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - L13. The grid shows empty rows below *or:*, unlabelled, as Access's does; criteria typed into any of them are another alternative, and the rows in between stay empty.
 - L14. In the Navigation Pane a click selects a table, and a double-click or Enter opens it, as in Access: read-only, its first 100 rows in Datasheet view, under its own document tab beside the query's, which closes with its ×. Tables are added to the query by dragging them onto the upper pane or from Add Tables.
 
-**The Unify-styled page** (`unifyui`: `UnifyStyleTest`, `UnifyMenuTest` (U2–U4), `UnifyFunctionsTest` (U5–U9), and the checklist as it was at `2f631a2`, run against `/unify.html`)
+**The Unify-styled page** (`unifyui`: `UnifyStyleTest`, and the Access page's checklist, run against `/unify.html`; U1–U9 were met by the page before U10 and are kept as its history)
 
 - U1. `/unify.html` is the earlier layout (sidebar, top bar, toolbar, the output panel's SQL and Results tabs) in Unify's styling: its navy rail, blue accent, soft page, Inter and Cascadia Code, and its brand; the page at `/` keeps Access's layout.
 - U2. The Unify page's shortcut menus are the Access page's, item for item, less the document tabs: separators, keys, greyed items, submenus and Totals and Table Names marked when on, on the upper pane, join lines, cards and their fields, grid cells, properties, the SQL, and the sidebar's tables, saved queries, headings and empty part.
@@ -546,6 +548,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - U7. A click selects a table in the sidebar and its ✓ or + adds it; a double-click or Enter shows its first 100 rows, read-only, in the Results tab.
 - U8. The property sheet says what is selected and shows only its properties.
 - U9. The sidebar's *Tables* and *Saved queries* headings fold their groups up and out, as the Unify project's catalogue groups do: a click, Enter or Space on the heading folds the whole group (the table search with it), and a chevron after the count points down when it is open and right when it is folded. (Asked for 2026-12-13.)
+- U10. `/unify.html` has the Access page's layout, point for point (title bar, ribbon and Backstage; Navigation Pane; the query window's views, document tabs and status bar; Add Tables and the Property Sheet docked; Access's field lists, join lines and grid), in Unify's styling: the rail for the title bar and the Navigation Pane, the soft page, Run and the chosen ribbon tab in blue, Inter and Cascadia Code, the Unify brand, the chevron on the groups, and no violet. (Asked for 2026-12-13.)
 
 **Shortcut menus** (`MenuTest`)
 

@@ -1,7 +1,7 @@
-// Unit tests for the page's text helpers: escaping, type badges, SQL colouring and drift messages.
+// Unit tests for the page's text helpers: escaping, SQL colouring and drift messages.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {esc, badge, colorSql, driftMessage, formatKind, FORMATS, formatValue, overtypeEnd} from '../../../main/resources/META-INF/resources/unify/js/text.js';
+import {esc, colorSql, driftMessage, formatKind, FORMATS, formatValue, overtypeEnd} from '../../../main/resources/META-INF/resources/unify/js/text.js';
 
 test('esc escapes the five HTML special characters', () => {
   assert.equal(esc(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
@@ -11,17 +11,6 @@ test('esc writes null and undefined as nothing, and other values as text', () =>
   assert.equal(esc(null), '');
   assert.equal(esc(undefined), '');
   assert.equal(esc(42), '42');
-});
-
-test('badge names each family of types', () => {
-  const cases = [['INTEGER', '123'], ['BIGINT', '123'], ['DECIMAL', '123'], ['DOUBLE', '123'], ['VARCHAR', 'abc'], ['CHAR', 'abc'],
-    ['DATE', 'date'], ['TIMESTAMP', 'date'], ['TIME', 'time'], ['BOOLEAN', 'bool'], ['VARBINARY', 'bin'], ['BLOB', 'bin']];
-  for (const [type, expected] of cases) assert.equal(badge(type), expected, type);
-});
-
-test('badge shows any other type in lower case, and ? for none', () => {
-  assert.equal(badge('ANY'), 'any');
-  assert.equal(badge(null), '?');
 });
 
 test('colorSql marks keywords, strings, numbers, parameters and comments', () => {

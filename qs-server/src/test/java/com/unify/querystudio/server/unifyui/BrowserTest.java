@@ -37,7 +37,7 @@ abstract class BrowserTest {
 
     @TestHTTPResource("/") // the server, for the API
     URL server;
-    @TestHTTPResource("/unify.html") // the Unify-styled page: yesterday's layout
+    @TestHTTPResource("/unify.html") // the Unify-styled page: the Access page's layout in Unify's styling
     URL root;
 
     BrowserContext context;
@@ -176,9 +176,45 @@ abstract class BrowserTest {
         assertThat(page.locator("#addTables")).isHidden();
     }
 
-    /** Adds a table from the sidebar list and waits for its card. */
+    /** Switches the query window to a view with the status bar's buttons: "Design View", "SQL View" or "Datasheet View". */
+    void view(String name) {
+        page.locator("footer.statusbar [aria-label='" + name + "']").click();
+    }
+
+    /** Opens the SQL editor in SQL view. */
+    void editSql() {
+        view("SQL View");
+        sql().click();
+    }
+
+    /** Drags a saved query from the Navigation Pane into the upper pane, as in Access, and waits for its card. */
+    void addSavedQuery(String name) {
+        page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name))
+                .dragTo(page.locator("#canvasViewport"), new Locator.DragToOptions().setTargetPosition(400, 60));
+        assertThat(card(name)).isVisible();
+    }
+
+    /** Chooses an item of the File tab's Backstage view. */
+    void fromFile(String id) {
+        if (page.locator("#backstage").isHidden()) page.locator("#fileTab").click(); // Backstage view, if not there already
+        page.locator("#" + id).click();
+    }
+
+    /**
+     * Adds a table with the Add Tables pane, double-clicking it there as in Access, and leaves the pane as it
+     * was: a click in the Navigation Pane only selects a table.
+     */
+    void addSourceFromPane(String table) {
+        boolean open = page.locator("#addTables").isVisible();
+        if (!open) page.locator("#addTable").click();
+        page.locator("[data-pick-tab='tables']").click();
+        page.locator("#pickList .pick", new Page.LocatorOptions().setHas(page.locator("[data-pick='" + table + "']"))).dblclick();
+        if (!open) page.locator("#addTables [data-close-pane]").click();
+    }
+
+    /** Adds a table with the Add Tables pane and waits for its card. */
     Locator addTable(String table) {
-        page.locator("#catalog [data-table='" + table + "'] .plus").click(); // its + adds it; a click on the row selects it
+        addSourceFromPane(table);
         Locator card = card(table);
         assertThat(card).isVisible();
         return card;

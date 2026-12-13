@@ -12,7 +12,7 @@ import org.junit.jupiter.api.Test;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
 
-/** On the Unify-styled page (yesterday's layout, 2f631a2): UI concept specification, "Layout" (checklist L1–L2). */
+/** UI concept specification, "Layout" (checklist L1–L2). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -27,24 +27,20 @@ class LayoutTest extends BrowserTest {
     }
 
     @Test
-    void l1_eachPanelHasABarToResizeIt() {
+    void l1_oneSplitBarBetweenTheUpperAndLowerPanes() {
         emptyDesign();
-        assertThat(page.getByRole(AriaRole.SEPARATOR)).hasCount(3);
-        assertThat(bar("canvasViewport")).hasAttribute("aria-label", "Resize the relationships canvas");
-        assertThat(bar("gridScroll")).hasAttribute("aria-label", "Resize the query design grid");
-        assertThat(bar("sqlView")).hasAttribute("aria-label", "Resize the output panel");
+        assertThat(page.getByRole(AriaRole.SEPARATOR)).hasCount(1);
+        assertThat(bar("canvasViewport")).hasAttribute("aria-label", "Resize the upper and lower panes");
     }
 
     @Test
-    void l1_draggingTheBarBelowAPanelResizesIt() {
+    void l1_draggingTheSplitBarMovesSpaceBetweenThePanes() {
         emptyDesign();
         addTable("Customers");
-        double canvas = height("canvasViewport");
+        double canvas = height("canvasViewport"), grid = height("gridSection");
         drag(bar("canvasViewport"), 100);
         org.assertj.core.api.Assertions.assertThat(height("canvasViewport")).isCloseTo(canvas + 100, within(2.0));
-        double output = height("sqlView");
-        drag(bar("sqlView"), 80);
-        org.assertj.core.api.Assertions.assertThat(height("sqlView")).isCloseTo(output + 80, within(2.0));
+        org.assertj.core.api.Assertions.assertThat(height("gridSection")).isCloseTo(grid - 100, within(2.0));
     }
 
     @Test
@@ -75,20 +71,569 @@ class LayoutTest extends BrowserTest {
     }
 
     @Test
-    void l1_arrowKeysOnABarResizeItsPanel_andTheSizeIsKeptForTheNextVisit() {
+    void l1_arrowKeysOnTheSplitBarResizeTheUpperPane_andTheSizeIsKeptForTheNextVisit() {
         emptyDesign();
         addTable("Customers");
         addField("Customers", "name");
-        double grid = height("gridScroll");
-        bar("gridScroll").focus();
+        double canvas = height("canvasViewport");
+        bar("canvasViewport").focus();
         page.keyboard().press("ArrowDown");
         page.keyboard().press("ArrowDown");
         page.keyboard().press("ArrowDown");
-        org.assertj.core.api.Assertions.assertThat(height("gridScroll")).isCloseTo(grid + 30, within(1.0));
-        assertThat(bar("gridScroll")).hasAttribute("aria-valuenow", String.valueOf(Math.round(grid + 30)));
+        org.assertj.core.api.Assertions.assertThat(height("canvasViewport")).isCloseTo(canvas + 30, within(1.0));
+        assertThat(bar("canvasViewport")).hasAttribute("aria-valuenow", String.valueOf(Math.round(canvas + 30)));
         reload();
         assertThat(page.locator("#gridSection")).isVisible();
-        org.assertj.core.api.Assertions.assertThat(height("gridScroll")).isCloseTo(grid + 30, within(1.0));
+        org.assertj.core.api.Assertions.assertThat(height("canvasViewport")).isCloseTo(canvas + 30, within(1.0));
+    }
+
+    Locator group(String name) {
+        return page.locator("#ribbon [role=group][aria-label='" + name + "']");
+    }
+
+    @Test
+    void l3_theWorkspaceIsAccesss_titleBarRibbonNavigationPaneQueryWindowAndStatusBar() {
+        page.setViewportSize(1440, 900);
+        emptyDesign();
+        Locator titleBar = page.locator("header.title-bar");
+        assertThat(titleBar.locator("#saveQuery")).isVisible();
+        assertThat(titleBar).containsText("Query Studio");
+        assertThat(titleBar).containsText("Northstar sample");
+
+        assertThat(page.getByRole(AriaRole.TAB, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Query Design")))
+                .hasAttribute("aria-selected", "true");
+        assertThat(page.locator("#designRibbon .group-name")).hasText(new String[] {"Results", "Query Type", "Query Setup", "Show/Hide"});
+        assertThat(group("Results").getByRole(AriaRole.BUTTON)).hasText(new String[] {"View", "", "Run"}); // View is split, its arrow below
+        assertThat(group("Query Type").getByRole(AriaRole.BUTTON)).hasText(new String[] {"Select", "Crosstab"});
+        assertThat(group("Query Type").getByRole(AriaRole.BUTTON).first()).hasAttribute("aria-pressed", "true");
+        assertThat(group("Query Setup").getByRole(AriaRole.BUTTON)).hasText(new String[] {
+                "Add Tables", "Join", "Insert Rows", "Delete Rows", "Builder", "Insert Columns", "Delete Columns", "Arrange"});
+        assertThat(group("Query Setup").getByLabel("Return")).isVisible();
+        assertThat(group("Show/Hide").getByRole(AriaRole.BUTTON)).hasText(new String[] {"Totals", "Parameters", "Property Sheet", "Table Names"});
+        assertThat(page.locator("#ribbon").getByText("Unique Values")).hasCount(0); // a property in Access, not a ribbon command
+        page.locator("#toggleCrosstab").click(); // the query type in use is pressed, as on Access's ribbon
+        assertThat(page.locator("#toggleCrosstab")).hasAttribute("aria-pressed", "true");
+        assertThat(page.locator("#selectType")).hasAttribute("aria-pressed", "false");
+        page.locator("#selectType").click();
+        assertThat(page.locator("#selectType")).hasAttribute("aria-pressed", "true");
+        assertThat(page.locator("#toggleCrosstab")).hasAttribute("aria-pressed", "false");
+        page.locator("#selectType").click(); // already a select query: nothing changes
+        assertThat(page.locator("#selectType")).hasAttribute("aria-pressed", "true");
+
+        Locator pane = page.locator("aside[aria-label='Navigation Pane']");
+        assertThat(pane.locator("#tableSearch")).isVisible();
+        assertThat(pane.locator(".pane-group-head")).hasText(new String[] {"Tables", "Queries"});
+
+        assertThat(page.locator("#queryWindow .document-tab #queryName")).hasText("Untitled query");
+        assertThat(page.locator(".breadcrumb, .topbar .badge, .section-label")).hasCount(0);
+
+        BoundingBox status = page.locator("footer.statusbar").boundingBox();
+        org.assertj.core.api.Assertions.assertThat(status.y + status.height).isCloseTo(900, within(1.0));
+        assertThat(page.locator("footer.statusbar #dialectLabel")).hasText(dialect());
+        org.assertj.core.api.Assertions.assertThat((Boolean) page.evaluate("document.documentElement.scrollHeight <= innerHeight"))
+                .as("the page itself does not scroll").isTrue();
+    }
+
+    Locator viewButton(String view) {
+        return page.locator("footer.statusbar [aria-label='" + view + "']");
+    }
+
+    @Test
+    void l4_designSqlAndDatasheetViewsReplaceOneAnotherInTheQueryWindow() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        Locator design = page.locator("#designView"), sqlView = page.locator("#sqlView"), datasheet = page.locator("#resultsView");
+        assertThat(design).isVisible();
+        assertThat(sqlView).isHidden();
+        assertThat(datasheet).isHidden();
+        assertThat(viewButton("Design View")).hasAttribute("aria-pressed", "true");
+        page.locator("#viewMenu").click();
+        assertThat(page.locator("#contextMenu").getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Design View", "SQL View", "Datasheet View"});
+        page.locator("#contextMenu").getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions().setName("SQL View")).click();
+        assertThat(sqlView).isVisible();
+        assertThat(design).isHidden();
+        assertThat(sql()).containsText("\"name\"");
+        assertThat(viewButton("SQL View")).hasAttribute("aria-pressed", "true");
+        assertThat(viewButton("Design View")).hasAttribute("aria-pressed", "false");
+        viewButton("Datasheet View").click();
+        assertThat(datasheet.locator(".result-table")).isVisible();
+        assertThat(sqlView).isHidden();
+        viewButton("Design View").click();
+        assertThat(design).isVisible();
+        assertThat(datasheet).isHidden();
+        page.locator("#runQuery").click(); // Run shows Datasheet view, as in Access
+        assertThat(datasheet.locator(".result-table")).isVisible();
+        assertThat(design).isHidden();
+        page.locator("#viewMenu").click();
+        page.locator("#contextMenu").getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions().setName("Design View")).click();
+        assertThat(design).isVisible();
+    }
+
+    @Test
+    void l4_runShowsDatasheetViewAsItStarts_andARunThatEndsAfterGoingBackToDesignViewLeavesTheUserThere() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        hold("/runs");
+        page.locator("#runQuery").click();
+        waitUntilHeld();
+        assertThat(page.locator("#datasheetView")).isVisible();
+        viewButton("Design View").click();
+        release();
+        assertThat(page.locator("#queryStatus")).containsText("rows");
+        assertThat(page.locator("#designView")).isVisible();
+        assertThat(page.locator("#datasheetView")).isHidden();
+        viewButton("Datasheet View").click();
+        assertThat(page.locator("#resultsView .result-table")).isVisible();
+    }
+
+    @Test
+    void l4_designViewIsTheTwoPanesFillingTheWindow_withNoHeadingsOrCaptions() {
+        page.setViewportSize(1440, 900);
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        assertThat(page.locator("#designView .splitter")).hasCount(1);
+        assertThat(page.locator(".field-panel-top, .canvas-footer, .panel-footnote, .canvas-hint, #outputPanel, #fieldCount")).hasCount(0);
+        BoundingBox grid = page.locator("#gridSection").boundingBox(), status = page.locator("footer.statusbar").boundingBox();
+        org.assertj.core.api.Assertions.assertThat(grid.y + grid.height).as("the lower pane reaches the status bar").isCloseTo(status.y, within(24.0));
+    }
+
+    @Test
+    void l5_theGridIsAccesss_labelsWithColons_aBlankSelectorBar_blankCells_andEmptyColumnsToItsEdge() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        assertThat(page.locator(".grid-label")).hasText(new String[] {"", "Field:", "Table:", "Sort:", "Show:", "Criteria:", "or:", "", "", "", "", "", "", ""});
+        assertThat(page.locator(".grid-label").nth(1)).hasCSS("text-align", "right");
+        // Above each column, a thin bar with nothing on it: clicking it selects the column.
+        assertThat(cell(0, "head")).hasText("");
+        assertThat(cell(0, "head").locator("button")).hasCount(0); // no ‹, › or ×
+        org.assertj.core.api.Assertions.assertThat(cell(0, "head").boundingBox().height).isLessThanOrEqualTo(14);
+        cell(0, "head").click();
+        assertThat(column(0)).hasClass(java.util.regex.Pattern.compile("\\bselected\\b"));
+        // Cells are blank until filled: no hints, and Sort is blank rather than "Not sorted".
+        assertThat(page.locator("#designGrid [placeholder]")).hasCount(0);
+        assertThat(cell(0, "sort").locator("select option:checked")).hasText("");
+        assertThat(page.locator("[data-row='alias'], #addFieldButton")).hasCount(0);
+        // The Show box sits in the middle of its cell.
+        BoundingBox box = cell(0, "show").locator("input").boundingBox(), show = cell(0, "show").boundingBox();
+        org.assertj.core.api.Assertions.assertThat(box.x + box.width / 2).isCloseTo(show.x + show.width / 2, within(2.0));
+        // Empty columns go on to the grid's right edge.
+        BoundingBox filler = page.locator("#designGrid .grid-filler").boundingBox(), pane = page.locator("#gridScroll").boundingBox();
+        org.assertj.core.api.Assertions.assertThat(filler.x + filler.width).isGreaterThanOrEqualTo(pane.x + pane.width - 20);
+        // An output name is typed before the expression, Name: expression, and stays there.
+        Locator blank = page.locator(".grid-column.blank input");
+        blank.fill("Shout: UPPER(\"name\")");
+        blank.press("Enter");
+        assertThat(cell(1, "field").locator("input")).hasValue("Shout: UPPER(\"name\")");
+        assertThat(sql()).containsText("AS \"Shout\"");
+    }
+
+    @Test
+    void l6_aFieldListIsAccesss_andAJoinLineHasNoLabel_butOneAndManyAtAForeignKeysEnds() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        Locator list = card("Customers");
+        // A title bar with the name, centred; then *, and the field names, a key beside the primary key.
+        assertThat(list.locator(".table-head")).hasText("Customers");
+        assertThat(list.locator(".table-head")).hasCSS("justify-content", "center");
+        assertThat(list.locator(".table-field").first()).hasText("*");
+        assertThat(field("Customers", "customer_id").locator(".field-key .icon")).isVisible();
+        assertThat(field("Customers", "name")).hasText("name");
+        // No close button, type badge or icon; and no dot on a field in the grid.
+        assertThat(list.locator("button, .datatype, .table-head svg")).hasCount(0);
+        addField("Customers", "name");
+        assertThat(list.locator(".selected-dot")).hasCount(0);
+        // The foreign key's line: no label, but 1 at the key's end and ∞ at the other.
+        Locator line = page.locator("#connections .join").first();
+        assertThat(line.locator(".join-end")).hasText(new String[] {"1", "∞"});
+        BoundingBox one = line.locator(".join-end").first().boundingBox(), many = line.locator(".join-end").last().boundingBox();
+        BoundingBox customers = list.boundingBox(), orders = card("Orders").boundingBox();
+        org.assertj.core.api.Assertions.assertThat(Math.abs(one.x - (customers.x + customers.width)))
+                .as("1 beside Customers").isLessThan(Math.abs(one.x - orders.x));
+        org.assertj.core.api.Assertions.assertThat(Math.abs(many.x - orders.x))
+                .as("∞ beside Orders").isLessThan(Math.abs(many.x - (customers.x + customers.width)));
+        assertThat(line.locator(".join-label text")).hasCount(0);
+        // A join no foreign key backs has neither, as in Access.
+        field("Customers", "city").dragTo(field("Orders", "status"));
+        assertThat(page.locator("#connections .join")).hasCount(2);
+        assertThat(page.locator("#connections .join").last().locator(".join-end")).hasCount(0);
+    }
+
+    /** Whether a pane sits beside the query window, at the window's right edge, rather than over it. */
+    void docked(Locator pane, double before) {
+        BoundingBox p = pane.boundingBox(), w = page.locator("#queryWindow").boundingBox(), ribbon = page.locator("#ribbon").boundingBox();
+        org.assertj.core.api.Assertions.assertThat(p.x).as("beside the query window").isGreaterThanOrEqualTo(w.x + w.width - 1);
+        org.assertj.core.api.Assertions.assertThat(p.x + p.width).as("at the right edge").isCloseTo(1440, within(1.0));
+        org.assertj.core.api.Assertions.assertThat(p.y).as("below the ribbon").isGreaterThanOrEqualTo(ribbon.y + ribbon.height - 1);
+        org.assertj.core.api.Assertions.assertThat(w.width).as("the window narrows").isLessThan(before - 150);
+    }
+
+    @Test
+    void l7_addTablesIsAPaneDockedAtTheRight_thatStaysOpenWhileTheDesignIsWorkedOn() {
+        page.setViewportSize(1440, 900);
+        emptyDesign();
+        addTable("Customers");
+        double full = page.locator("#queryWindow").boundingBox().width;
+        page.locator("#addTable").click();
+        Locator pane = page.locator("#addTables");
+        assertThat(pane).isVisible();
+        docked(pane, full);
+        assertThat(pane.locator("[role=tab]")).hasText(new String[] {"Tables", "Links", "Queries", "All"});
+        assertThat(page.locator("#addPicked")).hasText("Add Selected Tables");
+        // Not a dialog: the design goes on being worked on, and the pane stays.
+        addField("Customers", "name");
+        assertThat(cell(0, "field").locator("input")).hasValue("name");
+        assertThat(pane).isVisible();
+        // A table is dragged from the pane into the upper pane, as in Access.
+        pane.locator(".pick", new Locator.LocatorOptions().setHasText("Products")).dragTo(page.locator("#canvasViewport"),
+                new Locator.DragToOptions().setTargetPosition(600, 60));
+        assertThat(card("Products")).isVisible();
+        // Esc in the pane closes it, and the window has its width back.
+        page.locator("#pickSearch").focus();
+        page.keyboard().press("Escape");
+        assertThat(pane).isHidden();
+        org.assertj.core.api.Assertions.assertThat(page.locator("#queryWindow").boundingBox().width).isCloseTo(full, within(1.0));
+    }
+
+    @Test
+    void l7_thePropertySheetIsDocked_saysWhatIsSelected_listsPropertiesInTwoColumns_andExplainsThemInTheStatusBar() {
+        page.setViewportSize(1440, 900);
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        double full = page.locator("#queryWindow").boundingBox().width;
+        page.locator("#propertiesButton").click();
+        Locator sheet = page.locator("#propertySheet");
+        assertThat(sheet).isVisible();
+        docked(sheet, full);
+        assertThat(sheet.locator("h2")).hasText("Property Sheet");
+        assertThat(page.locator("#selectionType")).hasText("Selection type: Query Properties");
+        // A name and its value on one line, the name on the left.
+        BoundingBox name = sheet.getByText("Top Values", new Locator.GetByTextOptions().setExact(true)).boundingBox(),
+                value = page.locator("#propTopValues").boundingBox();
+        org.assertj.core.api.Assertions.assertThat(name.x + name.width).isLessThanOrEqualTo(value.x);
+        org.assertj.core.api.Assertions.assertThat(Math.abs((name.y + name.height / 2) - (value.y + value.height / 2))).isLessThan(6);
+        // What a property does is said in the status bar while it has the focus, as Access does.
+        page.locator("#propTopValues").focus();
+        assertThat(page.locator("footer.statusbar")).containsText("A number of rows, a percentage such as 25%, or nothing for All.");
+        // The sheet shows what is selected: a column's field properties, a field list's own.
+        cell(0, "head").click();
+        assertThat(page.locator("#selectionType")).hasText("Selection type: Field Properties");
+        assertThat(page.locator("#propCaption")).isVisible();
+        assertThat(page.locator("#propTopValues")).isHidden();
+        card("Customers").locator(".table-head").click();
+        assertThat(page.locator("#selectionType")).hasText("Selection type: Field List Properties");
+        assertThat(page.locator("#propSourceAlias")).isVisible();
+        assertThat(page.locator("#propCaption")).isHidden();
+        page.locator("#canvasViewport").click(new Locator.ClickOptions().setPosition(700, 200));
+        assertThat(page.locator("#selectionType")).hasText("Selection type: Query Properties");
+    }
+
+    @Test
+    void l8_theNavigationPanesGroupsFoldUp_itShutsToANarrowBar_andItsRowsAreAnIconAndANameAlone() {
+        page.setViewportSize(1440, 900);
+        emptyDesign();
+        Locator tables = page.locator(".pane-group-head").first(), catalog = page.locator("#catalog");
+        assertThat(tables).hasAttribute("aria-expanded", "true");
+        tables.click();
+        assertThat(tables).hasAttribute("aria-expanded", "false");
+        assertThat(catalog).isHidden();
+        tables.press("Enter");
+        assertThat(catalog).isVisible();
+        // A row is an icon and a name, as Access's are: nothing says whether the table is in the query.
+        addTable("Customers");
+        assertThat(page.locator("#catalog [data-table='Customers']")).hasText(java.util.regex.Pattern.compile("^(public\\.)?Customers$")); // the schema first, where there is one
+        assertThat(page.locator("#catalog .plus")).hasCount(0);
+        // « shuts the pane to a narrow bar named Navigation Pane, and the window widens; it stays shut next time.
+        double before = page.locator("#queryWindow").boundingBox().width;
+        page.locator("#shutter").click();
+        Locator pane = page.locator("aside.nav-pane");
+        org.assertj.core.api.Assertions.assertThat(pane.boundingBox().width).isLessThan(40);
+        assertThat(pane).containsText("Navigation Pane");
+        assertThat(page.locator("#tableSearch")).isHidden();
+        org.assertj.core.api.Assertions.assertThat(page.locator("#queryWindow").boundingBox().width).isGreaterThan(before + 150);
+        assertThat(page.locator("#shutter")).hasAttribute("aria-expanded", "false");
+        reload();
+        assertThat(page.locator("#catalog [data-table='Customers']")).isAttached(); // the connection has opened again
+        assertThat(page.locator("#tableSearch")).isHidden();
+        page.locator("#shutter").click();
+        assertThat(page.locator("#tableSearch")).isVisible();
+        assertThat(page.locator("#shutter")).hasAttribute("aria-expanded", "true");
+    }
+
+    @Test
+    void l8_aSavedQueryIsDraggedFromTheNavigationPaneIntoTheUpperPane_toBeASource() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        String name = unique("Names");
+        SavingTest.saveAs(page, name);
+        fromFile("newQuery");
+        page.keyboard().press("Escape");
+        Locator row = page.locator("#savedQueries .saved-query", new com.microsoft.playwright.Page.LocatorOptions().setHasText(name));
+        assertThat(row.locator(".add-source")).hasCount(0);
+        row.dragTo(page.locator("#canvasViewport"), new Locator.DragToOptions().setTargetPosition(400, 60));
+        assertThat(card(name)).isVisible();
+        assertThat(field(name, "name")).isVisible();
+    }
+
+    Locator ribbonTab(String name) {
+        return page.getByRole(AriaRole.TAB, new com.microsoft.playwright.Page.GetByRoleOptions().setName(name).setExact(true));
+    }
+
+    Locator command(String panel, String name) {
+        return page.locator(panel).getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName(name).setExact(true));
+    }
+
+    @Test
+    void l9_theRibbonHasAccesssTabs_andMovesBetweenThemByClickOrArrowKeys() {
+        emptyDesign();
+        assertThat(page.locator("#ribbon [role=tab]")).hasText(new String[] {"Home", "Create", "External Data", "Database Tools", "Query Design"});
+        assertThat(ribbonTab("Query Design")).hasAttribute("aria-selected", "true");
+        ribbonTab("Home").click();
+        assertThat(ribbonTab("Home")).hasAttribute("aria-selected", "true");
+        assertThat(ribbonTab("Query Design")).hasAttribute("aria-selected", "false");
+        assertThat(page.locator("#designRibbon")).isHidden();
+        assertThat(page.locator("#homeRibbon .group-name")).hasText(new String[] {"Views", "Clipboard", "Records"});
+        page.keyboard().press("ArrowRight");
+        assertThat(ribbonTab("Create")).isFocused();
+        assertThat(ribbonTab("Create")).hasAttribute("aria-selected", "true");
+        assertThat(page.locator("#createRibbon .group-name")).hasText(new String[] {"Queries"});
+        page.keyboard().press("ArrowRight");
+        assertThat(page.locator("#externalRibbon .group-name")).hasText(new String[] {"Export"});
+        page.keyboard().press("ArrowRight");
+        assertThat(page.locator("#toolsRibbon .group-name")).hasText(new String[] {"Relationships"});
+        page.keyboard().press("ArrowRight");
+        page.keyboard().press("ArrowRight"); // round from the last to the first
+        assertThat(ribbonTab("Home")).isFocused();
+        page.keyboard().press("ArrowLeft");
+        assertThat(ribbonTab("Query Design")).hasAttribute("aria-selected", "true");
+        assertThat(page.locator("#designRibbon")).isVisible();
+        ribbonTab("Create").focus();
+        page.keyboard().press("Enter"); // a tab is a button: Enter chooses it, and other keys leave the arrows' work alone
+        assertThat(ribbonTab("Create")).hasAttribute("aria-selected", "true");
+    }
+
+    @Test
+    void l9_homesClipboardWorksOnTheTextBoxLastUsed_andItsRecordsRefreshAndSave() {
+        emptyDesign();
+        reload(); // no text box used yet: the Clipboard says what to do
+        ribbonTab("Home").click();
+        command("#homeRibbon", "Copy").click();
+        assertThat(toast()).hasText("Click in a text box first, then choose the command.");
+        ribbonTab("Query Design").click();
+        addTable("Customers");
+        addField("Customers", "city");
+        Locator first = cell(0, "c0").locator("input"), second = cell(0, "c1").locator("input");
+        first.fill("'Paris'");
+        first.selectText();
+        ribbonTab("Home").click();
+        command("#homeRibbon", "Copy").click();
+        org.assertj.core.api.Assertions.assertThat((String) page.evaluate("navigator.clipboard.readText()")).isEqualTo("'Paris'");
+        second.click();
+        command("#homeRibbon", "Paste").click();
+        assertThat(second).hasValue("'Paris'");
+        assertThat(sql()).containsText("OR");
+        first.selectText();
+        command("#homeRibbon", "Cut").click();
+        assertThat(first).hasValue("");
+        page.waitForRequest("**/catalog", () -> command("#homeRibbon", "Refresh All").click());
+        command("#homeRibbon", "Save").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Save As");
+        page.keyboard().press("Escape");
+        command("#homeRibbon", "View").click();
+        assertThat(page.locator("#datasheetView")).isVisible();
+    }
+
+    @Test
+    void l9_createsQueryDesign_externalDatasSqlFile_andDatabaseToolsRelationships() throws Exception {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        addField("Customers", "name");
+        ribbonTab("Database Tools").click();
+        command("#toolsRibbon", "Relationships").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Relationships");
+        assertThat(page.locator("#dialog .relationship")).hasText(new String[] {"Customers.customer_id → Orders.customer_id, one to many"});
+        page.keyboard().press("Escape");
+        ribbonTab("External Data").click();
+        com.microsoft.playwright.Download download = page.waitForDownload(() -> command("#externalRibbon", "SQL File").click());
+        org.assertj.core.api.Assertions.assertThat(java.nio.file.Files.readString(download.path())).contains("\"name\"");
+        ribbonTab("Create").click();
+        command("#createRibbon", "Query Design").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes"); // the design has changed
+        page.locator("#discardContinue").click();
+        assertThat(page.locator("#addTables")).isVisible();
+        assertThat(page.locator(".table-card")).hasCount(0);
+        assertThat(ribbonTab("Query Design")).hasAttribute("aria-selected", "true"); // a query is open again
+        ribbonTab("Database Tools").click();
+        command("#toolsRibbon", "Relationships").click();
+        assertThat(page.locator("#dialog")).containsText("No foreign keys join this query's tables.");
+    }
+
+    @Test
+    void l10_fileOpensBackstageViewOverTheWorkspace_onInfo_andBackOrEscReturns() {
+        page.setViewportSize(1440, 900);
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        String name = unique("Backstage");
+        SavingTest.saveAs(page, name);
+        page.locator("#fileTab").click();
+        Locator backstage = page.locator("#backstage");
+        assertThat(backstage).isVisible();
+        BoundingBox b = backstage.boundingBox();
+        org.assertj.core.api.Assertions.assertThat(b.width).isCloseTo(1440, within(1.0));
+        org.assertj.core.api.Assertions.assertThat(b.height).isCloseTo(900, within(1.0));
+        assertThat(backstage.locator(".backstage-nav button")).hasText(new String[] {"", "Info", "New", "Open", "Save", "Close", "Options"});
+        assertThat(page.locator("#backstageBack")).hasAccessibleName("Back");
+        // It opens on Info: the query's name, its connection, and its versions.
+        assertThat(page.locator("#infoPage")).isVisible();
+        assertThat(page.locator("#infoPage h2")).hasText(name);
+        assertThat(page.locator("#infoPage")).containsText("Northstar sample");
+        page.locator("#historyButton").click();
+        assertThat(page.locator("#dialogTitle")).hasText("History");
+        page.keyboard().press("Escape");
+        assertThat(backstage).isVisible();
+        page.keyboard().press("Escape"); // Esc leaves Backstage, and the focus is on File again
+        assertThat(backstage).isHidden();
+        assertThat(page.locator("#fileTab")).isFocused();
+        // Back returns too; Save saves and returns.
+        page.locator("#fileTab").click();
+        page.locator("#backstageBack").click();
+        assertThat(backstage).isHidden();
+        page.locator("#fileTab").click();
+        page.locator("#backstageSave").click();
+        assertThat(backstage).isHidden();
+        assertThat(toast()).containsText("Saved version 2");
+        // Open lists the saved queries; choosing one opens it and leaves Backstage.
+        fromFile("newQuery");
+        page.keyboard().press("Escape");
+        page.locator("#fileTab").click();
+        page.locator("#openItem").click();
+        assertThat(page.locator("#openPage")).isVisible();
+        assertThat(page.locator("#infoPage")).isHidden();
+        page.locator("#openPage .open-query", new com.microsoft.playwright.Page.LocatorOptions().setHasText(name)).click();
+        assertThat(backstage).isHidden();
+        assertThat(page.locator("#queryName")).hasText(name);
+        // The quick guide is the title bar's ?, where Access has its help.
+        page.locator("header.title-bar #helpButton").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Make a query");
+    }
+
+    @Test
+    void l11_theViewButtonIsSplit_aClickSwitchesBetweenDesignAndDatasheet_andItsArrowListsTheViews() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        page.locator("#viewButton").click(); // from Design view, to Datasheet view
+        assertThat(page.locator("#resultsView .result-table")).isVisible();
+        page.locator("#viewButton").click(); // and back
+        assertThat(page.locator("#designView")).isVisible();
+        viewButton("SQL View").click();
+        page.locator("#viewButton").click(); // from SQL view, to Design view
+        assertThat(page.locator("#designView")).isVisible();
+        assertThat(page.locator("#viewMenu")).hasAccessibleName("Views");
+        page.locator("#viewMenu").click();
+        page.locator("#contextMenu").getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions().setName("SQL View")).click();
+        assertThat(page.locator("#sqlView")).isVisible();
+        // Home's View is the same split button.
+        ribbonTab("Home").click();
+        page.locator("#homeRibbon button[aria-label='Views']").click();
+        assertThat(page.locator("#contextMenu").getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Design View", "SQL View", "Datasheet View"});
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#homeRibbon button[aria-label='Views']")).isFocused();
+    }
+
+    @Test
+    void l12_thePropertySheetHasAccesssTabs_GeneralAndForAFieldLookup_andAddTablesHasALinksTab() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        page.locator("#propertiesButton").click();
+        Locator tabs = page.locator("#propertySheet [role=tab]:visible");
+        assertThat(tabs).hasText(new String[] {"General"});
+        assertThat(tabs.first()).hasAttribute("aria-selected", "true");
+        cell(0, "head").click();
+        assertThat(tabs).hasText(new String[] {"General", "Lookup"});
+        tabs.nth(1).click();
+        assertThat(tabs.nth(1)).hasAttribute("aria-selected", "true");
+        assertThat(page.locator("#propDisplayControl")).hasValue("Text Box");
+        assertThat(page.locator("#propDisplayControl")).isDisabled(); // the preview is read-only
+        assertThat(page.locator("#propCaption")).isHidden();
+        tabs.first().click();
+        assertThat(page.locator("#propCaption")).isVisible();
+        tabs.nth(1).click();
+        card("Customers").locator(".table-head").click(); // a field list has General only, and shows it
+        assertThat(tabs).hasText(new String[] {"General"});
+        assertThat(page.locator("#propSourceAlias")).isVisible();
+        page.locator("#addTable").click();
+        Locator pickTabs = page.locator("#addTables [role=tab]");
+        assertThat(pickTabs).hasText(new String[] {"Tables", "Links", "Queries", "All"});
+        pickTabs.nth(1).click();
+        assertThat(page.locator("#pickList")).hasText("This connection has no linked tables: Query Studio reads one database.");
+    }
+
+    @Test
+    void l13_theGridShowsEmptyRowsBelowOr_unlabelled_andCriteriaTypedIntoAnyOfThemAreAnotherAlternative() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "city");
+        assertThat(page.locator(".grid-label")).hasText(new String[] {"", "Field:", "Table:", "Sort:", "Show:", "Criteria:", "or:", "", "", "", "", "", "", ""});
+        Locator sixth = cell(0, "c5").locator("input");
+        sixth.fill("'Paris'");
+        sixth.press("Tab");
+        assertThat(sql()).containsText("'Paris'");
+        cell(0, "c0").locator("input").fill("'Seattle'");
+        assertThat(sql()).containsText(java.util.regex.Pattern.compile("'Seattle'.*OR.*'Paris'|'Paris'.*OR.*'Seattle'", java.util.regex.Pattern.DOTALL));
+        assertThat(cell(0, "c2").locator("input")).hasValue(""); // the rows in between stay empty
+        assertThat(page.locator(".grid-label")).hasCount(14); // and the grid has no more rows than it showed
+    }
+
+    @Test
+    void l14_aClickSelectsATableInTheNavigationPane_andADoubleClickOrEnterOpensItReadOnlyInItsOwnTab() {
+        emptyDesign();
+        Locator customers = page.locator("#catalog [data-table='Customers']"), orders = page.locator("#catalog [data-table='Orders']");
+        customers.click();
+        assertThat(customers).hasClass(java.util.regex.Pattern.compile("\\bselected\\b"));
+        assertThat(page.locator(".table-card")).hasCount(0); // a click adds nothing, as in Access
+        customers.dblclick();
+        Locator tabs = page.locator(".document-tab.table-doc");
+        assertThat(tabs).hasCount(1);
+        assertThat(tabs.first().locator(".doc-name")).hasText("Customers");
+        assertThat(page.locator("#tableView .result-table")).isVisible();
+        assertThat(page.locator("#tableView thead th").nth(1)).hasText("customer_id");
+        assertThat(page.locator("#designView")).isHidden();
+        // The query's tab shows the query again; the table's shows the table.
+        page.locator("#queryTab").click();
+        assertThat(page.locator("#designView")).isVisible();
+        assertThat(page.locator("#tableView")).isHidden();
+        tabs.first().locator(".doc-name").click();
+        assertThat(page.locator("#tableView .result-table")).isVisible();
+        // Enter opens a table too; one already open is shown, not opened twice.
+        customers.press("Enter");
+        assertThat(tabs).hasCount(1);
+        orders.press("Enter");
+        assertThat(tabs).hasCount(2);
+        assertThat(page.locator("#tableView thead th").nth(1)).hasText("order_id");
+        // Its × closes it; closing the table shown shows the query.
+        tabs.nth(1).getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Close Orders")).click();
+        assertThat(tabs).hasCount(1);
+        assertThat(page.locator("#designView")).isVisible();
+        tabs.first().getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Close Customers")).click();
+        assertThat(tabs).hasCount(0);
+        // A table that cannot be read says why.
+        answer("**/runs", 500, "{\"message\":\"The table cannot be read.\"}");
+        page.locator("#catalog [data-table='Products']").dblclick();
+        assertThat(toast()).hasText("The table cannot be read.");
+        assertThat(tabs).hasCount(0);
+        // A table joins the query when it is dragged onto the upper pane.
+        customers.dragTo(page.locator("#canvasViewport"), new Locator.DragToOptions().setTargetPosition(300, 60));
+        assertThat(card("Customers")).isVisible();
     }
 
     @Test

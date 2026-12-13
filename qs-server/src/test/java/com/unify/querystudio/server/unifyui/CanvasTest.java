@@ -13,7 +13,7 @@ import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-/** On the Unify-styled page (yesterday's layout, 2f631a2): UI concept specification, "Relationships canvas" and the Add Tables pane (checklist V1–V21). */
+/** UI concept specification, "Relationships canvas" and the Add Tables pane (checklist V1–V21). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -31,8 +31,8 @@ class CanvasTest extends BrowserTest {
         assertThat(card.locator(".table-field")).hasCount(6); // * then five fields
         assertThat(field("Customers", "*")).isVisible();
         assertThat(field("Customers", "customer_id").locator(".field-key .icon")).isVisible();
-        assertThat(field("Customers", "customer_id").locator(".datatype")).hasText("123");
-        assertThat(field("Customers", "name").locator(".datatype")).hasText("abc");
+        assertThat(field("Customers", "customer_id")).hasText("customer_id"); // the name alone, as in Access
+        assertThat(card.locator(".datatype")).hasCount(0);
         assertThat(field("Customers", "name")).hasAttribute("title", Pattern.compile("VARCHAR"));
     }
 
@@ -40,7 +40,7 @@ class CanvasTest extends BrowserTest {
     void v2_aSecondCopyOfATableIsNamedWithASuffix() {
         emptyDesign();
         addTable("Customers");
-        page.locator("#catalog [data-table='Customers'] .plus").click();
+        addSourceFromPane("Customers");
         assertThat(card("Customers_1")).isVisible();
         // Calcite writes the output from the relational plan and names the second copy itself.
         assertThat(sqlAfterAddingAField("Customers_1", "name")).containsText(Pattern.compile(
@@ -59,8 +59,7 @@ class CanvasTest extends BrowserTest {
         addTable("Customers");
         addTable("Orders");
         assertThat(joins()).hasCount(1);
-        assertThat(joins().first().locator(".join-label")).hasText("INNER");
-        assertThat(page.locator("#relationshipCount")).hasText("2 tables · 1 join");
+        assertThat(joins().first().locator(".join-label")).hasAttribute("aria-label", "INNER join between Customers and Orders");
     }
 
     @Test
@@ -70,7 +69,8 @@ class CanvasTest extends BrowserTest {
         addTable("Orders");
         addField("Orders", "total");
         addField("Customers", "name");
-        card("Orders").locator(".remove-table").click();
+        card("Orders").locator(".table-head").click(); // selected, as Access's title bar is; Delete removes it
+        page.keyboard().press("Delete");
         assertThat(card("Orders")).hasCount(0);
         assertThat(joins()).hasCount(0);
         assertThat(page.locator(".grid-column:not(.blank)")).hasCount(1);
@@ -101,7 +101,7 @@ class CanvasTest extends BrowserTest {
         assertThat(dialog).containsText("Include ALL records from 'Customers' and only those records from 'Orders' where the joined fields are equal.");
         dialog.locator("input[value='LEFT']").check();
         dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("OK")).click();
-        assertThat(joins().first().locator(".join-label")).hasText("LEFT");
+        assertThat(joins().first().locator(".join-label")).hasAttribute("aria-label", Pattern.compile("^LEFT join"));
         assertThat(joins().first().locator(".join-arrow")).hasCount(1);
         assertThat(sql()).containsText("LEFT JOIN " + table("Orders"));
     }
@@ -135,7 +135,7 @@ class CanvasTest extends BrowserTest {
         assertThat(joins()).hasCount(1); // the drag made the join, before anything else
         addField("Customers", "name");
         assertThat(joins().first()).hasClass(Pattern.compile("error"));
-        assertThat(page.locator("#sqlNotice")).containsText("Type mismatch in expression.");
+        assertThat(page.locator("#designNotice")).containsText("Type mismatch in expression.");
     }
 
     @Test
@@ -149,7 +149,7 @@ class CanvasTest extends BrowserTest {
         joins().first().locator(".join-hit").dblclick(new Locator.DblclickOptions().setForce(true));
         page.locator("#dialog input[value='LEFT']").check();
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("OK")).click();
-        assertThat(page.locator("#sqlNotice")).containsText("ambiguous outer joins");
+        assertThat(page.locator("#designNotice")).containsText("ambiguous outer joins");
         assertThat(card("Orders")).hasClass(Pattern.compile("error"));
     }
 
@@ -173,7 +173,7 @@ class CanvasTest extends BrowserTest {
     void v10_theAddTablesPaneAddsSeveralSourcesAtOnce() {
         openNorthstar();
         Locator pane = page.locator("#addTables");
-        assertThat(pane.getByRole(AriaRole.TAB)).hasText(new String[]{"Tables", "Queries", "All"});
+        assertThat(pane.getByRole(AriaRole.TAB)).hasText(new String[]{"Tables", "Links", "Queries", "All"});
         pane.locator("[data-pick='Customers']").check();
         pane.locator("[data-pick='Orders']").check();
         pane.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Add selected")).click();
@@ -190,9 +190,9 @@ class CanvasTest extends BrowserTest {
         addField("Orders", "total");
         String name = unique("Order totals");
         SavingTest.saveAs(page, name);
-        page.locator("#newQuery").click();
+        fromFile("newQuery");
         page.keyboard().press("Escape");
-        page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).locator(".add-source").click();
+        addSavedQuery(name);
         Locator card = card(name);
         assertThat(card).isVisible();
         assertThat(card.locator(".table-field[data-field='total']")).isVisible();
@@ -211,9 +211,9 @@ class CanvasTest extends BrowserTest {
         assertThat(sql()).containsText(":MinTotal");
         String name = unique("Orders over");
         SavingTest.saveAs(page, name);
-        page.locator("#newQuery").click();
+        fromFile("newQuery");
         page.keyboard().press("Escape");
-        page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).locator(".add-source").click();
+        addSavedQuery(name);
         addField(name, "total");
         assertThat(sql()).containsText(">= :MinTotal");
         page.locator("#runQuery").click();
@@ -236,7 +236,7 @@ class CanvasTest extends BrowserTest {
         assertThat(picked("Customers")).hasCount(5);
         assertThat(field("Customers", "*")).not().hasClass(Pattern.compile("picked"));
         assertThat(page.locator(".grid-column:not(.blank)")).hasCount(0);
-        field("Customers", "city").dragTo(page.locator(".grid-column.blank [data-row='head']")) /* its top: nine criteria rows make it taller than its panel */;
+        field("Customers", "city").dragTo(page.locator(".grid-column.blank"));
         assertThat(page.locator(".grid-column:not(.blank)")).hasCount(5);
         assertThat(cell(0, "field").locator("input")).hasValue("customer_id");
         assertThat(cell(4, "field").locator("input")).hasValue("country");
@@ -280,7 +280,7 @@ class CanvasTest extends BrowserTest {
         field("Customers", "customer_id").click(SHIFT);
         assertThat(picked("Customers")).hasCount(3); // customer_id, name, email: the range runs from email, the last field clicked
         field("Customers", "country").click(SHIFT);
-        field("Customers", "city").dragTo(page.locator(".grid-column.blank [data-row='head']")) /* its top: nine criteria rows make it taller than its panel */;
+        field("Customers", "city").dragTo(page.locator(".grid-column.blank"));
         assertThat(page.locator(".grid-column:not(.blank)")).hasCount(3);
         assertThat(cell(0, "field").locator("input")).hasValue("email");
         assertThat(cell(1, "field").locator("input")).hasValue("city");
@@ -326,8 +326,11 @@ class CanvasTest extends BrowserTest {
         page.locator("#pickSearch").fill("");
         // A double-click ticks and clears the box, so Add adds nothing more.
         page.locator("#addPicked").click();
-        assertThat(page.locator("#addTables")).isHidden();
+        assertThat(page.locator("#addTables")).isVisible(); // the pane stays open, as Access's does
         assertThat(page.locator(".table-card")).hasCount(2);
+        page.locator("#addTables [data-close-pane]").click();
+        assertThat(page.locator("#addTables")).isHidden();
+        assertThat(page.locator("#addTable")).isFocused();
     }
 
     @Test
@@ -414,7 +417,7 @@ class CanvasTest extends BrowserTest {
         page.mouse().up(new com.microsoft.playwright.Mouse.UpOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT));
         page.keyboard().press("Escape");
         assertThat(customers).hasAttribute("style", style);
-        page.locator("#newQuery").click();
+        fromFile("newQuery");
         assertThat(page.locator("#addTables")).isVisible();
     }
 
@@ -435,7 +438,8 @@ class CanvasTest extends BrowserTest {
         addTable("Orders");
         field("Orders", "total").click();
         assertThat(picked("Orders")).hasCount(1);
-        card("Orders").locator(".remove-table").click();
+        card("Orders").locator(".table-head").click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT));
+        menuItem("Remove Table").click();
         addTable("Orders");
         assertThat(picked("Orders")).hasCount(0);
     }
@@ -473,14 +477,12 @@ class CanvasTest extends BrowserTest {
         SavingTest.saveAs(page, name);
         String line = joins().first().locator(".join-path").getAttribute("d");
         card("Orders").locator(".table-head strong").click(); // a click alone moves nothing
-        page.locator("#newQuery").click();
+        fromFile("newQuery");
         assertThat(page.locator("#addTables")).isVisible();
         page.keyboard().press("Escape");
         page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).locator(".open-query").click();
         assertThat(card("Orders")).hasAttribute("style", Pattern.compile("left: 340px; top: 30px"));
         assertThat(sql()).containsText("Orders"); // opened through to its SQL: no redraw comes to cut the drag short
-        // This layout scrolls as a page: a long list of saved queries may have scrolled the card away.
-        card("Orders").locator(".table-head strong").scrollIntoViewIfNeeded();
         com.microsoft.playwright.options.BoundingBox b = card("Orders").locator(".table-head strong").boundingBox();
         page.mouse().move(b.x + b.width / 2, b.y + b.height / 2);
         page.mouse().down();
@@ -488,7 +490,7 @@ class CanvasTest extends BrowserTest {
         page.mouse().up();
         assertThat(card("Orders")).hasAttribute("style", Pattern.compile("left: 460px; top: 90px"));
         assertThat(joins().first().locator(".join-path")).not().hasAttribute("d", line);
-        page.locator("#newQuery").click();
+        fromFile("newQuery");
         assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes");
     }
 
@@ -515,7 +517,7 @@ class CanvasTest extends BrowserTest {
         page.locator("#dialog input[value='LEFT']").check();
         page.locator("#createJoin").click();
         assertThat(joins()).hasCount(1);
-        assertThat(joins().first().locator(".join-label")).hasText("LEFT");
+        assertThat(joins().first().locator(".join-label")).hasAttribute("aria-label", Pattern.compile("^LEFT join"));
         addField("Customers", "name");
         assertThat(sql()).containsText("LEFT JOIN " + table("Products") + " ON \"Customers\".\"name\" = \"Products\".\"name\"");
 
@@ -570,7 +572,7 @@ class CanvasTest extends BrowserTest {
             assertThat(pick.locator("small")).hasText("view");
             pick.locator("input").check();
             page.locator("#addPicked").click();
-            assertThat(card(view).locator(".table-head .kind")).hasText("view");
+            assertThat(card(view).locator(".table-head")).hasAttribute("title", Pattern.compile("^View: "));
         } finally {
             SavingTest.execute("DROP VIEW \"" + view + "\"");
         }
@@ -583,7 +585,7 @@ class CanvasTest extends BrowserTest {
         addField("Orders", "total");
         String name = unique("Picked");
         SavingTest.saveAs(page, name);
-        page.locator("#newQuery").click();
+        fromFile("newQuery");
         Locator pane = page.locator("#addTables");
         pane.locator("[data-pick-tab='queries']").click();
         assertThat(pane.locator("[data-pick-tab='queries']")).hasAttribute("aria-selected", "true");
@@ -604,20 +606,17 @@ class CanvasTest extends BrowserTest {
     void v20_aSourceThatCannotBeAddedIsReported() {
         emptyDesign();
         answer("**/design:add-source", 422, "{\"message\":\"The table is not there.\"}");
-        page.locator("#catalog [data-table='Customers'] .plus").click();
+        addSourceFromPane("Customers");
         assertThat(toast()).hasText("The table is not there.");
         assertThat(page.locator(".table-card")).hasCount(0);
     }
 
     @Test
-    void v21_helpAndTheCanvasLinkShowTheQuickGuide() {
+    void v21_theQuickGuideShowsHowToMakeAQuery() {
         emptyDesign();
-        page.locator("#helpButton").click();
+        page.locator("#helpButton").click(); // the title bar's ?
         assertThat(page.locator("#dialogTitle")).hasText("Make a query");
         assertThat(page.locator("#dialog .help-list li")).hasCount(5);
-        page.keyboard().press("Escape");
-        page.locator("#canvasHelp").click();
-        assertThat(page.locator("#dialogTitle")).hasText("Make a query");
     }
     @Test
     void v29_joinPropertiesNewPicksTwoSourcesAndFields_andTwoSourcesAlreadyJoinedGetACompoundJoin() {
@@ -722,11 +721,12 @@ class CanvasTest extends BrowserTest {
         addField("Customers", "name");
         Locator empty = page.locator("#canvasViewport");
         empty.click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT).setPosition(600, 20));
-        // As Access's upper pane menu, in its order; SQL View and Datasheet View choose the output panel's tabs.
+        // As Access's upper pane menu, in its order, less Query Type, SQL Specific, Relationships and Close.
         assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"SQL View", "Datasheet View", "Show Table…", "Parameters…", "Query Type",
                 "SQL Specific", "Relationships…", "Properties…", "Close"});
         menuItem("Datasheet View").click();
         assertThat(page.locator("#resultsView .result-table")).isVisible();
+        view("Design View");
         empty.click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT).setPosition(600, 20));
         menuItem("Show Table…").click();
         assertThat(page.locator("#addTables")).isVisible();
@@ -739,11 +739,12 @@ class CanvasTest extends BrowserTest {
         menuItem("Properties…").click();
         assertThat(page.locator("#propertySheet")).isVisible();
         page.keyboard().press("F4");
-        page.locator("#resultsTab").click();
+        view("Design View");
         empty.click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT).setPosition(600, 20));
         menuItem("SQL View").click();
         assertThat(page.locator("#sqlView")).isVisible();
         // Shift+F10 on the canvas itself opens its menu too.
+        view("Design View");
         empty.focus();
         page.keyboard().press("Shift+F10");
         assertThat(menuItem("SQL View")).isFocused();

@@ -226,23 +226,6 @@ test('sourceOf places a new card in rows of three unless dropped somewhere, and 
   assert.equal(design.sourceOf({alias: 'Q', table: ['queries', 'abc']}, [], 0, null, null).kind, 'query');
 });
 
-test('oneEnd finds the end of a join a foreign key makes the one end, as Access marks it 1, and none for a join no key backs', () => {
-  const customers = {alias: 'Customers', table: ['Customers'], kind: 'table', pk: ['customer_id'], fields: [{name: 'customer_id', references: null}, {name: 'city', references: null}]};
-  const orders = {alias: 'Orders', table: ['Orders'], kind: 'table', pk: ['order_id'],
-    fields: [{name: 'order_id', references: null}, {name: 'customer_id', references: {table: ['Customers'], column: 'customer_id'}}, {name: 'status', references: null}]};
-  const q = {sources: [customers, orders], joins: [], columns: []};
-  const join = (l, lc, r, rc) => ({type: 'INNER', left: {source: l, column: lc}, right: {source: r, column: rc}});
-  assert.equal(design.oneEnd(q, join('Customers', 'customer_id', 'Orders', 'customer_id')), 'left');
-  assert.equal(design.oneEnd(q, join('Orders', 'customer_id', 'Customers', 'customer_id')), 'right');
-  assert.equal(design.oneEnd(q, join('Customers', 'city', 'Orders', 'status')), null);
-  assert.equal(design.oneEnd(q, join('Orders', 'customer_id', 'Customers', 'city')), null); // the key names another column
-  const copy = {...customers, alias: 'Customers_1'}; // a second copy of the table is the same table
-  q.sources.push(copy, {...customers, alias: 'Q', table: ['queries', 'q1'], kind: 'query'});
-  assert.equal(design.oneEnd(q, join('Customers_1', 'customer_id', 'Orders', 'customer_id')), 'left');
-  assert.equal(design.oneEnd(q, join('Q', 'customer_id', 'Orders', 'customer_id')), null); // a saved query is no table
-  assert.equal(design.oneEnd(q, join('Gone', 'customer_id', 'Orders', 'customer_id')), null);
-});
-
 test('addSource adds the card and the joins the server found', () => {
   const q = query(CUSTOMERS);
   const join = {type: 'INNER', left: {source: 'Customers', column: 'customer_id'}, right: {source: 'Orders', column: 'customer_id'}};
@@ -338,12 +321,6 @@ test('resizeCard keeps a card big enough to show its header and a field, and on 
   assert.deepEqual([q.sources[0].w, q.sources[0].h], [160, 80]);
   design.resizeCard(q, 'Customers', 9000, 9000);
   assert.deepEqual([q.sources[0].w, q.sources[0].h], [2000, 2000]);
-});
-
-test('onCanvas says whether a catalog table has a card, by its qualified name', () => {
-  const q = query({...ORDERS, table: ['public', 'Orders']});
-  assert.equal(design.onCanvas(q, {qualifiedName: ['public', 'Orders']}), true);
-  assert.equal(design.onCanvas(q, {qualifiedName: ['Orders']}), false);
 });
 
 test('sameName compares qualified names part by part, and tableName builds one from a schema and a name', () => {
@@ -783,6 +760,23 @@ test('applyDesign shows a column unless the design says it is hidden', () => {
   design.applyDesign(q, {joins: [], columns: [{id: 'c1', table: 'Orders', field: 'total'}]}, [ORDERS]);
   assert.equal(q.columns[0].show, true);
   assert.deepEqual(q.criteria, [{}, {}]);
+});
+
+test('oneEnd finds the end of a join a foreign key makes the one end, as Access marks it 1, and none for a join no key backs', () => {
+  const customers = {alias: 'Customers', table: ['Customers'], kind: 'table', pk: ['customer_id'], fields: [{name: 'customer_id', references: null}, {name: 'city', references: null}]};
+  const orders = {alias: 'Orders', table: ['Orders'], kind: 'table', pk: ['order_id'],
+    fields: [{name: 'order_id', references: null}, {name: 'customer_id', references: {table: ['Customers'], column: 'customer_id'}}, {name: 'status', references: null}]};
+  const q = {sources: [customers, orders], joins: [], columns: []};
+  const join = (l, lc, r, rc) => ({type: 'INNER', left: {source: l, column: lc}, right: {source: r, column: rc}});
+  assert.equal(design.oneEnd(q, join('Customers', 'customer_id', 'Orders', 'customer_id')), 'left');
+  assert.equal(design.oneEnd(q, join('Orders', 'customer_id', 'Customers', 'customer_id')), 'right');
+  assert.equal(design.oneEnd(q, join('Customers', 'city', 'Orders', 'status')), null);
+  assert.equal(design.oneEnd(q, join('Orders', 'customer_id', 'Customers', 'city')), null); // the key names another column
+  const copy = {...customers, alias: 'Customers_1'}; // a second copy of the table is the same table
+  q.sources.push(copy, {...customers, alias: 'Q', table: ['queries', 'q1'], kind: 'query'});
+  assert.equal(design.oneEnd(q, join('Customers_1', 'customer_id', 'Orders', 'customer_id')), 'left');
+  assert.equal(design.oneEnd(q, join('Q', 'customer_id', 'Orders', 'customer_id')), null); // a saved query is no table
+  assert.equal(design.oneEnd(q, join('Gone', 'customer_id', 'Orders', 'customer_id')), null);
 });
 
 test('the grid shows nine criteria rows, or the query\'s if more; a cell typed in an empty one makes the rows up to it', () => {

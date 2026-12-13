@@ -9,14 +9,14 @@ import org.junit.jupiter.api.Test;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-/** On the Unify-styled page (yesterday's layout, 2f631a2): UI concept specification, "Keyboard and accessibility" (checklist K1–K13). */
+/** UI concept specification, "Keyboard and accessibility" (checklist K1–K13). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
 class KeyboardTest extends BrowserTest {
 
     @Test
-    void k1_f6MovesBetweenTheCanvasTheGridAndTheOutputPanel() {
+    void k1_f6MovesBetweenTheUpperAndLowerPanes() {
         emptyDesign();
         addTable("Customers");
         addField("Customers", "name");
@@ -27,11 +27,9 @@ class KeyboardTest extends BrowserTest {
         page.keyboard().press("F6");
         assertThat(cell(0, "field").locator("input")).isFocused();
         page.keyboard().press("F6");
-        assertThat(page.locator("#sqlTab")).isFocused();
-        page.keyboard().press("F6");
         assertThat(header).isFocused();
         page.keyboard().press("Shift+F6");
-        assertThat(page.locator("#sqlTab")).isFocused();
+        assertThat(cell(0, "field").locator("input")).isFocused();
     }
 
     @Test
@@ -41,8 +39,6 @@ class KeyboardTest extends BrowserTest {
         addField("Customers", "name");
         Locator criteria = cell(0, "c0").locator("input");
         criteria.focus();
-        page.keyboard().press("F6");
-        assertThat(page.locator("#sqlTab")).isFocused();
         page.keyboard().press("F6");
         assertThat(card("Customers").locator(".table-head")).isFocused();
         page.keyboard().press("F6");
@@ -56,7 +52,7 @@ class KeyboardTest extends BrowserTest {
               const lum = c => { const [r, g, b] = rgb(c).map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
               const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
               const page = getComputedStyle(document.documentElement).backgroundColor;
-              return ['#canvasViewport', '#gridSection', '#outputPanel'].map(id => {
+              return ['#canvasViewport', '#gridSection'].map(id => {
                 const s = getComputedStyle(document.querySelector(id));
                 return Math.min(ratio(s.borderTopColor, page), ratio(s.borderTopColor, s.backgroundColor));
               });
@@ -67,7 +63,7 @@ class KeyboardTest extends BrowserTest {
         emptyDesign();
         @SuppressWarnings("unchecked")
         java.util.List<Number> ratios = (java.util.List<Number>) page.evaluate(BORDER_CONTRAST);
-        org.assertj.core.api.Assertions.assertThat(ratios).hasSize(3)
+        org.assertj.core.api.Assertions.assertThat(ratios).hasSize(2)
                 .allSatisfy(r -> org.assertj.core.api.Assertions.assertThat(r.doubleValue()).isGreaterThanOrEqualTo(4.5));
     }
 
@@ -137,14 +133,18 @@ class KeyboardTest extends BrowserTest {
     }
 
     @Test
-    void k1_f6WithNoCardsGoesToTheCanvas_andShiftF6FromOutsideThePanesToTheOutputPanel() {
+    void k1_f6WithNoCardsGoesToTheUpperPane_shiftF6FromOutsideThePanesToTheGrid_andOutsideDesignViewF6DoesNothing() {
         emptyDesign();
         page.locator("#tableSearch").focus();
         page.keyboard().press("F6");
         assertThat(page.locator("#canvasViewport")).isFocused();
         page.locator("#tableSearch").focus();
         page.keyboard().press("Shift+F6");
-        assertThat(page.locator("#sqlTab")).isFocused();
+        assertThat(cell(0, "field").locator("input")).isFocused();
+        view("SQL View");
+        sql().focus();
+        page.keyboard().press("F6"); // SQL view has no panes
+        assertThat(sql()).isFocused();
     }
     /** Whether the whole of an input's text is selected, as when moving between cells. */
     static boolean selectedWhole(Locator input) {
@@ -221,11 +221,11 @@ class KeyboardTest extends BrowserTest {
         assertThat(name).isFocused();
         page.keyboard().press("Control+Space");
         assertThat(column(0)).hasClass(java.util.regex.Pattern.compile("\\bselected\\b"));
-        // Tab from the grid's last cell goes to + Add field, its last control; Shift+Tab from the first cell
-        // to the column's header, as the browser would.
-        cell(1, "c8").locator("input").click(); // the last of the nine criteria rows
+        // Tab from the grid's last cell goes to the empty column, where a field is typed; Shift+Tab from the
+        // first cell to the column's selector bar, as the browser would.
+        cell(1, "c8").locator("input").click();
         page.keyboard().press("Tab");
-        assertThat(page.locator("#addFieldButton")).isFocused();
+        assertThat(page.locator(".grid-column.blank input")).isFocused();
         name.click();
         page.keyboard().press("Shift+Tab");
         assertThat(name).not().isFocused();
@@ -235,7 +235,8 @@ class KeyboardTest extends BrowserTest {
     /**
      * WCAG 1.4.3: every piece of text the page shows, placeholders included, against the background it is
      * drawn on (the colours of its ancestors, laid over each other), with the opacity it is drawn at. Text
-     * of a disabled control, and marks hidden from assistive technology as decoration, are exempt.
+     * of a disabled control, marks hidden from assistive technology as decoration, and text not drawn until
+     * pointed at (opacity 0, as the grid's ▾), are exempt.
      * Each failure is "ratio | element | colour | background".
      */
     static final String TEXT_CONTRAST = """
@@ -248,7 +249,7 @@ class KeyboardTest extends BrowserTest {
               const background = el => { const layers = []; for (; el; el = el.parentElement) { const c = rgba(getComputedStyle(el).backgroundColor); if (c[3] > 0) { layers.push(c); if (c[3] >= 1) break; } } return layers.reduceRight((bg, c) => over(c, bg), [255, 255, 255, 1]); };
               const opacity = el => { let o = 1; for (; el; el = el.parentElement) o *= Number(getComputedStyle(el).opacity); return o; };
               const shown = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
-              const exempt = el => el.closest(':disabled, [aria-hidden=true], svg, option') !== null;
+              const exempt = el => el.closest(':disabled, [aria-hidden=true], svg, option') !== null || getComputedStyle(el).opacity === '0'; // text not drawn until pointed at
               const name = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\\s+/).join('.') : '') + ' "' + (el.textContent || el.placeholder || '').trim().slice(0, 25) + '"';
               const check = (el, fg, bg, large, what) => { const r = ratio(fg, bg); if (r < (large ? 3 : 4.5)) out.push(r.toFixed(2) + ' | ' + what + name(el) + ' | ' + fg.slice(0, 3) + ' | ' + bg.slice(0, 3)); };
               const seen = new Set(), walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
@@ -298,6 +299,7 @@ class KeyboardTest extends BrowserTest {
         assertThat(page.locator("#propertySheet")).isVisible();
         assertTextContrast("the property sheet");
         page.locator("#closeSheet").click();
+        view("Design View");
         cell(0, "field").locator("input").click();
         page.locator("#builderButton").click();
         assertThat(page.locator("#dialogTitle")).hasText("Expression Builder");
@@ -307,10 +309,10 @@ class KeyboardTest extends BrowserTest {
         assertThat(page.locator("#dialogTitle")).hasText("New join");
         assertTextContrast("the join dialog");
         page.keyboard().press("Escape");
-        page.locator("#helpButton").click();
+        page.locator("#helpButton").click(); // the title bar's ?
         assertTextContrast("the quick guide");
         page.keyboard().press("Escape");
-        page.locator("#changeConnection").click();
+        fromFile("changeConnection");
         assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes");
         assertTextContrast("the unsaved changes dialog");
         page.locator("#discardContinue").click();
@@ -323,8 +325,7 @@ class KeyboardTest extends BrowserTest {
         emptyDesign();
         addTable("Customers");
         assertThat(page.locator("button button, [role=button] button, [role=button] input, button [role=button], a button")).hasCount(0);
-        Locator remove = card("Customers").locator(".remove-table");
-        assertThat(remove).hasAccessibleName("Remove Customers");
+        assertThat(card("Customers").locator(".table-head")).hasAccessibleName("Move Customers");
         // WCAG 2.5.3: a control that shows words has them in its name, so it can be called by what it shows.
         addTable("Orders");
         addField("Customers", "name");
@@ -337,7 +338,8 @@ class KeyboardTest extends BrowserTest {
                   .filter(([label, text]) => /[A-Za-z0-9]/.test(text) && !label.toLowerCase().includes(text.toLowerCase()))
                   .map(([label, text]) => label + ' | shows ' + text)""");
         org.assertj.core.api.Assertions.assertThat(mismatched).as("names that leave out the words shown").isEmpty();
-        remove.click();
+        card("Customers").locator(".table-head").click();
+        page.keyboard().press("Delete");
         assertThat(card("Customers")).hasCount(0);
     }
 
@@ -359,7 +361,7 @@ class KeyboardTest extends BrowserTest {
         addTable("Orders");
         addField("Customers", "name");
         page.locator("#queryName").click();
-        page.keyboard().press("Shift+Tab"); // into the sidebar's last control, then forward through the page
+        page.keyboard().press("Shift+Tab"); // into the Navigation Pane's last control, then forward through the page
         java.util.Set<String> without = new java.util.LinkedHashSet<>(), reached = new java.util.HashSet<>();
         for (int i = 0; i < 90; i++) {
             page.keyboard().press("Tab");
@@ -369,7 +371,7 @@ class KeyboardTest extends BrowserTest {
             if (at.startsWith("none")) without.add(at.substring(5));
         }
         org.assertj.core.api.Assertions.assertThat(reached).as("Tab reaches the join line").anyMatch(at -> at.contains("\"INNER join between"));
-        sql().click();
+        editSql();
         assertThat(page.locator("#sqlEditor")).isFocused();
         String editor = (String) page.evaluate(FOCUS_RING);
         if (editor.startsWith("none")) without.add(editor.substring(5));
@@ -396,7 +398,7 @@ class KeyboardTest extends BrowserTest {
         page.setViewportSize(320, 640);
         org.assertj.core.api.Assertions.assertThat(((Number) page.evaluate("() => document.documentElement.scrollWidth")).intValue())
                 .as("the page's width at 320 px").isLessThanOrEqualTo(320);
-        for (String panel : new String[] {"#canvasViewport", "#gridScroll", "#outputPanel", ".sidebar", ".topbar", ".toolbar", "#runQuery"}) {
+        for (String panel : new String[] {"#canvasViewport", "#gridScroll", ".nav-pane", ".title-bar", "#ribbon", "#runQuery"}) {
             com.microsoft.playwright.options.BoundingBox b = page.locator(panel).first().boundingBox();
             org.assertj.core.api.Assertions.assertThat(b.x + b.width).as("right edge of %s", panel).isLessThanOrEqualTo(320.5);
         }
@@ -447,7 +449,7 @@ class KeyboardTest extends BrowserTest {
         addTable("Orders");
         addField("Customers", "name");
         assertControlContrast("the design");
-        sql().click();
+        editSql();
         assertThat(page.locator("#sqlEditor")).isVisible();
         assertControlContrast("the SQL editor");
         page.keyboard().press("Escape");
@@ -534,7 +536,7 @@ class KeyboardTest extends BrowserTest {
         page.keyboard().type("<");
         assertThat(criteria).hasValue("<>= 5001");
         // In the SQL editor, overtype stops at the end of a line.
-        sql().click();
+        editSql();
         Locator editor = page.locator("#sqlEditor");
         editor.fill("SELECT 12\nFROM x");
         page.keyboard().press("Control+Home");
