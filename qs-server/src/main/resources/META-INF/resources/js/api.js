@@ -40,6 +40,7 @@ export function createServer(fetch, {unreachable = () => {}} = {}) {
     versions: id => request('GET', savedQuery(id, '/versions')),
     createQuery: body => request('POST', 'api/queries', body),
     saveQuery: (id, body) => request('PUT', savedQuery(id), body),
+    deleteQuery: id => request('DELETE', savedQuery(id)),
   };
 }
 

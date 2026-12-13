@@ -126,6 +126,7 @@
 .nav-pane.shut .shut-label{display:block;writing-mode:vertical-rl;transform:rotate(180deg);align-self:center;margin-top:8px;font-size:13px;font-weight:600;color:#2f3a52}
 /* Access's shortcut menus (M1): separators, keys at the right, greyed items, submenus */
 .menu-separator{height:1px;background:#d5d9e2;margin:4px 8px}.context-menu [role=menuitem]{display:flex;justify-content:space-between;gap:28px}
+.context-menu [aria-checked=true]::before{content:"✓";position:absolute;left:4px}.context-menu [role=menuitemcheckbox]{position:relative}
 .context-menu [data-key]::after{content:attr(data-key);color:#596579}.context-menu [aria-haspopup]::after{content:"▸";color:#596579}
 .context-menu .greyed,.context-menu .greyed:hover,.context-menu .greyed:focus{color:#6d7689;background:transparent;cursor:default}#contextSubmenu{z-index:41}
 .unhide-list{display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto}.unhide-list label{display:flex;gap:8px;align-items:center}

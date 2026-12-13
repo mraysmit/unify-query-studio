@@ -441,8 +441,9 @@ class MenuTest extends BrowserTest {
         assertThat(page.locator("#tableSearch")).isVisible();
     }
 
+    /** A saved query's row by its whole name (letters, digits and spaces: the browser runs the pattern, without \\Q…\\E). */
     Locator savedRow(String name) {
-        return page.locator("#savedQueries .saved-query", new com.microsoft.playwright.Page.LocatorOptions().setHasText(java.util.regex.Pattern.compile("^" + java.util.regex.Pattern.quote(name) + "$")));
+        return page.locator("#savedQueries .saved-query", new com.microsoft.playwright.Page.LocatorOptions().setHasText(java.util.regex.Pattern.compile("^" + name + "$")));
     }
 
     @Test
@@ -506,6 +507,13 @@ class MenuTest extends BrowserTest {
         assertThat(page.locator("#dialogTitle")).hasText("Delete Query");
         assertThat(page.locator("#dialog")).containsText("Do you want to permanently delete the query " + name + " 2?");
         page.locator("#dialog [data-close]").last().click(); // No
+        assertThat(savedRow(name + " 2")).isVisible();
+        answer("**/api/queries/*", 500, "{\"message\":\"The store is down.\"}"); // a delete that fails says why
+        rightClick(savedRow(name + " 2"));
+        item("Delete").click();
+        page.locator("#confirmDelete").click();
+        assertThat(toast()).hasText("The store is down.");
+        page.unroute("**/api/queries/*");
         assertThat(savedRow(name + " 2")).isVisible();
         rightClick(savedRow(name + " 2"));
         item("Delete").click();

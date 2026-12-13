@@ -940,7 +940,7 @@ class GridTest extends BrowserTest {
         assertThat(cell(1, "table").locator("select")).hasValue("Orders");
     }
     Locator menuItem(String label) {
-        return page.locator("#contextMenu").getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions().setName(label).setExact(true));
+        return page.locator("#contextMenu [role^=menuitem][aria-label='" + label + "']"); // Totals and Table Names are checkable
     }
 
     void rightClick(Locator cell) {
@@ -956,7 +956,7 @@ class GridTest extends BrowserTest {
         Locator criteria = cell(1, "c0").locator("input");
         criteria.fill("'Paris'");
         rightClick(criteria);
-        assertThat(page.locator("#contextMenu").getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Totals", "Table Names", "Cut", "Copy", "Paste",
+        assertThat(page.locator("#contextMenu [role^=menuitem]")).hasText(new String[] {"Totals", "Table Names", "Cut", "Copy", "Paste",
                 "Build…", "Zoom…", "Properties…", "Move Column Left", "Move Column Right"});
         menuItem("Copy").click();
         rightClick(cell(0, "c1").locator("input"));
