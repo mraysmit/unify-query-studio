@@ -165,7 +165,7 @@ class GridTest extends BrowserTest {
         blank.fill("Doubled: \"total\" * 2");
         blank.press("Enter");
         assertThat(columns()).hasCount(2);
-        assertThat(cell(1, "alias").locator("input")).hasValue("Doubled");
+        assertThat(cell(1, "field").locator("input")).hasValue("Doubled: \"total\" * 2"); // the name stays in the cell, as in Access
         assertThat(sql()).containsText("\"total\" * 2 AS \"Doubled\"");
         // Enter adds it once: the change event that follows must not add it again.
         assertThat(page.locator("#fieldCount")).hasText("2 fields");
@@ -319,12 +319,12 @@ class GridTest extends BrowserTest {
         enter(field, "Customers.*");
         assertThat(cell(0, "sort").locator("select")).isDisabled();
         enter(cell(0, "field").locator("input"), "Doubled: \"total\" * 2");
-        assertThat(cell(0, "alias").locator("input")).hasValue("Doubled");
+        assertThat(sql()).containsText("AS \"Doubled\"");
         assertThat(cell(0, "table").locator("select")).hasValue("");
         assertThat(sql()).containsText("\"total\" * 2 AS \"Doubled\"");
         // Emptying the cell changes nothing.
         enter(cell(0, "field").locator("input"), "");
-        assertThat(cell(0, "field").locator("input")).hasValue("\"total\" * 2");
+        assertThat(cell(0, "field").locator("input")).hasValue("Doubled: \"total\" * 2");
     }
 
     @Test
@@ -361,12 +361,12 @@ class GridTest extends BrowserTest {
     }
 
     @Test
-    void g20_theAliasSortAndShowRowsChangeTheSql() {
+    void g20_anOutputNameSortAndShowChangeTheSql() {
         emptyDesign();
         addTable("Customers");
         addField("Customers", "name");
         addField("Customers", "city");
-        cell(0, "alias").locator("input").fill("Customer");
+        enter(cell(0, "field").locator("input"), "Customer: name");
         assertThat(sql()).containsText("\"name\" AS \"Customer\"");
         cell(1, "sort").locator("select").selectOption("DESC");
         assertThat(sql()).containsText("ORDER BY \"city\" DESC");
@@ -720,7 +720,7 @@ class GridTest extends BrowserTest {
         page.mouse().move(e.x + 60, e.y + e.height / 2, new com.microsoft.playwright.Mouse.MoveOptions().setSteps(3));
         page.mouse().up(new com.microsoft.playwright.Mouse.UpOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT));
         page.keyboard().press("Escape");
-        cell(0, "alias").locator("input").dblclick();
+        cell(0, "c0").locator("input").dblclick();
         org.assertj.core.api.Assertions.assertThat(column(0).boundingBox().width).isCloseTo(before, org.assertj.core.api.Assertions.within(1.0));
         assertThat(column(0)).not().hasClass(Pattern.compile("selected"));
         edge.focus();

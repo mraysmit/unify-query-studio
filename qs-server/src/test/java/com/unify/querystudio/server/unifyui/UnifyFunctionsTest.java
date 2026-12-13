@@ -13,7 +13,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 
 /**
  * The Access page's functions the Unify page takes, beside its menus, in its own styles: the join lines' 1 and ∞ and
- * the Relationships list (checklist U5).
+ * the Relationships list (checklist U5); the grid as Access's (U6).
  */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
@@ -59,5 +59,34 @@ class UnifyFunctionsTest extends BrowserTest {
         showRelationships();
         assertThat(page.locator("#dialog .relationship")).hasCount(0);
         assertThat(page.locator("#dialog")).containsText("No foreign keys join this query's tables.");
+    }
+
+    @Test
+    void u6_theGridIsAccesss_theNameInTheFieldCell_noAliasRow_andNineCriteriaRowsTheFirstTwoLabelled() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "city");
+        assertThat(page.locator(".grid-label")).hasText(new String[] {"", "Field", "Table", "Sort", "Show", "Criteria", "or", "", "", "", "", "", "", ""});
+        assertThat(page.locator("[data-row='alias']")).hasCount(0);
+        // The output name goes before the field, in its cell, as in Access.
+        Locator field = cell(0, "field").locator("input");
+        field.fill("Town: city");
+        field.press("Tab");
+        assertThat(sql()).containsText("\"city\" AS \"Town\"");
+        assertThat(field).hasValue("Town: city");
+        assertThat(column(0).locator(".column-name")).hasText("Town");
+        // Criteria typed into an unlabelled row are another alternative; the rows in between stay empty.
+        Locator sixth = cell(0, "c5").locator("input");
+        sixth.fill("'Paris'");
+        sixth.press("Tab");
+        assertThat(sql()).containsText("'Paris'");
+        cell(0, "c0").locator("input").fill("'Seattle'");
+        assertThat(sql()).containsText(java.util.regex.Pattern.compile("'Seattle'.*OR.*'Paris'|'Paris'.*OR.*'Seattle'", java.util.regex.Pattern.DOTALL));
+        assertThat(cell(0, "c2").locator("input")).hasValue("");
+        assertThat(page.locator(".grid-label")).hasCount(14); // and the grid has no more rows than it showed
+        // Delete Row on an empty row below the query's rows deletes nothing.
+        cell(0, "c7").locator("input").focus();
+        page.locator("#deleteRow").click();
+        assertThat(cell(0, "c5").locator("input")).hasValue("'Paris'");
     }
 }

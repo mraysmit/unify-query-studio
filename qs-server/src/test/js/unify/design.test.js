@@ -119,14 +119,15 @@ test('readField reads anything else as an expression, and a :: cast is not an al
   assert.deepEqual(design.readField(q, 'Nowhere.*'), {alias: null, table: null, field: null, expression: 'Nowhere.*'});
 });
 
-test('setField changes a column to what its Field cell now says, keeping its alias unless one is typed', () => {
+test('setField changes a column to what its Field cell now says, its output name included, as the cell holds it', () => {
   const q = query(CUSTOMERS, ORDERS);
   const [c] = design.addColumns(q, 'Customers', ['name']);
-  c.alias = 'Who';
-  design.setField(q, c, 'total');
-  assert.deepEqual([c.table, c.field, c.expression, c.alias], ['Orders', 'total', null, 'Who']);
   design.setField(q, c, 'Twice: total * 2');
   assert.deepEqual([c.table, c.field, c.expression, c.alias], [null, null, 'total * 2', 'Twice']);
+  assert.equal(design.cellText(c), 'Twice: total * 2');
+  design.setField(q, c, 'total'); // the name taken out of the cell goes
+  assert.deepEqual([c.table, c.field, c.expression, c.alias], ['Orders', 'total', null, '']);
+  assert.equal(design.cellText(c), 'total');
 });
 
 test('setField leaves the column alone when the cell is emptied', () => {
@@ -180,11 +181,11 @@ test('setTotal to Where clears Show, and a Where column cannot be shown while to
 
 test('rowLabels lists the grid rows, with Total only when totals are on and one or row per extra criteria row', () => {
   const q = query(ORDERS);
-  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Alias', 'Sort', 'Show', 'Criteria', 'or']);
+  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Sort', 'Show', 'Criteria', 'or', '', '', '', '', '', '', '']);
   design.toggleTotals(q);
   q.criteria.push({});
-  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Alias', 'Total', 'Sort', 'Show', 'Criteria', 'or', 'or']);
-  assert.deepEqual(design.rowLabels(q, false), ['', 'Field', 'Alias', 'Total', 'Sort', 'Show', 'Criteria', 'or', 'or']);
+  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Total', 'Sort', 'Show', 'Criteria', 'or', '', '', '', '', '', '', '']);
+  assert.deepEqual(design.rowLabels(q, false), ['', 'Field', 'Total', 'Sort', 'Show', 'Criteria', 'or', '', '', '', '', '', '', '']);
 });
 
 // ---- Criteria
@@ -437,11 +438,11 @@ test('Crosstab makes a totals query with the Crosstab row, and again a totals qu
   const [id, total] = design.addColumns(q, 'Orders', ['order_id', 'total']);
   design.toggleCrosstab(q);
   assert.deepEqual([q.crosstab, q.totals, id.total, id.crosstab], [true, true, 'GROUP_BY', '']);
-  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Alias', 'Total', 'Crosstab', 'Sort', 'Criteria', 'or']);
+  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Total', 'Crosstab', 'Sort', 'Criteria', 'or', '', '', '', '', '', '', '']);
   total.total = 'SUM';
   design.toggleCrosstab(q);
   assert.deepEqual([q.crosstab, q.totals, total.total], [false, true, 'SUM']);
-  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Alias', 'Total', 'Sort', 'Show', 'Criteria', 'or']);
+  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Total', 'Sort', 'Show', 'Criteria', 'or', '', '', '', '', '', '', '']);
   design.toggleCrosstab(q);
   design.toggleTotals(q);
   assert.deepEqual([q.crosstab, q.totals], [false, false]);
@@ -782,4 +783,18 @@ test('applyDesign shows a column unless the design says it is hidden', () => {
   design.applyDesign(q, {joins: [], columns: [{id: 'c1', table: 'Orders', field: 'total'}]}, [ORDERS]);
   assert.equal(q.columns[0].show, true);
   assert.deepEqual(q.criteria, [{}, {}]);
+});
+
+test('the grid shows nine criteria rows, or the query\'s if more; a cell typed in an empty one makes the rows up to it', () => {
+  const q = query(ORDERS);
+  const [c] = design.addColumns(q, 'Orders', ['status']);
+  assert.equal(design.criteriaShown(q), 9);
+  design.setCriteria(q, 5, c.id, "'Open'");
+  assert.equal(q.criteria.length, 6);
+  assert.deepEqual(q.criteria.slice(2, 5), [{}, {}, {}]);
+  assert.equal(design.deleteCriteriaRow(q, 7), 7); // below the query's rows: nothing to delete
+  assert.equal(q.criteria.length, 6);
+  for (let r = 0; r < 6; r++) design.insertCriteriaRow(q, 0);
+  assert.equal(design.criteriaShown(q), 12);
+  assert.equal(design.rowLabels(q).filter(l => l === 'or').length, 1); // only the second criteria row is labelled or
 });

@@ -170,21 +170,22 @@ class KeyboardTest extends BrowserTest {
         page.keyboard().press("ArrowDown"); // the Table row's drop-down
         assertThat(cell(1, "table").locator("select")).isFocused();
         page.keyboard().press("ArrowDown");
-        assertThat(cell(1, "alias").locator("input")).isFocused();
+        assertThat(cell(1, "sort").locator("select")).isFocused();
         page.keyboard().press("ArrowLeft");
-        assertThat(cell(0, "alias").locator("input")).isFocused();
-        page.keyboard().type("Who"); // typing replaces the selected text, as in Access
-        assertThat(cell(0, "alias").locator("input")).hasValue("Who");
-        page.keyboard().press("F2");
-        page.keyboard().press("F2"); // moving again
-        page.keyboard().press("ArrowDown");
         assertThat(cell(0, "sort").locator("select")).isFocused();
         page.keyboard().press("ArrowDown"); // a list moves on too, its value unchanged
+        assertThat(cell(0, "show").locator("input")).isFocused();
+        page.keyboard().press("ArrowDown");
+        assertThat(cell(0, "c0").locator("input")).isFocused();
+        page.keyboard().type("'Who'"); // typing replaces the selected text, as in Access
+        assertThat(cell(0, "c0").locator("input")).hasValue("'Who'");
+        page.keyboard().press("F2");
+        page.keyboard().press("F2"); // moving again
+        page.keyboard().press("ArrowUp");
         assertThat(cell(0, "show").locator("input")).isFocused();
         page.keyboard().press("F2"); // a check box and a list switch too
         page.keyboard().press("F2");
         assertThat(cell(0, "sort").locator("select")).hasValue("");
-        page.keyboard().press("ArrowUp");
         page.keyboard().press("ArrowUp");
         page.keyboard().press("ArrowUp");
         page.keyboard().press("ArrowUp");
