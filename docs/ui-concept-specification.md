@@ -293,7 +293,7 @@ Everything the mouse can do has a keyboard route, using Access's keys where Acce
 
 **Panel sizes.** A bar beneath the canvas, the grid and the output panel changes the panel's height: drag it, or focus it and use the arrow keys (10 px a step). Sizes are kept in the browser for the next visit; they are a preference, not part of a query.
 
-**Desktop only.** Query Studio is a desktop application for desktop browsers. There is no phone or tablet layout; the prototype's narrow-screen rules are dropped.
+**Desktop only.** Query Studio is a desktop application for desktop browsers; there is no phone or tablet layout. A narrow window still works, because a desktop window zoomed to 400% is only 320 px wide: below 700 px the sidebar, top bar and toolbar wrap above the panels (K9, WCAG 1.4.10).
 
 ## Where the prototype and Access differ
 
@@ -353,7 +353,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - C7. On a database with schemas, the table list shows each table's schema before its name, *Find a table* matches schema and name, and a table is added by schema and name, so its SQL names both (`ConnectingOnPostgresqlTest` only).
 - C8. A database schema named `queries` is left out of the table list, and the sidebar says why: in SQL that name means the user's saved queries (`ConnectingOnPostgresqlTest` only).
 - C9. A user who may use no connection is told to ask an administrator for access.
-- C10. A table list that cannot be read again is reported (a server out of reach, or the server's message), and the list is kept; messages go after a few seconds.
+- C10. A table list that cannot be read again is reported (a server out of reach, or the server's message), and the list is kept; a message stays until the next key or click (K11).
 
 **Relationships canvas** (`CanvasTest`)
 
