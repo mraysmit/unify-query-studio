@@ -617,7 +617,10 @@ function dialog(title, body, foot) {
 }
 function closeDialog() { if ($('dialog').open) $('dialog').close(); }
 let pickTab = 'tables';
-function showAddTables() { $('pickSearch').value = ''; renderPicks(); if (!$('addTables').open) $('addTables').showModal(); }
+/** Opens the Add Tables pane, docked at the right as Access's task pane is; it stays open while the design is worked on. */
+function showAddTables() { $('pickSearch').value = ''; renderPicks(); $('addTables').hidden = false; $('pickSearch').focus(); }
+/** Closes the pane; the focus goes to the ribbon's Add Tables, as a closed dialog gives it back to its opener. */
+function closeAddTables() { $('addTables').hidden = true; $('addTable').focus(); }
 function renderPicks() {
   document.querySelectorAll('[data-pick-tab]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.pickTab === pickTab)));
   const search = $('pickSearch').value.toLowerCase();
@@ -627,8 +630,8 @@ function renderPicks() {
 function pickSource(p) { return p.dataset.pick ? {table: Design.tableName(p.dataset.pick, p.dataset.pickSchema)} : {query: p.dataset.pickQuery}; }
 async function addPicked() {
   const picks = [...$('pickList').querySelectorAll('input:checked')];
-  $('addTables').close();
   for (const p of picks) await addSource(pickSource(p));
+  renderPicks(); // the pane stays open, its boxes cleared, for more
 }
 const PARAMETER_TYPES = [['', 'As used'], ['VARCHAR', 'Text'], ['INTEGER', 'Whole number'], ['BIGINT', 'Big whole number'],
   ['DECIMAL', 'Decimal number'], ['DOUBLE', 'Floating-point number'], ['DATE', 'Date'], ['TIME', 'Time'], ['TIMESTAMP', 'Date and time'], ['BOOLEAN', 'Yes/No']];
@@ -641,7 +644,10 @@ function showParameters() {
     : '<p>This query has no parameters. Write one as <b>:name</b> in a criteria cell, for example <b>&gt;= :MinTotal</b>.</p>');
   $('dialogBody').onchange = e => { Design.declareParameter(q, e.target.dataset.paramType, e.target.value); changed(false); };
 }
-function toggleSheet(show = $('propertySheet').hidden) { $('propertySheet').hidden = !show; if (show) $('propDescription').focus(); }
+function toggleSheet(show = $('propertySheet').hidden) {
+  $('propertySheet').hidden = !show;
+  if (show) [...$('propertySheet').querySelectorAll('.prop input, .prop select, .prop textarea')].find(el => el.checkVisibility()).focus();
+}
 function help() {
   dialog('Make a query', `<ol class="help-list"><li><strong>Add sources.</strong> Click a table in the Navigation Pane or use Add Tables. Foreign keys draw their joins.</li><li><strong>Join fields.</strong> Drag a field onto another source's field, or use Join. Double-click a line for Join Properties.</li><li><strong>Fill the grid.</strong> Double-click a field, and name it by typing <b>Name:</b> before it. Criteria on one row must all hold; each "or" row is an alternative. Try <b>&gt;= 100</b>, <b>'Completed'</b>, <b>LIKE 'S%'</b>, <b>IS NULL</b>, or a parameter such as <b>&gt;= :MinTotal</b>; a cell may leave out its column.</li><li><strong>Check the SQL.</strong> SQL view shows what Query Studio hands on. Click it to edit the query as standard SQL.</li><li><strong>Preview and save.</strong> Run shows the first 100 rows. Every save keeps a version.</li></ol>`);
 }
@@ -784,6 +790,9 @@ function showColumnProps() {
 }
 function markSelection() {
   showColumnProps();
+  // The Property Sheet shows the selection's properties, as Access's does: a column's, a field list's, or the query's.
+  $('selectionType').textContent = 'Selection type: ' + (selectedColumn ? 'Field Properties' : selectedSource ? 'Field List Properties' : 'Query Properties');
+  $('queryProps').hidden = !!(selectedColumn || selectedSource);
   $('sourceProps').hidden = !selectedSource; $('propSourceAlias').value = selectedSource ?? '';
   document.querySelectorAll('#cards .table-card').forEach(el => el.classList.toggle('selected', el.dataset.alias === selectedSource));
   document.querySelectorAll('#connections .join').forEach(g => g.classList.toggle('selected', Number(g.dataset.join) === selectedJoin));
@@ -791,6 +800,15 @@ function markSelection() {
   $('deleteColumn').disabled = !selectedColumn;
 }
 $('connections').addEventListener('click', e => { const g = e.target.closest('.join'); if (g) { selectedJoin = Number(g.dataset.join); selectedColumn = null; selectedSource = null; markSelection(); } });
+// Clicking the upper pane outside the field lists and lines selects the query, as in Access.
+$('canvasViewport').addEventListener('click', e => { if (e.target.closest('.table-card, .join')) return; selectedJoin = null; selectedColumn = null; selectedSource = null; markSelection(); });
+// What the focused property does is said in the status bar, as Access says it.
+$('propertySheet').addEventListener('focusin', e => {
+  const prop = e.target.closest('.prop');
+  $('statusHelp').hidden = !prop; $('queryStatus').hidden = !!prop;
+  if (prop) $('statusHelp').textContent = prop.querySelector('small').textContent;
+});
+$('propertySheet').addEventListener('focusout', () => { $('statusHelp').hidden = true; $('queryStatus').hidden = false; });
 $('connections').addEventListener('dblclick', e => { const g = e.target.closest('.join'); if (g) showJoinProperties(Number(g.dataset.join)); });
 $('connections').addEventListener('keydown', e => { const g = e.target.closest('.join'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showJoinProperties(Number(g.dataset.join)); } });
 $('designGrid').addEventListener('click', e => {
@@ -1255,7 +1273,11 @@ $('helpButton').onclick = help;
 $('queryName').addEventListener('input', () => { q.name = $('queryName').textContent.trim().slice(0, 200) || 'Untitled query'; dirty = true; });
 $('queryName').addEventListener('blur', () => { $('queryName').textContent = q.name; });
 $('queryName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
-for (const d of [$('dialog'), $('addTables')]) d.addEventListener('click', e => { if (e.target.closest('[data-close]')) d.close(); });
+$('dialog').addEventListener('click', e => { if (e.target.closest('[data-close]')) closeDialog(); });
+$('addTables').addEventListener('click', e => { if (e.target.closest('[data-close-pane]')) closeAddTables(); });
+$('addTables').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAddTables(); } });
+// A table is dragged from the pane into the upper pane, as from Access's.
+$('pickList').addEventListener('dragstart', e => { const box = e.target.closest('.pick').querySelector('[data-pick]'); e.dataTransfer.setData('application/x-qs-table', JSON.stringify(Design.tableName(box.dataset.pick, box.dataset.pickSchema))); });
 document.querySelectorAll('[data-pick-tab]').forEach(t => t.onclick = () => { pickTab = t.dataset.pickTab; renderPicks(); });
 $('pickSearch').addEventListener('input', renderPicks);
 $('addPicked').onclick = addPicked;
@@ -1266,7 +1288,7 @@ $('cards').addEventListener('scroll', drawJoins, true);
 document.addEventListener('keydown', e => {
   if (!conn) return;
   const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
-  const modal = $('dialog').open || $('addTables').open;
+  const modal = $('dialog').open;
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !modal) { e.preventDefault(); run(); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !modal) { e.preventDefault(); save(); }
   else if (e.key === 'F4') { e.preventDefault(); toggleSheet(); }

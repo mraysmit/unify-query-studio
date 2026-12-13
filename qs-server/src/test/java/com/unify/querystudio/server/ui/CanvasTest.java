@@ -326,8 +326,11 @@ class CanvasTest extends BrowserTest {
         page.locator("#pickSearch").fill("");
         // A double-click ticks and clears the box, so Add adds nothing more.
         page.locator("#addPicked").click();
-        assertThat(page.locator("#addTables")).isHidden();
+        assertThat(page.locator("#addTables")).isVisible(); // the pane stays open, as Access's does
         assertThat(page.locator(".table-card")).hasCount(2);
+        page.locator("#addTables [data-close-pane]").click();
+        assertThat(page.locator("#addTables")).isHidden();
+        assertThat(page.locator("#addTable")).isFocused();
     }
 
     @Test

@@ -110,7 +110,7 @@ export function resultsHtml(result, props = [], locale = undefined) {
 export function picksHtml(tables, saved, openId, tab, search) {
   const shownTables = tab === 'queries' ? [] : tables.filter(t => tableMatches(t, search));
   const queries = tab === 'tables' ? [] : saved.filter(s => s.name.toLowerCase().includes(search) && s.id !== openId);
-  return shownTables.map(t => `<label class="pick">${ico('table')}<input type="checkbox" data-pick="${esc(t.name)}"${schemaAttribute(t, 'data-pick-schema')}><span>${tableLabel(t)}</span><small>${t.type === 'VIEW' ? 'view' : ''}</small></label>`).join('')
+  return shownTables.map(t => `<label class="pick" draggable="true">${ico('table')}<input type="checkbox" data-pick="${esc(t.name)}"${schemaAttribute(t, 'data-pick-schema')}><span>${tableLabel(t)}</span><small>${t.type === 'VIEW' ? 'view' : ''}</small></label>`).join('')
     + queries.map(s => `<label class="pick">${ico('query')}<input type="checkbox" data-pick-query="${esc(s.id)}"><span>${esc(s.name)}</span><small>query</small></label>`).join('')
     || '<p>Nothing to add here.</p>';
 }

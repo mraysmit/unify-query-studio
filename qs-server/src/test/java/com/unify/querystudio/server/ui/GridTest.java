@@ -1261,9 +1261,7 @@ class GridTest extends BrowserTest {
         Locator blank = page.locator(".grid-column.blank input");
         blank.fill("Twice: \"Orders\".\"total\" * 2");
         blank.press("Enter");
-        page.locator("#closeSheet").click(); // the sheet lies over the grid's right side until it docks (L7)
         column(3).locator(".column-name").click();
-        page.keyboard().press("F4");
         assertThat(page.locator("#propFormat option", new Page.LocatorOptions().setHasText("Yes/No"))).hasCount(1);
         assertThat(page.locator("#propFormat option", new Page.LocatorOptions().setHasText("Currency"))).hasCount(1);
     }
