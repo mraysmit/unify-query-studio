@@ -51,7 +51,7 @@ The user picks a database first; its tables, views and saved queries then fill t
 **Add Tables pane**
 
 - A pane docked at the right of the query window, as Access for Microsoft 365's Add Tables task pane is (2026-12-13; it was a dialog). It is opened from the ribbon's *Add Tables* and automatically for a new query, and stays open while the design is worked on; Esc in it, or its ×, closes it.
-- Tabs as in Access: *Tables*, *Queries*, *All*, with a search box. Access's *Links* tab is left out: Query Studio has no linked tables.
+- Tabs as in Access: *Tables*, *Links*, *Queries*, *All*, with a search box. *Links* says the connection has no linked tables, as Query Studio reads one database (L12).
 - Several sources can be chosen at once; *Add Selected Tables* adds each to the canvas, and foreign keys draw their join lines automatically. A source can also be dragged from the pane into the upper pane, as in Access.
 - Double-clicking a source in the pane adds it at once, as in Access's Show Table dialog, and the pane stays open for more.
 - Adding a source that is already on the canvas adds a second copy named `Customers_1`, as in Access.
@@ -341,7 +341,7 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 
 **Deliberate departures from Access**, all recorded as decisions in the technical design:
 
-- Layout (2026-12-13): the ribbon has only the *Query Design* tab and a *File* menu; the View button lists the views rather than switching between two; the Property Sheet has no tabs; Add Tables has no *Links* tab; the Query Type group has only Select and Crosstab. Two commands Access lacks stay on the ribbon, *Join* (a join without dragging, WCAG 2.1.1) and *Arrange*; SQL view adds *Copy SQL* and *Export*; a grid cell's menu adds *Move column left* and *Move column right*. Clicking a table in the Navigation Pane adds it, where Access opens it. Microsoft's colours, icons and logos are not used.
+- Layout (2026-12-13): the ribbon has only the *Query Design* tab and a *File* menu; the View button lists the views rather than switching between two; the Query Type group has only Select and Crosstab. Two commands Access lacks stay on the ribbon, *Join* (a join without dragging, WCAG 2.1.1) and *Arrange*; SQL view adds *Copy SQL* and *Export*; a grid cell's menu adds *Move column left* and *Move column right*. Clicking a table in the Navigation Pane adds it, where Access opens it. Microsoft's colours, icons and logos are not used.
 
 - Results are a read-only preview of the first 100 rows, there to check the design; there is no result export, because Query Studio's output is the SQL and other systems run it. Access datasheets can be editable and unbounded.
 - Undeclared parameters take the type their use gives them, where Access makes them text (standard SQL).

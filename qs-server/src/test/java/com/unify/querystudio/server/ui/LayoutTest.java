@@ -282,7 +282,7 @@ class LayoutTest extends BrowserTest {
         Locator pane = page.locator("#addTables");
         assertThat(pane).isVisible();
         docked(pane, full);
-        assertThat(pane.locator("[role=tab]")).hasText(new String[] {"Tables", "Queries", "All"});
+        assertThat(pane.locator("[role=tab]")).hasText(new String[] {"Tables", "Links", "Queries", "All"});
         assertThat(page.locator("#addPicked")).hasText("Add Selected Tables");
         // Not a dialog: the design goes on being worked on, and the pane stays.
         addField("Customers", "name");

@@ -227,4 +227,5 @@ test('the Add Tables list shows tables, saved queries (not the open one) or both
   assert.deepEqual(kinds('all'), ['Orders', 'a']);
   assert.deepEqual([...view.picksHtml(tables, saved, 'open', 'all', 'total').matchAll(/data-pick-query="([^"]+)"/g)].map(m => m[1]), ['a']);
   assert.match(view.picksHtml(tables, saved, 'open', 'queries', 'zzz'), /Nothing to add here/);
+  assert.match(view.picksHtml(tables, saved, 'open', 'links', ''), /^<p>This connection has no linked tables/); // Access's Links tab
 });

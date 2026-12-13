@@ -107,6 +107,7 @@ export function resultsHtml(result, props = [], locale = undefined) {
 
 /** The pane's list for its tab (tables, queries or all) and a (lower-case) search; never the open query itself. */
 export function picksHtml(tables, saved, openId, tab, search) {
+  if (tab === 'links') return '<p>This connection has no linked tables: Query Studio reads one database.</p>'; // Access's Links tab
   const shownTables = tab === 'queries' ? [] : tables.filter(t => tableMatches(t, search));
   const queries = tab === 'tables' ? [] : saved.filter(s => s.name.toLowerCase().includes(search) && s.id !== openId);
   return shownTables.map(t => `<label class="pick" draggable="true">${ico('table')}<input type="checkbox" data-pick="${esc(t.name)}"${schemaAttribute(t, 'data-pick-schema')}><span>${tableLabel(t)}</span><small>${t.type === 'VIEW' ? 'view' : ''}</small></label>`).join('')

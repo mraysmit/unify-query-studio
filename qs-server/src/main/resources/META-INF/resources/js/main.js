@@ -790,11 +790,19 @@ function showColumnProps() {
   $('propCaption').value = p.caption ?? ''; $('propColumnDescription').value = p.description ?? '';
   $('propFormat').value = p.format ?? ''; $('propDecimals').value = p.decimals ?? '';
 }
+let sheetTab = 'general';
+function showSheetTab(tab) {
+  sheetTab = tab;
+  for (const [t, panel] of [['general', 'generalProps'], ['lookup', 'lookupProps']]) { $(t + 'Tab').setAttribute('aria-selected', String(t === tab)); $(panel).hidden = t !== tab; }
+}
+$('generalTab').onclick = () => showSheetTab('general'); $('lookupTab').onclick = () => showSheetTab('lookup');
 function markSelection() {
   showColumnProps();
   // The Property Sheet shows the selection's properties, as Access's does: a column's, a field list's, or the query's.
   $('selectionType').textContent = 'Selection type: ' + (selectedColumn ? 'Field Properties' : selectedSource ? 'Field List Properties' : 'Query Properties');
   $('queryProps').hidden = !!(selectedColumn || selectedSource);
+  // A field has Access's Lookup tab as well as General; anything else, General alone.
+  $('lookupTab').hidden = !selectedColumn; showSheetTab(selectedColumn ? sheetTab : 'general');
   $('sourceProps').hidden = !selectedSource; $('propSourceAlias').value = selectedSource ?? '';
   document.querySelectorAll('#cards .table-card').forEach(el => el.classList.toggle('selected', el.dataset.alias === selectedSource));
   document.querySelectorAll('#connections .join').forEach(g => g.classList.toggle('selected', Number(g.dataset.join) === selectedJoin));

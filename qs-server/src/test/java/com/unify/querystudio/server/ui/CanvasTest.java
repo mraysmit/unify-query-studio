@@ -173,7 +173,7 @@ class CanvasTest extends BrowserTest {
     void v10_theAddTablesPaneAddsSeveralSourcesAtOnce() {
         openNorthstar();
         Locator pane = page.locator("#addTables");
-        assertThat(pane.getByRole(AriaRole.TAB)).hasText(new String[]{"Tables", "Queries", "All"});
+        assertThat(pane.getByRole(AriaRole.TAB)).hasText(new String[]{"Tables", "Links", "Queries", "All"});
         pane.locator("[data-pick='Customers']").check();
         pane.locator("[data-pick='Orders']").check();
         pane.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Add selected")).click();
