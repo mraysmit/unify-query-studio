@@ -211,6 +211,31 @@ class SavingTest extends BrowserTest {
     }
 
     @Test
+    void q15_aQuerySavedInSqlViewOpensInSqlView_andSavedFromTheDesignOpensInTheDesign() {
+        ordersDesign();
+        sql().click();
+        assertThat(page.locator("#sqlEditor")).isVisible();
+        page.locator("#sqlEditor").press("Control+s");
+        String name = unique("In SQL view");
+        page.locator("#saveName").fill(name);
+        page.locator("#confirmSave").click();
+        assertThat(savedQuery(name)).isVisible();
+        reload();
+        savedQuery(name).locator(".open-query").click();
+        assertThat(page.locator("#sqlEditor")).isVisible();
+        assertThat(page.locator("#sqlEditor")).hasValue(Pattern.compile("^SELECT .+ FROM .+", Pattern.DOTALL));
+        assertThat(page.locator("#sqlEditor")).isFocused();
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#sqlEditor")).isHidden();
+        page.locator("#saveQuery").click();
+        assertThat(toast()).containsText("Saved version 2.");
+        reload();
+        savedQuery(name).locator(".open-query").click();
+        assertThat(cell(0, "field").locator("input")).isVisible();
+        assertThat(page.locator("#sqlEditor")).isHidden();
+    }
+
+    @Test
     void q9_aSqlOnlyQueryIsSavedAndOpensAsSqlOnly() {
         emptyDesign();
         sql().click();
