@@ -135,38 +135,6 @@ class LayoutTest extends BrowserTest {
     }
 
     @Test
-    void l3_theFileTabHoldsNewQueryOptionsHistoryChangeConnectionAndTheQuickGuide() {
-        emptyDesign();
-        page.locator("#fileTab").click();
-        assertThat(page.locator("#fileMenu").getByRole(AriaRole.MENUITEM))
-                .hasText(new String[] {"New query", "Options", "History", "Change connection", "Quick guide"});
-        assertThat(page.locator("#newQuery")).isFocused();
-        page.keyboard().press("ArrowDown");
-        assertThat(page.locator("#optionsButton")).isFocused();
-        page.keyboard().press("ArrowUp");
-        page.keyboard().press("ArrowUp");
-        assertThat(page.locator("#helpButton")).isFocused(); // round from the first to the last; History is disabled and skipped
-        page.keyboard().press("Escape");
-        assertThat(page.locator("#fileMenu")).isHidden();
-        assertThat(page.locator("#fileTab")).isFocused();
-        page.locator("#fileTab").click();
-        page.locator("#tableSearch").click(); // a click elsewhere closes it
-        assertThat(page.locator("#fileMenu")).isHidden();
-        assertThat(page.locator("#fileTab")).hasAttribute("aria-expanded", "false");
-        page.locator("#fileTab").click();
-        page.locator("#fileTab").click(); // File again closes it too
-        assertThat(page.locator("#fileMenu")).isHidden();
-        page.locator("#fileTab").click();
-        page.locator("#optionsButton").click();
-        assertThat(page.locator("#fileMenu")).isHidden();
-        assertThat(page.locator("#dialog")).isVisible();
-    }
-
-    Locator viewButton(String view) {
-        return page.locator("footer.statusbar [aria-label='" + view + "']");
-    }
-
-    @Test
     void l4_designSqlAndDatasheetViewsReplaceOneAnotherInTheQueryWindow() {
         emptyDesign();
         addTable("Customers");
@@ -498,6 +466,56 @@ class LayoutTest extends BrowserTest {
         ribbonTab("Database Tools").click();
         command("#toolsRibbon", "Relationships").click();
         assertThat(page.locator("#dialog")).containsText("No foreign keys join this query's tables.");
+    }
+
+    @Test
+    void l10_fileOpensBackstageViewOverTheWorkspace_onInfo_andBackOrEscReturns() {
+        page.setViewportSize(1440, 900);
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        String name = unique("Backstage");
+        SavingTest.saveAs(page, name);
+        page.locator("#fileTab").click();
+        Locator backstage = page.locator("#backstage");
+        assertThat(backstage).isVisible();
+        BoundingBox b = backstage.boundingBox();
+        org.assertj.core.api.Assertions.assertThat(b.width).isCloseTo(1440, within(1.0));
+        org.assertj.core.api.Assertions.assertThat(b.height).isCloseTo(900, within(1.0));
+        assertThat(backstage.locator(".backstage-nav button")).hasText(new String[] {"", "Info", "New", "Open", "Save", "Close", "Options"});
+        assertThat(page.locator("#backstageBack")).hasAccessibleName("Back");
+        // It opens on Info: the query's name, its connection, and its versions.
+        assertThat(page.locator("#infoPage")).isVisible();
+        assertThat(page.locator("#infoPage h2")).hasText(name);
+        assertThat(page.locator("#infoPage")).containsText("Northstar sample");
+        page.locator("#historyButton").click();
+        assertThat(page.locator("#dialogTitle")).hasText("History");
+        page.keyboard().press("Escape");
+        assertThat(backstage).isVisible();
+        page.keyboard().press("Escape"); // Esc leaves Backstage, and the focus is on File again
+        assertThat(backstage).isHidden();
+        assertThat(page.locator("#fileTab")).isFocused();
+        // Back returns too; Save saves and returns.
+        page.locator("#fileTab").click();
+        page.locator("#backstageBack").click();
+        assertThat(backstage).isHidden();
+        page.locator("#fileTab").click();
+        page.locator("#backstageSave").click();
+        assertThat(backstage).isHidden();
+        assertThat(toast()).containsText("Saved version 2");
+        // Open lists the saved queries; choosing one opens it and leaves Backstage.
+        fromFile("newQuery");
+        page.keyboard().press("Escape");
+        page.locator("#fileTab").click();
+        page.locator("#openItem").click();
+        assertThat(page.locator("#openPage")).isVisible();
+        assertThat(page.locator("#infoPage")).isHidden();
+        page.locator("#openPage .open-query", new com.microsoft.playwright.Page.LocatorOptions().setHasText(name)).click();
+        assertThat(backstage).isHidden();
+        assertThat(page.locator("#queryName")).hasText(name);
+        // The quick guide is the title bar's ?, where Access has its help.
+        page.locator("header.title-bar #helpButton").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Make a query");
     }
 
     @Test
