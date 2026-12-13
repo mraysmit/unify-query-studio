@@ -246,17 +246,30 @@ Queries are saved on the server with every version kept, and reopen in the view 
 
 ## Shortcut menus
 
-Right-clicking the canvas or the grid opens a shortcut menu of the commands for the thing clicked, as in Access (built 2026-12-12). Shift+F10 or the Menu key opens the same menu for the focused element. The arrow keys move through the menu (round from the last item to the first), Enter chooses, Esc closes it and gives the focus back, and a click elsewhere closes it. The menu stays inside the window. Every command on a menu is also available without the menu.
+Right-clicking opens a shortcut menu of the commands for the thing clicked, as in Access (built 2026-12-12; made Access's item for item on 2026-12-13). Shift+F10 or the Menu key opens the same menu for the focused element. The arrow keys move through the menu (round from the last item to the first, past greyed items), Enter chooses, Right opens a submenu and Left or Esc closes it, Esc closes the menu and gives the focus back, and a click elsewhere closes it. The menu stays inside the window.
 
-| Right-click on | Items | Access |
-| --- | --- | --- |
-| A join line | *Join Properties…* (the dialog where the join type is chosen), *Delete* | The same, read from Access |
-| A card's header | *Size to Fit* (the card shows all its fields again), *Remove table*, *Properties* (the source's Alias) | Access's field list menu, read from Access: *Open*, *Design View*, *Size to Fit*, *Remove Table*, *Properties…*. Query Studio has no table datasheet or design to open |
-| A field on a card | *Add to grid*, *Properties* (the declared type and whether the field is required); `*` has only *Add to grid* | Query Studio's: Access shows its field list menu on a field too |
-| The empty canvas | *SQL View*, *Datasheet View* (runs the query), *Add table…*, *Parameters…*, *Properties* | Access's upper pane menu, read from Access: *SQL View*, *Datasheet View*, *Show Table…*, *Parameters…*, *Query Type*, *SQL Specific*, *Relationships…*, *Properties…*, *Close*. Query Type is the toolbar's Totals and Crosstab; SQL Specific queries, relationships and closing a window are not part of Query Studio |
-| A grid cell | *Totals*, *Table Names*, *Cut*, *Copy*, *Paste*, *Builder…*, *Zoom…*, *Properties*, *Insert row*, *Delete row*, *Insert column*, *Delete column*. A list or check box has no Cut, Copy, Paste or Zoom; the empty column has no Delete column. Row and column commands act on the cell's own row and column (outside the criteria rows, on the criteria row last used) | Access's grid menu, read from Access: *Totals*, *Table Names*, *Cut*, *Copy*, *Paste*, *Build…*, *Zoom…*, *Properties…*. The row and column items are Query Studio's |
+**The rule** (decided 2026-12-13): each menu has Access's items, in Access's order and words, with its separators and the shortcut keys it shows, as the [Access reference](access-reference.md#shortcut-menus-read-from-access) records them from Access itself. An item Query Studio cannot carry out, because the database is read-only or Query Studio has no such thing, is shown greyed, as Access greys a command that does not apply. Items Access hides (Reconvert, Hangul Hanja Conversion, source control) are left out, and so are the datasheet's filters by a cell's value, which Access builds from the value. Query Studio's own additions come last, after a separator.
 
-The browser's own menu still appears in the SQL editor and in text fields, where its cut, copy and paste are what the user expects.
+| Right-click on | Items (greyed in *italics*) |
+| --- | --- |
+| The empty upper pane | SQL View, Datasheet View \| Show Table…, Parameters… \| Query Type ▸ (Select Query, Crosstab Query, *Make Table Query…*, *Update Query*, *Append Query…*, *Delete Query*), SQL Specific ▸ (Union, which opens SQL view; *Pass-Through*, *Data Definition*) \| Relationships… \| Properties… \| Close (closes the query, after the unsaved-changes prompt; a new query takes its place) |
+| A join line | Join Properties, Delete [Del] |
+| A card's title bar or one of its fields | Open (a table or view: its rows in its own tab; a saved query: opened and run), Design View (a saved query: opened in Design view; *a table or view*), Size to Fit, Remove Table \| Properties… |
+| A grid cell | Totals, Table Names \| Cut, Copy, Paste \| Build…, Zoom… \| Properties… \| Move Column Left, Move Column Right (Query Studio's, so a column moves from the keyboard; not on the empty column). On a list or check box, *Cut*, *Copy*, *Paste*, *Build…* and *Zoom…* |
+| A property on the Property Sheet | *Build…*, Zoom… \| Cut, Copy, Paste; on a list, all greyed |
+| SQL view's text | Cut, Copy, Paste (the SQL shown opens in the editor first) |
+| The query's document tab | Save, Close, Close All \| Design View, SQL View, Datasheet View |
+| A table's document tab | *Save*, Close, Close All \| *Design View*, Datasheet View |
+| The datasheet's empty part | Query Design, SQL View \| *Cut*, *Copy*, *Paste* \| *Font…*, *Datasheet…*, Unhide Fields \| Close |
+| A datasheet cell | *Cut*, Copy, *Paste* \| *Sort Ascending*, *Sort Descending* |
+| A datasheet column heading | *Sort Ascending*, *Sort Descending* \| Copy (the column's values), *Paste* \| Field Width, Hide Fields, Unhide Fields, *Freeze Fields*, *Unfreeze All Fields* |
+| A datasheet row's number | *New Record* [Ctrl++], *Delete Record* \| *Cut*, Copy (the row), *Paste* \| *Row Height…* |
+| A table in the Navigation Pane | Open, *Design View* \| *Export* \| *Rename*, *Hide in this Group*, *Delete* \| *Cut*, *Copy*, *Paste* [Ctrl+V] \| Object Properties |
+| A saved query in the Navigation Pane | Open, Design View, SQL View \| *Export* \| *Rename*, *Hide in this Group*, *Delete* \| *Cut*, *Copy*, *Paste* [Ctrl+V] \| Object Properties |
+| A group's header in the Navigation Pane | Sort By ▸ (Sort Ascending, Sort Descending), *View By*, *Show all groups* \| *Rename*, *Delete* \| Expand Group, Collapse Group, Expand All, Collapse All \| *Show Only This Group*, *Hide*, *Unhide* \| *Paste* [Ctrl+V] |
+| The Navigation Pane's empty part | *Category*, Sort By ▸ (Sort Ascending, Sort Descending), *View By*, *Show all groups* \| *Paste* [Ctrl+V] \| Search Bar (shows or hides the search box) |
+
+Field Width asks for the column's width in pixels, with Access's *Best Fit*; Hide Fields hides the column from the preview and Unhide Fields lists the columns with a box each, as Access's Unhide Columns does. Object Properties shows the object's name, kind and, for a table, its qualified name; for a saved query, its description and versions. Sorting, filtering and changing the datasheet stay with the query: the preview is read-only.
 
 ## Keyboard and accessibility
 
@@ -516,6 +529,14 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - L12. The Property Sheet has tabs, as Access's: *General* always, and *Lookup* for a field, holding Display Control (Text Box; the preview is read-only). Add Tables has Access's *Links* tab, which says the connection has no linked tables.
 - L13. The grid shows empty rows below *or:*, unlabelled, as Access's does; criteria typed into any of them are another alternative, and the rows in between stay empty.
 - L14. In the Navigation Pane a click selects a table, and a double-click or Enter opens it, as in Access: read-only, its first 100 rows in Datasheet view, under its own document tab beside the query's, which closes with its ×. Tables are added to the query by dragging them onto the upper pane or from Add Tables.
+
+**Shortcut menus** (`MenuTest`)
+
+- M1. A menu shows Access's separators and shortcut keys, and greys what Query Studio cannot do: the arrow keys pass greyed items, and a greyed item does nothing when clicked. A submenu (▸) opens with Right or a click and closes with Left or Esc.
+- M2. The upper pane's, a join line's, a card's and a grid cell's menus have Access's items in Access's order, and each command does what Access's does, as the table in *Shortcut menus* says.
+- M3. A property on the Property Sheet, SQL view's text, and the query's and a table's document tabs have Access's menus.
+- M4. The datasheet's empty part, a cell, a column heading and a row's number have Access's menus; Copy, Field Width, Hide Fields and Unhide Fields work on the preview.
+- M5. A table, a saved query, a group's header and the empty part of the Navigation Pane have Access's menus.
 
 
 **Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.

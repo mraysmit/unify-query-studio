@@ -188,3 +188,26 @@ Read from the books' screenshots on 2026-12-13: *Dummies* figures 13-1, 13-3, 13
 | Property Sheet tabs | A query field's properties are on a *General* tab and its Lookup properties on a *Lookup* tab (*Inside Out* pp. 224–225); a form control's sheet has Format, Data, Event, Other and All | *Inside Out*, *Dummies* figure 2-11 |
 | Design grid rows | Several empty rows show below *or:*, unlabelled; criteria typed into any of them are further alternatives | *Dummies* figures 13-1, 13-3, 15-1 |
 | Add Tables | In Microsoft 365 a task pane, not a dialog: it "stays open while you work and replaces the modal Show Tables dialog box". Tabs *Tables*, *Links*, *Queries*, *All*; a search box; items are dragged into the upper pane, or chosen (Shift and Ctrl to select several) and added with *Add Selected Tables*. Access 2019's Show Table is a dialog with tabs *Tables*, *Queries*, *Both* and buttons *Add* and *Close* (figure 13-11) | [The Add Tables task pane](https://support.microsoft.com/en-us/office/the-add-tables-task-pane-56eb7df2-8a52-4e90-a7e0-8f891a5c56bd), *Dummies* figure 13-11 |
+
+## Shortcut menus, read from Access
+
+Read on 2026-12-13 from Access for Microsoft 365's command bars through its object model, with Access hidden, as on 2026-12-12; then every menu Query Studio has a counterpart for. Items Access hides in a context (Reconvert, Hangul Hanja Conversion, source control, the ADP query types) are left out. `|` marks a separator; `▸` a submenu; `[ ]` the shortcut key Access shows.
+
+| Menu (command bar) | Items, in Access's order |
+| --- | --- |
+| Upper pane (`Query`) | SQL View, Datasheet View \| Show Table…, Parameters… \| Query Type ▸ (Select Query, Crosstab Query, Make Table Query…, Update Query, Append Query…, Delete Query), SQL Specific ▸ (Union, Pass-Through, Data Definition) \| Relationships… \| Properties… \| Close |
+| Join line (`Query Design Join`) | Join Properties, Delete [Del] |
+| Field list (`Query DesignFieldList`) | Open, Design View, Size to Fit, Remove Table \| Properties…. There is no separate menu for a field in a field list: the field list's is the only one |
+| Grid (`Query DesignGrid`) | Totals, Table Names \| Cut, Copy, Paste \| Build…, Zoom… \| Properties… |
+| Property Sheet (`Query Design Properties`) | Build…, Zoom… \| Cut, Copy, Paste |
+| SQL view's text (`Query SQLText`) | Cut, Copy, Paste |
+| SQL view's title bar (`Query SQLTitleBar`) | Query Design, Datasheet View \| Properties… |
+| Datasheet (`Query Design Datasheet`) | Query Design, SQL View \| Cut, Copy, Paste \| Font…, Datasheet…, Unhide Fields \| Close |
+| Datasheet cell (`Query Design Datasheet Cell`) | Cut, Copy, Paste \| Sort Ascending, Sort Descending \| filters by the cell's value (Equals, Does Not Equal, Contains, …) |
+| Datasheet column heading (`Query Design Datasheet Column`) | Sort Ascending, Sort Descending \| Copy, Paste \| Field Width, Hide Fields, Unhide Fields, Freeze Fields, Unfreeze All Fields |
+| Datasheet row selector (`Query Design Datasheet Row`) | New Record [Ctrl++], Delete Record \| Cut, Copy, Paste \| Row Height… |
+| Navigation Pane, a table (`Navigation Pane object Pop-up`) | Open, Design View \| Export ▸ (Excel, Text File, …) \| Rename, Hide in this Group, Delete \| Cut, Copy, Paste [Ctrl+V] \| Object Properties |
+| Navigation Pane, a query (`Navigation Pane query or macro Pop-up`) | Open, Design View, SQL View \| Export ▸ \| Rename, Hide in this Group, Delete \| Cut, Copy, Paste [Ctrl+V] \| Object Properties |
+| Navigation Pane, a group's header (`Navigation Pane Group Header Pop-up`) | Sort By ▸ (Sort Ascending, Sort Descending \| Name, Type, Created Date, Modified Date, Remove Automatic Sorts), View By ▸ (Details, Icon, List), Show all groups \| Rename, Delete \| Expand Group, Collapse Group, Expand All, Collapse All \| Show Only This Group, Hide, Unhide \| Paste [Ctrl+V] |
+| Navigation Pane, its empty part (`Navigation Pane Pop-up`) | Category ▸, Sort By ▸, View By ▸, Show all groups \| Paste [Ctrl+V] \| Search Bar |
+| An object's document tab | Save, the object's views, Close and Close All: "right-click the tab to save the object or switch views … right-click on a tab and select Close All". ([Show or hide object tabs](https://support.microsoft.com/en-us/access/show-or-hide-object-tabs)). The order is *unverified*: the tab's menu is not a command bar |
