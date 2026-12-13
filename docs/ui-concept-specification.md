@@ -275,6 +275,7 @@ Everything the mouse can do has a keyboard route, using Access's keys where Acce
 | Tab, Shift+Tab in the grid | Go along the row, on to the next or previous row | Access |
 | Ctrl+Space | Select the focused cell's grid column | Access |
 | Ctrl+Up, Ctrl+Down in the grid | Go to the column's first or last row | Access |
+| Insert in a text box | Switch between inserting and overtyping, where a typed character replaces the one after the cursor; the status bar says *Overtype* while it is on | Access |
 | A letter in a grid list | Choose the next item that starts with it, such as *a* for Ascending and *d* for Descending in Sort | Access |
 | Delete on a selected card | Remove the source | Access |
 | Shift+arrow keys on a card header | Resize the card 10 px | Query Studio |
@@ -335,7 +336,6 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 - Only queries that read are in scope: select and crosstab (moved into scope and built 2026-12-12). Make Table, Append, Update and Delete change data, and Query Studio connects read-only.
 - Access returns a totals query's groups sorted by its Group By columns even without a sort, because its engine sorts to group. Query Studio adds no sort the design does not ask for, so results come in the order the database returns them (standard SQL, decided 2026-11-28).
 - Access's results datasheet can sort, filter and show a Total row of its own. The preview cannot: those belong in the query.
-- The Insert key does not switch a grid cell to overtype, as it does in Access: a browser's text boxes have no overtype mode.
 - There is no Relationships window. Joins are drawn automatically from the database's own foreign keys, which Query Studio reads and does not change.
 - The query wizards (Simple Query, Find Duplicates, Find Unmatched) are not planned. Each builds a design the canvas and grid can already build by hand. Find Unmatched, for example, is a left outer join with `IS NULL` criteria.
 
@@ -485,6 +485,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - K10. The border of each text box, list and search box, the grip of each bar that resizes a panel, and the ring round a focused grid cell have at least 3:1 contrast against what they are drawn on (WCAG 1.4.11).
 - K11. A message at the foot of the page stays until the next key or click, as Access's message boxes stay until answered; it does not go on a timer (WCAG 2.2.1). It is announced as a status (WCAG 4.1.3).
 - K12. Ctrl+Up and Ctrl+Down go to the first and last row of the grid column, whether editing or moving between cells. In a grid list, a letter chooses the next item that starts with it, each key on its own: *d* then *a* in Sort gives Descending, then Ascending.
+- K13. Insert in a text box switches typing to overtype and back, as in Access, and the status bar says *Overtype* while it is on. A typed character replaces the one after the cursor, never past the end of a line; at the end it is added; Ctrl+Z undoes it. Shift+Insert and Ctrl+Insert keep their meaning (paste and copy).
 
 **Layout** (`LayoutTest`)
 

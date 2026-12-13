@@ -1,6 +1,6 @@
 // Query Studio designer. The server owns the catalog, the design-to-SQL mapping, validation and
 // running; this page only edits a design and shows what the server answers. No framework, no build.
-import {esc, colorSql, driftMessage, formatKind, FORMATS} from './text.js';
+import {esc, colorSql, driftMessage, formatKind, FORMATS, overtypeEnd} from './text.js';
 import * as Design from './design.js';
 import {createServer, messageOf} from './api.js';
 import {ico, connectionsHtml, catalogHtml, savedQueriesHtml, cardsHtml, gridHtml, gridTemplate, resultsHtml, picksHtml} from './view.js';
@@ -991,6 +991,26 @@ $('designGrid').addEventListener('keydown', e => {
   if (to) { e.preventDefault(); moveToCell(cells[to.col][to.row]); }
   else if (key === 'Tab') { e.preventDefault(); $('addFieldButton').focus(); }
   else if (key !== 'Shift+Tab') e.preventDefault(); // while moving, a key with nowhere to go does nothing
+});
+// ---- Overtype, as in Access: Insert switches every text box between inserting and replacing what follows the
+// cursor. Shift+Insert (paste) and Ctrl+Insert (copy) keep their meaning. Text made by composing (accents typed
+// with dead keys, input methods) goes in as usual.
+let overtype = false, overtyping = false;
+const typable = el => el.matches?.('textarea, input:not([type=checkbox]):not([type=radio])');
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Insert' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || !typable(e.target)) return;
+  overtype = !overtype;
+  $('overtypeStatus').textContent = overtype ? 'Overtype' : '';
+  document.body.classList.toggle('overtype', overtype);
+});
+document.addEventListener('beforeinput', e => {
+  const el = e.target;
+  if (!overtype || overtyping || e.inputType !== 'insertText' || !e.data || !typable(el)) return;
+  e.preventDefault();
+  el.setSelectionRange(el.selectionStart, overtypeEnd(el.value, el.selectionStart, el.selectionEnd, e.data.length));
+  overtyping = true;
+  document.execCommand('insertText', false, e.data); // the browser's own edit, so Ctrl+Z undoes it
+  overtyping = false;
 });
 // A grid column is resized at its header's edge, by dragging or the arrow keys; a double-click fits it to its text, as in Access.
 const measure = document.createElement('canvas').getContext('2d');

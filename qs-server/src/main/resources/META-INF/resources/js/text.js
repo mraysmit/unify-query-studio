@@ -84,3 +84,12 @@ export function formatValue(value, {format, decimals} = {}, locale = navigator.l
     default: return String(value); // General Number and General Date show the value as the database gives it
   }
 }
+/**
+ * Where overtype's replacement ends, as Access's overtype mode replaces: as many characters after the cursor as
+ * are typed, never past the end of the line; a selection is replaced as it is.
+ */
+export function overtypeEnd(value, start, end, length) {
+  if (start !== end) return end;
+  const line = value.indexOf('\n', start);
+  return Math.min(start + length, line < 0 ? value.length : line);
+}
