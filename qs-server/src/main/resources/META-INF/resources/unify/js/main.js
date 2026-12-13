@@ -1,0 +1,1269 @@
+// Query Studio designer. The server owns the catalog, the design-to-SQL mapping, validation and
+// running; this page only edits a design and shows what the server answers. No framework, no build.
+import {esc, colorSql, driftMessage, formatKind, FORMATS, overtypeEnd} from './text.js';
+import * as Design from './design.js';
+import {createServer, messageOf} from './api.js';
+import {ico, connectionsHtml, catalogHtml, savedQueriesHtml, cardsHtml, gridHtml, gridTemplate, resultsHtml, picksHtml} from './view.js';
+const $ = id => document.getElementById(id);
+const uuid = () => globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
+
+let connections = [], conn = null, catalog = {tables: []}, saved = [];
+let q = Design.blank(), dirty = false, compiled = null, diagnostics = [], compileSeq = 0, compileTimer = null, compiling = Promise.resolve();
+let result = null, running = null, selectedJoin = null, selectedColumn = null, selectedSource = null, picked = null, criteriaRow = 0, tableNames = true;
+const parameterValues = JSON.parse(sessionStorage.getItem('qs.parameters') || '{}');
+
+function toast(message) { $('toast').textContent = message; $('toast').classList.add('visible'); }
+// A message stays until the next key or click, as Access's message boxes stay until answered (K11). Heard first,
+// in the capture phase, so the key or click that brings a new message takes away the one before.
+for (const type of ['keydown', 'pointerdown']) document.addEventListener(type, () => $('toast').classList.remove('visible'), true);
+
+// ---- Talking to the server ----
+const server = createServer((path, options) => fetch(path, options),
+  {unreachable: () => toast('The server could not be reached, or your session has ended. Reload the page to sign in again.')});
+
+// ---- Connections ----
+async function bootstrap() {
+  const r = await server.connections();
+  connections = r.ok ? r.data : [];
+  const last = localStorage.getItem('qs.connection');
+  if (last && connections.some(c => c.id === last)) await useConnection(last, false); else showStart();
+}
+function showStart() {
+  $('connectionList').innerHTML = connectionsHtml(connections);
+  $('startCard').hidden = false;
+}
+async function useConnection(id, addTables = true) {
+  conn = connections.find(c => c.id === id);
+  localStorage.setItem('qs.connection', id);
+  $('startCard').hidden = true;
+  $('databaseName').textContent = conn.name;
+  $('dialectLabel').textContent = conn.dialect;
+  $('statusConnection').textContent = conn.name + ' · ' + conn.dialect;
+  catalog = {tables: []}; // none of another connection's tables, should this one's not be read
+  await Promise.all([loadCatalog(), loadSaved()]);
+  load(freshQuery());
+  if (addTables) showAddTables();
+}
+/** Reads the connection's tables; if they cannot be read, says why and keeps the list as it was. */
+async function loadCatalog() {
+  const r = await server.catalog(conn.id);
+  if (!r.ok) { if (r.status) toast(messageOf(r)); return false; } // one out of reach has said so already
+  catalog = r.data;
+  $('catalogNotices').innerHTML = (catalog.notices || []).map(n => `<p>${esc(n)}</p>`).join('');
+  $('databaseMeta').textContent = `${conn.dialect} · ${catalog.tables.length} tables`;
+  renderSidebar();
+  return true;
+}
+async function loadSaved() {
+  const r = await server.queries();
+  saved = r.ok ? r.data.filter(s => s.connectionId === conn.id) : [];
+  renderSidebar();
+}
+function catalogTable(source) { return catalog.tables.find(t => Design.sameName(t.qualifiedName, source.table)) || null; }
+
+// ---- Sidebar ----
+function renderSidebar() {
+  const search = $('tableSearch').value.toLowerCase();
+  $('tableCount').textContent = catalog.tables.length;
+  $('catalog').innerHTML = catalogHtml(catalog.tables, q, search);
+  $('queryCount').textContent = saved.length;
+  $('savedQueries').innerHTML = savedQueriesHtml(saved, q.id);
+}
+
+// ---- The open query ----
+function load(query) {
+  q = query; dirty = false; compiled = null; diagnostics = []; result = null; selectedJoin = null; selectedColumn = null; selectedSource = null; picked = null;
+  setTab('sql'); clearResults('Ready to run');
+  closeSqlEditor();
+  render(); compileNow();
+}
+function render() {
+  $('queryName').textContent = q.name;
+  $('historyButton').disabled = !q.id;
+  $('sqlOnlyNotice').hidden = !q.sqlOnly;
+  if (q.sqlOnly) $('sqlOnlyNotice').innerHTML = `${ico('info')} <span><strong>SQL only.</strong> ${esc(q.sqlOnly.reason)} The query still runs and saves; edit it in the SQL tab.</span>`;
+  $('canvasSection').hidden = !!q.sqlOnly; $('gridSection').hidden = !!q.sqlOnly;
+  renderDrift(); renderSidebar(); renderCards(); renderGrid(); syncTools();
+}
+function syncTools() {
+  for (const [id, on] of [['toggleTotals', q.totals], ['toggleCrosstab', q.crosstab], ['toggleUnique', q.uniqueValues]]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', String(on)); }
+  const top = Design.topValuesText(q);
+  if (![...$('topValues').options].some(o => o.value === top)) $('topValues').add(new Option(top, top));
+  $('topValues').value = top;
+  $('propDescription').value = q.description || '';
+  $('propOutputAll').value = q.outputAllFields ? 'yes' : 'no'; $('propUnique').value = q.uniqueValues ? 'yes' : 'no';
+  $('propUniqueRecords').value = q.uniqueRecords ? 'yes' : 'no';
+  $('propColumnHeadings').value = Design.columnHeadingsText(q); $('propColumnHeadings').disabled = $('readHeadings').disabled = !q.crosstab;
+  $('toggleTableNames').setAttribute('aria-pressed', String(tableNames)); $('toggleTableNames').classList.toggle('on', tableNames); $('propTopValues').value = Design.topValuesText(q);
+  $('relationshipCount').textContent = `${q.sources.length} table${q.sources.length === 1 ? '' : 's'} · ${q.joins.length} join${q.joins.length === 1 ? '' : 's'}`;
+  const fields = q.columns.filter(c => !Design.isEmpty(c)).length;
+  $('fieldCount').textContent = `${fields} field${fields === 1 ? '' : 's'}`;
+}
+/** The design changed: results are stale, and the SQL is compiled again. `redraw` re-renders the canvas and grid. */
+function changed(redraw = true) {
+  dirty = true; result = null; clearResults('Query changed · run to refresh');
+  if (redraw) render(); else syncTools();
+  scheduleCompile();
+}
+
+// ---- Compiling: the SQL tab and the marks on the design ----
+function scheduleCompile() { clearTimeout(compileTimer); compileTimer = setTimeout(compileNow, 120); }
+function compileNow() { clearTimeout(compileTimer); compiling = compile(); return compiling; }
+async function compile() {
+  const seq = ++compileSeq;
+  if (q.sqlOnly) { compiled = null; diagnostics = []; showSql(q.sqlOnly.sql); mark(); return; }
+  if (!Design.hasFields(q) && !q.outputAllFields) {
+    compiled = null; diagnostics = [];
+    showSql(q.sources.length ? '-- Add fields to the grid: double-click a field on a card.' : '-- Add a table to begin your query, or click here and type SQL.');
+    mark(); return;
+  }
+  // A complete crosstab without Column Headings has them read from the data first; a reply that is no longer wanted is
+  // dropped with the compile's.
+  const h = q.crosstab && !q.columnHeadings.length && Design.crosstabComplete(q) ? await server.columnHeadings(conn.id, Design.designJson(q)) : null;
+  const r = h?.ok === false ? h : await server.compile(conn.id, {...Design.designJson(q), columnHeadings: h?.data.headings ?? q.columnHeadings});
+  if (seq !== compileSeq) return;
+  if (h?.ok) { q.columnHeadings = h.data.headings; syncTools(); }
+  compiled = r.ok ? r.data : null;
+  diagnostics = r.ok ? [] : (r.data?.diagnostics || [{element: 'design', message: messageOf(r)}]);
+  showSql(r.ok ? r.data.targetSql : (r.data?.canonicalSql || '-- The design has a problem: see the marked elements.'));
+  mark();
+}
+function showSql(sql) {
+  $('sqlCode').innerHTML = colorSql(sql);
+  $('sqlLines').textContent = sql.split('\n').map((_, i) => i + 1).join('\n');
+}
+/** Puts each diagnostic on the element at fault: a cell, a column, a source card or a join line; the rest in the SQL tab. */
+function mark() {
+  document.querySelectorAll('.criteria-error').forEach(el => { el.classList.remove('criteria-error'); el.removeAttribute('aria-invalid'); el.title = ''; });
+  document.querySelectorAll('.cell-fault-layer').forEach(el => el.remove());
+  document.querySelectorAll('.table-card.error, .grid-column.error, #connections .join.error').forEach(el => { el.classList.remove('error'); if (!el.classList.contains('drift')) el.removeAttribute('title'); });
+  const notes = [];
+  for (const d of diagnostics) {
+    let el = null;
+    if (d.element === 'cell') el = document.querySelector(`.grid-column[data-column="${CSS.escape(d.column)}"] [data-row="c${d.row}"] input`);
+    if (d.element === 'column') el = document.querySelector(`.grid-column[data-column="${CSS.escape(d.column)}"] [data-row="field"] input`);
+    if (el) { el.classList.add('criteria-error'); el.setAttribute('aria-invalid', 'true'); el.title = d.message; if (d.startColumn) underline(el, d.startColumn - 1, d.endColumn); }
+    if (d.element === 'source') { const card = cardFor(d.source); if (card) { card.classList.add('error'); card.title = d.message; } }
+    if (d.element === 'join') { const line = document.querySelector(`#connections .join[data-join="${d.join}"]`); if (line) line.classList.add('error'); }
+    if (!el) notes.push(d.message);
+  }
+  $('sqlNotice').hidden = !notes.length && !diagnostics.length;
+  $('sqlNotice').innerHTML = diagnostics.length ? ico('info') + ' ' + [...new Set(diagnostics.map(d => d.message))].map(esc).join('<br>') : '';
+}
+/**
+ * Underlines the characters at fault in a cell (0-based, end exclusive). An input cannot style part of
+ * its text, so a layer laid out like the input, with transparent text, sits over it and follows its scroll.
+ */
+function underline(input, start, end) {
+  const text = input.value;
+  if (start < 0 || end > text.length || start >= end) return;
+  const cs = getComputedStyle(input), layer = document.createElement('span');
+  layer.className = 'cell-fault-layer';
+  layer.setAttribute('aria-hidden', 'true');
+  for (const p of ['font', 'letterSpacing', 'paddingLeft', 'paddingRight', 'textIndent']) layer.style[p] = cs[p];
+  Object.assign(layer.style, {left: input.offsetLeft + 'px', top: input.offsetTop + 'px', width: input.offsetWidth + 'px',
+    height: input.offsetHeight + 'px', lineHeight: input.offsetHeight + 'px'});
+  layer.innerHTML = esc(text.slice(0, start)) + `<span class="cell-fault">${esc(text.slice(start, end))}</span>` + esc(text.slice(end));
+  input.after(layer);
+  const follow = () => { layer.scrollLeft = input.scrollLeft; };
+  follow();
+  input.addEventListener('scroll', follow);
+}
+
+// ---- Sources and the canvas ----
+let queue = Promise.resolve();
+function serial(task) { queue = queue.then(task, task); return queue; }
+function addSource(request, position) {
+  return serial(async () => {
+    const r = await server.addSource(conn.id, Design.designJson(q), {...request, autoJoin: options.autoJoin});
+    if (!r.ok) { toast(messageOf(r)); return; }
+    const {source, joins, fields} = r.data;
+    Design.addSource(q, source, fields, joins, position, catalogTable(source)?.type);
+    changed();
+  });
+}
+/** The fields of a source that came from SQL, from the server: the table list holds no fields (F2). */
+async function fieldsOf(table) {
+  const request = table.length === 2 && table[0] === 'queries' ? {query: table[1]} : {table};
+  const r = await server.addSource(conn.id, null, request);
+  return r.ok ? r.data.fields : [];
+}
+function removeSource(alias) {
+  Design.removeSource(q, alias); // its selected fields were let go by the click on its ×
+  selectedJoin = null; changed();
+}
+function renderCards() {
+  $('canvasHint').hidden = q.sources.length > 0;
+  $('cards').innerHTML = cardsHtml(q, {picked, selectedSource});
+  markDrift(); updateCanvasSize(); drawJoins(); mark();
+}
+function cardFor(alias) { return [...$('cards').children].find(el => el.dataset.alias === alias); }
+/**
+ * Fields selected on one card, as Access selects them: a click selects one field, double-clicking the
+ * header (or Enter on it) selects all of them, and dragging or Enter on a selected field adds them all.
+ */
+function isPicked(alias, field) { return Design.isPicked(picked, alias, field); }
+function pick(alias, fields) { select(alias && fields.length ? {source: alias, fields} : null); }
+function select(selection) {
+  picked = selection;
+  document.querySelectorAll('#cards .table-field').forEach(el => {
+    const on = isPicked(el.closest('[data-alias]').dataset.alias, el.dataset.field);
+    el.classList.toggle('picked', on); el.setAttribute('aria-pressed', String(on));
+  });
+}
+function pickAll(alias) { pick(alias, Design.selectAll(q, alias).fields); }
+/** What a field brings to the grid: the whole selection if it is part of it, otherwise the field alone. */
+function pickedWith(alias, field) { return Design.pickedWith(picked, alias, field); }
+function updateCanvasSize() {
+  const width = Math.max(760, ...q.sources.map(s => s.x + (s.w || 240) + 40)), height = Math.max(282, ...q.sources.map(s => s.y + (s.h || 72 + (s.fields.length + 1) * 31)));
+  for (const el of [$('canvas'), $('connections')]) { el.style.width = width + 'px'; el.style.height = height + 'px'; }
+}
+function fieldPoint(alias, field, side) {
+  const card = cardFor(alias); if (!card) return null;
+  const row = [...card.querySelectorAll('.table-field')].find(el => el.dataset.field === field); if (!row) return null;
+  // A resized card scrolls its fields: a line ends at the field, or at the edge of the list when it is out of sight.
+  const list = card.querySelector('.card-fields'), middle = row.offsetTop - list.scrollTop + row.offsetHeight / 2;
+  const y = Math.min(list.offsetTop + list.clientHeight, Math.max(list.offsetTop, middle));
+  return {x: card.offsetLeft + (side === 'right' ? card.offsetWidth : 0), y: card.offsetTop + y};
+}
+/** One line per join; an outer join carries an arrow pointing at the side that shows only matching rows, as in Access. */
+function drawJoins() {
+  $('connections').innerHTML = q.joins.map((j, i) => {
+    const a = cardFor(j.left.source), b = cardFor(j.right.source); if (!a || !b) return '';
+    const forward = a.offsetLeft <= b.offsetLeft;
+    const p = fieldPoint(j.left.source, j.left.column, forward ? 'right' : 'left'), t = fieldPoint(j.right.source, j.right.column, forward ? 'left' : 'right');
+    if (!p || !t) return '';
+    const d = Math.max(40, Math.abs(t.x - p.x) * .48), s = forward ? 1 : -1;
+    const path = `M ${p.x} ${p.y} C ${p.x + d * s} ${p.y}, ${t.x - d * s} ${t.y}, ${t.x} ${t.y}`;
+    const mx = (p.x + t.x) / 2, my = (p.y + t.y) / 2;
+    const head = j.type === 'LEFT' ? {at: t, dir: forward ? 1 : -1} : j.type === 'RIGHT' ? {at: p, dir: forward ? -1 : 1} : null;
+    const arrow = head ? `<path class="join-arrow" d="M ${head.at.x} ${head.at.y} l ${-9 * head.dir} -5 l 0 10 Z"/>` : '';
+    return `<g class="join ${selectedJoin === i ? 'selected' : ''}" data-join="${i}"><path class="join-path" d="${path}"/><path class="join-hit" d="${path}"/><circle cx="${p.x}" cy="${p.y}" r="3.5"/><circle cx="${t.x}" cy="${t.y}" r="3.5"/>${arrow}<g class="join-label" tabindex="0" role="button" aria-label="${esc(j.type)} join between ${esc(j.left.source)} and ${esc(j.right.source)}"><rect x="${mx - 26}" y="${my - 10}" width="52" height="20" rx="4"/><text x="${mx}" y="${my + 3.5}" text-anchor="middle">${esc(j.type)}</text></g></g>`;
+  }).join('');
+}
+function addJoin(left, right, type) {
+  const problem = Design.addJoin(q, left, right, type);
+  if (problem) { toast(problem); return; }
+  changed();
+}
+function joinOptions(j, left, right) {
+  return [['INNER', 'Only include rows where the joined fields from both tables are equal.'],
+    ['LEFT', `Include ALL records from '${left}' and only those records from '${right}' where the joined fields are equal.`],
+    ['RIGHT', `Include ALL records from '${right}' and only those records from '${left}' where the joined fields are equal.`]]
+    .map(([v, text], n) => `<label class="radio-option"><input type="radio" name="joinType" value="${v}" ${j.type === v ? 'checked' : ''}><span><strong>${n + 1}:</strong> ${esc(text)}</span></label>`).join('');
+}
+function showJoinProperties(index) {
+  const j = q.joins[index];
+  dialog('Join Properties', `<div class="form-row"><label>Left table<b>${esc(j.left.source)}</b></label><label>Right table<b>${esc(j.right.source)}</b></label></div><div class="form-row"><label>Left column<b>${esc(j.left.column)}</b></label><label>Right column<b>${esc(j.right.column)}</b></label></div>${joinOptions(j, j.left.source, j.right.source)}`,
+    '<button class="btn danger" id="removeJoin">Remove join</button><button class="btn" id="newJoin">New…</button><button class="btn" data-close>Cancel</button><button class="btn primary" id="applyJoin">OK</button>');
+  $('applyJoin').onclick = () => { j.type = document.querySelector('#dialog input[name=joinType]:checked').value; closeDialog(); changed(); };
+  $('removeJoin').onclick = () => { Design.removeJoin(q, index); selectedJoin = null; closeDialog(); changed(); };
+  // As Access's New button: another join, from this join's sources; a second pair of fields makes a compound join.
+  $('newJoin').onclick = () => { closeDialog(); showNewJoin(j.left.source, j.right.source); };
+}
+/** The toolbar's Join, and Join Properties' New: both fields picked in a dialog, for users who do not drag. */
+function showNewJoin(left = q.sources[0]?.alias, right = q.sources[1]?.alias) {
+  if (q.sources.length < 2) { toast('Add at least two sources to join.'); return; }
+  const sourceSelect = (id, chosen) => `<select id="${id}">${q.sources.map(s => `<option ${s.alias === chosen ? 'selected' : ''}>${esc(s.alias)}</option>`).join('')}</select>`;
+  dialog('New join', `<div class="form-row"><label>Left table${sourceSelect('joinLeft', left)}</label><label>Right table${sourceSelect('joinRight', right)}</label></div><div class="form-row"><label>Left column<select id="joinLeftField"></select></label><label>Right column<select id="joinRightField"></select></label></div>${joinOptions({type: 'INNER'}, 'the left table', 'the right table')}`,
+    '<button class="btn" data-close>Cancel</button><button class="btn primary" id="createJoin">OK</button>');
+  const fill = side => { const s = q.sources.find(x => x.alias === $('join' + side).value); $('join' + side + 'Field').innerHTML = s.fields.map(f => `<option>${esc(f.name)}</option>`).join(''); };
+  fill('Left'); fill('Right'); $('joinLeft').onchange = () => fill('Left'); $('joinRight').onchange = () => fill('Right');
+  $('createJoin').onclick = () => {
+    const type = document.querySelector('#dialog input[name=joinType]:checked').value;
+    closeDialog(); addJoin({source: $('joinLeft').value, column: $('joinLeftField').value}, {source: $('joinRight').value, column: $('joinRightField').value}, type);
+  };
+}
+
+// ---- The design grid ----
+function addColumn(alias, field, beforeId) { addColumns(alias, [field], beforeId); }
+/** Adds fields before a column (as a drop on it does), or at the end, which the grid then scrolls to. */
+function addColumns(alias, fields, beforeId = null) {
+  Design.addColumns(q, alias, fields, beforeId);
+  changed();
+  if (!beforeId) requestAnimationFrame(() => { $('gridScroll').scrollLeft = $('gridScroll').scrollWidth; });
+}
+function renderGrid() {
+  const {html, template} = gridHtml(q, selectedColumn, {tableNames});
+  $('designGrid').style.gridTemplateColumns = template;
+  $('designGrid').innerHTML = html;
+  $('deleteColumn').disabled = !selectedColumn;
+  markDrift(); mark();
+}
+function showAddField() {
+  if (!q.sources.length) { showAddTables(); return; }
+  dialog('Add a field', `<p>Pick a source and one of its fields.</p><div class="form-row"><label>Source<select id="fieldSource">${q.sources.map(s => `<option>${esc(s.alias)}</option>`).join('')}</select></label><label>Field<select id="fieldName"></select></label></div>`,
+    '<button class="btn" data-close>Cancel</button><button class="btn primary" id="confirmAddField">Add field</button>');
+  const fill = () => { $('fieldName').innerHTML = ['*', ...q.sources.find(s => s.alias === $('fieldSource').value).fields.map(f => f.name)].map(f => `<option>${esc(f)}</option>`).join(''); };
+  $('fieldSource').onchange = fill; fill();
+  $('confirmAddField').onclick = () => { closeDialog(); addColumn($('fieldSource').value, $('fieldName').value); };
+}
+
+// ---- Drift: what changed in the database since the query was saved ----
+function renderDrift() {
+  $('driftNotice').hidden = !q.drift.length;
+  $('driftNotice').innerHTML = q.drift.length ? `${ico('info')} <span><strong>The database has changed since this query was saved.</strong> ${q.drift.map(d => esc(driftMessage(d))).join(' ')}</span>` : '';
+}
+function markDrift() {
+  for (const d of q.drift) {
+    for (const s of q.sources.filter(s => s.table.join('.') === d.table.join('.'))) {
+      const card = cardFor(s.alias);
+      if (card && d.problem === 'TABLE_MISSING') { card.classList.add('drift'); card.title = driftMessage(d); }
+      for (const c of q.columns.filter(c => c.table === s.alias && (d.problem === 'TABLE_MISSING' || c.field === d.column))) {
+        const el = document.querySelector(`.grid-column[data-column="${CSS.escape(c.id)}"]`);
+        if (el) { el.classList.add('drift'); el.title = driftMessage(d); }
+      }
+    }
+  }
+}
+
+// ---- SQL view ----
+let editingSql = false, applyingSql = null;
+/** Opens the editor in place of the SQL, which is hidden meanwhile: so it is never opened twice. */
+function openSqlEditor() {
+  editingSql = true;
+  $('sqlEditor').value = q.sqlOnly ? q.sqlOnly.sql : (compiled?.canonicalSql || '');
+  $('sqlEditor').dataset.original = $('sqlEditor').value;
+  $('sqlCode').hidden = true; $('sqlLines').hidden = true; $('sqlEditor').hidden = false; $('sqlEditor').focus();
+}
+function closeSqlEditor() { editingSql = false; $('sqlEditor').hidden = true; $('sqlCode').hidden = false; $('sqlLines').hidden = false; }
+/**
+ * Applies edited SQL: the canvas and grid are rebuilt from it, or the query becomes SQL only. While one
+ * apply is under way, another call waits for it: leaving the editor for Run starts one, and Run waits.
+ */
+function applySql() {
+  applyingSql ??= applyEditedSql().finally(() => { applyingSql = null; });
+  return applyingSql;
+}
+async function applyEditedSql() {
+  const sql = $('sqlEditor').value;
+  clearTimeout(liveTimer); liveSeq++; // an explicit apply supersedes the one pending from typing
+  if (sql === $('sqlEditor').dataset.original) { closeSqlEditor(); return; }
+  const r = await server.parse(conn.id, sql);
+  if (!r.ok && !r.data?.design) {
+    diagnostics = r.data?.diagnostics || [{element: 'sql', message: messageOf(r)}]; mark(); return;
+  }
+  closeSqlEditor();
+  if (r.data.representable) await fromDesign(r.data.design); else { q.sqlOnly = {sql, reason: r.data.reason}; }
+  changed();
+}
+/**
+ * Typing in the SQL editor fills the design: after a pause, SQL the designer can show rebuilds the canvas
+ * and grid while the editor keeps the focus; SQL it cannot read is reported and the design is left as it
+ * was. SQL it cannot show becomes SQL only when applied (Ctrl+Enter or leaving the editor), not while typing.
+ */
+let liveTimer = null, liveSeq = 0;
+async function liveSql() {
+  const sql = $('sqlEditor').value, seq = ++liveSeq;
+  if (!editingSql || applyingSql || !sql.trim()) return;
+  const r = await server.parse(conn.id, sql);
+  const current = () => seq === liveSeq && editingSql && !applyingSql && $('sqlEditor').value === sql;
+  if (!current()) return;
+  if (r.ok && r.data.representable) {
+    if (!await serial(() => fromDesign(r.data.design, current))) return;
+    $('sqlEditor').dataset.original = sql;
+    changed();
+  } else {
+    diagnostics = r.ok ? [{element: 'sql', message: `${r.data.reason} Press Ctrl+Enter to keep the query as SQL only.`}]
+      : (r.data?.diagnostics || [{element: 'sql', message: messageOf(r)}]);
+    mark();
+  }
+}
+/**
+ * Replaces the canvas and grid with a design from the server; cards keep their places where they can.
+ * Reading the sources' fields takes a while: if `wanted` then says the design is no longer wanted (the SQL
+ * has changed meanwhile), nothing is replaced and the answer is false.
+ */
+async function fromDesign(view, wanted = () => true) {
+  const places = new Map(q.sources.map(s => [s.alias, s]));
+  const sources = [];
+  for (const s of view.sources) {
+    const fields = await fieldsOf(s.table), old = places.get(s.alias);
+    sources.push(Design.sourceOf(s, fields, sources.length, old ? {x: old.x, y: old.y} : null, catalogTable(s)?.type));
+  }
+  if (!wanted()) return false;
+  Design.applyDesign(q, view, sources);
+  return true;
+}
+function currentSql() { return q.sqlOnly ? q.sqlOnly.sql : compiled?.targetSql; }
+async function copySql() {
+  await compileNow();
+  const sql = currentSql();
+  if (!sql) { toast('There is no SQL yet: add fields, or fix the marked problems.'); return; }
+  try { await navigator.clipboard.writeText(sql); toast('SQL copied to the clipboard.'); } catch { toast('The clipboard is not available here. Use Export to download the SQL.'); }
+}
+async function exportSql() {
+  await compileNow();
+  const sql = currentSql();
+  if (!sql) { toast('There is no SQL yet: add fields, or fix the marked problems.'); return; }
+  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([sql + '\n'], {type: 'application/sql'}));
+  a.href = url; a.download = (q.name.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-|-$/g, '') || 'query') + '.sql'; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// ---- Running a preview ----
+function setTab(tab) {
+  for (const name of ['sql', 'results']) { $(name + 'Tab').classList.toggle('active', name === tab); $(name + 'Tab').setAttribute('aria-selected', String(name === tab)); $(name + 'View').hidden = name !== tab; }
+}
+function clearResults(status) {
+  $('resultCount').textContent = '—'; $('resultLimit').textContent = 'Preview limit: 100 rows';
+  $('queryStatus').innerHTML = ico(status === 'Ready to run' ? 'check' : 'info') + ' ' + esc(status);
+  $('resultsView').innerHTML = `<div class="empty-state">${ico('play')}<strong>${status === 'Ready to run' ? 'Your results will appear here' : 'Ready for a fresh look'}</strong><span>Run the query to preview the first 100 rows.</span></div>`;
+}
+function showRunError(message) {
+  $('resultCount').textContent = '!';
+  $('resultsView').innerHTML = `<div class="empty-state error-state">${ico('info')}<strong>Check your query</strong><span>${esc(message)}</span></div>`;
+  $('queryStatus').innerHTML = ico('info') + ' Query needs attention'; setTab('results');
+}
+async function run() {
+  if (running) { await server.cancel(running); return; }
+  if (editingSql) await applySql();
+  await compileNow();
+  const sql = q.sqlOnly ? q.sqlOnly.sql : compiled?.canonicalSql;
+  if (diagnostics.length) { showRunError(diagnostics.map(d => d.message).join(' ')); return; }
+  if (!sql) { showRunError('Add fields to the grid first.'); return; }
+  const params = q.sqlOnly ? [] : compiled.parameters, values = {};
+  for (const p of params) { // one at a time, as Access asks
+    const value = await askParameter(p); if (value === undefined) return;
+    values[p.name] = value;
+  }
+  // A value the database refuses is asked for again with its message, as Access does, and the query runs again.
+  for (let problem = await execute(sql, values); problem;) {
+    const name = /^The value for :(\S+) must be /.exec(problem)?.[1], p = params.find(x => x.name === name);
+    if (!p) return;
+    const value = await askParameter(p, problem); if (value === undefined) return;
+    values[p.name] = value;
+    problem = await execute(sql, values);
+  }
+}
+/**
+ * Asks for one parameter's value, as Access's Enter Parameter Value does, with the reason when it is asked
+ * again. The last value is offered (remembered for the session); nothing typed is NULL; Cancel is undefined.
+ * It settles when its dialog has closed, so the next prompt's dialog is never closed by this one.
+ */
+function askParameter(p, problem = null) {
+  return new Promise(resolve => {
+    dialog('Enter Parameter Value', `${problem ? `<p class="param-problem" role="alert">${esc(problem)}</p>` : ''}<label class="param-row"><span>${esc(p.name)} <small>${esc(p.type)}</small></span><input data-param="${esc(p.name)}" value="${esc(parameterValues[p.name] ?? '')}" autocomplete="off"></label>`,
+      '<button class="btn" data-close>Cancel</button><button class="btn primary" id="confirmParameter">OK</button>');
+    let value;
+    $('dialog').addEventListener('close', () => resolve(value), {once: true});
+    const input = document.querySelector('#dialog [data-param]');
+    const ok = () => {
+      parameterValues[p.name] = input.value; sessionStorage.setItem('qs.parameters', JSON.stringify(parameterValues));
+      value = input.value === '' ? null : input.value; closeDialog();
+    };
+    $('confirmParameter').onclick = ok;
+    input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
+    input.focus();
+  });
+}
+/** Runs the query and shows its rows; the database's message if it refuses to run it, otherwise null. */
+async function execute(sql, values) {
+  const runId = uuid();
+  running = runId; $('runLabel').textContent = 'Cancel'; $('queryStatus').innerHTML = ico('info') + ' Running…';
+  const r = await server.run(conn.id, {runId, sql, maxRows: 100, parameterValues: values, parameterTypes: q.parameterTypes});
+  running = null; $('runLabel').textContent = 'Run query';
+  if (!r.ok) { showRunError(messageOf(r)); return messageOf(r); }
+  result = r.data;
+  $('resultCount').textContent = result.rows.length + (result.truncated ? '+' : '');
+  showResult();
+  $('queryStatus').innerHTML = ico('check') + ` ${result.rows.length}${result.truncated ? '+' : ''} row${result.rows.length === 1 ? '' : 's'} · ${result.durationMs} ms`;
+  $('resultLimit').textContent = result.truncated ? 'Showing the first 100 rows; there are more.' : 'Preview limit: 100 rows';
+  setTab('results');
+  return null;
+}
+
+/**
+ * Result columns are resized at their header's right edge, by dragging or with the arrow keys (10 px a
+ * step). The first resize fixes every column at its current width, so the others stay where they are.
+ * Widths are kept by column name until the page is reloaded, so running again keeps them.
+ */
+const resultWidths = new Map();
+function resultTable() { return $('resultsView').querySelector('.result-table'); }
+function fixColumns(table) {
+  if (table.classList.contains('sized')) return;
+  const ths = [...table.querySelectorAll('thead th')], widths = ths.map(th => th.offsetWidth);
+  ths.forEach((th, i) => { th.style.width = widths[i] + 'px'; });
+  table.classList.add('sized'); table.style.width = widths.reduce((a, b) => a + b, 0) + 'px';
+}
+function setColumnWidth(th, width) {
+  const table = th.closest('table'); fixColumns(table);
+  const w = Math.round(Math.min(2000, Math.max(40, width)));
+  th.style.width = w + 'px';
+  table.style.width = [...table.querySelectorAll('thead th')].reduce((sum, h) => sum + parseFloat(h.style.width), 0) + 'px';
+  th.querySelector('.col-resize').setAttribute('aria-valuenow', String(w));
+  resultWidths.set(th.dataset.name, w);
+}
+function keepColumnWidths() {
+  const table = resultTable(); if (!table) return;
+  const kept = [...table.querySelectorAll('thead th[data-name]')].filter(th => resultWidths.has(th.dataset.name));
+  if (kept.length) { fixColumns(table); kept.forEach(th => setColumnWidth(th, resultWidths.get(th.dataset.name))); }
+}
+let columnDrag = null;
+$('resultsView').addEventListener('pointerdown', e => {
+  const handle = e.target.closest('.col-resize'); if (!handle || e.button !== 0) return;
+  e.preventDefault(); handle.setPointerCapture(e.pointerId); handle.classList.add('dragging');
+  columnDrag = {handle, th: handle.parentElement, x: e.clientX, w: handle.parentElement.offsetWidth};
+});
+$('resultsView').addEventListener('pointermove', e => { if (columnDrag) setColumnWidth(columnDrag.th, columnDrag.w + e.clientX - columnDrag.x); });
+function endColumnDrag() { if (!columnDrag) return; columnDrag.handle.classList.remove('dragging'); columnDrag = null; }
+$('resultsView').addEventListener('pointerup', endColumnDrag); $('resultsView').addEventListener('pointercancel', endColumnDrag);
+$('resultsView').addEventListener('keydown', e => {
+  const handle = e.target.closest('.col-resize'); if (!handle || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  e.preventDefault(); setColumnWidth(handle.parentElement, handle.parentElement.offsetWidth + (e.key === 'ArrowRight' ? 10 : -10));
+});
+
+// ---- Saving and opening ----
+async function savableSql() {
+  if (editingSql) await applySql();
+  await compileNow();
+  if (q.sqlOnly) return q.sqlOnly.sql;
+  if (diagnostics.length || !compiled) { toast(diagnostics.length ? 'Fix the marked problems before saving.' : 'Add fields to the grid before saving.'); return null; }
+  return compiled.canonicalSql;
+}
+async function save(then) {
+  const view = editingSql ? 'sql' : null; // the view it is saved in, before applying the SQL closes the editor
+  const sql = await savableSql(); if (sql == null) return false;
+  if (!q.id) return askName(sql, then, view);
+  const r = await server.saveQuery(q.id, {name: q.name, connectionId: conn.id, sql, layout: Design.layout(q, view), baseVersion: q.version, description: q.description});
+  if (r.status === 409) { conflict(sql, r.data.current, then, view); return false; }
+  if (!r.ok) { toast(messageOf(r)); return false; }
+  q.version = r.data.version; dirty = false; await loadSaved(); toast(`Saved version ${q.version}.`); stayIn(view); then?.(); return true;
+}
+/** Saved in SQL view, the query stays in it, as in Access: the editor opens again on the SQL as saved. */
+function stayIn(view) { if (view === 'sql') openSqlEditor(); }
+function askName(sql, then, view) {
+  dialog('Save As', '<label class="prop">Query name<input id="saveName" autocomplete="off"></label>', '<button class="btn" data-close>Cancel</button><button class="btn primary" id="confirmSave">Save</button>');
+  $('saveName').value = q.name === 'Untitled query' ? '' : q.name; $('saveName').focus();
+  $('saveName').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('confirmSave').click(); } };
+  $('confirmSave').onclick = async () => {
+    const name = $('saveName').value.trim(); if (!name) { $('saveName').focus(); return; }
+    closeDialog(); q.name = name; await create(sql, name, then, view);
+  };
+  return false;
+}
+async function create(sql, name, then, view) {
+  const r = await server.createQuery({name, connectionId: conn.id, sql, layout: Design.layout(q, view), description: q.description});
+  if (!r.ok) { toast(messageOf(r)); return; }
+  q.id = r.data.id; q.version = r.data.version; q.name = name; dirty = false;
+  await loadSaved(); render(); toast(`Saved ${name}.`); stayIn(view); then?.();
+}
+function conflict(sql, current, then, view) {
+  dialog('Someone saved first', `<p>${esc(current.author)} saved a newer version (version ${current.version}) since you opened this query. Nothing has been overwritten.</p>`,
+    '<button class="btn" data-close>Cancel</button><button class="btn" id="openNewer">Open newer version</button><button class="btn primary" id="saveCopy">Save as a copy</button>');
+  $('openNewer').onclick = () => { closeDialog(); open(current.id); };
+  $('saveCopy').onclick = async () => { closeDialog(); q.id = null; await create(sql, q.name + ' (copy)', then, view); };
+}
+async function open(id, version) {
+  const r = await server.query(id);
+  if (!r.ok) { toast('The saved query could not be opened.'); return; }
+  let view = r.data;
+  if (version != null && version !== view.version) {
+    const all = await server.versions(id);
+    view = {...all.data.find(v => v.version === version), version: r.data.version, drift: r.data.drift};
+  }
+  const query = {...Design.blank(), id: view.id, version: view.version, name: view.name, description: view.description || '', drift: view.drift};
+  const parsed = await server.parse(conn.id, view.sql);
+  q = query;
+  if (parsed.data?.design) await fromDesign(parsed.data.design); else q.sqlOnly = {sql: view.sql, reason: parsed.data?.reason || messageOf(parsed)};
+  Design.placeCards(q, view.layout);
+  load(q);
+  if (view.layout?.view === 'sql') { await compiling; openSqlEditor(); } // it opens in the view it was saved in
+  if (version != null) { dirty = true; toast(`Version ${version} is open. Save to restore it as the newest version.`); }
+}
+/** The open query's versions; History is disabled until the query is saved. */
+async function history() {
+  const r = await server.versions(q.id);
+  if (!r.ok) { toast(messageOf(r)); return; }
+  dialog('History', `<div class="add-list">${r.data.map(v => `<button class="version" data-version="${v.version}"><span><strong>Version ${v.version}</strong><small>${esc(v.author)} · ${esc(new Date(v.savedAt).toLocaleString())}</small></span></button>`).join('')}</div>`, '<button class="btn" data-close>Close</button>');
+  $('dialogBody').onclick = e => { const b = e.target.closest('[data-version]'); if (b) { closeDialog(); confirmUnsaved(() => open(q.id, Number(b.dataset.version))); } };
+}
+/** Runs `action` once unsaved changes are dealt with: the prototype's three choices. */
+function confirmUnsaved(action) {
+  if (!dirty) { action(); return; }
+  dialog('Unsaved changes', '<p>This query has unsaved changes. Save them first, or discard them?</p>',
+    '<button class="btn" data-close>Cancel</button><button class="btn" id="discardContinue">Discard &amp; continue</button><button class="btn primary" id="saveContinue">Save &amp; continue</button>');
+  $('discardContinue').onclick = () => { closeDialog(); dirty = false; action(); };
+  $('saveContinue').onclick = () => { closeDialog(); save(action); };
+}
+function newQuery() { load(freshQuery()); showAddTables(); }
+/**
+ * The designer's options, as Access's Tables/Queries options: Show Table Names and Output All Fields for new
+ * queries, and Enable AutoJoin when sources are added. Kept in the browser for each user.
+ */
+const options = {showTableNames: true, autoJoin: true, outputAllFields: false, ...JSON.parse(localStorage.getItem('qs.options') || '{}')};
+function freshQuery() {
+  tableNames = options.showTableNames;
+  return {...Design.blank(), outputAllFields: options.outputAllFields};
+}
+function showOptions() {
+  const box = (id, on, label, note) => `<label class="prop check"><input type="checkbox" id="${id}" ${on ? 'checked' : ''}> ${label} <small>${note}</small></label>`;
+  dialog('Options', `<p>These apply to new queries, as Access's Tables/Queries options do.</p>${box('optShowTableNames', options.showTableNames, 'Show Table Names', 'The grid shows the Table row.')}${box('optAutoJoin', options.autoJoin, 'Enable AutoJoin', 'A source added is joined on a field of the same name and type that is a key, besides its foreign keys.')}${box('optOutputAll', options.outputAllFields, 'Output All Fields', 'A new query outputs every field of every source.')}`,
+    '<button class="btn" data-close>Cancel</button><button class="btn primary" id="saveOptions">OK</button>');
+  $('saveOptions').onclick = () => {
+    Object.assign(options, {showTableNames: $('optShowTableNames').checked, autoJoin: $('optAutoJoin').checked, outputAllFields: $('optOutputAll').checked});
+    localStorage.setItem('qs.options', JSON.stringify(options)); closeDialog();
+  };
+}
+
+// ---- Dialogs ----
+function dialog(title, body, foot) {
+  $('dialogTitle').textContent = title; $('dialogBody').innerHTML = body; $('dialogBody').onclick = null; $('dialogBody').onchange = null;
+  $('dialogFoot').innerHTML = foot || '<button class="btn primary" data-close>OK</button>';
+  if (!$('dialog').open) $('dialog').showModal();
+}
+function closeDialog() { if ($('dialog').open) $('dialog').close(); }
+let pickTab = 'tables';
+function showAddTables() { $('pickSearch').value = ''; renderPicks(); if (!$('addTables').open) $('addTables').showModal(); }
+function renderPicks() {
+  document.querySelectorAll('[data-pick-tab]').forEach(t => t.setAttribute('aria-selected', String(t.dataset.pickTab === pickTab)));
+  const search = $('pickSearch').value.toLowerCase();
+  $('pickList').innerHTML = picksHtml(catalog.tables, saved, q.id, pickTab, search);
+}
+/** The source a box in the Add Tables pane stands for. */
+function pickSource(p) { return p.dataset.pick ? {table: Design.tableName(p.dataset.pick, p.dataset.pickSchema)} : {query: p.dataset.pickQuery}; }
+async function addPicked() {
+  const picks = [...$('pickList').querySelectorAll('input:checked')];
+  $('addTables').close();
+  for (const p of picks) await addSource(pickSource(p));
+}
+const PARAMETER_TYPES = [['', 'As used'], ['VARCHAR', 'Text'], ['INTEGER', 'Whole number'], ['BIGINT', 'Big whole number'],
+  ['DECIMAL', 'Decimal number'], ['DOUBLE', 'Floating-point number'], ['DATE', 'Date'], ['TIME', 'Time'], ['TIMESTAMP', 'Date and time'], ['BOOLEAN', 'Yes/No']];
+/** As Access's Query Parameters dialog: each parameter with its type, which can be declared; as used, the criteria give it. */
+function showParameters() {
+  const params = compiled?.parameters || [];
+  const choice = p => `<select data-param-type="${esc(p.name)}" aria-label="Declared type of ${esc(p.name)}">${PARAMETER_TYPES.map(([v, l]) => `<option value="${v}" ${(q.parameterTypes[p.name] ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  dialog('Query Parameters', params.length
+    ? `<p>Values are asked for when the query runs. As used, a parameter has the type the criteria give it; declare one to have Run refuse a value of another type.</p><table class="result-table"><thead><tr><th>Parameter</th><th>Type now</th><th>Declared</th></tr></thead><tbody>${params.map(p => `<tr><td>:${esc(p.name)}</td><td>${esc(p.type)}</td><td>${choice(p)}</td></tr>`).join('')}</tbody></table>`
+    : '<p>This query has no parameters. Write one as <b>:name</b> in a criteria cell, for example <b>&gt;= :MinTotal</b>.</p>');
+  $('dialogBody').onchange = e => { Design.declareParameter(q, e.target.dataset.paramType, e.target.value); changed(false); };
+}
+function toggleSheet(show = $('propertySheet').hidden) { $('propertySheet').hidden = !show; if (show) $('propDescription').focus(); }
+function help() {
+  dialog('Make a query', `<ol class="help-list"><li><strong>Add sources.</strong> Click a table in the sidebar or use Add table. Foreign keys draw their joins.</li><li><strong>Join fields.</strong> Drag a field onto another source's field, or use Join. Double-click a line for Join Properties.</li><li><strong>Fill the grid.</strong> Double-click a field. Criteria on one row must all hold; each "or" row is an alternative. Write a parameter as <b>:name</b>.</li><li><strong>Check the SQL.</strong> The SQL tab shows what Query Studio hands on. Click it to edit the query as standard SQL.</li><li><strong>Preview and save.</strong> Run shows the first 100 rows. Every save keeps a version.</li></ol>`);
+}
+
+// ---- Events ----
+$('connectionList').addEventListener('click', e => { const b = e.target.closest('[data-connection]'); if (b) useConnection(b.dataset.connection); });
+$('changeConnection').onclick = () => confirmUnsaved(() => { conn = null; localStorage.removeItem('qs.connection'); showStart(); });
+$('refreshCatalog').onclick = async () => { if (await loadCatalog()) toast('Catalog read again.'); };
+$('tableSearch').addEventListener('input', renderSidebar);
+$('catalog').addEventListener('click', e => { const el = e.target.closest('[data-table]'); if (el) addSource({table: Design.tableName(el.dataset.table, el.dataset.schema)}); });
+$('catalog').addEventListener('dragstart', e => { const el = e.target.closest('[data-table]'); if (el) e.dataTransfer.setData('application/x-qs-table', JSON.stringify(Design.tableName(el.dataset.table, el.dataset.schema))); });
+$('savedQueries').addEventListener('click', e => {
+  const row = e.target.closest('[data-query]'); if (!row) return;
+  if (e.target.closest('.add-source')) { addSource({query: row.dataset.query}); return; }
+  confirmUnsaved(() => open(row.dataset.query));
+});
+$('cards').addEventListener('click', e => {
+  const remove = e.target.closest('.remove-table'); if (remove) { removeSource(remove.closest('[data-alias]').dataset.alias); return; }
+  // Clicking a header selects the card, as in Access; Delete then removes the source.
+  const head = e.target.closest('.table-head');
+  if (head) { selectedSource = head.closest('[data-alias]').dataset.alias; selectedJoin = null; selectedColumn = null; markSelection(); return; }
+  const row = e.target.closest('.table-field');
+  // As in Access's field lists: Ctrl-click adds or removes a field, Shift-click selects a range.
+  if (row && row.dataset.field !== '*') {
+    select(Design.clickField(q, picked, row.closest('[data-alias]').dataset.alias, row.dataset.field, {ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey}));
+  }
+});
+$('canvasViewport').addEventListener('click', e => { if (!e.target.closest('.table-field') && picked) pick(null, []); });
+$('cards').addEventListener('dblclick', e => {
+  const row = e.target.closest('.table-field');
+  if (row) { addColumn(row.closest('[data-alias]').dataset.alias, row.dataset.field); return; }
+  const head = e.target.closest('.table-head');
+  if (head && !e.target.closest('button')) pickAll(head.closest('[data-alias]').dataset.alias);
+});
+$('cards').addEventListener('keydown', e => {
+  const row = e.target.closest('.table-field');
+  if (row && e.key === 'Enter') { e.preventDefault(); const alias = row.closest('[data-alias]').dataset.alias; addColumns(alias, pickedWith(alias, row.dataset.field)); }
+  const head = e.target.closest('.table-head');
+  if (head && e.target === head && e.key === 'Enter') { e.preventDefault(); pickAll(head.closest('[data-alias]').dataset.alias); }
+  if (head && e.target === head && e.shiftKey && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+    e.preventDefault();
+    const card = head.parentElement, by = {ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10]}[e.key];
+    resizeCard(card, card.offsetWidth + by[0], card.offsetHeight + by[1]); dirty = true;
+  } else if (head && e.target === head && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
+    e.preventDefault();
+    const s = q.sources.find(x => x.alias === head.closest('[data-alias]').dataset.alias);
+    s.x = Math.max(0, s.x + (e.key === 'ArrowLeft' ? -10 : e.key === 'ArrowRight' ? 10 : 0));
+    s.y = Math.max(0, s.y + (e.key === 'ArrowUp' ? -10 : e.key === 'ArrowDown' ? 10 : 0));
+    head.parentElement.style.left = s.x + 'px'; head.parentElement.style.top = s.y + 'px';
+    updateCanvasSize(); drawJoins(); mark(); dirty = true;
+  }
+});
+/** Resizes a card by its handles or Shift+arrow keys, as Access's field lists are resized. */
+function resizeCard(card, w, h) {
+  const s = q.sources.find(x => x.alias === card.dataset.alias);
+  Design.resizeCard(q, s.alias, w, h);
+  card.style.width = s.w + 'px'; card.style.height = s.h + 'px';
+  updateCanvasSize(); drawJoins();
+}
+let moving = null, sizing = null;
+$('cards').addEventListener('pointerdown', e => {
+  const grip = e.target.closest('.resize-e, .resize-s, .resize-se');
+  if (grip && e.button === 0) {
+    const card = grip.closest('.table-card');
+    sizing = {card, x: e.clientX, y: e.clientY, w: card.offsetWidth, h: card.offsetHeight, across: !grip.matches('.resize-s'), down: !grip.matches('.resize-e'), moved: false};
+    grip.setPointerCapture(e.pointerId); e.preventDefault(); return;
+  }
+  const head = e.target.closest('.table-head'); if (!head || e.target.closest('button') || e.button !== 0) return;
+  const card = head.parentElement, s = q.sources.find(x => x.alias === card.dataset.alias);
+  moving = {card, s, x: e.clientX, y: e.clientY, ox: s.x, oy: s.y}; head.setPointerCapture(e.pointerId); card.style.zIndex = 3;
+});
+$('cards').addEventListener('pointermove', e => {
+  if (sizing) {
+    const r = sizing; r.moved = true;
+    resizeCard(r.card, r.w + (r.across ? e.clientX - r.x : 0), r.h + (r.down ? e.clientY - r.y : 0)); return;
+  }
+  if (!moving) return;
+  const m = moving; m.s.x = Math.min(10000, Math.max(0, m.ox + e.clientX - m.x)); m.s.y = Math.min(10000, Math.max(0, m.oy + e.clientY - m.y));
+  m.card.style.left = m.s.x + 'px'; m.card.style.top = m.s.y + 'px'; updateCanvasSize(); drawJoins();
+});
+function endMove() {
+  if (sizing) { if (sizing.moved) dirty = true; sizing = null; return; }
+  if (!moving) return; moving.card.style.zIndex = ''; if (moving.s.x !== moving.ox || moving.s.y !== moving.oy) dirty = true; moving = null; mark(); }
+$('cards').addEventListener('pointerup', endMove); $('cards').addEventListener('pointercancel', endMove);
+$('cards').addEventListener('dragstart', e => {
+  const row = e.target.closest('.table-field'); if (!row) return;
+  const source = row.closest('[data-alias]').dataset.alias, fields = pickedWith(source, row.dataset.field);
+  // The field dragged is what a join takes; the grid takes the whole selection.
+  e.dataTransfer.setData('application/x-qs-field', JSON.stringify({source, column: row.dataset.field}));
+  if (fields.length > 1) e.dataTransfer.setData('application/x-qs-fields', JSON.stringify({source, columns: fields}));
+  e.dataTransfer.effectAllowed = 'copyLink';
+});
+$('canvasViewport').addEventListener('dragover', e => { if ([...e.dataTransfer.types].some(t => t.startsWith('application/x-qs-'))) e.preventDefault(); });
+$('canvasViewport').addEventListener('drop', e => {
+  e.preventDefault();
+  const table = e.dataTransfer.getData('application/x-qs-table');
+  if (table) { const rect = $('canvas').getBoundingClientRect(); addSource({table: JSON.parse(table)}, {x: Math.max(0, e.clientX - rect.left - 80), y: Math.max(0, e.clientY - rect.top - 15)}); return; }
+  const data = e.dataTransfer.getData('application/x-qs-field'), row = e.target.closest('.table-field');
+  if (data && row) { const from = JSON.parse(data); if (from.column !== '*' && row.dataset.field !== '*') addJoin(from, {source: row.closest('[data-alias]').dataset.alias, column: row.dataset.field}); }
+});
+// A column is moved by dragging its header onto another column; it takes that column's place, as in Access.
+$('designGrid').addEventListener('dragstart', e => {
+  const head = e.target.closest('.grid-cell.head[draggable]'); if (!head) return;
+  e.dataTransfer.setData('application/x-qs-column', head.closest('[data-column]').dataset.column);
+  e.dataTransfer.effectAllowed = 'move';
+});
+const GRID_DROPS = ['application/x-qs-field', 'application/x-qs-fields', 'application/x-qs-column'];
+/** Marks where a dragged column would go. */
+function dropTarget(target) { document.querySelectorAll('.grid-column.drop-target').forEach(el => el.classList.remove('drop-target')); target?.classList.add('drop-target'); }
+$('designGrid').addEventListener('dragover', e => {
+  const types = [...e.dataTransfer.types]; if (!types.some(t => GRID_DROPS.includes(t))) return;
+  e.preventDefault();
+  dropTarget(types.includes('application/x-qs-column') ? e.target.closest('.grid-column') : null);
+});
+$('designGrid').addEventListener('dragleave', e => { if (!$('designGrid').contains(e.relatedTarget)) dropTarget(null); });
+function moveColumn(id, target) { if (Design.moveColumn(q, id, target?.dataset.column || null)) changed(); }
+$('designGrid').addEventListener('drop', e => {
+  e.preventDefault(); dropTarget(null);
+  const moved = e.dataTransfer.getData('application/x-qs-column');
+  if (moved) { moveColumn(moved, e.target.closest('.grid-column')); return; }
+  const one = e.dataTransfer.getData('application/x-qs-field'), several = e.dataTransfer.getData('application/x-qs-fields');
+  // Dropped on a column, fields go before it, as in Access; dropped anywhere else, at the end.
+  const before = e.target.closest('.grid-column[data-column]')?.dataset.column ?? null;
+  if (several) { const f = JSON.parse(several); addColumns(f.source, f.columns, before); }
+  else if (one) { const f = JSON.parse(one); addColumn(f.source, f.column, before); }
+});
+// Selection changes classes in place: redrawing would replace the element under the pointer and lose a double-click.
+/** The results table, its columns as the grid's column properties say (Caption, Description, Format). */
+function showResult() { $('resultsView').innerHTML = resultsHtml(result, Design.resultProps(q, result.columns.length)); keepColumnWidths(); }
+/** The selected column's properties on the sheet; its Format offers the formats of its kind, as Access's does. */
+function showColumnProps() {
+  const c = q.columns.find(x => x.id === selectedColumn);
+  $('columnProps').hidden = !c; if (!c) return;
+  const kind = c.expression != null ? 'any' : formatKind(Design.fieldType(q, c));
+  const formats = kind === 'any' ? [...FORMATS.number, ...FORMATS.date, ...FORMATS.boolean] : FORMATS[kind] ?? [];
+  $('propFormat').innerHTML = ['', ...formats].map(f => `<option value="${f}">${f || 'None'}</option>`).join('');
+  $('propFormat').disabled = !formats.length;
+  const p = c.props ?? {};
+  $('propCaption').value = p.caption ?? ''; $('propColumnDescription').value = p.description ?? '';
+  $('propFormat').value = p.format ?? ''; $('propDecimals').value = p.decimals ?? '';
+}
+function markSelection() {
+  showColumnProps();
+  $('sourceProps').hidden = !selectedSource; $('propSourceAlias').value = selectedSource ?? '';
+  document.querySelectorAll('#cards .table-card').forEach(el => el.classList.toggle('selected', el.dataset.alias === selectedSource));
+  document.querySelectorAll('#connections .join').forEach(g => g.classList.toggle('selected', Number(g.dataset.join) === selectedJoin));
+  document.querySelectorAll('.grid-column[data-column]').forEach(el => el.classList.toggle('selected', el.dataset.column === selectedColumn));
+  $('deleteColumn').disabled = !selectedColumn;
+}
+$('connections').addEventListener('click', e => { const g = e.target.closest('.join'); if (g) { selectedJoin = Number(g.dataset.join); selectedColumn = null; selectedSource = null; markSelection(); } });
+$('connections').addEventListener('dblclick', e => { const g = e.target.closest('.join'); if (g) showJoinProperties(Number(g.dataset.join)); });
+$('connections').addEventListener('keydown', e => { const g = e.target.closest('.join'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showJoinProperties(Number(g.dataset.join)); } });
+$('designGrid').addEventListener('click', e => {
+  if (e.target.closest('#addFieldButton')) { showAddField(); return; }
+  const col = e.target.closest('[data-column]'); if (!col) return;
+  const i = q.columns.findIndex(c => c.id === col.dataset.column);
+  if (e.target.closest('[data-remove]')) { Design.removeColumn(q, q.columns[i].id); changed(); return; }
+  const move = e.target.closest('[data-move]');
+  if (move) { Design.moveColumnBy(q, q.columns[i].id, Number(move.dataset.move)); changed(); return; }
+  if (e.target.closest('.column-name')) { selectedColumn = q.columns[i].id; selectedJoin = null; selectedSource = null; markSelection(); }
+});
+$('designGrid').addEventListener('focusin', e => { const el = e.target.closest('[data-criteria]'); if (el) criteriaRow = Number(el.dataset.criteria); });
+$('designGrid').addEventListener('input', e => {
+  e.target.parentElement?.querySelector('.cell-fault-layer')?.remove(); // its range is for the text before this edit
+  const el = e.target; const col = el.closest('[data-column]'); if (!col) return;
+  const c = q.columns.find(x => x.id === col.dataset.column);
+  if (el.dataset.criteria != null) { Design.setCriteria(q, Number(el.dataset.criteria), c.id, el.value); changed(false); }
+  else if (el.dataset.prop === 'alias') { c.alias = el.value; changed(false); }
+});
+$('designGrid').addEventListener('change', e => {
+  const el = e.target;
+  if (el.dataset.blank != null) { addTyped(el); return; }
+  const c = q.columns.find(x => x.id === el.closest('[data-column]').dataset.column); // every other input is a column's
+  if (el.dataset.prop === 'field') { Design.setField(q, c, el.value); changed(); }
+  if (el.dataset.prop === 'table') { Design.setTable(q, c, el.value); changed(); }
+  if (el.dataset.prop === 'total') { Design.setTotal(c, el.value); changed(); }
+  if (el.dataset.prop === 'sort') { c.sort = el.value; changed(false); }
+  if (el.dataset.prop === 'crosstab') { c.crosstab = el.value; changed(false); }
+  if (el.dataset.prop === 'show') {
+    if (el.checked && !Design.canShow(q, c)) { el.checked = false; toast(Design.WHERE_SHOWN); return; }
+    c.show = el.checked; changed(false);
+  }
+});
+$('designGrid').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.blank != null) { e.preventDefault(); addTyped(e.target); } });
+// ---- Shortcut menus, as in Access: right-click, Shift+F10 or the Menu key opens the commands for the thing at hand.
+// The arrow keys move, Enter chooses, Esc closes and gives the focus back, and a click elsewhere closes the menu.
+// Every command is also available without the menu.
+let menuItems = [], menuReturn = null;
+function openMenu([items, from], x, y) {
+  menuItems = items; menuReturn = from;
+  $('contextMenu').innerHTML = items.map(([label], i) => `<button role="menuitem" tabindex="-1" data-item="${i}">${esc(label)}</button>`).join('');
+  $('contextMenu').hidden = false;
+  // Kept inside the window, as a menu opened near an edge is.
+  const {width, height} = $('contextMenu').getBoundingClientRect();
+  Object.assign($('contextMenu').style, {left: Math.max(0, Math.min(x, innerWidth - width)) + 'px', top: Math.max(0, Math.min(y, innerHeight - height)) + 'px'});
+  $('contextMenu').querySelector('[role=menuitem]').focus();
+}
+function closeMenu(refocus) { $('contextMenu').hidden = true; if (refocus) menuReturn.focus(); }
+/** The menu for what was right-clicked or has the focus, with the element the focus goes back to; null for none. */
+function menuFor(target) {
+  const join = target.closest('#connections .join');
+  if (join) {
+    const i = Number(join.dataset.join);
+    return [[['Join Properties…', () => showJoinProperties(i)], ['Delete', () => { Design.removeJoin(q, i); selectedJoin = null; changed(); }]], join.querySelector('.join-label')];
+  }
+  const head = target.closest('.table-head'), row = target.closest('.table-field');
+  if (head || row) {
+    const alias = target.closest('[data-alias]').dataset.alias;
+    // Access's field list menu, in its order, less Open and Design View: Query Studio opens no table datasheet or design.
+    if (head) return [[['Size to Fit', () => { Design.sizeToFit(q, alias); dirty = true; renderCards(); }], ['Remove table', () => removeSource(alias)], ['Properties', () => toggleSheet(true)]], head];
+    const add = ['Add to grid', () => addColumn(alias, row.dataset.field)];
+    return [row.dataset.field === '*' ? [add] : [add, ['Properties', () => dialog('Field Properties', `<div class="form-row"><label>Field<b>${esc(alias + '.' + row.dataset.field)}</b></label><label>Type<b>${esc(row.title)}</b></label></div>`)]], row];
+  }
+  const control = target.closest('#designGrid .grid-cell:not(.head) input, #designGrid .grid-cell:not(.head) select');
+  if (control) return [gridMenu(control), control];
+  if (target.closest('#canvasViewport')) {
+    // Access's upper pane menu, in its order, less Query Type, SQL Specific, Relationships and Close.
+    return [[['SQL View', () => setTab('sql')], ['Datasheet View', run], ['Add table…', showAddTables], ['Parameters…', async () => { await compileNow(); showParameters(); }],
+      ['Properties', () => toggleSheet(true)]], $('canvasViewport')];
+  }
+  return null;
+}
+/** A grid cell's commands, as Access's grid menu has them, each acting on the cell's own row and column. */
+function gridMenu(control) {
+  const column = control.closest('[data-column]')?.dataset.column ?? null, criteria = /^c(\d+)$/.exec(control.closest('[data-row]').dataset.row);
+  const at = criteria ? Number(criteria[1]) : criteriaRow;
+  return [
+    ['Totals', () => { Design.toggleTotals(q); changed(); }],
+    ['Table Names', () => { tableNames = !tableNames; syncTools(); renderGrid(); }],
+    ...(isText(control) ? [['Cut', () => clipCell(control, true)], ['Copy', () => clipCell(control, false)], ['Paste', () => pasteCell(control)], ['Builder…', () => openBuilder(control)], ['Zoom…', () => zoom(control)]] : []),
+    ['Properties', () => toggleSheet(true)],
+    ['Insert row', () => { Design.insertCriteriaRow(q, at); changed(); }],
+    ['Delete row', () => { criteriaRow = Design.deleteCriteriaRow(q, at); changed(); }],
+    ['Insert column', () => { Design.insertColumn(q, column); changed(); }],
+    ...(column ? [['Delete column', () => { Design.removeColumn(q, column); selectedColumn = null; changed(); }]] : [])
+  ];
+}
+function setCell(input, text) {
+  input.value = text;
+  input.dispatchEvent(new Event('input', {bubbles: true})); input.dispatchEvent(new Event('change', {bubbles: true}));
+}
+async function clipCell(input, cut) {
+  try { await navigator.clipboard.writeText(input.value); } catch { toast('The clipboard is not available here.'); return; }
+  if (cut) setCell(input, '');
+}
+async function pasteCell(input) {
+  let text;
+  try { text = await navigator.clipboard.readText(); } catch { toast('The clipboard is not available here.'); return; }
+  setCell(input, text);
+}
+document.addEventListener('contextmenu', e => { const menu = menuFor(e.target); if (menu) { e.preventDefault(); openMenu(menu, e.clientX, e.clientY); } });
+document.addEventListener('keydown', e => {
+  if (!(e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) return;
+  const menu = menuFor(document.activeElement); if (!menu) return;
+  e.preventDefault();
+  const r = menu[1].getBoundingClientRect();
+  openMenu(menu, r.left, r.bottom);
+});
+$('contextMenu').addEventListener('click', e => { const item = e.target.closest('[role=menuitem]'); if (item) { closeMenu(false); menuItems[item.dataset.item][1](); } });
+$('contextMenu').addEventListener('keydown', e => {
+  const items = [...$('contextMenu').querySelectorAll('[role=menuitem]')], i = items.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
+});
+document.addEventListener('pointerdown', e => { if (!$('contextMenu').hidden && !e.target.closest('#contextMenu')) closeMenu(false); }, true);
+// The Field cell's drop-down, as in Access: Alt+Down or ▾ opens it on the cell's own field; the arrow keys move,
+// Enter or a click chooses, and Esc or a click elsewhere closes it.
+let fieldMenu = null;
+function openFieldList(input) {
+  const id = input.closest('[data-column]')?.dataset.column, c = q.columns.find(x => x.id === id);
+  const choices = Design.fieldChoices(q, c), list = $('fieldList');
+  list.innerHTML = choices.map((v, i) => `<div role="option" id="fieldOption${i}" data-index="${i}">${esc(v)}</div>`).join('');
+  fieldMenu = {input, id, choices, at: choices.indexOf(input.value)};
+  const r = input.closest('.grid-cell').getBoundingClientRect();
+  Object.assign(list.style, {left: r.left + 'px', top: r.bottom + 'px', minWidth: r.width + 'px'});
+  list.hidden = false; showFieldChoice();
+}
+function showFieldChoice() {
+  $('fieldList').querySelectorAll('[role=option]').forEach((el, i) => { el.classList.toggle('active', i === fieldMenu.at); el.setAttribute('aria-selected', String(i === fieldMenu.at)); });
+  $('fieldList').querySelector('.active')?.scrollIntoView({block: 'nearest'});
+}
+function closeFieldList() { $('fieldList').hidden = true; fieldMenu = null; }
+function chooseField(i) {
+  const {input, id, choices} = fieldMenu; closeFieldList();
+  input.value = choices[i];
+  input.dispatchEvent(new Event('change', {bubbles: true}));
+  // The grid was drawn again: back to the column's Field cell (the empty column's choice is the last column).
+  const column = id ?? q.columns.at(-1).id;
+  document.querySelector(`.grid-column[data-column="${CSS.escape(column)}"] [data-row="field"] input`).focus();
+}
+$('designGrid').addEventListener('click', e => { const drop = e.target.closest('.field-drop'); if (drop) openFieldList(drop.parentElement.querySelector('input')); });
+document.addEventListener('keydown', e => {
+  if (fieldMenu) {
+    const moves = {ArrowDown: 1, ArrowUp: -1};
+    if (e.key in moves) fieldMenu.at = Math.max(0, Math.min(fieldMenu.choices.length - 1, fieldMenu.at + moves[e.key]));
+    else if (e.key === 'Enter' && fieldMenu.at >= 0) { e.preventDefault(); e.stopPropagation(); chooseField(fieldMenu.at); return; }
+    else if (e.key === 'Enter' || e.key === 'Escape') closeFieldList();
+    else return;
+    e.preventDefault(); e.stopPropagation();
+    if (fieldMenu) showFieldChoice();
+  } else if (e.key === 'ArrowDown' && e.altKey && e.target.matches('#designGrid [data-row="field"] input')) {
+    e.preventDefault(); e.stopPropagation(); openFieldList(e.target);
+  }
+}, true);
+$('fieldList').addEventListener('mousedown', e => e.preventDefault()); // the Field cell keeps the focus
+$('fieldList').addEventListener('click', e => { const option = e.target.closest('[role=option]'); if (option) chooseField(Number(option.dataset.index)); });
+document.addEventListener('pointerdown', e => { if (fieldMenu && !e.target.closest('#fieldList, .field-drop')) closeFieldList(); }, true);
+// Moving between grid cells, as in Access: F2 switches a cell between editing its text and moving between cells,
+// and while moving the arrow keys go to the neighbouring cell. Tab moves along the row; Ctrl+Space selects the column.
+let movingInGrid = false;
+const ARROWS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
+const isText = control => control.tagName === 'INPUT' && control.type !== 'checkbox';
+function gridCells() {
+  return [...document.querySelectorAll('#designGrid .grid-column')].map(col => [...col.children].slice(1)
+    .map(cell => cell.querySelector('input:not(:disabled), select:not(:disabled)')));
+}
+function moveToCell(control) {
+  control.focus();
+  if (isText(control)) control.select();
+  movingInGrid = true;
+}
+$('designGrid').addEventListener('pointerdown', () => { movingInGrid = false; });
+$('designGrid').addEventListener('keydown', e => {
+  const control = e.target.closest('.grid-cell:not(.head) input, .grid-cell:not(.head) select'); if (!control) return;
+  if (e.key === 'F2' && !e.shiftKey) {
+    e.preventDefault();
+    movingInGrid = !movingInGrid;
+    if (isText(control)) { if (movingInGrid) control.select(); else control.setSelectionRange(control.value.length, control.value.length); }
+    return;
+  }
+  // A letter chooses in a list, each key on its own as in Access's grid (the browser would join quick keys into one search).
+  if (control.tagName === 'SELECT' && /^[a-z]$/i.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    e.preventDefault();
+    const i = Design.itemByLetter([...control.options].map(o => o.text), control.selectedIndex, e.key);
+    if (i >= 0 && i !== control.selectedIndex) { control.selectedIndex = i; control.dispatchEvent(new Event('change', {bubbles: true})); }
+    return;
+  }
+  if (e.key === ' ' && e.ctrlKey) {
+    e.preventDefault();
+    selectedColumn = control.closest('[data-column]').dataset.column; selectedJoin = null; selectedSource = null; markSelection();
+    return;
+  }
+  // Ctrl+Up and Ctrl+Down go to the first and last row, as in Access, whether editing or moving.
+  const key = e.key === 'Tab' ? (e.shiftKey ? 'Shift+Tab' : 'Tab')
+    : e.ctrlKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') ? 'Ctrl+' + e.key
+    : movingInGrid && ARROWS.has(e.key) ? e.key : null;
+  if (!key) return;
+  const cells = gridCells(), col = cells.findIndex(c => c.includes(control)), at = {col, row: cells[col].indexOf(control)};
+  const to = Design.moveInGrid(cells.map(c => c.map(Boolean)), at, key);
+  if (to) { e.preventDefault(); moveToCell(cells[to.col][to.row]); }
+  else if (key === 'Tab') { e.preventDefault(); $('addFieldButton').focus(); }
+  else if (key !== 'Shift+Tab') e.preventDefault(); // while moving, a key with nowhere to go does nothing
+});
+// ---- Overtype, as in Access: Insert switches every text box between inserting and replacing what follows the
+// cursor. Shift+Insert (paste) and Ctrl+Insert (copy) keep their meaning. Text made by composing (accents typed
+// with dead keys, input methods) goes in as usual.
+let overtype = false, overtyping = false;
+const typable = el => el.matches?.('textarea, input:not([type=checkbox]):not([type=radio])');
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Insert' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || !typable(e.target)) return;
+  overtype = !overtype;
+  $('overtypeStatus').textContent = overtype ? 'Overtype' : '';
+  document.body.classList.toggle('overtype', overtype);
+});
+document.addEventListener('beforeinput', e => {
+  const el = e.target;
+  if (!overtype || overtyping || e.inputType !== 'insertText' || !e.data || !typable(el)) return;
+  e.preventDefault();
+  el.setSelectionRange(el.selectionStart, overtypeEnd(el.value, el.selectionStart, el.selectionEnd, e.data.length));
+  overtyping = true;
+  document.execCommand('insertText', false, e.data); // the browser's own edit, so Ctrl+Z undoes it
+  overtyping = false;
+});
+// A grid column is resized at its header's edge, by dragging or the arrow keys; a double-click fits it to its text, as in Access.
+const measure = document.createElement('canvas').getContext('2d');
+function sizeGridColumn(id, width) {
+  Design.setColumnWidth(q.columns.find(c => c.id === id), width);
+  $('designGrid').style.gridTemplateColumns = gridTemplate(q); dirty = true;
+}
+function fitGridColumn(col) {
+  let need = 60;
+  for (const el of col.querySelectorAll('.column-name, input:not([type=checkbox]), select')) {
+    const style = getComputedStyle(el);
+    measure.font = style.font;
+    const text = el.tagName === 'SELECT' ? el.options[el.selectedIndex].text : el.value ?? el.textContent;
+    need = Math.max(need, measure.measureText(text).width + col.offsetWidth - el.clientWidth + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 4);
+  }
+  sizeGridColumn(col.dataset.column, need);
+}
+let gridColumnDrag = null;
+$('designGrid').addEventListener('pointerdown', e => {
+  const edge = e.target.closest('.col-resize'); if (!edge || e.button !== 0) return;
+  e.preventDefault(); edge.setPointerCapture(e.pointerId);
+  const col = edge.closest('[data-column]');
+  gridColumnDrag = {id: col.dataset.column, x: e.clientX, w: col.offsetWidth};
+});
+$('designGrid').addEventListener('pointermove', e => { if (gridColumnDrag) sizeGridColumn(gridColumnDrag.id, gridColumnDrag.w + e.clientX - gridColumnDrag.x); });
+const endGridColumnDrag = () => { gridColumnDrag = null; };
+$('designGrid').addEventListener('pointerup', endGridColumnDrag); $('designGrid').addEventListener('pointercancel', endGridColumnDrag);
+$('designGrid').addEventListener('dblclick', e => { const edge = e.target.closest('.col-resize'); if (edge) fitGridColumn(edge.closest('[data-column]')); });
+$('designGrid').addEventListener('keydown', e => {
+  const edge = e.target.closest('.col-resize'); if (!edge || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+  e.preventDefault();
+  const col = edge.closest('[data-column]');
+  sizeGridColumn(col.dataset.column, col.offsetWidth + (e.key === 'ArrowRight' ? 10 : -10));
+});
+/**
+ * Adds the column typed into the blank column. The input is emptied first: redrawing the grid removes
+ * it while focused, which fires its change event, and that must not add the column a second time.
+ */
+function addTyped(input) {
+  const text = input.value;
+  input.value = '';
+  if (!Design.addTypedColumn(q, text)) return;
+  changed();
+  requestAnimationFrame(() => document.querySelector('.grid-column.blank input')?.focus());
+}
+/**
+ * Access's Zoom box (Shift+F2): the cell's text in a large box for long expressions. OK puts it back as
+ * if typed, so the cell updates the design as usual; Cancel leaves the cell. Either way the cell has focus again.
+ */
+const ZOOM_FAMILIES = [['inherit', 'Standard'], ['monospace', 'Monospace'], ['serif', 'Serif']];
+// ---- Expression Builder, as Access's: the expression above, operator buttons, and three lists that work together.
+let functionsCache = null, lastGridInput = null;
+async function builderFunctions() {
+  if (functionsCache?.id !== conn.id) { const r = await server.functions(conn.id); functionsCache = {id: conn.id, groups: r.ok ? r.data : []}; }
+  return functionsCache.groups;
+}
+const BUILDER_BUTTONS = ['+', '-', '*', '/', '||', '=', '<>', '<', '>', '<=', '>=', 'AND', 'OR', 'NOT', 'LIKE', '(', ')'];
+async function openBuilder(input) {
+  const functions = await builderFunctions(), cell = cellOf(input);
+  dialog('Expression Builder', `<textarea id="builderText" rows="4" spellcheck="false" aria-label="Expression"></textarea>
+    <div class="builder-ops">${BUILDER_BUTTONS.map(o => `<button class="btn" data-insert="${esc(o === '(' || o === ')' ? o : ` ${o} `)}">${esc(o)}</button>`).join('')}</div>
+    <div class="builder-lists"><div id="builderElements" role="listbox" aria-label="Expression Elements"></div><div id="builderCategories" role="listbox" aria-label="Expression Categories"></div><div id="builderValues" role="listbox" aria-label="Expression Values"></div></div>`,
+    '<button class="btn" data-close>Cancel</button><button class="btn primary" id="builderOk">OK</button>');
+  const text = $('builderText'); text.value = input.value;
+  let element = null, category = null;
+  // A double-click inserts at the cursor; a function's first «placeholder» is selected, to be typed over.
+  const insert = s => {
+    const at = text.selectionStart; text.value = text.value.slice(0, at) + s + text.value.slice(text.selectionEnd); text.focus();
+    const [from, to] = s.includes('«') ? Design.placeholderAt(text.value, at + s.indexOf('«')) : [at + s.length, at + s.length];
+    text.setSelectionRange(from, to);
+  };
+  const list = (id, items, chosen, click, double) => {
+    $(id).innerHTML = items.map(v => `<div role="option" class="${v === chosen ? 'active' : ''}" aria-selected="${v === chosen}">${esc(v)}</div>`).join('');
+    [...$(id).children].forEach((el, i) => { el.onclick = () => click(items[i]); if (double) el.ondblclick = () => double(items[i]); });
+  };
+  const show = () => {
+    const source = element && !['Functions', 'Constants', 'Operators'].includes(element);
+    list('builderElements', Design.builderElements(q), element, v => { element = v; category = null; show(); });
+    list('builderCategories', element ? Design.builderCategories(q, functions, element) : [], category, v => { category = v; show(); },
+      source ? v => insert(Design.builderInsert(functions, element, v)) : null);
+    list('builderValues', category ? Design.builderValues(functions, element, category) : [], null, () => {},
+      v => insert(Design.builderInsert(functions, element, category, v)));
+  };
+  show();
+  for (const b of document.querySelectorAll('.builder-ops button')) b.onclick = () => insert(b.dataset.insert);
+  text.onclick = () => { const p = Design.placeholderAt(text.value, text.selectionStart); if (p) text.setSelectionRange(p[0], p[1]); };
+  $('dialog').addEventListener('close', () => cell()?.focus(), {once: true});
+  $('builderOk').onclick = () => { const value = text.value.replace(/\s*\n\s*/g, ' '); closeDialog(); setCell(cell(), value); };
+  text.focus();
+}
+function zoomable(el) { return !!el.matches?.('#designGrid input:not([type=checkbox]):not(:disabled)'); }
+/** Finds a grid cell's input again after the grid is drawn anew, as dialogs that edit a cell need. */
+function cellOf(input) {
+  const column = input.closest('[data-column]')?.dataset.column, row = input.closest('[data-row]').dataset.row;
+  return () => column ? document.querySelector(`.grid-column[data-column="${CSS.escape(column)}"] [data-row="${row}"] input`) : document.querySelector('.grid-column.blank input');
+}
+function zoom(input) {
+  const cell = cellOf(input);
+  dialog('Zoom', `<label class="prop">${esc(input.getAttribute('aria-label'))}<textarea id="zoomText" rows="6" spellcheck="false"></textarea></label>
+    <div class="zoom-font"><button class="btn" id="zoomFont" aria-expanded="false">Font…</button><span id="zoomFontPanel" hidden><select id="zoomFontFamily" aria-label="Font">${ZOOM_FAMILIES.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select><select id="zoomFontSize" aria-label="Size">${[12, 14, 16, 18, 20, 24].map(n => `<option ${n === 14 ? 'selected' : ''}>${n}</option>`).join('')}</select></span></div>`,
+    '<button class="btn" data-close>Cancel</button><button class="btn primary" id="zoomOk">OK</button>');
+  // Access's Zoom box has a Font button, and keeps the font chosen for the next Zoom.
+  const font = () => { $('zoomText').style.fontFamily = $('zoomFontFamily').value; $('zoomText').style.fontSize = $('zoomFontSize').value + 'px'; };
+  const kept = JSON.parse(localStorage.getItem('qs.zoomFont') || 'null');
+  if (kept) { $('zoomFontFamily').value = kept.family; $('zoomFontSize').value = kept.size; font(); }
+  $('zoomFont').onclick = () => { $('zoomFontPanel').hidden = false; $('zoomFont').setAttribute('aria-expanded', 'true'); $('zoomFontFamily').focus(); };
+  $('zoomFontPanel').onchange = () => { font(); localStorage.setItem('qs.zoomFont', JSON.stringify({family: $('zoomFontFamily').value, size: $('zoomFontSize').value})); };
+  $('zoomText').value = input.value; $('zoomText').focus();
+  $('dialog').addEventListener('close', () => cell()?.focus(), {once: true});
+  const ok = () => {
+    const text = $('zoomText').value.replace(/\s*\n\s*/g, ' '); // a cell holds one line
+    closeDialog();
+    const el = cell(); if (!el || el.value === text) return;
+    el.value = text;
+    el.dispatchEvent(new Event('input', {bubbles: true})); el.dispatchEvent(new Event('change', {bubbles: true}));
+    cell()?.focus();
+  };
+  $('zoomOk').onclick = ok;
+  $('zoomText').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
+}
+/**
+ * F6 moves to the next pane, Shift+F6 to the previous one: the canvas, the grid and the output panel, as
+ * Access's F6 moves between its panes. Each pane gets back the element that last had focus in it.
+ */
+const PANES = [['canvasSection', () => document.querySelector('#cards .table-head') || $('canvasViewport')],
+  ['gridSection', () => document.querySelector('#designGrid [data-row="field"] input')],
+  ['outputPanel', () => document.querySelector('#outputPanel .tab.active')]];
+const paneFocus = new Map();
+document.addEventListener('focusin', e => { const pane = PANES.find(([id]) => $(id).contains(e.target)); if (pane) paneFocus.set(pane[0], e.target); });
+function nextPane(step) {
+  const shown = PANES.filter(([id]) => !$(id).hidden);
+  const at = shown.findIndex(([id]) => $(id).contains(document.activeElement));
+  const [id, first] = shown[at < 0 ? (step > 0 ? 0 : shown.length - 1) : (at + step + shown.length) % shown.length];
+  const last = paneFocus.get(id);
+  (last?.isConnected && $(id).contains(last) && last.checkVisibility() && !last.disabled ? last : first())?.focus();
+}
+/**
+ * Each panel has a bar beneath it: dragging the bar, or the arrow keys on it (10 px a step), changes the
+ * panel's height. Sizes are kept in this browser for the next visit; they are a preference, not part of a query.
+ */
+const panelSizes = JSON.parse(localStorage.getItem('qs.panelSizes') || '{}');
+const resized = bar => bar.dataset.resize.split(' ').map($);
+function panelHeight(bar) { return resized(bar).find(el => !el.hidden).offsetHeight; }
+function setPanelHeight(bar, height) {
+  const h = Math.round(Math.min(Number(bar.getAttribute('aria-valuemax')), Math.max(Number(bar.getAttribute('aria-valuemin')), height)));
+  for (const el of resized(bar)) Object.assign(el.style, {height: h + 'px', minHeight: '0', maxHeight: 'none', flex: 'none'}); // a flex item ignores its height otherwise
+  bar.setAttribute('aria-valuenow', String(h));
+  panelSizes[bar.dataset.resize] = h;
+}
+function keepPanelSizes() { localStorage.setItem('qs.panelSizes', JSON.stringify(panelSizes)); }
+let resizing = null;
+for (const bar of document.querySelectorAll('.splitter')) {
+  if (panelSizes[bar.dataset.resize]) setPanelHeight(bar, panelSizes[bar.dataset.resize]); else bar.setAttribute('aria-valuenow', String(panelHeight(bar)));
+  bar.addEventListener('pointerdown', e => { if (e.button !== 0) return; e.preventDefault(); bar.setPointerCapture(e.pointerId); bar.classList.add('dragging'); resizing = {bar, y: e.clientY, h: panelHeight(bar)}; });
+  bar.addEventListener('pointermove', e => { if (resizing?.bar === bar) setPanelHeight(bar, resizing.h + e.clientY - resizing.y); });
+  const end = () => { if (resizing?.bar !== bar) return; resizing = null; bar.classList.remove('dragging'); keepPanelSizes(); };
+  bar.addEventListener('pointerup', end); bar.addEventListener('pointercancel', end);
+  bar.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+    e.preventDefault(); setPanelHeight(bar, panelHeight(bar) + (e.key === 'ArrowDown' ? 10 : -10)); keepPanelSizes();
+  });
+}
+$('insertRow').onclick = () => { Design.insertCriteriaRow(q, criteriaRow); changed(); };
+$('insertColumn').onclick = () => { Design.insertColumn(q, selectedColumn); changed(); };
+$('deleteColumn').onclick = () => { Design.removeColumn(q, selectedColumn); selectedColumn = null; changed(); };
+$('deleteRow').onclick = () => { criteriaRow = Design.deleteCriteriaRow(q, criteriaRow); changed(); };
+$('toggleTotals').onclick = () => { Design.toggleTotals(q); changed(); };
+$('toggleCrosstab').onclick = () => { Design.toggleCrosstab(q); changed(); };
+$('toggleUnique').onclick = () => { Design.setUniqueValues(q, !q.uniqueValues); changed(false); };
+$('topValues').onchange = () => { Object.assign(q, Design.readTopValues($('topValues').value)); changed(false); };
+$('propTopValues').onchange = () => {
+  const top = Design.readTopValues($('propTopValues').value);
+  if (!top) { toast('Top Values is a number of rows, a percentage such as 25%, or All.'); $('propTopValues').value = Design.topValuesText(q); return; }
+  Object.assign(q, top); changed(false);
+};
+$('propUnique').onchange = () => { Design.setUniqueValues(q, $('propUnique').value === 'yes'); changed(false); };
+$('propUniqueRecords').onchange = () => { Design.setUniqueRecords(q, $('propUniqueRecords').value === 'yes'); changed(false); };
+$('propColumnHeadings').onchange = () => { q.columnHeadings = Design.readColumnHeadings($('propColumnHeadings').value); changed(false); };
+$('readHeadings').onclick = () => { q.columnHeadings = []; changed(false); };
+$('propOutputAll').onchange = () => { q.outputAllFields = $('propOutputAll').value === 'yes'; changed(false); };
+// Double-clicking a value with a drop-down list moves it to the list's next value, as in Access's property sheet.
+for (const list of document.querySelectorAll('#propertySheet select')) {
+  list.addEventListener('dblclick', () => {
+    list.selectedIndex = (list.selectedIndex + 1) % list.options.length;
+    list.dispatchEvent(new Event('change', {bubbles: true}));
+  });
+}
+$('toggleTableNames').onclick = () => { tableNames = !tableNames; syncTools(); renderGrid(); };
+$('propDescription').oninput = () => { q.description = $('propDescription').value; dirty = true; };
+$('propertiesButton').onclick = () => toggleSheet(); $('closeSheet').onclick = () => toggleSheet(false);
+$('parametersButton').onclick = async () => { await compileNow(); showParameters(); };
+$('addTable').onclick = showAddTables; $('addJoin').onclick = () => showNewJoin();
+$('resetLayout').onclick = () => { Design.arrange(q); dirty = true; renderCards(); };
+$('runQuery').onclick = run;
+$('saveQuery').onclick = () => save();
+$('newQuery').onclick = () => confirmUnsaved(newQuery);
+$('optionsButton').onclick = showOptions;
+// A column's properties change how the results show it, not the SQL: the results are drawn again at once.
+for (const [id, key, read] of [['propCaption', 'caption', v => v], ['propColumnDescription', 'description', v => v], ['propFormat', 'format', v => v],
+  ['propDecimals', 'decimals', v => v === '' ? '' : Number(v)]]) {
+  $(id).onchange = () => { Design.setColumnProp(q.columns.find(c => c.id === selectedColumn), key, read($(id).value)); dirty = true; if (result) showResult(); };
+}
+// The toolbar's Builder works on the grid cell last used, if it is still there, or else the empty column.
+$('designGrid').addEventListener('focusin', e => { if (zoomable(e.target)) lastGridInput = e.target; });
+$('builderButton').onclick = () => openBuilder(lastGridInput?.isConnected ? lastGridInput : document.querySelector('.grid-column.blank input'));
+// A selected card's Alias property renames the source; the server rewrites the cells that name it.
+$('propSourceAlias').onchange = async () => {
+  const from = selectedSource, to = $('propSourceAlias').value;
+  const r = await server.renameSource(conn.id, Design.designJson(q), from, to);
+  if (!r.ok) { toast(messageOf(r)); $('propSourceAlias').value = from; return; }
+  Design.renameSource(q, from, to, r.data.design);
+  selectedSource = to; picked = null; changed();
+};
+$('historyButton').onclick = history;
+$('sqlTab').onclick = () => setTab('sql'); $('resultsTab').onclick = () => setTab('results');
+$('sqlCode').addEventListener('click', openSqlEditor);
+$('sqlCode').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); openSqlEditor(); } });
+$('sqlEditor').addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); applySql(); }
+  if (e.key === 'Escape') { e.preventDefault(); closeSqlEditor(); }
+});
+$('sqlEditor').addEventListener('input', () => { clearTimeout(liveTimer); liveTimer = setTimeout(liveSql, 400); });
+$('sqlEditor').addEventListener('blur', () => { if (editingSql) applySql(); });
+$('copySql').onclick = copySql; $('exportSql').onclick = exportSql;
+$('helpButton').onclick = help; $('canvasHelp').onclick = help;
+$('queryName').addEventListener('input', () => { q.name = $('queryName').textContent.trim().slice(0, 200) || 'Untitled query'; dirty = true; });
+$('queryName').addEventListener('blur', () => { $('queryName').textContent = q.name; });
+$('queryName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
+for (const d of [$('dialog'), $('addTables')]) d.addEventListener('click', e => { if (e.target.closest('[data-close]')) d.close(); });
+document.querySelectorAll('[data-pick-tab]').forEach(t => t.onclick = () => { pickTab = t.dataset.pickTab; renderPicks(); });
+$('pickSearch').addEventListener('input', renderPicks);
+$('addPicked').onclick = addPicked;
+// Double-clicking a source adds it at once and leaves the pane open, as Access's Show Table does.
+$('pickList').addEventListener('dblclick', e => { const p = e.target.closest('.pick')?.querySelector('input'); if (p) addSource(pickSource(p)); });
+// A resized card's field list scrolls, and its join lines follow (scroll events do not bubble).
+$('cards').addEventListener('scroll', drawJoins, true);
+document.addEventListener('keydown', e => {
+  if (!conn) return;
+  const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
+  const modal = $('dialog').open || $('addTables').open;
+  if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !modal) { e.preventDefault(); run(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !modal) { e.preventDefault(); save(); }
+  else if (e.key === 'F4') { e.preventDefault(); toggleSheet(); }
+  else if (e.key === 'F2' && e.shiftKey && !modal && zoomable(e.target)) { e.preventDefault(); zoom(e.target); }
+  else if (e.key === 'F2' && e.ctrlKey && !modal && zoomable(e.target)) { e.preventDefault(); openBuilder(e.target); }
+  else if (e.key === 'F6' && !modal) { e.preventDefault(); nextPane(e.shiftKey ? -1 : 1); }
+  else if (e.key === 'Escape' && picked && !modal) pick(null, []);
+  else if (e.key === 'Delete' && !typing && !modal) {
+    if (selectedJoin != null) { Design.removeJoin(q, selectedJoin); selectedJoin = null; changed(); }
+    else if (selectedColumn) { Design.removeColumn(q, selectedColumn); selectedColumn = null; changed(); }
+    else if (selectedSource) { const alias = selectedSource; selectedSource = null; pick(null, []); removeSource(alias); }
+  }
+});
+window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('resize', () => { if (conn) { updateCanvasSize(); drawJoins(); mark(); } });
+bootstrap();

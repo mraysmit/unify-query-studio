@@ -105,7 +105,7 @@ class SavingTest extends BrowserTest {
         body.put("sql", "SELECT \"Orders\".\"order_id\" FROM " + table("Orders"));
         body.put("baseVersion", 1);
         given().auth().oauth2(io.quarkus.test.oidc.server.OidcWiremockTestResource.getAccessToken("alice", Set.of("user")))
-                .contentType(ContentType.JSON).body(body).put(root + "api/queries/" + id).then().statusCode(200);
+                .contentType(ContentType.JSON).body(body).put(server + "api/queries/" + id).then().statusCode(200);
         addField("Customers", "city");
         page.locator("#saveQuery").click();
         Locator dialog = page.locator("#dialog");
@@ -356,7 +356,7 @@ class SavingTest extends BrowserTest {
         body.put("sql", "SELECT \"Orders\".\"order_id\" FROM " + table("Orders"));
         body.put("baseVersion", 1);
         given().auth().oauth2(io.quarkus.test.oidc.server.OidcWiremockTestResource.getAccessToken("alice", Set.of("user")))
-                .contentType(ContentType.JSON).body(body).put(root + "api/queries/" + id).then().statusCode(200);
+                .contentType(ContentType.JSON).body(body).put(server + "api/queries/" + id).then().statusCode(200);
         addField("Customers", "city");
         page.locator("#saveQuery").click();
         button("Open newer version").click();

@@ -482,6 +482,7 @@ class CanvasTest extends BrowserTest {
         page.keyboard().press("Escape");
         page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).locator(".open-query").click();
         assertThat(card("Orders")).hasAttribute("style", Pattern.compile("left: 340px; top: 30px"));
+        assertThat(sql()).containsText("Orders"); // opened through to its SQL: no redraw comes to cut the drag short
         com.microsoft.playwright.options.BoundingBox b = card("Orders").locator(".table-head strong").boundingBox();
         page.mouse().move(b.x + b.width / 2, b.y + b.height / 2);
         page.mouse().down();

@@ -11,14 +11,15 @@
 import {readdirSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 
-const MODULES = new URL('../../main/resources/META-INF/resources/js/', import.meta.url);
+// The page's modules by their path under the served root: js/… for the page at /, unify/js/… for /unify.html.
+const MODULES = new URL('../../main/resources/META-INF/resources/', import.meta.url);
 const dirs = process.argv.slice(2).filter(a => !a.startsWith('--'));
 if (!dirs.length) { console.error('Usage: node browser-coverage.mjs <coverage directory>... [--parts] [--check]'); process.exit(2); }
 
 const files = new Map(); // module name -> {source, covered: boolean[]}
 for (const name of dirs.flatMap(dir => readdirSync(dir).filter(n => n.endsWith('.json')).map(n => join(dir, n)))) {
   for (const script of JSON.parse(readFileSync(name, 'utf8')).result) {
-    const module = script.url.match(/\/js\/([\w-]+\.js)$/)?.[1];
+    const module = script.url.match(/\/((?:unify\/)?js\/[\w-]+\.js)$/)?.[1];
     if (!module) continue;
     if (!files.has(module)) {
       // As served, line endings and all, so V8's offsets fall where they should; a \r counts as white space.

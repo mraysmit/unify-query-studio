@@ -577,7 +577,8 @@ class GridTest extends BrowserTest {
         Locator criteria = cell(0, "c0").locator("input");
         criteria.fill("'Paris'");
         page.locator("#runQuery").click();
-        assertThat(page.locator("#resultsView .result-table, #resultsView .empty-state")).isVisible();
+        // The run's end, not the placeholder Datasheet view shows while it runs.
+        assertThat(page.locator("#queryStatus")).containsText(Pattern.compile("rows? ·"));
         view("Design View");
         criteria.press("Shift+F2");
         page.locator("#zoomOk").click();

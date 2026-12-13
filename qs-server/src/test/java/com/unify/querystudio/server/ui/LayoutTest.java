@@ -413,6 +413,9 @@ class LayoutTest extends BrowserTest {
         page.keyboard().press("ArrowLeft");
         assertThat(ribbonTab("Query Design")).hasAttribute("aria-selected", "true");
         assertThat(page.locator("#designRibbon")).isVisible();
+        ribbonTab("Create").focus();
+        page.keyboard().press("Enter"); // a tab is a button: Enter chooses it, and other keys leave the arrows' work alone
+        assertThat(ribbonTab("Create")).hasAttribute("aria-selected", "true");
     }
 
     @Test

@@ -35,6 +35,8 @@ abstract class BrowserTest {
     static Playwright playwright;
     static Browser browser;
 
+    @TestHTTPResource("/") // the server, for the API
+    URL server;
     @TestHTTPResource("/unify.html") // the Unify-styled page: yesterday's layout
     URL root;
 
