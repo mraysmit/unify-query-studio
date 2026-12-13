@@ -204,29 +204,31 @@ Query-wide settings live in the toolbar for the common ones and in a property sh
 - A crosstab that lacks a part, or has one wrong, says so in the SQL tab: a Value that is not a total such as Sum or Count, a Column Heading that is not Group By, criteria on the Value, or a sort on the Column Heading or Value (Column Headings sets the order of the columns; the row headings sort the rows). Criteria on the Column Heading choose the rows the crosstab counts.
 - The headings are read without values for parameters, so a crosstab whose criteria have parameters says its headings can't be read; they are typed in Column Headings instead.
 
-## Output panel
+## Views
 
-The panel below the grid has the prototype's two tabs, *SQL* and *Results*; unlike the prototype, the SQL tab is editable, because Access's SQL view is.
+As in Access, the query window shows one view at a time: Design view (the field lists above the grid), SQL view or Datasheet view (decided 2026-12-13; until then a panel under the grid held the prototype's *SQL* and *Results* tabs). The View button's list, the status bar's view buttons and the upper pane's shortcut menu switch between them, and Run shows Datasheet view. A new or opened query starts in Design view, or in SQL view if it was saved there.
 
-**SQL tab**
+A problem with the query that belongs to no single cell (an incomplete crosstab, ambiguous outer joins, a join between fields of different types) shows in a notice above the panes in Design view, and above the SQL in SQL view. Access says the same in a message when the query is run; Query Studio says it as the design changes.
+
+**SQL view**
 
 - Shows the complete SQL for the connected database, the SQL Query Studio hands on, with line numbers and syntax colouring, updated as the design changes. It is written from Calcite's plan, so it may differ in form from the design while meaning the same (for example Unique Values written as `GROUP BY`, or a saved query used as a source written out in full).
 - The user can edit it. Clicking the SQL opens the editor on the standard SQL the design is saved as (decided 2026-11-29). Leaving the editor or pressing Ctrl+Enter applies the edit: the canvas and grid are rebuilt from the SQL.
-- Typing fills the design as well. After a short pause, SQL the designer can show rebuilds the canvas and grid while the editor keeps the focus; SQL it cannot read yet is reported above the editor and the design is left as it was. SQL it cannot show becomes SQL only when applied, never while typing. An empty query's SQL tab says that SQL can be typed there.
+- Typing fills the design as well. After a short pause, SQL the designer can show rebuilds the canvas and grid while the editor keeps the focus; SQL it cannot read yet is reported above the editor and the design is left as it was. SQL it cannot show becomes SQL only when applied, never while typing. An empty query's SQL view says that SQL can be typed there.
 - A bare `*` in the SQL comes into the grid as a `Table.*` column for each source, in the order the sources are named, where the `*` stands (decided 2026-12-07). Output All Fields is written the same way, so a saved query with it set reopens with those columns in the grid; the query is the same.
 - SQL the designer cannot show (a UNION, a non-equality join, a subquery in FROM it cannot place) switches the query to SQL-only. The canvas and grid are replaced by a notice in Access's words, for example "Query Studio can't represent the join expression … in Design view". The query still runs and saves.
-- Actions: *Copy SQL* and *Export* (downloads a `.sql` file).
+- Actions above the SQL, which Access lacks: *Copy SQL* and *Export* (downloads a `.sql` file).
 
-**Results tab**
+**Datasheet view**
 
-- *Run query* (or Ctrl+Enter outside the SQL editor) runs the query on the database and switches to this tab, as Access switches to Datasheet view.
+- *Run* (or Ctrl+Enter outside the SQL editor, or Datasheet View) runs the query on the database and shows Datasheet view, as Access does.
 - A results table shows a row number column, the output columns with their names, numbers right-aligned, and `NULL` in grey italics for missing values. Results are read-only.
 - Each column is resized at its header's right edge, by dragging or with the arrow keys on the edge (10 px a step); text too long for the column ends in an ellipsis. Widths are kept by column name until the page is reloaded, so running again keeps them.
-- The preview holds the first 100 rows; when there are more, the tab count reads `100+` and the footer says so.
-- While a query runs, *Run query* becomes *Cancel*.
+- The preview holds the first 100 rows; when there are more, the footer's record count reads `100+` and says so.
+- While a query runs, *Run* becomes *Cancel*.
 - An error replaces the table with the database's or Query Studio's message, and the grid cells at fault are marked.
 
-**Status line**, as in the prototype: *Ready to run*, *Query changed · run to refresh*, *Running…*, or *N rows · N ms*. Any change to the design clears the previous results so stale rows are never shown.
+**Status bar**, at its left: *Ready to run*, *Query changed · run to refresh*, *Running…*, or *N rows · N ms*. Any change to the design clears the previous results so stale rows are never shown.
 
 ## Saving and opening queries
 
@@ -266,7 +268,7 @@ Everything the mouse can do has a keyboard route, using Access's keys where Acce
 | Ctrl+S | Save | Prototype |
 | F4 | Open or close the property sheet | Access |
 | Shift+F2 | Zoom box for the current cell | Access |
-| F6 | Move to the next of the canvas, the grid and the output panel (Shift+F6: the previous); each pane gets back the element that last had focus in it | Access |
+| F6 | In Design view, move between the upper pane and the grid (Shift+F6 too); each pane gets back the element that last had focus in it | Access |
 | Spacebar | Toggle Show in the grid | Access |
 | Enter on a field | Add it to the grid | Prototype |
 | Arrow keys on a card header | Move the card 10 px | Prototype |
@@ -292,11 +294,11 @@ Everything the mouse can do has a keyboard route, using Access's keys where Acce
 - Joins can be created without dragging, through the Join dialog.
 - Errors are announced to screen readers as well as outlined.
 - Text meets AA contrast. Several of the prototype's light-grey labels do not, so they change colour.
-- The borders of the canvas, the grid and the output panel have at least 4.5:1 contrast against the page and against the panel, above the 3:1 AA asks of the edges of interface components; the prototype's were 1.2:1 and hard to see, and 3:1 still read as pale.
+- The borders of the upper pane and the grid have at least 4.5:1 contrast against the page and against the panel, above the 3:1 AA asks of the edges of interface components; the prototype's were 1.2:1 and hard to see, and 3:1 still read as pale.
 - The grid's lines, between rows and between columns, have at least 4:1 contrast against the cells; the prototype's were 1.1:1.
 - Table cards stand out on the canvas: the card border has the panels' 4.5:1, the lines under the header and each field the grid's 4:1, and the header is a shade darker than the field list (at least 1.3:1) while its title keeps 4.5:1.
 
-**Panel sizes.** A bar beneath the canvas, the grid and the output panel changes the panel's height: drag it, or focus it and use the arrow keys (10 px a step). Sizes are kept in the browser for the next visit; they are a preference, not part of a query.
+**Pane sizes.** The split bar between the upper pane and the grid moves space between them, as Access's does: drag it, or focus it and use the arrow keys (10 px a step). The size is kept in the browser for the next visit; they are a preference, not part of a query.
 
 **Desktop only.** Query Studio is a desktop application for desktop browsers; there is no phone or tablet layout. A narrow window still works, because a desktop window zoomed to 400% is only 320 px wide: below 700 px the sidebar, top bar and toolbar wrap above the panels (K9, WCAG 1.4.10).
 
@@ -438,7 +440,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 
 **Output panel** (`OutputTest`)
 
-- S1. The SQL tab shows the complete SQL with line numbers, updated as the design changes.
+- S1. SQL view shows the complete SQL with line numbers, updated as the design changes.
 - S2. Clicking the SQL, or Enter on it, opens it for editing. Edited SQL, applied with Ctrl+Enter or by leaving the editor, rebuilds the canvas and grid, and cards keep their places; Esc closes the editor without applying. Saved queries used as sources keep their fields; a source whose fields cannot be read shows only `*`.
 - S3. SQL the designer cannot show switches the query to SQL only; it still runs, and the editor, *Copy SQL* and *Export* use its SQL.
 - S4. *Copy SQL* puts the complete SQL on the clipboard; with no SQL yet, or no clipboard, it says so.
@@ -457,7 +459,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - R8. *Run query* while a query runs cancels it.
 - R9. *Run query* while the SQL is being edited runs the edited SQL; with no fields, it says to add some.
 - R10. An empty value shows as a grey NULL; one row is "1 row"; no rows says "No matching rows".
-- R11. The SQL and Results tabs switch the output panel.
+- R11. Replaced by L4 (2026-12-13): Design, SQL and Datasheet views replace one another.
 - R12. A run starts on a page the browser gives no random UUIDs, as over plain HTTP.
 - R13. Run asks for parameters one at a time. A value the database refuses is reported and asked for again, and the query runs again; Cancel stops the run, also then; OK with nothing typed gives NULL; a run refused for another reason asks for nothing again.
 - R14. A parameter alone in a Field cell outputs the value entered, as text unless the Parameters dialog declares its type.
@@ -482,15 +484,15 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 
 **Keyboard and accessibility** (`KeyboardTest`)
 
-- K1. F6 moves the focus from the canvas to the grid to the output panel and round again, Shift+F6 the other way; each pane gets back the element that last had focus in it. With no cards, F6 goes to the canvas itself; from outside the panes, Shift+F6 goes to the output panel.
-- K2. The borders of the canvas, the grid and the output panel have at least 4.5:1 contrast against the page and against the panel.
+- K1. In Design view, F6 moves the focus between the upper pane and the grid, Shift+F6 too; each pane gets back the element that last had focus in it. With no cards, F6 goes to the upper pane itself; from outside the panes, Shift+F6 goes to the grid. In SQL view and Datasheet view F6 does nothing.
+- K2. The borders of the upper pane and the grid have at least 4.5:1 contrast against the page and against the panel.
 - K3. The grid's lines have at least 4:1 contrast against the cells.
 - K4. A table card's border has at least 4.5:1 contrast against the canvas, its header and field lines 4:1 against the card, its header at least 1.3:1 against the field list, and its title 4.5:1 against the header.
 - K5. In the grid, F2 switches between editing and moving between cells; while moving, the arrow keys go to the neighbouring cell (skipping rows with nothing to edit), a key with nowhere to go leaves the selection, and typing replaces the text. Tab moves along a row and on to the next, Shift+Tab back, from the last cell to *+ Add field*; Ctrl+Space selects the column.
 - K6. All text, placeholders included, has at least 4.5:1 contrast against what it is drawn on (3:1 when large), in the design, the results, the property sheet and the dialogs (WCAG 1.4.3). The text of a disabled control is exempt, and so are marks hidden from assistive technology as decoration.
 - K7. No control is inside another: a card's *Remove* button is beside its header, not in it, so each is reached and named on its own (WCAG 4.1.2).
 - K8. Every place Tab reaches shows a focus ring (WCAG 2.4.7).
-- K9. At 320 px wide, the width of a 1280 px window zoomed to 400%, the page needs no sideways scroll: the sidebar, the top bar and the toolbar wrap above the panels, and the canvas, the grid and the results scroll inside their panels, as content laid out in two dimensions (WCAG 1.4.10).
+- K9. At 320 px wide, the width of a 1280 px window zoomed to 400%, the page needs no sideways scroll: the Navigation Pane, the title bar and the ribbon wrap above the query window, and the canvas, the grid and the results scroll inside their panels, as content laid out in two dimensions (WCAG 1.4.10).
 - K10. The border of each text box, list and search box, the grip of each bar that resizes a panel, and the ring round a focused grid cell have at least 3:1 contrast against what they are drawn on (WCAG 1.4.11).
 - K11. A message at the foot of the page stays until the next key or click, as Access's message boxes stay until answered; it does not go on a timer (WCAG 2.2.1). It is announced as a status (WCAG 4.1.3).
 - K12. Ctrl+Up and Ctrl+Down go to the first and last row of the grid column, whether editing or moving between cells. In a grid list, a letter chooses the next item that starts with it, each key on its own: *d* then *a* in Sort gives Descending, then Ascending.
@@ -498,7 +500,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 
 **Layout** (`LayoutTest`)
 
-- L1. A bar beneath each of the canvas, the grid and the output panel resizes it, by dragging or with the Up and Down arrow keys; other keys and the right button leave it. The sizes are kept for the next visit.
+- L1. One split bar between the upper pane and the grid moves space between them, by dragging or with the Up and Down arrow keys; other keys and the right button leave it. The size is kept for the next visit.
 - L2. The grid's columns sit side by side, none overlapping the next, in a normal window (1440 px) and a wide one (1920 px).
 - L3. The workspace is Access's: a title bar with Save and the connection's name; a ribbon whose *Query Design* tab has the groups Results, Query Type, Query Setup and Show/Hide in that order, holding Access's commands; the Navigation Pane on the left; the query window under a tab with the query's name; a status bar along the bottom. The page itself never scrolls at 1440 × 900.
 - L4. Design view, SQL view and Datasheet view replace one another in the query window, chosen from the View button's list, from the status bar's view buttons or with the upper pane's shortcut menu; Run shows Datasheet view. Design view has the upper and lower panes, one split bar between them, and no headings or captions.

@@ -806,7 +806,7 @@ class GridTest extends BrowserTest {
         assertThat(page.locator("#toggleTotals")).hasAttribute("aria-pressed", "true");
         assertThat(page.locator(".grid-label", new Page.LocatorOptions().setHasText("Crosstab"))).hasCount(1);
         assertThat(cell(0, "show")).hasCount(0); // a crosstab has no Show row
-        assertThat(page.locator("#sqlNotice")).containsText("A crosstab needs at least one Row Heading, one Column Heading and one Value.");
+        assertThat(page.locator("#designNotice")).containsText("A crosstab needs at least one Row Heading, one Column Heading and one Value.");
         cell(0, "crosstab").locator("select").selectOption("ROW_HEADING");
         cell(1, "crosstab").locator("select").selectOption("COLUMN_HEADING");
         cell(2, "total").locator("select").selectOption("SUM");
@@ -830,7 +830,7 @@ class GridTest extends BrowserTest {
         enter(cell(1, "c0").locator("input"), "<> :Not");
         page.locator("#propertiesButton").click();
         page.locator("#readHeadings").click();
-        assertThat(page.locator("#sqlNotice")).containsText(
+        assertThat(page.locator("#designNotice")).containsText(
                 "Column Headings can't be read from the data while the criteria have parameters; type the headings in Column Headings.");
         assertThat(headings).hasValue("");
         page.locator("#closeSheet").click();
@@ -872,7 +872,7 @@ class GridTest extends BrowserTest {
         assertThat(page.locator("#propUnique")).hasValue("no");
         // A design Unique Records can't be written as says why.
         cell(1, "show").locator("input").check();
-        assertThat(page.locator("#sqlNotice")).containsText(
+        assertThat(page.locator("#designNotice")).containsText(
                 "Unique Records needs every shown or sorted field to come from one source; this query has fields from Customers and Orders.");
     }
     Locator fieldList() {

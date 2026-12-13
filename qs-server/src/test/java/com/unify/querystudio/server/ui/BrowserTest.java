@@ -174,6 +174,17 @@ abstract class BrowserTest {
         assertThat(page.locator("#addTables")).isHidden();
     }
 
+    /** Switches the query window to a view with the status bar's buttons: "Design View", "SQL View" or "Datasheet View". */
+    void view(String name) {
+        page.locator("footer.statusbar [aria-label='" + name + "']").click();
+    }
+
+    /** Opens the SQL editor in SQL view. */
+    void editSql() {
+        view("SQL View");
+        sql().click();
+    }
+
     /** Chooses an item of the File tab's menu. */
     void fromFile(String id) {
         page.locator("#fileTab").click();

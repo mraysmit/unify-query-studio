@@ -16,7 +16,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 class KeyboardTest extends BrowserTest {
 
     @Test
-    void k1_f6MovesBetweenTheCanvasTheGridAndTheOutputPanel() {
+    void k1_f6MovesBetweenTheUpperAndLowerPanes() {
         emptyDesign();
         addTable("Customers");
         addField("Customers", "name");
@@ -27,11 +27,9 @@ class KeyboardTest extends BrowserTest {
         page.keyboard().press("F6");
         assertThat(cell(0, "field").locator("input")).isFocused();
         page.keyboard().press("F6");
-        assertThat(page.locator("#sqlTab")).isFocused();
-        page.keyboard().press("F6");
         assertThat(header).isFocused();
         page.keyboard().press("Shift+F6");
-        assertThat(page.locator("#sqlTab")).isFocused();
+        assertThat(cell(0, "field").locator("input")).isFocused();
     }
 
     @Test
@@ -41,8 +39,6 @@ class KeyboardTest extends BrowserTest {
         addField("Customers", "name");
         Locator criteria = cell(0, "c0").locator("input");
         criteria.focus();
-        page.keyboard().press("F6");
-        assertThat(page.locator("#sqlTab")).isFocused();
         page.keyboard().press("F6");
         assertThat(card("Customers").locator(".table-head")).isFocused();
         page.keyboard().press("F6");
@@ -56,7 +52,7 @@ class KeyboardTest extends BrowserTest {
               const lum = c => { const [r, g, b] = rgb(c).map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
               const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
               const page = getComputedStyle(document.documentElement).backgroundColor;
-              return ['#canvasViewport', '#gridSection', '#outputPanel'].map(id => {
+              return ['#canvasViewport', '#gridSection'].map(id => {
                 const s = getComputedStyle(document.querySelector(id));
                 return Math.min(ratio(s.borderTopColor, page), ratio(s.borderTopColor, s.backgroundColor));
               });
@@ -67,7 +63,7 @@ class KeyboardTest extends BrowserTest {
         emptyDesign();
         @SuppressWarnings("unchecked")
         java.util.List<Number> ratios = (java.util.List<Number>) page.evaluate(BORDER_CONTRAST);
-        org.assertj.core.api.Assertions.assertThat(ratios).hasSize(3)
+        org.assertj.core.api.Assertions.assertThat(ratios).hasSize(2)
                 .allSatisfy(r -> org.assertj.core.api.Assertions.assertThat(r.doubleValue()).isGreaterThanOrEqualTo(4.5));
     }
 
@@ -137,14 +133,18 @@ class KeyboardTest extends BrowserTest {
     }
 
     @Test
-    void k1_f6WithNoCardsGoesToTheCanvas_andShiftF6FromOutsideThePanesToTheOutputPanel() {
+    void k1_f6WithNoCardsGoesToTheUpperPane_shiftF6FromOutsideThePanesToTheGrid_andOutsideDesignViewF6DoesNothing() {
         emptyDesign();
         page.locator("#tableSearch").focus();
         page.keyboard().press("F6");
         assertThat(page.locator("#canvasViewport")).isFocused();
         page.locator("#tableSearch").focus();
         page.keyboard().press("Shift+F6");
-        assertThat(page.locator("#sqlTab")).isFocused();
+        assertThat(cell(0, "field").locator("input")).isFocused();
+        view("SQL View");
+        sql().focus();
+        page.keyboard().press("F6"); // SQL view has no panes
+        assertThat(sql()).isFocused();
     }
     /** Whether the whole of an input's text is selected, as when moving between cells. */
     static boolean selectedWhole(Locator input) {
@@ -395,7 +395,7 @@ class KeyboardTest extends BrowserTest {
         page.setViewportSize(320, 640);
         org.assertj.core.api.Assertions.assertThat(((Number) page.evaluate("() => document.documentElement.scrollWidth")).intValue())
                 .as("the page's width at 320 px").isLessThanOrEqualTo(320);
-        for (String panel : new String[] {"#canvasViewport", "#gridScroll", "#outputPanel", ".nav-pane", ".title-bar", "#ribbon", "#runQuery"}) {
+        for (String panel : new String[] {"#canvasViewport", "#gridScroll", ".nav-pane", ".title-bar", "#ribbon", "#runQuery"}) {
             com.microsoft.playwright.options.BoundingBox b = page.locator(panel).first().boundingBox();
             org.assertj.core.api.Assertions.assertThat(b.x + b.width).as("right edge of %s", panel).isLessThanOrEqualTo(320.5);
         }

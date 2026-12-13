@@ -135,7 +135,7 @@ class CanvasTest extends BrowserTest {
         assertThat(joins()).hasCount(1); // the drag made the join, before anything else
         addField("Customers", "name");
         assertThat(joins().first()).hasClass(Pattern.compile("error"));
-        assertThat(page.locator("#sqlNotice")).containsText("Type mismatch in expression.");
+        assertThat(page.locator("#designNotice")).containsText("Type mismatch in expression.");
     }
 
     @Test
@@ -149,7 +149,7 @@ class CanvasTest extends BrowserTest {
         joins().first().locator(".join-hit").dblclick(new Locator.DblclickOptions().setForce(true));
         page.locator("#dialog input[value='LEFT']").check();
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("OK")).click();
-        assertThat(page.locator("#sqlNotice")).containsText("ambiguous outer joins");
+        assertThat(page.locator("#designNotice")).containsText("ambiguous outer joins");
         assertThat(card("Orders")).hasClass(Pattern.compile("error"));
     }
 

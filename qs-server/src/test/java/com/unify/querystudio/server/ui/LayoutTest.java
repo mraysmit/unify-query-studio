@@ -27,24 +27,20 @@ class LayoutTest extends BrowserTest {
     }
 
     @Test
-    void l1_eachPanelHasABarToResizeIt() {
+    void l1_oneSplitBarBetweenTheUpperAndLowerPanes() {
         emptyDesign();
-        assertThat(page.getByRole(AriaRole.SEPARATOR)).hasCount(3);
-        assertThat(bar("canvasViewport")).hasAttribute("aria-label", "Resize the relationships canvas");
-        assertThat(bar("gridScroll")).hasAttribute("aria-label", "Resize the query design grid");
-        assertThat(bar("sqlView")).hasAttribute("aria-label", "Resize the output panel");
+        assertThat(page.getByRole(AriaRole.SEPARATOR)).hasCount(1);
+        assertThat(bar("canvasViewport")).hasAttribute("aria-label", "Resize the upper and lower panes");
     }
 
     @Test
-    void l1_draggingTheBarBelowAPanelResizesIt() {
+    void l1_draggingTheSplitBarMovesSpaceBetweenThePanes() {
         emptyDesign();
         addTable("Customers");
-        double canvas = height("canvasViewport");
+        double canvas = height("canvasViewport"), grid = height("gridSection");
         drag(bar("canvasViewport"), 100);
         org.assertj.core.api.Assertions.assertThat(height("canvasViewport")).isCloseTo(canvas + 100, within(2.0));
-        double output = height("sqlView");
-        drag(bar("sqlView"), 80);
-        org.assertj.core.api.Assertions.assertThat(height("sqlView")).isCloseTo(output + 80, within(2.0));
+        org.assertj.core.api.Assertions.assertThat(height("gridSection")).isCloseTo(grid - 100, within(2.0));
     }
 
     @Test
@@ -75,20 +71,20 @@ class LayoutTest extends BrowserTest {
     }
 
     @Test
-    void l1_arrowKeysOnABarResizeItsPanel_andTheSizeIsKeptForTheNextVisit() {
+    void l1_arrowKeysOnTheSplitBarResizeTheUpperPane_andTheSizeIsKeptForTheNextVisit() {
         emptyDesign();
         addTable("Customers");
         addField("Customers", "name");
-        double grid = height("gridScroll");
-        bar("gridScroll").focus();
+        double canvas = height("canvasViewport");
+        bar("canvasViewport").focus();
         page.keyboard().press("ArrowDown");
         page.keyboard().press("ArrowDown");
         page.keyboard().press("ArrowDown");
-        org.assertj.core.api.Assertions.assertThat(height("gridScroll")).isCloseTo(grid + 30, within(1.0));
-        assertThat(bar("gridScroll")).hasAttribute("aria-valuenow", String.valueOf(Math.round(grid + 30)));
+        org.assertj.core.api.Assertions.assertThat(height("canvasViewport")).isCloseTo(canvas + 30, within(1.0));
+        assertThat(bar("canvasViewport")).hasAttribute("aria-valuenow", String.valueOf(Math.round(canvas + 30)));
         reload();
         assertThat(page.locator("#gridSection")).isVisible();
-        org.assertj.core.api.Assertions.assertThat(height("gridScroll")).isCloseTo(grid + 30, within(1.0));
+        org.assertj.core.api.Assertions.assertThat(height("canvasViewport")).isCloseTo(canvas + 30, within(1.0));
     }
 
     Locator group(String name) {
@@ -164,6 +160,54 @@ class LayoutTest extends BrowserTest {
         page.locator("#optionsButton").click();
         assertThat(page.locator("#fileMenu")).isHidden();
         assertThat(page.locator("#dialog")).isVisible();
+    }
+
+    Locator viewButton(String view) {
+        return page.locator("footer.statusbar [aria-label='" + view + "']");
+    }
+
+    @Test
+    void l4_designSqlAndDatasheetViewsReplaceOneAnotherInTheQueryWindow() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        Locator design = page.locator("#designView"), sqlView = page.locator("#sqlView"), datasheet = page.locator("#resultsView");
+        assertThat(design).isVisible();
+        assertThat(sqlView).isHidden();
+        assertThat(datasheet).isHidden();
+        assertThat(viewButton("Design View")).hasAttribute("aria-pressed", "true");
+        page.locator("#viewButton").click();
+        assertThat(page.locator("#contextMenu").getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Design View", "SQL View", "Datasheet View"});
+        page.locator("#contextMenu").getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions().setName("SQL View")).click();
+        assertThat(sqlView).isVisible();
+        assertThat(design).isHidden();
+        assertThat(sql()).containsText("\"name\"");
+        assertThat(viewButton("SQL View")).hasAttribute("aria-pressed", "true");
+        assertThat(viewButton("Design View")).hasAttribute("aria-pressed", "false");
+        viewButton("Datasheet View").click();
+        assertThat(datasheet.locator(".result-table")).isVisible();
+        assertThat(sqlView).isHidden();
+        viewButton("Design View").click();
+        assertThat(design).isVisible();
+        assertThat(datasheet).isHidden();
+        page.locator("#runQuery").click(); // Run shows Datasheet view, as in Access
+        assertThat(datasheet.locator(".result-table")).isVisible();
+        assertThat(design).isHidden();
+        page.locator("#viewButton").click();
+        page.locator("#contextMenu").getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions().setName("Design View")).click();
+        assertThat(design).isVisible();
+    }
+
+    @Test
+    void l4_designViewIsTheTwoPanesFillingTheWindow_withNoHeadingsOrCaptions() {
+        page.setViewportSize(1440, 900);
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        assertThat(page.locator("#designView .splitter")).hasCount(1);
+        assertThat(page.locator(".field-panel-top, .canvas-footer, .panel-footnote, .canvas-hint, #outputPanel, #fieldCount")).hasCount(0);
+        BoundingBox grid = page.locator("#gridSection").boundingBox(), status = page.locator("footer.statusbar").boundingBox();
+        org.assertj.core.api.Assertions.assertThat(grid.y + grid.height).as("the lower pane reaches the status bar").isCloseTo(status.y, within(24.0));
     }
 
     @Test
