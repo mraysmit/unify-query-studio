@@ -147,10 +147,10 @@ The grid sits below the canvas with one column per query field and one row per p
 
 **Criteria rows**
 
-- Conditions in one row must all hold (AND); rows are alternatives (OR). The grid header keeps the prototype's hint: "Criteria on the same row are combined with AND".
+- Conditions in one row must all hold (AND); rows are alternatives (OR), as in Access. The prototype's hint saying so went with the grid's header (2026-12-13); the quick guide says it.
 - *Insert Rows* adds a criteria row above the selected one; *Delete Rows* removes it. There is no fixed limit on rows.
 - Under a Group By or aggregate column, criteria filter the grouped results; under a Where column they filter rows before grouping. The user sees this from the column's Total setting, as in Access.
-- A panel footnote keeps the prototype's examples, in standard SQL: `>= 100`, `'Completed'`, `LIKE 'S%'`, `IS NULL`. A cell may leave out its column (`>= 100` means "this column >= 100"; a bare value means equality), or be a complete condition.
+- Criteria are standard SQL, for example `>= 100`, `'Completed'`, `LIKE 'S%'`, `IS NULL`. A cell may leave out its column (`>= 100` means "this column >= 100"; a bare value means equality), or be a complete condition. The prototype's footnote of examples went with the panel's captions (2026-12-13); the quick guide has them.
 
 **Editing a cell**
 
@@ -388,7 +388,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V18. *Arrange* puts the cards back in rows of three.
 - V19. A database view is marked as a view in the table list, in the Add Tables pane and on its card.
 - V20. A source the server cannot add is reported, and no card is drawn.
-- V21. *Help*, and the link on the empty canvas, show the quick guide.
+- V21. *Quick guide* on the File tab shows how to make a query.
 - V22. Right-clicking a join line, or Shift+F10 or the Menu key on a focused line, opens a menu with *Join Properties…* and *Delete*; the arrow keys move round it, Enter chooses, and Esc closes it and gives the focus back.
 - V23. Right-clicking a card's header offers *Size to Fit*, which gives a resized card back the size that shows all its fields, *Remove table* and *Properties*; a field *Add to grid* and *Properties* (`*` only *Add to grid*); the empty canvas *SQL View*, *Datasheet View*, which runs the query, *Add table…*, *Parameters…* and *Properties*, also from Shift+F10 on the canvas. A click elsewhere closes a menu.
 - V24. A selected card's Alias property renames the source: the card, its joins, the Table row and the criteria that name it follow, and the name survives saving and opening; a name in use or not a name is refused, and the alias stays. Without a selected card, the sheet shows no alias.
@@ -504,7 +504,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - L2. The grid's columns sit side by side, none overlapping the next, in a normal window (1440 px) and a wide one (1920 px).
 - L3. The workspace is Access's: a title bar with Save and the connection's name; a ribbon whose *Query Design* tab has the groups Results, Query Type, Query Setup and Show/Hide in that order, holding Access's commands; the Navigation Pane on the left; the query window under a tab with the query's name; a status bar along the bottom. The page itself never scrolls at 1440 × 900.
 - L4. Design view, SQL view and Datasheet view replace one another in the query window, chosen from the View button's list, from the status bar's view buttons or with the upper pane's shortcut menu; Run shows Datasheet view. Design view has the upper and lower panes, one split bar between them, and no headings or captions.
-- L5. The grid is Access's: row labels ending in a colon; a blank selector bar over each column; empty cells blank; empty columns to the grid's right edge; no Alias row (`Name: expression` names a column) and no *Add field* button.
+- L5. The grid is Access's: row labels ending in a colon, right-aligned; a blank selector bar over each column, which selects it; empty cells blank, Sort included; the Show box centred; empty columns to the grid's right edge; no Alias row (`Name: expression` in the Field cell names a column, and stays there) and no *Add field* button.
 - L6. A field list is Access's: a title bar with the source's name, `*`, then the field names with a key beside primary keys, and no close button, type badge or dot. Join lines have no label; a join from a foreign key shows *1* and *∞* at its ends.
 - L7. Add Tables and the Property Sheet dock at the right of the query window, which narrows to make room. The Property Sheet says what is selected (*Selection type*) and lists properties in two columns; a property's explanation shows in the status bar while it has the focus.
 - L8. The Navigation Pane's *Tables* and *Queries* groups fold up at their headers, and « shuts the pane to a narrow bar and opens it again.

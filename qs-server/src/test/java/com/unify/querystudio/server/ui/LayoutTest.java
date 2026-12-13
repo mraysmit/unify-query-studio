@@ -211,6 +211,37 @@ class LayoutTest extends BrowserTest {
     }
 
     @Test
+    void l5_theGridIsAccesss_labelsWithColons_aBlankSelectorBar_blankCells_andEmptyColumnsToItsEdge() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        assertThat(page.locator(".grid-label")).hasText(new String[] {"", "Field:", "Table:", "Sort:", "Show:", "Criteria:", "or:"});
+        assertThat(page.locator(".grid-label").nth(1)).hasCSS("text-align", "right");
+        // Above each column, a thin bar with nothing on it: clicking it selects the column.
+        assertThat(cell(0, "head")).hasText("");
+        assertThat(cell(0, "head").getByRole(AriaRole.BUTTON)).hasCount(0);
+        org.assertj.core.api.Assertions.assertThat(cell(0, "head").boundingBox().height).isLessThanOrEqualTo(14);
+        cell(0, "head").click();
+        assertThat(column(0)).hasClass(java.util.regex.Pattern.compile("\\bselected\\b"));
+        // Cells are blank until filled: no hints, and Sort is blank rather than "Not sorted".
+        assertThat(page.locator("#designGrid [placeholder]")).hasCount(0);
+        assertThat(cell(0, "sort").locator("select option:checked")).hasText("");
+        assertThat(page.locator("[data-row='alias'], #addFieldButton")).hasCount(0);
+        // The Show box sits in the middle of its cell.
+        BoundingBox box = cell(0, "show").locator("input").boundingBox(), show = cell(0, "show").boundingBox();
+        org.assertj.core.api.Assertions.assertThat(box.x + box.width / 2).isCloseTo(show.x + show.width / 2, within(2.0));
+        // Empty columns go on to the grid's right edge.
+        BoundingBox filler = page.locator("#designGrid .grid-filler").boundingBox(), pane = page.locator("#gridScroll").boundingBox();
+        org.assertj.core.api.Assertions.assertThat(filler.x + filler.width).isGreaterThanOrEqualTo(pane.x + pane.width - 20);
+        // An output name is typed before the expression, Name: expression, and stays there.
+        Locator blank = page.locator(".grid-column.blank input");
+        blank.fill("Shout: UPPER(\"name\")");
+        blank.press("Enter");
+        assertThat(cell(1, "field").locator("input")).hasValue("Shout: UPPER(\"name\")");
+        assertThat(sql()).containsText("AS \"Shout\"");
+    }
+
+    @Test
     void l1_arrowUpShrinksAPanel_andOtherKeysOrTheRightButtonLeaveIt() {
         emptyDesign();
         addTable("Customers");
