@@ -48,7 +48,7 @@ class UnifyStyleTest extends BrowserTest {
         assertThat(page.locator("#designTab")).hasCSS("border-bottom-color", "rgb(44, 96, 206)"); // the chosen tab, underlined in blue
         assertThat(page.locator("body")).hasCSS("font-family", Pattern.compile("^Inter"));
         view("SQL View");
-        assertThat(page.locator("#sqlCode")).hasCSS("font-family", Pattern.compile("^\"Cascadia Code\", \"SFMono-Regular\", Consolas, monospace$"));
+        assertThat(page.locator("#sqlCode")).hasCSS("font-family", Pattern.compile("^\"Cascadia Code\", \"?SFMono-Regular\"?, Consolas, monospace$")); // the stack once; quotes as the browser writes them
         view("Design View");
         assertThat(page.locator("header.title-bar .brand")).containsText("unify");
         assertThat(page.locator("header.title-bar .brand")).containsText("Query Studio");

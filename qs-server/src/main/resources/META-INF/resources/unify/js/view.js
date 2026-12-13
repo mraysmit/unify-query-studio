@@ -1,6 +1,6 @@
 // The page's markup: each function returns the HTML for one part of the page from the data it shows,
 // without touching the page itself, so all of it is unit-tested in src/test/js. main.js puts it in place.
-import {esc, NUMERIC, badge, formatValue} from './text.js';
+import {esc, NUMERIC, formatValue} from './text.js';
 import * as Design from './design.js';
 
 export const ico = name => `<svg class="icon" aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -17,40 +17,34 @@ function tableLabel(t) { return (t.qualifiedName.length > 1 ? `<span class="sche
 export function tableMatches(t, search) { return t.qualifiedName.join('.').toLowerCase().includes(search); }
 function schemaAttribute(t, attribute) { return t.qualifiedName.length > 1 ? ` ${attribute}="${esc(t.qualifiedName.slice(0, -1).join('.'))}"` : ''; }
 
-/**
- * The sidebar's table list for a (lower-case) search, as Access's Navigation Pane: a click selects a table and a
- * double-click opens it; its button adds it to the canvas, ✓ for a table with a card, + otherwise.
- */
+/** The Navigation Pane's tables for a (lower-case) search: an icon and a name each, as Access's. */
 export function catalogHtml(tables, q, search) {
   return tables.filter(t => tableMatches(t, search)).map(t => {
-    const added = Design.onCanvas(q, t);
-    const name = esc(t.qualifiedName.join('.'));
-    return `<div class="catalog-table ${added ? 'added' : ''}" role="option" aria-selected="false" tabindex="0" data-table="${esc(t.name)}"${schemaAttribute(t, 'data-schema')} draggable="true" title="Double-click to open ${name}; drag it onto the canvas, or click +, to add it">${ico('table')}<span>${tableLabel(t)}</span>${t.type === 'VIEW' ? '<small>view</small>' : '<small></small>'}<button class="plus" aria-label="Add ${esc(t.name)}" title="Add ${name} to the canvas">${added ? '✓' : '+'}</button></div>`;
+    return `<button class="catalog-table" data-table="${esc(t.name)}"${schemaAttribute(t, 'data-schema')} draggable="true" title="Double-click to open ${esc(t.qualifiedName.join('.'))}; drag it onto the upper pane to add it to the query">${ico('table')}<span>${tableLabel(t)}</span>${t.type === 'VIEW' ? '<small>view</small>' : '<small></small>'}</button>`;
   }).join('') || '<p class="sidebar-empty">No tables found</p>';
 }
-/** The sidebar's saved queries, the open one marked. */
+/** The Navigation Pane's saved queries, the open one marked; each is dragged into the upper pane to be a source. */
 export function savedQueriesHtml(saved, openId) {
-  return saved.map(s => `<div class="saved-query ${s.id === openId ? 'active' : ''}" data-query="${esc(s.id)}" title="${esc(s.description || '')}"><button class="open-query">${ico('query')}<span>${esc(s.name)}</span></button><button class="icon-button add-source" title="Add ${esc(s.name)} to the canvas as a source" aria-label="Add ${esc(s.name)} as a source">${ico('plus')}</button></div>`).join('')
+  return saved.map(s => `<div class="saved-query ${s.id === openId ? 'active' : ''}" draggable="true" data-query="${esc(s.id)}" title="${esc(s.description || '')}"><button class="open-query">${ico('query')}<span>${esc(s.name)}</span></button></div>`).join('')
     || '<div class="sidebar-empty">Saved queries appear here.</div>';
 }
 
 // ---- Table cards
 
-const COLORS = ['violet', 'blue', 'teal', 'amber'];
 /**
- * A card per source: `*` and each field, with a key on the primary key, a type badge and the declared type
- * on hover; a dot on fields in the grid; `picked` the selected fields.
+ * A card per source, as Access's field list: a title bar with its name, then `*` and each field, with a key on
+ * the primary key and the declared type on hover; `picked` the selected fields.
  */
+const KIND = {table: 'Table', view: 'View', query: 'Saved query'};
 export function cardsHtml(q, {picked = null, selectedSource = null} = {}) {
   return q.sources.map((s, i) => {
-    const used = new Set(q.columns.filter(c => c.table === s.alias).map(c => c.field));
     const rows = [{name: '*', type: null}, ...s.fields].map(f => {
       const title = f.name === '*' ? 'All fields' : `${f.type}${f.nullable === false ? ' · required' : ''}`;
       const on = Design.isPicked(picked, s.alias, f.name);
-      return `<div class="table-field ${used.has(f.name) ? 'selected' : ''} ${on ? 'picked' : ''}" draggable="true" tabindex="0" role="button" aria-pressed="${on}" data-field="${esc(f.name)}" title="${esc(title)}" aria-label="${esc(s.alias + '.' + f.name)}"><span class="field-key" aria-hidden="true">${s.pk.includes(f.name) ? ico('key') : '·'}</span><span>${esc(f.name)}</span>${f.type ? `<span class="datatype">${esc(badge(f.type))}</span>` : ''}${used.has(f.name) ? '<span class="selected-dot"></span>' : ''}</div>`;
+      return `<div class="table-field ${on ? 'picked' : ''}" draggable="true" tabindex="0" role="button" aria-pressed="${on}" data-field="${esc(f.name)}" title="${esc(title)}" aria-label="${esc(s.alias + '.' + f.name)}"><span class="field-key" aria-hidden="true">${s.pk.includes(f.name) ? ico('key') : ''}</span><span>${esc(f.name)}</span></div>`;
     }).join('');
     const size = s.w ? ` width: ${s.w}px; height: ${s.h}px;` : '';
-    return `<article class="table-card${s.alias === selectedSource ? ' selected' : ''}" data-alias="${esc(s.alias)}" style="left: ${s.x}px; top: ${s.y}px;${size}"><div class="table-head ${s.kind === 'query' ? 'amber' : COLORS[i % 4]}" tabindex="0" role="button" title="Drag to move; arrow keys move it 10 px" aria-label="Move ${esc(s.alias)}">${ico(s.kind === 'query' ? 'query' : 'table')}<strong>${esc(s.alias)}</strong>${s.kind === 'view' ? '<small class="kind">view</small>' : ''}</div><button class="icon-button remove-table" title="Remove ${esc(s.alias)} with its grid columns and joins" aria-label="Remove ${esc(s.alias)}">${ico('close')}</button><div class="card-fields">${rows}</div><div class="resize-e" title="Drag to resize"></div><div class="resize-s" title="Drag to resize"></div><div class="resize-se" title="Drag to resize"></div></article>`;
+    return `<article class="table-card${s.alias === selectedSource ? ' selected' : ''}" data-alias="${esc(s.alias)}" style="left: ${s.x}px; top: ${s.y}px;${size}"><div class="table-head" tabindex="0" role="button" title="${esc(KIND[s.kind])}: drag to move; arrow keys move it 10 px" aria-label="Move ${esc(s.alias)}"><strong>${esc(s.alias)}</strong></div><div class="card-fields">${rows}</div><div class="resize-e" title="Drag to resize"></div><div class="resize-s" title="Drag to resize"></div><div class="resize-se" title="Drag to resize"></div></article>`;
   }).join('');
 }
 
@@ -70,12 +64,7 @@ function tableSelect(q, c) {
 }
 /** The grid's columns: the labels, each column at its own width or the default, the empty column and Add field. */
 export function gridTemplate(q) {
-  return `102px ${[...q.columns.map(c => c.width ? c.width + 'px' : 'var(--column-width)'), 'var(--column-width)'].join(' ')} 106px`;
-}
-/** A criteria cell's prompt: on the two labelled rows alone, and for Table.* on the first, saying why it takes none. */
-function criteriaPrompt(all, r) {
-  const prompt = all ? (r === 0 ? 'Add the field separately' : '') : ['Add a condition…', 'Or condition…'][r] ?? '';
-  return prompt ? ` placeholder="${prompt}"` : '';
+  return `102px ${[...q.columns.map(c => c.width ? c.width + 'px' : 'var(--column-width)'), 'var(--column-width)'].join(' ')} minmax(var(--column-width), 1fr)`;
 }
 export function gridHtml(q, selectedId, {tableNames = true} = {}) {
   const labels = Design.rowLabels(q, tableNames);
@@ -83,20 +72,20 @@ export function gridHtml(q, selectedId, {tableNames = true} = {}) {
   const columns = q.columns.map((c, i) => {
     const all = c.field === '*', totals = Design.totalsFor(q, c), text = Design.fieldText(c);
     return `<div class="grid-column ${selectedId === c.id ? 'selected' : ''}" data-column="${esc(c.id)}">
-      <div class="grid-cell head" data-row="head" draggable="true" title="Drag to move the column"><span class="column-name" tabindex="0" title="Select the column; Delete removes it">${esc(c.alias || text)}</span><span class="col-resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the column ${esc(text)}"></span><div class="column-controls"><button data-move="-1" aria-label="Move ${esc(text)} left" ${i === 0 ? 'disabled' : ''}>‹</button><button data-move="1" aria-label="Move ${esc(text)} right" ${i === q.columns.length - 1 ? 'disabled' : ''}>›</button><button data-remove aria-label="Remove ${esc(text)}">×</button></div></div>
+      <div class="grid-cell head" data-row="head" draggable="true" title="Click to select the column; drag to move it"><span class="column-name" role="button" tabindex="0" aria-label="Select the column ${esc(c.alias || text)}"></span><span class="col-resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the column ${esc(text)}"></span></div>
       <div class="grid-cell" data-row="field"><input data-prop="field" value="${esc(Design.cellText(c))}" aria-label="Field" autocomplete="off" spellcheck="false">${FIELD_DROP}</div>
       ${tableNames ? `<div class="grid-cell" data-row="table">${tableSelect(q, c)}</div>` : ''}
       ${q.totals ? `<div class="grid-cell" data-row="total">${select('total', c, totals, all)}</div>` : ''}
       ${q.crosstab ? `<div class="grid-cell" data-row="crosstab">${select('crosstab', c, CROSSTAB, all)}</div>` : ''}
-      <div class="grid-cell" data-row="sort">${select('sort', c, [['', 'Not sorted'], ['ASC', 'Ascending'], ['DESC', 'Descending']], all)}</div>
+      <div class="grid-cell" data-row="sort">${select('sort', c, [['', ''], ['ASC', 'Ascending'], ['DESC', 'Descending']], all)}</div>
       ${q.crosstab ? '' : `<div class="grid-cell" data-row="show"><input type="checkbox" data-prop="show" aria-label="Show ${esc(text)}" ${c.show ? 'checked' : ''}></div>`}
-      ${Array.from({length: Design.criteriaShown(q)}, (_, r) => q.criteria[r] ?? {}).map((row, r) => `<div class="grid-cell criteria-cell" data-row="c${r}"><input data-criteria="${r}" value="${esc(row[c.id] || '')}" aria-label="${r === 0 ? 'Criteria' : 'or'} for ${esc(text)}"${criteriaPrompt(all, r)} autocomplete="off" spellcheck="false" ${all ? 'disabled' : ''}></div>`).join('')}
+      ${Array.from({length: Design.criteriaShown(q)}, (_, r) => q.criteria[r] ?? {}).map((row, r) => `<div class="grid-cell criteria-cell" data-row="c${r}"><input data-criteria="${r}" value="${esc(row[c.id] || '')}" aria-label="${r === 0 ? 'Criteria' : 'or'} for ${esc(text)}" ${all ? 'title="Add the field separately, with Show cleared, to sort or filter on it"' : ''} autocomplete="off" spellcheck="false" ${all ? 'disabled' : ''}></div>`).join('')}
     </div>`;
   }).join('');
-  const blankColumn = `<div class="grid-column blank"><div class="grid-cell head" data-row="head"></div><div class="grid-cell" data-row="field"><input data-blank aria-label="New field or expression" placeholder="Field or expression" autocomplete="off" spellcheck="false">${FIELD_DROP}</div>${labels.slice(2).map(() => '<div class="grid-cell"></div>').join('')}</div>`;
+  const blankColumn = `<div class="grid-column blank"><div class="grid-cell head" data-row="head"></div><div class="grid-cell" data-row="field"><input data-blank aria-label="New field or expression" autocomplete="off" spellcheck="false">${FIELD_DROP}</div>${labels.slice(2).map(() => '<div class="grid-cell"></div>').join('')}</div>`;
   return {
     template: gridTemplate(q),
-    html: `<div class="grid-labels">${labels.map(l => `<div class="grid-label">${l}</div>`).join('')}</div>${columns}${blankColumn}<div class="grid-add"><button id="addFieldButton" title="Pick a source and field">+ Add field</button></div>`
+    html: `<div class="grid-labels">${labels.map(l => `<div class="grid-label">${l && l + ':'}</div>`).join('')}</div>${columns}${blankColumn}<div class="grid-filler" aria-hidden="true"></div>`
   };
 }
 
@@ -118,9 +107,10 @@ export function resultsHtml(result, props = [], locale = undefined) {
 
 /** The pane's list for its tab (tables, queries or all) and a (lower-case) search; never the open query itself. */
 export function picksHtml(tables, saved, openId, tab, search) {
+  if (tab === 'links') return '<p>This connection has no linked tables: Query Studio reads one database.</p>'; // Access's Links tab
   const shownTables = tab === 'queries' ? [] : tables.filter(t => tableMatches(t, search));
   const queries = tab === 'tables' ? [] : saved.filter(s => s.name.toLowerCase().includes(search) && s.id !== openId);
-  return shownTables.map(t => `<label class="pick">${ico('table')}<input type="checkbox" data-pick="${esc(t.name)}"${schemaAttribute(t, 'data-pick-schema')}><span>${tableLabel(t)}</span><small>${t.type === 'VIEW' ? 'view' : ''}</small></label>`).join('')
+  return shownTables.map(t => `<label class="pick" draggable="true">${ico('table')}<input type="checkbox" data-pick="${esc(t.name)}"${schemaAttribute(t, 'data-pick-schema')}><span>${tableLabel(t)}</span><small>${t.type === 'VIEW' ? 'view' : ''}</small></label>`).join('')
     + queries.map(s => `<label class="pick">${ico('query')}<input type="checkbox" data-pick-query="${esc(s.id)}"><span>${esc(s.name)}</span><small>query</small></label>`).join('')
     || '<p>Nothing to add here.</p>';
 }

@@ -24,8 +24,6 @@ export function blank() {
 export function sameName(a, b) { return a.length === b.length && a.every((part, i) => part === b[i]); }
 /** A table's qualified name from its name and schema (the schema may be missing). */
 export function tableName(name, schema) { return schema ? [schema, name] : [name]; }
-/** Whether a catalog table has a card on the canvas. */
-export function onCanvas(q, table) { return q.sources.some(s => sameName(s.table, table.qualifiedName)); }
 
 // ---- Grid columns
 
@@ -142,13 +140,11 @@ export function setTotal(c, total) {
 }
 /** A Where column cannot be shown while totals are on ({@link WHERE_SHOWN} says why). */
 export function canShow(q, c) { return !(q.totals && c.total === 'WHERE'); }
+/** The grid's row labels; the Table row only while Table Names is on, as in Access. */
 /** The criteria rows the grid shows: the query's, and empty ones below them to nine in all, as Access's grid shows. */
 export const GRID_CRITERIA_ROWS = 9;
 export function criteriaShown(q) { return Math.max(q.criteria.length, GRID_CRITERIA_ROWS); }
-/**
- * The grid's row labels, as Access's: the Table row only while Table Names is on, no Alias row (the output name goes
- * in the Field cell), and only the first two criteria rows labelled, Criteria and or.
- */
+/** The row labels, as Access's: only the first two criteria rows are labelled, Criteria and or. */
 export function rowLabels(q, tableNames = true) {
   return ['', 'Field', ...(tableNames ? ['Table'] : []), ...(q.totals ? ['Total'] : []), ...(q.crosstab ? ['Crosstab', 'Sort'] : ['Sort', 'Show']),
     ...Array.from({length: criteriaShown(q)}, (_, r) => r === 0 ? 'Criteria' : r === 1 ? 'or' : '')];
