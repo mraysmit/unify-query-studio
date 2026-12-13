@@ -25,12 +25,13 @@ class MenuTest extends BrowserTest {
         return page.locator("#contextSubmenu");
     }
 
+    /** A menu's items, Access's checkable ones (Totals, Table Names) among them. */
     Locator items() {
-        return menu().getByRole(AriaRole.MENUITEM);
+        return menu().locator("[role^=menuitem]");
     }
 
     Locator item(String label) {
-        return menu().getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions().setName(label).setExact(true));
+        return menu().locator("[role^=menuitem][aria-label='" + label + "']");
     }
 
     Locator subitem(String label) {
@@ -438,5 +439,94 @@ class MenuTest extends BrowserTest {
         rightClick(page.locator(".nav-pane .pane-name")); // the pane itself, outside its groups
         item("Search Bar").click();
         assertThat(page.locator("#tableSearch")).isVisible();
+    }
+
+    Locator savedRow(String name) {
+        return page.locator("#savedQueries .saved-query", new com.microsoft.playwright.Page.LocatorOptions().setHasText(java.util.regex.Pattern.compile("^" + java.util.regex.Pattern.quote(name) + "$")));
+    }
+
+    @Test
+    void m6_aSavedQueryIsRenamedInPlaceOrDeleted_asInAccess() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        String name = unique("Renamed"), other = unique("Other");
+        SavingTest.saveAs(page, other);
+        fromFile("newQuery");
+        page.keyboard().press("Escape");
+        addTable("Customers");
+        addField("Customers", "city");
+        SavingTest.saveAs(page, name);
+        // Rename edits the name where it is; Enter keeps it, as a new version, and the open query follows.
+        rightClick(savedRow(name));
+        assertThat(item("Rename")).not().hasClass(GREYED);
+        item("Rename").click();
+        Locator editing = page.locator("#savedQueries [contenteditable]");
+        assertThat(editing).isFocused();
+        page.keyboard().type(name + " 2"); // the name was selected, so typing replaces it
+        page.keyboard().press("Enter");
+        assertThat(savedRow(name + " 2")).isVisible();
+        assertThat(page.locator("#queryName")).hasText(name + " 2");
+        rightClick(savedRow(name + " 2"));
+        item("Object Properties").click();
+        assertThat(page.locator("#dialog")).containsText("Version 2");
+        page.keyboard().press("Escape");
+        // Esc leaves the name as it was; an empty name or another query's is refused with the reason.
+        rightClick(savedRow(name + " 2"));
+        item("Rename").click();
+        page.keyboard().type("Scrap");
+        page.keyboard().press("Escape");
+        assertThat(savedRow(name + " 2")).isVisible();
+        rightClick(savedRow(name + " 2"));
+        item("Rename").click();
+        page.keyboard().press("Delete");
+        page.keyboard().press("Enter");
+        assertThat(toast()).hasText("A query needs a name.");
+        rightClick(savedRow(name + " 2"));
+        item("Rename").click();
+        page.keyboard().type(other);
+        page.locator("#tableSearch").click(); // leaving it keeps it, as Enter does
+        assertThat(toast()).hasText("There is already a query named " + other + ".");
+        assertThat(savedRow(name + " 2")).isVisible();
+        answer("**/api/queries/*", 500, "{\"message\":\"The store is down.\"}");
+        rightClick(savedRow(name + " 2"));
+        item("Rename").click();
+        page.keyboard().type(name + " 3");
+        page.keyboard().press("Enter");
+        assertThat(toast()).hasText("The store is down.");
+        page.unroute("**/api/queries/*");
+        // Delete asks first, as Access does, and an open query is not deleted.
+        rightClick(savedRow(name + " 2"));
+        item("Delete").click();
+        assertThat(toast()).hasText("You can't delete the query " + name + " 2 while it's open. Close it, and then delete it.");
+        fromFile("newQuery");
+        page.keyboard().press("Escape");
+        rightClick(savedRow(name + " 2"));
+        item("Delete").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Delete Query");
+        assertThat(page.locator("#dialog")).containsText("Do you want to permanently delete the query " + name + " 2?");
+        page.locator("#dialog [data-close]").last().click(); // No
+        assertThat(savedRow(name + " 2")).isVisible();
+        rightClick(savedRow(name + " 2"));
+        item("Delete").click();
+        page.locator("#confirmDelete").click();
+        assertThat(savedRow(name + " 2")).hasCount(0);
+        assertThat(toast()).hasText("Deleted " + name + " 2.");
+    }
+
+    @Test
+    void m6_totalsAndTableNamesShowWhenTheyAreOn_andADocumentTabsMenuIsInAccesssGroups() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        rightClick(cell(0, "c0").locator("input"));
+        assertThat(item("Totals")).hasAttribute("aria-checked", "false");
+        assertThat(item("Table Names")).hasAttribute("aria-checked", "true");
+        item("Totals").click();
+        rightClick(cell(0, "c0").locator("input"));
+        assertThat(item("Totals")).hasAttribute("aria-checked", "true");
+        page.keyboard().press("Escape");
+        rightClick(page.locator("#queryTab"));
+        assertThat(menu().locator("[role=separator]")).hasCount(2); // Save, Close | Close All | the views
     }
 }

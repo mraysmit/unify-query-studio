@@ -255,21 +255,21 @@ Right-clicking opens a shortcut menu of the commands for the thing clicked, as i
 | The empty upper pane | SQL View, Datasheet View \| Show Table…, Parameters… \| Query Type ▸ (Select Query, Crosstab Query, *Make Table Query…*, *Update Query*, *Append Query…*, *Delete Query*), SQL Specific ▸ (Union, which opens SQL view; *Pass-Through*, *Data Definition*) \| Relationships… \| Properties… \| Close (closes the query, after the unsaved-changes prompt; a new query takes its place) |
 | A join line | Join Properties, Delete [Del] |
 | A card's title bar or one of its fields | Open (a table or view: its rows in its own tab; a saved query: opened and run), Design View (a saved query: opened in Design view; *a table or view*), Size to Fit, Remove Table \| Properties… |
-| A grid cell | Totals, Table Names \| Cut, Copy, Paste \| Build…, Zoom… \| Properties… \| Move Column Left, Move Column Right (Query Studio's, so a column moves from the keyboard; not on the empty column). On a list or check box, *Cut*, *Copy*, *Paste*, *Build…* and *Zoom…* |
+| A grid cell | Totals, Table Names (each marked when it is on, as Access marks them) \| Cut, Copy, Paste \| Build…, Zoom… \| Properties… \| Move Column Left, Move Column Right (Query Studio's, so a column moves from the keyboard; not on the empty column). On a list or check box, *Cut*, *Copy*, *Paste*, *Build…* and *Zoom…* |
 | A property on the Property Sheet | *Build…*, Zoom… \| Cut, Copy, Paste; on a list, all greyed |
 | SQL view's text | Cut, Copy, Paste (the SQL shown opens in the editor first) |
-| The query's document tab | Save, Close, Close All \| Design View, SQL View, Datasheet View |
-| A table's document tab | *Save*, Close, Close All \| *Design View*, Datasheet View |
+| The query's document tab | Save, Close \| Close All \| Design View, SQL View, Datasheet View (read from Access) |
+| A table's document tab | *Save*, Close \| Close All \| *Design View*, Datasheet View |
 | The datasheet's empty part | Query Design, SQL View \| *Cut*, *Copy*, *Paste* \| *Font…*, *Datasheet…*, Unhide Fields \| Close |
 | A datasheet cell | *Cut*, Copy, *Paste* \| *Sort Ascending*, *Sort Descending* |
 | A datasheet column heading | *Sort Ascending*, *Sort Descending* \| Copy (the column's values), *Paste* \| Field Width, Hide Fields, Unhide Fields, *Freeze Fields*, *Unfreeze All Fields* |
 | A datasheet row's number | *New Record* [Ctrl++], *Delete Record* \| *Cut*, Copy (the row), *Paste* \| *Row Height…* |
 | A table in the Navigation Pane | Open, *Design View* \| *Export* \| *Rename*, *Hide in this Group*, *Delete* \| *Cut*, *Copy*, *Paste* [Ctrl+V] \| Object Properties |
-| A saved query in the Navigation Pane | Open, Design View, SQL View \| *Export* \| *Rename*, *Hide in this Group*, *Delete* \| *Cut*, *Copy*, *Paste* [Ctrl+V] \| Object Properties |
+| A saved query in the Navigation Pane | Open, Design View, SQL View \| *Export* \| Rename, *Hide in this Group*, Delete \| *Cut*, *Copy*, *Paste* [Ctrl+V] \| Object Properties |
 | A group's header in the Navigation Pane | Sort By ▸ (Sort Ascending, Sort Descending), *View By*, *Show all groups* \| *Rename*, *Delete* \| Expand Group, Collapse Group, Expand All, Collapse All \| *Show Only This Group*, *Hide*, *Unhide* \| *Paste* [Ctrl+V] |
 | The Navigation Pane's empty part | *Category*, Sort By ▸ (Sort Ascending, Sort Descending), *View By*, *Show all groups* \| *Paste* [Ctrl+V] \| Search Bar (shows or hides the search box) |
 
-Field Width asks for the column's width in pixels, with Access's *Best Fit*; Hide Fields hides the column from the preview and Unhide Fields lists the columns with a box each, as Access's Unhide Columns does. Object Properties shows the object's name, kind and, for a table, its qualified name; for a saved query, its description and versions. Sorting, filtering and changing the datasheet stay with the query: the preview is read-only.
+Rename edits a saved query's name where it is, as Access's does: Enter or leaving it keeps the name, as a new version, and Esc leaves it as it was; an empty name, or one another query has, is refused with the reason. Delete asks first, in Access's words, and removes the query with every version; an open query is not deleted, as Access refuses to delete an open object. Field Width asks for the column's width in pixels, with Access's *Best Fit*; Hide Fields hides the column from the preview and Unhide Fields lists the columns with a box each, as Access's Unhide Columns does. Object Properties shows the object's name, kind and, for a table, its qualified name; for a saved query, its description and versions. Sorting, filtering and changing the datasheet stay with the query: the preview is read-only.
 
 ## Keyboard and accessibility
 
@@ -537,6 +537,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - M3. A property on the Property Sheet, SQL view's text, and the query's and a table's document tabs have Access's menus.
 - M4. The datasheet's empty part, a cell, a column heading and a row's number have Access's menus; Copy, Field Width, Hide Fields and Unhide Fields work on the preview.
 - M5. A table, a saved query, a group's header and the empty part of the Navigation Pane have Access's menus.
+- M6. A saved query is renamed in place and deleted from its menu, as in Access; the grid's menu marks Totals and Table Names when they are on, and a document tab's menu has Access's groups.
 
 
 **Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
