@@ -291,6 +291,76 @@ class LayoutTest extends BrowserTest {
         assertThat(page.locator("#connections .join").last().locator(".join-end")).hasCount(0);
     }
 
+    /** Whether a pane sits beside the query window, at the window's right edge, rather than over it. */
+    void docked(Locator pane, double before) {
+        BoundingBox p = pane.boundingBox(), w = page.locator("#queryWindow").boundingBox(), ribbon = page.locator("#ribbon").boundingBox();
+        org.assertj.core.api.Assertions.assertThat(p.x).as("beside the query window").isGreaterThanOrEqualTo(w.x + w.width - 1);
+        org.assertj.core.api.Assertions.assertThat(p.x + p.width).as("at the right edge").isCloseTo(1440, within(1.0));
+        org.assertj.core.api.Assertions.assertThat(p.y).as("below the ribbon").isGreaterThanOrEqualTo(ribbon.y + ribbon.height - 1);
+        org.assertj.core.api.Assertions.assertThat(w.width).as("the window narrows").isLessThan(before - 150);
+    }
+
+    @Test
+    void l7_addTablesIsAPaneDockedAtTheRight_thatStaysOpenWhileTheDesignIsWorkedOn() {
+        page.setViewportSize(1440, 900);
+        emptyDesign();
+        addTable("Customers");
+        double full = page.locator("#queryWindow").boundingBox().width;
+        page.locator("#addTable").click();
+        Locator pane = page.locator("#addTables");
+        assertThat(pane).isVisible();
+        docked(pane, full);
+        assertThat(pane.locator("[role=tab]")).hasText(new String[] {"Tables", "Queries", "All"});
+        assertThat(page.locator("#addPicked")).hasText("Add Selected Tables");
+        // Not a dialog: the design goes on being worked on, and the pane stays.
+        addField("Customers", "name");
+        assertThat(cell(0, "field").locator("input")).hasValue("name");
+        assertThat(pane).isVisible();
+        // A table is dragged from the pane into the upper pane, as in Access.
+        pane.locator(".pick", new Locator.LocatorOptions().setHasText("Products")).dragTo(page.locator("#canvasViewport"),
+                new Locator.DragToOptions().setTargetPosition(600, 60));
+        assertThat(card("Products")).isVisible();
+        // Esc in the pane closes it, and the window has its width back.
+        page.locator("#pickSearch").focus();
+        page.keyboard().press("Escape");
+        assertThat(pane).isHidden();
+        org.assertj.core.api.Assertions.assertThat(page.locator("#queryWindow").boundingBox().width).isCloseTo(full, within(1.0));
+    }
+
+    @Test
+    void l7_thePropertySheetIsDocked_saysWhatIsSelected_listsPropertiesInTwoColumns_andExplainsThemInTheStatusBar() {
+        page.setViewportSize(1440, 900);
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        double full = page.locator("#queryWindow").boundingBox().width;
+        page.locator("#propertiesButton").click();
+        Locator sheet = page.locator("#propertySheet");
+        assertThat(sheet).isVisible();
+        docked(sheet, full);
+        assertThat(sheet.locator("h2")).hasText("Property Sheet");
+        assertThat(page.locator("#selectionType")).hasText("Selection type: Query Properties");
+        // A name and its value on one line, the name on the left.
+        BoundingBox name = sheet.getByText("Top Values", new Locator.GetByTextOptions().setExact(true)).boundingBox(),
+                value = page.locator("#propTopValues").boundingBox();
+        org.assertj.core.api.Assertions.assertThat(name.x + name.width).isLessThanOrEqualTo(value.x);
+        org.assertj.core.api.Assertions.assertThat(Math.abs((name.y + name.height / 2) - (value.y + value.height / 2))).isLessThan(6);
+        // What a property does is said in the status bar while it has the focus, as Access does.
+        page.locator("#propTopValues").focus();
+        assertThat(page.locator("footer.statusbar")).containsText("A number of rows, a percentage such as 25%, or nothing for All.");
+        // The sheet shows what is selected: a column's field properties, a field list's own.
+        cell(0, "head").click();
+        assertThat(page.locator("#selectionType")).hasText("Selection type: Field Properties");
+        assertThat(page.locator("#propCaption")).isVisible();
+        assertThat(page.locator("#propTopValues")).isHidden();
+        card("Customers").locator(".table-head").click();
+        assertThat(page.locator("#selectionType")).hasText("Selection type: Field List Properties");
+        assertThat(page.locator("#propSourceAlias")).isVisible();
+        assertThat(page.locator("#propCaption")).isHidden();
+        page.locator("#canvasViewport").click(new Locator.ClickOptions().setPosition(700, 200));
+        assertThat(page.locator("#selectionType")).hasText("Selection type: Query Properties");
+    }
+
     @Test
     void l1_arrowUpShrinksAPanel_andOtherKeysOrTheRightButtonLeaveIt() {
         emptyDesign();

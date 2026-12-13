@@ -48,9 +48,9 @@ The user picks a database first; its tables, views and saved queries then fill t
 
 **Add Tables pane**
 
-- Opened from the toolbar's *Add table* and automatically for a new query.
-- Tabs as in Access: *Tables*, *Queries*, *All*, with a search box.
-- Several sources can be chosen at once; each is added to the canvas, and foreign keys draw their join lines automatically.
+- A pane docked at the right of the query window, as Access for Microsoft 365's Add Tables task pane is (2026-12-13; it was a dialog). It is opened from the ribbon's *Add Tables* and automatically for a new query, and stays open while the design is worked on; Esc in it, or its ×, closes it.
+- Tabs as in Access: *Tables*, *Queries*, *All*, with a search box. Access's *Links* tab is left out: Query Studio has no linked tables.
+- Several sources can be chosen at once; *Add Selected Tables* adds each to the canvas, and foreign keys draw their join lines automatically. A source can also be dragged from the pane into the upper pane, as in Access.
 - Double-clicking a source in the pane adds it at once, as in Access's Show Table dialog, and the pane stays open for more.
 - Adding a source that is already on the canvas adds a second copy named `Customers_1`, as in Access.
 
@@ -162,7 +162,7 @@ The grid is the lower pane, with one column per query field and one row per prop
 
 ## Query properties and parameters
 
-Query-wide settings live in the toolbar for the common ones and in a property sheet (F4) for all of them, as in Access.
+Query-wide settings live on the ribbon for the common ones and on the Property Sheet (F4) for all of them, as in Access. The Property Sheet is a pane docked at the right of the query window, as Access's is (2026-12-13): headed *Property Sheet*, then *Selection type:* *Query Properties*, *Field Properties* (a grid column selected) or *Field List Properties* (a card selected), and the properties of that selection only, each name on the left of its value. What a property does is said in the status bar while it has the focus, as Access does. Clicking the upper pane outside the cards selects the query again.
 
 | Setting | Where | Behaviour, as in Access |
 | --- | --- | --- |
@@ -504,7 +504,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - L4. Design view, SQL view and Datasheet view replace one another in the query window, chosen from the View button's list, from the status bar's view buttons or with the upper pane's shortcut menu; Run shows Datasheet view as the run starts, and a run that ends after the user has gone back to Design view fills Datasheet view in without taking them there. Design view has the upper and lower panes, one split bar between them, and no headings or captions.
 - L5. The grid is Access's: row labels ending in a colon, right-aligned; a blank selector bar over each column, which selects it; empty cells blank, Sort included; the Show box centred; empty columns to the grid's right edge; no Alias row (`Name: expression` in the Field cell names a column, and stays there) and no *Add field* button.
 - L6. A field list is Access's: a title bar with the source's name, centred, `*`, then the field names with a key beside primary keys, and no close button, icon, type badge or dot. Join lines have no label; a join a foreign key backs shows *1* at the key's end and *∞* at the other, and one no foreign key backs shows neither.
-- L7. Add Tables and the Property Sheet dock at the right of the query window, which narrows to make room. The Property Sheet says what is selected (*Selection type*) and lists properties in two columns; a property's explanation shows in the status bar while it has the focus.
+- L7. Add Tables and the Property Sheet dock at the right of the query window, below the ribbon, and the window narrows to make room. Add Tables stays open while the design is worked on, a source can be dragged from it into the upper pane, and Esc in it closes it. The Property Sheet says what is selected (*Selection type*), shows that selection's properties only, each name on the left of its value, and explains the focused property in the status bar.
 - L8. The Navigation Pane's *Tables* and *Queries* groups fold up at their headers, and « shuts the pane to a narrow bar and opens it again.
 
 
