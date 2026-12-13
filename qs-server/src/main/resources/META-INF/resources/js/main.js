@@ -61,10 +61,13 @@ async function loadSaved() {
 function catalogTable(source) { return catalog.tables.find(t => Design.sameName(t.qualifiedName, source.table)) || null; }
 
 // ---- Sidebar ----
+/** The Navigation Pane's order: as the catalog and the saved queries come, or by name either way (Sort By). */
+let paneSort = null;
+const inPaneOrder = list => paneSort ? [...list].sort((a, b) => a.name.localeCompare(b.name) * (paneSort === 'asc' ? 1 : -1)) : list;
 function renderSidebar() {
   const search = $('tableSearch').value.toLowerCase();
-  $('catalog').innerHTML = catalogHtml(catalog.tables, q, search);
-  $('savedQueries').innerHTML = savedQueriesHtml(saved, q.id);
+  $('catalog').innerHTML = catalogHtml(inPaneOrder(catalog.tables), q, search);
+  $('savedQueries').innerHTML = savedQueriesHtml(inPaneOrder(saved), q.id);
 }
 
 // ---- The open query ----
@@ -947,6 +950,13 @@ function menuFor(target) {
   if (target.closest('#resultsView')) return [datasheetMenu(), $('resultsView')];
   if (target.closest('#sqlCode, #sqlEditor')) { if (!editingSql) openSqlEditor(); return [textMenu($('sqlEditor')), $('sqlEditor')]; }
   if (target.closest('#queryTab')) return [queryTabMenu(), $('queryName')];
+  const paneTable = target.closest('#catalog [data-table]');
+  if (paneTable) return [paneTableMenu(Design.tableName(paneTable.dataset.table, paneTable.dataset.schema)), paneTable];
+  const paneQuery = target.closest('#savedQueries [data-query]');
+  if (paneQuery) return [paneQueryMenu(paneQuery.dataset.query), paneQuery.querySelector('.open-query')];
+  const group = target.closest('.pane-group-head');
+  if (group) return [groupMenu(group), group];
+  if (target.closest('.nav-pane')) return [paneMenu(), $('shutter')];
   const doc = target.closest('.table-doc');
   if (doc) return [tableTabMenu(doc.dataset.doc), doc.querySelector('.doc-name')];
   if (target.closest('#canvasViewport')) return [upperPaneMenu(), $('canvasViewport')];
@@ -996,6 +1006,31 @@ function unhideColumns() {
   dialog('Unhide Columns', `<div class="unhide-list">${result.columns.map(c => `<label><input type="checkbox" data-unhide="${esc(c.name)}" ${hiddenColumns.has(c.name) ? '' : 'checked'}> ${esc(c.name)}</label>`).join('')}</div>`,
     '<button class="btn primary" data-close>Close</button>');
   $('dialogBody').onchange = e => { const name = e.target.dataset.unhide; if (e.target.checked) hiddenColumns.delete(name); else hiddenColumns.add(name); showHiddenColumns(); };
+}
+// ---- The Navigation Pane's menus, as Access's; what would change the database, or Access's groups, is greyed.
+const PASTE = {greyed: true, key: 'Ctrl+V', keys: 'Control+V'};
+const OBJECT_EDITS = ['|', ['Export', null, GREY], '|', ['Rename', null, GREY], ['Hide in this Group', null, GREY], ['Delete', null, GREY], '|',
+  ['Cut', null, GREY], ['Copy', null, GREY], ['Paste', null, PASTE], '|'];
+function paneTableMenu(table) {
+  const t = catalog.tables.find(x => Design.sameName(x.qualifiedName, table));
+  return [['Open', () => openTable(table)], ['Design View', null, GREY], ...OBJECT_EDITS, ['Object Properties', () => dialog(`${t.name} Properties`,
+    `<div class="form-row"><label>Name<b>${esc(t.name)}</b></label><label>Type<b>${{TABLE: 'Table', VIEW: 'View'}[t.type]}</b></label><label>In the database as<b>${esc(t.qualifiedName.join('.'))}</b></label></div>`)]];
+}
+function paneQueryMenu(id) {
+  const s = saved.find(x => x.id === id), openIn = view => confirmUnsaved(async () => { await open(id); VIEWS[view](); });
+  return [['Open', () => openIn('datasheet')], ['Design View', () => openIn('design')], ['SQL View', () => openIn('sql')], ...OBJECT_EDITS, ['Object Properties', () => dialog(`${s.name} Properties`,
+    `<div class="form-row"><label>Name<b>${esc(s.name)}</b></label><label>Type<b>Query</b></label><label>Description<b>${esc(s.description || '—')}</b></label><label>Saved<b>Version ${s.version}</b></label></div>`)]];
+}
+const SORT_BY = () => [['Sort Ascending', () => { paneSort = 'asc'; renderSidebar(); }], ['Sort Descending', () => { paneSort = 'desc'; renderSidebar(); }]];
+function groupMenu(head) {
+  const heads = [...document.querySelectorAll('.pane-group-head')];
+  return [['Sort By', null, {submenu: SORT_BY()}], ['View By', null, GREY], ['Show all groups', null, GREY], '|', ['Rename', null, GREY], ['Delete', null, GREY], '|',
+    ['Expand Group', () => foldGroup(head, true)], ['Collapse Group', () => foldGroup(head, false)], ['Expand All', () => heads.forEach(h => foldGroup(h, true))],
+    ['Collapse All', () => heads.forEach(h => foldGroup(h, false))], '|', ['Show Only This Group', null, GREY], ['Hide', null, GREY], ['Unhide', null, GREY], '|', ['Paste', null, PASTE]];
+}
+function paneMenu() {
+  return [['Category', null, GREY], ['Sort By', null, {submenu: SORT_BY()}], ['View By', null, GREY], ['Show all groups', null, GREY], '|', ['Paste', null, PASTE], '|',
+    ['Search Bar', () => { $('paneSearch').hidden = !$('paneSearch').hidden; }]];
 }
 /** Access's Cut, Copy and Paste, as SQL view's text has them; greyed for a list. */
 function textMenu(control) {
@@ -1448,9 +1483,8 @@ const COMMANDS = {
 };
 for (const b of document.querySelectorAll('[data-command]')) b.onclick = () => COMMANDS[b.dataset.command](b);
 // The Navigation Pane's groups fold up at their headers, as Access's do.
-for (const head of document.querySelectorAll('.pane-group-head')) {
-  head.onclick = () => { const open = head.getAttribute('aria-expanded') !== 'true'; head.setAttribute('aria-expanded', String(open)); $(head.getAttribute('aria-controls')).hidden = !open; };
-}
+function foldGroup(head, open) { head.setAttribute('aria-expanded', String(open)); $(head.getAttribute('aria-controls')).hidden = !open; }
+for (const head of document.querySelectorAll('.pane-group-head')) head.onclick = () => foldGroup(head, head.getAttribute('aria-expanded') !== 'true');
 // « shuts the Navigation Pane to a narrow bar and » opens it, as Access's shutter does; kept in the browser.
 function shutNavPane(shut) {
   document.querySelector('.nav-pane').classList.toggle('shut', shut);

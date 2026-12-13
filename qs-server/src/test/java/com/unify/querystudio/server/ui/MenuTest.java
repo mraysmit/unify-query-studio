@@ -427,15 +427,15 @@ class MenuTest extends BrowserTest {
         subitem("Sort Descending").click();
         assertThat(page.locator("#catalog [data-table]").first()).hasAttribute("data-table", "Products");
         // The empty part: Sort By, and Search Bar, which shows or hides the search box.
-        page.locator(".nav-pane").click(new Locator.ClickOptions().setButton(MouseButton.RIGHT).setPosition(20, 560));
+        rightClick(page.locator(".nav-pane .pane-name")); // the pane itself, outside its groups
         assertThat(items()).hasText(new String[] {"Category", "Sort By", "View By", "Show all groups", "Paste", "Search Bar"});
         item("Sort By").click();
         subitem("Sort Ascending").click();
         assertThat(page.locator("#catalog [data-table]").first()).hasAttribute("data-table", "Customers");
-        page.locator(".nav-pane").click(new Locator.ClickOptions().setButton(MouseButton.RIGHT).setPosition(20, 560));
+        rightClick(page.locator(".nav-pane .pane-name")); // the pane itself, outside its groups
         item("Search Bar").click();
         assertThat(page.locator("#tableSearch")).isHidden();
-        page.locator(".nav-pane").click(new Locator.ClickOptions().setButton(MouseButton.RIGHT).setPosition(20, 560));
+        rightClick(page.locator(".nav-pane .pane-name")); // the pane itself, outside its groups
         item("Search Bar").click();
         assertThat(page.locator("#tableSearch")).isVisible();
     }
