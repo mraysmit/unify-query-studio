@@ -30,6 +30,8 @@ The screen is Access's workspace, as the [Access reference](access-reference.md#
 
 **Features added 2026-12-12.** Features dated 2026-12-12 below come from comparing this specification with the Access query designer on that day. All are built (phase 6 of the technical design's delivery plan), each test-first with a browser test in the behaviour checklist.
 
+**An alternative page in Unify's styling** (asked for 2026-12-13). `/unify.html` is Query Studio as it was before it took Access's layout (commit `2f631a2`: the sidebar, top bar, toolbar, canvas, grid and the output panel's SQL and Results tabs, with that day's behaviour), in the Unify project's styling, from its `ui-mockup`: the navy rail (`#11223b`), the blue accent (`#2c60ce`) with its teal and amber, the soft page (`#f4f7fb`), Inter and Cascadia Code, the 3 px focus ring and the Unify brand. The prototype's violet is turned to Unify's blue at the same lightness, so the page keeps the contrast its tests ask for; where a Unify colour is paler than they allow (its card borders), the darker shade of the same hue is used. It is signed into as the main page is, shares the server, and has its own copy of that day's script and browser tests (`unifyui`, on SQLite; checklist U1). Changes to the Access page do not reach it unless asked for.
+
 ## Connecting and the table list
 
 The user picks a database first; its tables, views and saved queries then fill the sidebar, and a new query opens with the Add Tables pane showing, as Access does.
@@ -529,6 +531,10 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - L12. The Property Sheet has tabs, as Access's: *General* always, and *Lookup* for a field, holding Display Control (Text Box; the preview is read-only). Add Tables has Access's *Links* tab, which says the connection has no linked tables.
 - L13. The grid shows empty rows below *or:*, unlabelled, as Access's does; criteria typed into any of them are another alternative, and the rows in between stay empty.
 - L14. In the Navigation Pane a click selects a table, and a double-click or Enter opens it, as in Access: read-only, its first 100 rows in Datasheet view, under its own document tab beside the query's, which closes with its ×. Tables are added to the query by dragging them onto the upper pane or from Add Tables.
+
+**The Unify-styled page** (`unifyui`: `UnifyStyleTest`, and the checklist as it was at `2f631a2`, run against `/unify.html`)
+
+- U1. `/unify.html` is the earlier layout (sidebar, top bar, toolbar, the output panel's SQL and Results tabs) in Unify's styling: its navy rail, blue accent, soft page, Inter and Cascadia Code, and its brand; the page at `/` keeps Access's layout.
 
 **Shortcut menus** (`MenuTest`)
 
