@@ -39,12 +39,12 @@ The user picks a database first; its tables, views and saved queries then fill t
 - *Change connection* in the sidebar returns to the list. Unsaved changes trigger the unsaved-changes prompt first.
 - The sidebar's connection card shows the connection name and database type, with a refresh button that re-reads the catalog.
 
-**Sidebar table list**
+**Navigation Pane**
 
-- Heading *Tables* with a count, and a *Find a table…* search box that filters as the user types.
-- One row per table or view: icon, name, a *view* tag for views, and a ✓ when the source is already on the canvas or + when it is not.
-- Clicking a row adds the source to the canvas; dragging a row onto the canvas adds it where it is dropped.
-- A second list, *Saved queries*, holds the user's saved queries. As in Access, a saved query can also be added to the canvas as a source.
+- Down the left, as Access's: headed *All Objects*, a search box that filters the tables as the user types, then the groups *Tables* and *Queries*, each folding up at its header. « shuts the pane to a narrow bar labelled *Navigation Pane*, and » opens it again; whether it is shut is kept in the browser.
+- One row per table or view: its icon and name, a *view* tag for views; nothing says whether it is in the query, as in Access (the prototype's ✓ and + went on 2026-12-13).
+- Clicking a table adds it to the canvas, which Access does not (it opens the table, and Query Studio opens no tables); dragging a row onto the upper pane adds it where it is dropped, as in Access.
+- *Queries* lists the user's saved queries; clicking one opens it. As in Access, a saved query is dragged into the upper pane, or added from Add Tables' *Queries* tab, to be a source (the prototype's + button went on 2026-12-13).
 
 **Add Tables pane**
 
@@ -505,7 +505,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - L5. The grid is Access's: row labels ending in a colon, right-aligned; a blank selector bar over each column, which selects it; empty cells blank, Sort included; the Show box centred; empty columns to the grid's right edge; no Alias row (`Name: expression` in the Field cell names a column, and stays there) and no *Add field* button.
 - L6. A field list is Access's: a title bar with the source's name, centred, `*`, then the field names with a key beside primary keys, and no close button, icon, type badge or dot. Join lines have no label; a join a foreign key backs shows *1* at the key's end and *∞* at the other, and one no foreign key backs shows neither.
 - L7. Add Tables and the Property Sheet dock at the right of the query window, below the ribbon, and the window narrows to make room. Add Tables stays open while the design is worked on, a source can be dragged from it into the upper pane, and Esc in it closes it. The Property Sheet says what is selected (*Selection type*), shows that selection's properties only, each name on the left of its value, and explains the focused property in the status bar.
-- L8. The Navigation Pane's *Tables* and *Queries* groups fold up at their headers, and « shuts the pane to a narrow bar and opens it again.
+- L8. The Navigation Pane's *Tables* and *Queries* groups fold up at their headers; « shuts the pane to a narrow bar labelled *Navigation Pane*, the query window widening, and opens it again, and a shut pane stays shut on the next visit. Its rows are an icon and a name, and a saved query is dragged from it into the upper pane to be a source.
 
 
 **Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.

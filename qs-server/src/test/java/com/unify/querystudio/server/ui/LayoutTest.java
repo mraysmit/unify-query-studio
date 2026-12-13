@@ -362,6 +362,54 @@ class LayoutTest extends BrowserTest {
     }
 
     @Test
+    void l8_theNavigationPanesGroupsFoldUp_itShutsToANarrowBar_andItsRowsAreAnIconAndANameAlone() {
+        page.setViewportSize(1440, 900);
+        emptyDesign();
+        Locator tables = page.locator(".pane-group-head").first(), catalog = page.locator("#catalog");
+        assertThat(tables).hasAttribute("aria-expanded", "true");
+        tables.click();
+        assertThat(tables).hasAttribute("aria-expanded", "false");
+        assertThat(catalog).isHidden();
+        tables.press("Enter");
+        assertThat(catalog).isVisible();
+        // A row is an icon and a name, as Access's are: nothing says whether the table is in the query.
+        addTable("Customers");
+        assertThat(page.locator("#catalog [data-table='Customers']")).hasText("Customers");
+        assertThat(page.locator("#catalog .plus")).hasCount(0);
+        // « shuts the pane to a narrow bar named Navigation Pane, and the window widens; it stays shut next time.
+        double before = page.locator("#queryWindow").boundingBox().width;
+        page.locator("#shutter").click();
+        Locator pane = page.locator("aside.nav-pane");
+        org.assertj.core.api.Assertions.assertThat(pane.boundingBox().width).isLessThan(40);
+        assertThat(pane).containsText("Navigation Pane");
+        assertThat(page.locator("#tableSearch")).isHidden();
+        org.assertj.core.api.Assertions.assertThat(page.locator("#queryWindow").boundingBox().width).isGreaterThan(before + 150);
+        assertThat(page.locator("#shutter")).hasAttribute("aria-expanded", "false");
+        reload();
+        assertThat(page.locator("#addTables")).isVisible(); // the new query's
+        assertThat(page.locator("#tableSearch")).isHidden();
+        page.locator("#shutter").click();
+        assertThat(page.locator("#tableSearch")).isVisible();
+        assertThat(page.locator("#shutter")).hasAttribute("aria-expanded", "true");
+    }
+
+    @Test
+    void l8_aSavedQueryIsDraggedFromTheNavigationPaneIntoTheUpperPane_toBeASource() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        String name = unique("Names");
+        SavingTest.saveAs(page, name);
+        fromFile("newQuery");
+        page.keyboard().press("Escape");
+        Locator row = page.locator("#savedQueries .saved-query", new com.microsoft.playwright.Page.LocatorOptions().setHasText(name));
+        assertThat(row.locator(".add-source")).hasCount(0);
+        row.dragTo(page.locator("#canvasViewport"), new Locator.DragToOptions().setTargetPosition(400, 60));
+        assertThat(card(name)).isVisible();
+        assertThat(field(name, "name")).isVisible();
+    }
+
+    @Test
     void l1_arrowUpShrinksAPanel_andOtherKeysOrTheRightButtonLeaveIt() {
         emptyDesign();
         addTable("Customers");
