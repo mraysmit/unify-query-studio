@@ -815,7 +815,7 @@ $('designGrid').addEventListener('drop', e => {
 });
 // Selection changes classes in place: redrawing would replace the element under the pointer and lose a double-click.
 /** The results table, its columns as the grid's column properties say (Caption, Description, Format). */
-function showResult() { $('resultsView').innerHTML = resultsHtml(result, Design.resultProps(q, result.columns.length)); keepColumnWidths(); }
+function showResult() { $('resultsView').innerHTML = resultsHtml(result, Design.resultProps(q, result.columns.length)); keepColumnWidths(); showHiddenColumns(); }
 /** The selected column's properties on the sheet; its Format offers the formats of its kind, as Access's does. */
 function showColumnProps() {
   const c = q.columns.find(x => x.id === selectedColumn);
@@ -938,12 +938,64 @@ function menuFor(target) {
   if (control) return [gridMenu(control), control];
   const prop = target.closest('#propertySheet .prop input, #propertySheet .prop select, #propertySheet .prop textarea');
   if (prop) return [propertyMenu(prop), prop];
+  const heading = target.closest('#resultsView thead th[data-name]');
+  if (heading) return [columnMenu(heading), heading];
+  const number = target.closest('#resultsView td.row-index');
+  if (number) return [rowMenu(number.parentElement), number];
+  const datum = target.closest('#resultsView tbody td');
+  if (datum) return [cellMenu(datum), datum];
+  if (target.closest('#resultsView')) return [datasheetMenu(), $('resultsView')];
   if (target.closest('#sqlCode, #sqlEditor')) { if (!editingSql) openSqlEditor(); return [textMenu($('sqlEditor')), $('sqlEditor')]; }
   if (target.closest('#queryTab')) return [queryTabMenu(), $('queryName')];
   const doc = target.closest('.table-doc');
   if (doc) return [tableTabMenu(doc.dataset.doc), doc.querySelector('.doc-name')];
   if (target.closest('#canvasViewport')) return [upperPaneMenu(), $('canvasViewport')];
   return null;
+}
+// ---- The datasheet's menus, as Access's; the preview is read-only, so what would change it, sort it or filter it is greyed.
+function columnCells(th) { const i = [...th.parentElement.children].indexOf(th); return [...resultTable().querySelectorAll(`tbody tr > :nth-child(${i + 1})`)]; }
+function columnMenu(th) {
+  return [['Sort Ascending', null, GREY], ['Sort Descending', null, GREY], '|',
+    ['Copy', () => copyText([th.dataset.name, ...columnCells(th).map(td => td.textContent)].join('\n'))], ['Paste', null, GREY], '|',
+    ['Field Width', () => fieldWidth(th)], ['Hide Fields', () => { hiddenColumns.add(th.dataset.name); showHiddenColumns(); }], ['Unhide Fields', unhideColumns],
+    ['Freeze Fields', null, GREY], ['Unfreeze All Fields', null, GREY]];
+}
+function cellMenu(td) { return [['Cut', null, GREY], ['Copy', () => copyText(td.textContent)], ['Paste', null, GREY], '|', ['Sort Ascending', null, GREY], ['Sort Descending', null, GREY]]; }
+function rowMenu(tr) {
+  return [['New Record', null, {greyed: true, key: 'Ctrl++', keys: 'Control+Plus'}], ['Delete Record', null, GREY], '|',
+    ['Cut', null, GREY], ['Copy', () => copyText([...tr.querySelectorAll('td:not(.row-index)')].map(td => td.textContent).join('\t'))], ['Paste', null, GREY], '|', ['Row Height…', null, GREY]];
+}
+function datasheetMenu() {
+  return [['Query Design', VIEWS.design], ['SQL View', VIEWS.sql], '|', ['Cut', null, GREY], ['Copy', null, GREY], ['Paste', null, GREY], '|',
+    ['Font…', null, GREY], ['Datasheet…', null, GREY], ['Unhide Fields', unhideColumns], '|', ['Close', () => confirmUnsaved(newQuery)]];
+}
+/** Access's Column Width box: a width in pixels, or Best Fit, as wide as the column's widest value. */
+function fieldWidth(th) {
+  dialog('Column Width', `<label class="prop"><span>Column Width (pixels)</span><input id="fieldWidth" type="number" min="40" max="2000" value="${th.offsetWidth}"></label>`,
+    '<button class="btn" id="bestFit">Best Fit</button><button class="btn" data-close>Cancel</button><button class="btn primary" id="widthOk">OK</button>');
+  $('widthOk').onclick = () => { setColumnWidth(th, Number($('fieldWidth').value)); closeDialog(); };
+  $('bestFit').onclick = () => { setColumnWidth(th, Math.max(...[th, ...columnCells(th)].map(textWidth)) + 2); closeDialog(); };
+}
+/** How wide a cell's text is, with the cell's padding: what Best Fit makes room for. */
+function textWidth(cell) {
+  const range = document.createRange(), style = getComputedStyle(cell);
+  const handle = cell.querySelector('.col-resize'); // a heading's resize handle sits at its right edge: not text
+  range.setStart(cell, 0); range.setEnd(cell, handle ? [...cell.childNodes].indexOf(handle) : cell.childNodes.length);
+  return range.getBoundingClientRect().width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+}
+/** Columns hidden from the preview, by name, kept for the next run as widths are; Access's Unhide Columns shows them again. */
+const hiddenColumns = new Set();
+function showHiddenColumns() {
+  const table = resultTable();
+  for (const th of table?.querySelectorAll('thead th[data-name]') ?? []) {
+    const hide = hiddenColumns.has(th.dataset.name);
+    th.hidden = hide; columnCells(th).forEach(td => { td.hidden = hide; });
+  }
+}
+function unhideColumns() {
+  dialog('Unhide Columns', `<div class="unhide-list">${result.columns.map(c => `<label><input type="checkbox" data-unhide="${esc(c.name)}" ${hiddenColumns.has(c.name) ? '' : 'checked'}> ${esc(c.name)}</label>`).join('')}</div>`,
+    '<button class="btn primary" data-close>Close</button>');
+  $('dialogBody').onchange = e => { const name = e.target.dataset.unhide; if (e.target.checked) hiddenColumns.delete(name); else hiddenColumns.add(name); showHiddenColumns(); };
 }
 /** Access's Cut, Copy and Paste, as SQL view's text has them; greyed for a list. */
 function textMenu(control) {
@@ -1001,8 +1053,11 @@ function setCell(input, text) {
 /** Cut and Copy take the selected text, or the whole text when nothing is selected; Paste replaces the selection. */
 async function clipCell(input, cut) {
   const whole = input.selectionStart === input.selectionEnd, from = whole ? 0 : input.selectionStart, to = whole ? input.value.length : input.selectionEnd;
-  try { await navigator.clipboard.writeText(input.value.slice(from, to)); } catch { toast('The clipboard is not available here.'); return; }
-  if (cut) editText(input, '', from, to);
+  if (await copyText(input.value.slice(from, to)) && cut) editText(input, '', from, to);
+}
+/** Puts text on the clipboard; says so, and answers false, when the browser refuses. */
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { toast('The clipboard is not available here.'); return false; }
 }
 async function pasteCell(input) {
   let text;

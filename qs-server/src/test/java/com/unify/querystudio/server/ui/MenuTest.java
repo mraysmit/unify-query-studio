@@ -280,8 +280,9 @@ class MenuTest extends BrowserTest {
         assertThat(page.locator(".table-card")).hasCount(0);
     }
 
+    /** The clipboard's text, its line ends as written: on Windows the browser gives \\r\\n back for \\n. */
     String clipboard() {
-        return (String) page.evaluate("navigator.clipboard.readText()");
+        return ((String) page.evaluate("navigator.clipboard.readText()")).replace("\r\n", "\n");
     }
 
     @Test
