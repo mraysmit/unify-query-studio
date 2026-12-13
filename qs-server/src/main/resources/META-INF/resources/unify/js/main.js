@@ -655,7 +655,16 @@ $('connectionList').addEventListener('click', e => { const b = e.target.closest(
 $('changeConnection').onclick = () => confirmUnsaved(() => { conn = null; localStorage.removeItem('qs.connection'); showStart(); });
 $('refreshCatalog').onclick = async () => { if (await loadCatalog()) toast('Catalog read again.'); };
 $('tableSearch').addEventListener('input', renderSidebar);
-$('catalog').addEventListener('click', e => { const el = e.target.closest('[data-table]'); if (el) addSource({table: Design.tableName(el.dataset.table, el.dataset.schema)}); });
+const rowTable = el => Design.tableName(el.dataset.table, el.dataset.schema);
+// As Access's Navigation Pane: a click selects a table, a double-click or Enter opens it; its + adds it to the canvas.
+$('catalog').addEventListener('click', e => {
+  const el = e.target.closest('[data-table]'); if (!el) return;
+  if (e.target.closest('.plus')) { addSource({table: rowTable(el)}); return; }
+  for (const other of $('catalog').querySelectorAll('[aria-selected=true]')) { other.classList.remove('selected'); other.setAttribute('aria-selected', 'false'); }
+  el.classList.add('selected'); el.setAttribute('aria-selected', 'true');
+});
+$('catalog').addEventListener('dblclick', e => { const el = e.target.closest('[data-table]'); if (el && !e.target.closest('.plus')) openTable(rowTable(el)); });
+$('catalog').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.matches('[data-table]')) { e.preventDefault(); openTable(rowTable(e.target)); } });
 $('catalog').addEventListener('dragstart', e => { const el = e.target.closest('[data-table]'); if (el) e.dataTransfer.setData('application/x-qs-table', JSON.stringify(Design.tableName(el.dataset.table, el.dataset.schema))); });
 $('savedQueries').addEventListener('click', e => {
   const row = e.target.closest('[data-query]'); if (!row) return;

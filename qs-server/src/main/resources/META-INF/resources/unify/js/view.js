@@ -17,11 +17,15 @@ function tableLabel(t) { return (t.qualifiedName.length > 1 ? `<span class="sche
 export function tableMatches(t, search) { return t.qualifiedName.join('.').toLowerCase().includes(search); }
 function schemaAttribute(t, attribute) { return t.qualifiedName.length > 1 ? ` ${attribute}="${esc(t.qualifiedName.slice(0, -1).join('.'))}"` : ''; }
 
-/** The sidebar's table list for a (lower-case) search: ✓ for a table with a card, + otherwise. */
+/**
+ * The sidebar's table list for a (lower-case) search, as Access's Navigation Pane: a click selects a table and a
+ * double-click opens it; its button adds it to the canvas, ✓ for a table with a card, + otherwise.
+ */
 export function catalogHtml(tables, q, search) {
   return tables.filter(t => tableMatches(t, search)).map(t => {
     const added = Design.onCanvas(q, t);
-    return `<button class="catalog-table ${added ? 'added' : ''}" data-table="${esc(t.name)}"${schemaAttribute(t, 'data-schema')} draggable="true" title="Add ${esc(t.qualifiedName.join('.'))} to the canvas">${ico('table')}<span>${tableLabel(t)}</span>${t.type === 'VIEW' ? '<small>view</small>' : '<small></small>'}<span class="plus">${added ? '✓' : '+'}</span></button>`;
+    const name = esc(t.qualifiedName.join('.'));
+    return `<div class="catalog-table ${added ? 'added' : ''}" role="option" aria-selected="false" tabindex="0" data-table="${esc(t.name)}"${schemaAttribute(t, 'data-schema')} draggable="true" title="Double-click to open ${name}; drag it onto the canvas, or click +, to add it">${ico('table')}<span>${tableLabel(t)}</span>${t.type === 'VIEW' ? '<small>view</small>' : '<small></small>'}<button class="plus" aria-label="Add ${esc(t.name)}" title="Add ${name} to the canvas">${added ? '✓' : '+'}</button></div>`;
   }).join('') || '<p class="sidebar-empty">No tables found</p>';
 }
 /** The sidebar's saved queries, the open one marked. */

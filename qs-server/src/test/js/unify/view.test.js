@@ -23,11 +23,11 @@ test('the start card lists each connection with its name and database, escaped',
   assert.match(view.connectionsHtml([]), /You may not use any connection yet/);
 });
 
-test('the table list shows each table with + or, when it has a card, ✓', () => {
+test('the table list shows each table as an option, with a button that adds it: + or, when it has a card, ✓', () => {
   const tables = [{name: 'Orders', qualifiedName: ['Orders'], type: 'TABLE'}, {name: 'Customers', qualifiedName: ['Customers'], type: 'TABLE'}];
   const html = view.catalogHtml(tables, query(ORDERS), '');
-  assert.match(part(html, 'data-table="Orders"', 'button'), /class="catalog-table added".*<span class="plus">✓<\/span>/s);
-  assert.match(part(html, 'data-table="Customers"', 'button'), /class="catalog-table ".*<span class="plus">\+<\/span>/s);
+  assert.match(part(html, 'data-table="Orders"', 'div'), /<div class="catalog-table added" role="option" aria-selected="false" tabindex="0" data-table="Orders".*<button class="plus" aria-label="Add Orders" title="Add Orders to the canvas">✓<\/button><\/div>$/s);
+  assert.match(part(html, 'data-table="Customers"', 'div'), /class="catalog-table ".*<button class="plus" aria-label="Add Customers"[^>]*>\+<\/button>/s);
 });
 
 test('the table list puts a schema before the name, finds on schema and name, and marks views', () => {
