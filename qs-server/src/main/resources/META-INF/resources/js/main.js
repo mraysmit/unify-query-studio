@@ -663,8 +663,8 @@ $('catalog').addEventListener('click', e => {
   const el = e.target.closest('[data-table]');
   if (el) { document.querySelectorAll('#catalog .selected').forEach(x => x.classList.remove('selected')); el.classList.add('selected'); }
 });
-$('catalog').addEventListener('dblclick', e => { const el = e.target.closest('[data-table]'); if (el) openTable(el); });
-$('catalog').addEventListener('keydown', e => { const el = e.target.closest('[data-table]'); if (el && e.key === 'Enter') { e.preventDefault(); openTable(el); } });
+$('catalog').addEventListener('dblclick', e => { const el = e.target.closest('[data-table]'); if (el) openTable(Design.tableName(el.dataset.table, el.dataset.schema)); });
+$('catalog').addEventListener('keydown', e => { const el = e.target.closest('[data-table]'); if (el && e.key === 'Enter') { e.preventDefault(); openTable(Design.tableName(el.dataset.table, el.dataset.schema)); } });
 // ---- Tables opened from the Navigation Pane, as Access opens them: their rows, read-only, under their own document tab.
 let openTables = [], shownTable = null;
 function renderDocTabs() {
@@ -677,12 +677,13 @@ function showTable(t) {
   $('tableView').hidden = false; $('tableRows').innerHTML = t.html;
   renderDocTabs();
 }
-async function openTable(el) {
-  const table = Design.tableName(el.dataset.table, el.dataset.schema), key = table.join('.'), open = openTables.find(t => t.key === key);
-  if (open) { showTable(open); return; }
+/** Opens a table or view by qualified name: its first 100 rows, read-only, under its own tab; one already open is shown. */
+async function openTable(table) {
+  const key = table.join('.'), opened = openTables.find(t => t.key === key);
+  if (opened) { showTable(opened); return; }
   const r = await server.run(conn.id, {runId: uuid(), sql: 'SELECT * FROM ' + table.map(p => `"${p.replaceAll('"', '""')}"`).join('.'), maxRows: 100, parameterValues: {}});
   if (!r.ok) { toast(messageOf(r)); return; }
-  const t = {key, name: el.dataset.table, html: resultsHtml(r.data)};
+  const t = {key, name: table.at(-1), html: resultsHtml(r.data)};
   openTables.push(t); showTable(t);
 }
 function closeTable(key) {
@@ -885,59 +886,91 @@ $('designGrid').addEventListener('change', e => {
   }
 });
 $('designGrid').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.blank != null) { e.preventDefault(); addTyped(e.target); } });
-// ---- Shortcut menus, as in Access: right-click, Shift+F10 or the Menu key opens the commands for the thing at hand.
-// The arrow keys move, Enter chooses, Esc closes and gives the focus back, and a click elsewhere closes the menu.
-// Every command is also available without the menu.
-let menuItems = [], menuReturn = null;
-function openMenu([items, from], x, y) {
-  menuItems = items; menuReturn = from;
-  $('contextMenu').innerHTML = items.map(([label], i) => `<button role="menuitem" tabindex="-1" data-item="${i}">${esc(label)}</button>`).join('');
-  $('contextMenu').hidden = false;
-  // Kept inside the window, as a menu opened near an edge is.
-  const {width, height} = $('contextMenu').getBoundingClientRect();
-  Object.assign($('contextMenu').style, {left: Math.max(0, Math.min(x, innerWidth - width)) + 'px', top: Math.max(0, Math.min(y, innerHeight - height)) + 'px'});
-  $('contextMenu').querySelector('[role=menuitem]').focus();
+// ---- Shortcut menus, as Access's, item for item: right-click, Shift+F10 or the Menu key opens the commands for the
+// thing at hand. An item is [label, action, options], '|' a separator; options give the key Access shows (`key`, and
+// `keys` as ARIA names it; drawn by CSS, so each item's name is its label alone), a greyed item (`greyed`: Query Studio cannot do it), or a submenu (`submenu`, its items).
+// The arrow keys move past greyed items, Enter or a click chooses, Right opens a submenu and Left closes it, Esc closes
+// and gives the focus back, and a click elsewhere closes the menu.
+const GREY = {greyed: true};
+let menuItems = [], menuReturn = null, submenuItems = [], submenuFrom = null;
+function menuHtml(items) {
+  return items.map((it, i) => it === '|' ? '<div role="separator" class="menu-separator"></div>'
+    : `<button role="menuitem" tabindex="-1" data-item="${i}" aria-label="${esc(it[0])}"${it[2]?.key ? ` data-key="${esc(it[2].key)}" aria-keyshortcuts="${esc(it[2].keys)}"` : ''}`
+      + `${it[2]?.submenu ? ' aria-haspopup="menu" aria-expanded="false"' : ''}${it[2]?.greyed ? ' class="greyed" aria-disabled="true"' : ''}>${esc(it[0])}</button>`).join('');
 }
-function closeMenu(refocus) { $('contextMenu').hidden = true; if (refocus) menuReturn.focus(); }
+/** Shows a menu at a point, kept inside the window as a menu opened near an edge is. */
+function showMenuAt(menu, items, x, y) {
+  menu.innerHTML = menuHtml(items); menu.hidden = false;
+  const {width, height} = menu.getBoundingClientRect();
+  Object.assign(menu.style, {left: Math.max(0, Math.min(x, innerWidth - width)) + 'px', top: Math.max(0, Math.min(y, innerHeight - height)) + 'px'});
+}
+function choosable(menu) { return [...menu.querySelectorAll('[role=menuitem]:not([aria-disabled])')]; }
+function openMenu([items, from], x, y) {
+  closeSubmenu(); menuItems = items; menuReturn = from;
+  showMenuAt($('contextMenu'), items, x, y);
+  choosable($('contextMenu'))[0].focus();
+}
+function openSubmenu(button) {
+  closeSubmenu(); submenuFrom = button; submenuItems = menuItems[button.dataset.item][2].submenu;
+  const r = button.getBoundingClientRect();
+  showMenuAt($('contextSubmenu'), submenuItems, r.right, r.top);
+  button.setAttribute('aria-expanded', 'true');
+}
+function closeSubmenu() { $('contextSubmenu').hidden = true; submenuFrom?.setAttribute('aria-expanded', 'false'); submenuFrom = null; }
+function closeMenu(refocus) { closeSubmenu(); $('contextMenu').hidden = true; if (refocus) menuReturn.focus(); }
+/** Chooses an item: a greyed one does nothing, one with a submenu opens it on its first item, any other acts. */
+function chooseItem(menu, button) {
+  const it = (menu === $('contextSubmenu') ? submenuItems : menuItems)[button.dataset.item];
+  if (it[2]?.greyed) return;
+  if (it[2]?.submenu) { openSubmenu(button); choosable($('contextSubmenu'))[0].focus(); return; }
+  closeMenu(false); it[1]();
+}
 /** The menu for what was right-clicked or has the focus, with the element the focus goes back to; null for none. */
 function menuFor(target) {
   const join = target.closest('#connections .join');
   if (join) {
     const i = Number(join.dataset.join);
-    return [[['Join Properties…', () => showJoinProperties(i)], ['Delete', () => { Design.removeJoin(q, i); selectedJoin = null; changed(); }]], join.querySelector('.join-label')];
+    return [[['Join Properties', () => showJoinProperties(i)], ['Delete', () => { Design.removeJoin(q, i); selectedJoin = null; changed(); }, {key: 'Del', keys: 'Delete'}]], join.querySelector('.join-label')];
   }
-  const head = target.closest('.table-head'), row = target.closest('.table-field');
-  if (head || row) {
-    const alias = target.closest('[data-alias]').dataset.alias;
-    // Access's field list menu, in its order, less Open and Design View: Query Studio opens no table datasheet or design.
-    if (head) return [[['Size to Fit', () => { Design.sizeToFit(q, alias); dirty = true; renderCards(); }], ['Remove table', () => removeSource(alias)], ['Properties', () => toggleSheet(true)]], head];
-    const add = ['Add to grid', () => addColumn(alias, row.dataset.field)];
-    return [row.dataset.field === '*' ? [add] : [add, ['Properties', () => dialog('Field Properties', `<div class="form-row"><label>Field<b>${esc(alias + '.' + row.dataset.field)}</b></label><label>Type<b>${esc(row.title)}</b></label></div>`)]], row];
-  }
+  const card = target.closest('#cards .table-card');
+  if (card) return [fieldListMenu(card.dataset.alias), target.closest('.table-field') || card.querySelector('.table-head')];
   const control = target.closest('#designGrid .grid-cell:not(.head) input, #designGrid .grid-cell:not(.head) select');
   if (control) return [gridMenu(control), control];
-  if (target.closest('#canvasViewport')) {
-    // Access's upper pane menu, in its order, less Query Type, SQL Specific, Relationships and Close.
-    return [[['SQL View', VIEWS.sql], ['Datasheet View', VIEWS.datasheet], ['Add table…', showAddTables], ['Parameters…', async () => { await compileNow(); showParameters(); }],
-      ['Properties', () => toggleSheet(true)]], $('canvasViewport')];
-  }
+  if (target.closest('#canvasViewport')) return [upperPaneMenu(), $('canvasViewport')];
   return null;
 }
-/** A grid cell's commands, as Access's grid menu has them, each acting on the cell's own row and column. */
+/** Access's upper pane menu; the query types that change data, Pass-Through and Data Definition are greyed. */
+function upperPaneMenu() {
+  return [['SQL View', VIEWS.sql], ['Datasheet View', VIEWS.datasheet], '|', ['Show Table…', showAddTables], ['Parameters…', async () => { await compileNow(); showParameters(); }], '|',
+    ['Query Type', null, {submenu: [['Select Query', () => $('selectType').click()], ['Crosstab Query', () => { if (!q.crosstab) $('toggleCrosstab').click(); }],
+      ['Make Table Query…', null, GREY], ['Update Query', null, GREY], ['Append Query…', null, GREY], ['Delete Query', null, GREY]]}],
+    ['SQL Specific', null, {submenu: [['Union', VIEWS.sql], ['Pass-Through', null, GREY], ['Data Definition', null, GREY]]}], '|',
+    ['Relationships…', showRelationships], '|', ['Properties…', () => { selectedJoin = null; selectedColumn = null; selectedSource = null; markSelection(); toggleSheet(true); }], '|',
+    ['Close', () => confirmUnsaved(newQuery)]];
+}
+/**
+ * Access's field list menu, on the title bar and on each field alike. Open shows a table's or view's rows in its own
+ * tab, or opens a saved query and runs it; Design View opens a saved query (Query Studio designs no tables).
+ */
+function fieldListMenu(alias) {
+  const s = q.sources.find(x => x.alias === alias), saved = s.kind === 'query';
+  const openSaved = run => confirmUnsaved(async () => { await open(s.table[1]); if (run) VIEWS.datasheet(); });
+  return [['Open', () => saved ? openSaved(true) : openTable(s.table)], ['Design View', () => openSaved(false), saved ? {} : GREY],
+    ['Size to Fit', () => { Design.sizeToFit(q, alias); dirty = true; renderCards(); }], ['Remove Table', () => removeSource(alias)], '|',
+    ['Properties…', () => { selectedSource = alias; selectedJoin = null; selectedColumn = null; markSelection(); toggleSheet(true); }]];
+}
+/**
+ * Access's grid menu, greying what a list or check box cannot do; then Query Studio's Move Column Left and Right, so a
+ * column moves from the keyboard (WCAG 2.1.1), which Access does only by dragging its selector bar.
+ */
 function gridMenu(control) {
-  const column = control.closest('[data-column]')?.dataset.column ?? null, criteria = /^c(\d+)$/.exec(control.closest('[data-row]').dataset.row);
-  const at = criteria ? Number(criteria[1]) : criteriaRow;
+  const column = control.closest('[data-column]')?.dataset.column ?? null, text = isText(control) ? {} : GREY;
   return [
-    ['Totals', () => { Design.toggleTotals(q); changed(); }],
-    ['Table Names', () => { tableNames = !tableNames; syncTools(); renderGrid(); }],
-    ...(isText(control) ? [['Cut', () => clipCell(control, true)], ['Copy', () => clipCell(control, false)], ['Paste', () => pasteCell(control)], ['Builder…', () => openBuilder(control)], ['Zoom…', () => zoom(control)]] : []),
-    ['Properties', () => toggleSheet(true)],
-    ['Insert row', () => { Design.insertCriteriaRow(q, at); changed(); }],
-    ['Delete row', () => { criteriaRow = Design.deleteCriteriaRow(q, at); changed(); }],
-    ['Insert column', () => { Design.insertColumn(q, column); changed(); }],
-    // Moving a column from the keyboard, which Access does only by dragging its selector bar (WCAG 2.1.1).
-    ...(column ? [['Move column left', () => { Design.moveColumnBy(q, column, -1); changed(); }], ['Move column right', () => { Design.moveColumnBy(q, column, 1); changed(); }]] : []),
-    ...(column ? [['Delete column', () => { Design.removeColumn(q, column); selectedColumn = null; changed(); }]] : [])
+    ['Totals', () => { Design.toggleTotals(q); changed(); }], ['Table Names', () => { tableNames = !tableNames; syncTools(); renderGrid(); }], '|',
+    ['Cut', () => clipCell(control, true), text], ['Copy', () => clipCell(control, false), text], ['Paste', () => pasteCell(control), text], '|',
+    ['Build…', () => openBuilder(control), text], ['Zoom…', () => zoom(control), text], '|',
+    ['Properties…', () => toggleSheet(true)],
+    ...(column ? ['|', ['Move Column Left', () => { Design.moveColumnBy(q, column, -1); changed(); }], ['Move Column Right', () => { Design.moveColumnBy(q, column, 1); changed(); }]] : [])
   ];
 }
 function setCell(input, text) {
@@ -967,13 +1000,22 @@ document.addEventListener('keydown', e => {
   const r = menu[1].getBoundingClientRect();
   openMenu(menu, r.left, r.bottom);
 });
-$('contextMenu').addEventListener('click', e => { const item = e.target.closest('[role=menuitem]'); if (item) { closeMenu(false); menuItems[item.dataset.item][1](); } });
-$('contextMenu').addEventListener('keydown', e => {
-  const items = [...$('contextMenu').querySelectorAll('[role=menuitem]')], i = items.indexOf(document.activeElement);
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
-  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
+for (const menu of [$('contextMenu'), $('contextSubmenu')]) {
+  menu.addEventListener('click', e => { const item = e.target.closest('[role=menuitem]'); if (item) chooseItem(menu, item); });
+  menu.addEventListener('keydown', e => {
+    const items = choosable(menu), i = items.indexOf(document.activeElement), sub = menu === $('contextSubmenu');
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
+    else if (e.key === 'ArrowRight' && document.activeElement.getAttribute('aria-haspopup')) { e.preventDefault(); chooseItem(menu, document.activeElement); }
+    else if (sub && (e.key === 'ArrowLeft' || e.key === 'Escape')) { e.preventDefault(); e.stopPropagation(); const from = submenuFrom; closeSubmenu(); from.focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
+  });
+}
+// Pointing at an item with a submenu opens it, and at another item closes it, as in Access.
+$('contextMenu').addEventListener('mouseover', e => {
+  const item = e.target.closest('[role=menuitem]');
+  if (item && item !== submenuFrom) { if (item.getAttribute('aria-haspopup')) openSubmenu(item); else closeSubmenu(); }
 });
-document.addEventListener('pointerdown', e => { if (!$('contextMenu').hidden && !e.target.closest('#contextMenu')) closeMenu(false); }, true);
+document.addEventListener('pointerdown', e => { if (!$('contextMenu').hidden && !e.target.closest('#contextMenu, #contextSubmenu')) closeMenu(false); }, true);
 // The Field cell's drop-down, as in Access: Alt+Down or ▾ opens it on the cell's own field; the arrow keys move,
 // Enter or a click chooses, and Esc or a click elsewhere closes it.
 let fieldMenu = null;

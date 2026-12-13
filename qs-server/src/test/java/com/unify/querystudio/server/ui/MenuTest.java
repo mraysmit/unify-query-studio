@@ -78,7 +78,7 @@ class MenuTest extends BrowserTest {
         assertThat(item("Query Type")).isFocused();
         // A click opens it too; a greyed item does nothing; Esc closes the submenu, then the menu.
         item("Query Type").click();
-        subitem("Make Table Query…").click();
+        subitem("Make Table Query…").click(new Locator.ClickOptions().setForce(true)); // greyed: Playwright would refuse it
         assertThat(submenu()).isVisible();
         page.keyboard().press("Escape");
         assertThat(submenu()).isHidden();
@@ -90,6 +90,9 @@ class MenuTest extends BrowserTest {
         rightClickUpperPane();
         item("Query Type").hover();
         assertThat(submenu()).isVisible(); // pointing at it opens it, as in Access
+        item("Relationships…").hover(); // and pointing at another item closes it
+        assertThat(submenu()).isHidden();
+        item("Query Type").hover();
         subitem("Select Query").click();
         assertThat(page.locator("#selectType")).hasAttribute("aria-pressed", "true");
     }

@@ -124,6 +124,10 @@
 .app:has(.nav-pane.shut){grid-template-columns:30px minmax(0,1fr) auto}
 .nav-pane.shut #navBody,.nav-pane.shut .pane-name,.nav-pane.shut .refresh{display:none}.nav-pane.shut .pane-title{padding:6px 2px;justify-content:center}
 .nav-pane.shut .shut-label{display:block;writing-mode:vertical-rl;transform:rotate(180deg);align-self:center;margin-top:8px;font-size:13px;font-weight:600;color:#2f3a52}
+/* Access's shortcut menus (M1): separators, keys at the right, greyed items, submenus */
+.menu-separator{height:1px;background:#d5d9e2;margin:4px 8px}.context-menu [role=menuitem]{display:flex;justify-content:space-between;gap:28px}
+.context-menu [data-key]::after{content:attr(data-key);color:#596579}.context-menu [aria-haspopup]::after{content:"▸";color:#596579}
+.context-menu .greyed,.context-menu .greyed:hover,.context-menu .greyed:focus{color:#6d7689;background:transparent;cursor:default}#contextSubmenu{z-index:41}
 /* Tables opened from the Navigation Pane (L14), each under its own document tab */
 .table-tabs{display:flex;gap:2px;margin-left:2px}.document-tab:not(.active){background:#e4e7ee}.document-tab.table-doc{padding:2px 4px 2px 10px}.doc-name{display:flex;gap:6px;align-items:center;font-size:13px;color:#20293e}.doc-name .icon{width:15px;height:15px;color:#4c3d9a}.doc-close .icon{width:12px;height:12px}.nav-pane .catalog-table.selected{background:#ddd6f6}
 /* Access's Property Sheet tabs (L12) */
@@ -262,6 +266,7 @@
 <dialog id="dialog"><div class="dialog-head"><h2 id="dialogTitle"></h2><button class="icon-button" data-close aria-label="Close dialog"><svg class="icon"><use href="#i-close"/></svg></button></div><div class="dialog-body" id="dialogBody"></div><div class="dialog-foot" id="dialogFoot"></div></dialog>
 <div class="field-list" id="fieldList" role="listbox" aria-label="Fields" hidden></div>
 <div class="context-menu" id="contextMenu" role="menu" aria-label="Shortcut menu" hidden></div>
+<div class="context-menu" id="contextSubmenu" role="menu" aria-label="Submenu" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="js/main.js"></script>
 </body>
