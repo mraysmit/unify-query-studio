@@ -178,7 +178,7 @@ abstract class BrowserTest {
 
     /** Adds a table from the sidebar list and waits for its card. */
     Locator addTable(String table) {
-        page.locator("#catalog [data-table='" + table + "']").click();
+        page.locator("#catalog [data-table='" + table + "'] .plus").click(); // its + adds it; a click on the row selects it
         Locator card = card(table);
         assertThat(card).isVisible();
         return card;

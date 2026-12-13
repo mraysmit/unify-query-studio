@@ -40,7 +40,7 @@ class CanvasTest extends BrowserTest {
     void v2_aSecondCopyOfATableIsNamedWithASuffix() {
         emptyDesign();
         addTable("Customers");
-        page.locator("#catalog [data-table='Customers']").click();
+        page.locator("#catalog [data-table='Customers'] .plus").click();
         assertThat(card("Customers_1")).isVisible();
         // Calcite writes the output from the relational plan and names the second copy itself.
         assertThat(sqlAfterAddingAField("Customers_1", "name")).containsText(Pattern.compile(
@@ -604,7 +604,7 @@ class CanvasTest extends BrowserTest {
     void v20_aSourceThatCannotBeAddedIsReported() {
         emptyDesign();
         answer("**/design:add-source", 422, "{\"message\":\"The table is not there.\"}");
-        page.locator("#catalog [data-table='Customers']").click();
+        page.locator("#catalog [data-table='Customers'] .plus").click();
         assertThat(toast()).hasText("The table is not there.");
         assertThat(page.locator(".table-card")).hasCount(0);
     }

@@ -13,7 +13,8 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 
 /**
  * The Access page's functions the Unify page takes, beside its menus, in its own styles: the join lines' 1 and ∞ and
- * the Relationships list (checklist U5); the grid as Access's (U6).
+ * the Relationships list (checklist U5); the grid as Access's (U6); the sidebar's tables selected, added and opened as
+ * Access's Navigation Pane's (U7).
  */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
@@ -88,5 +89,33 @@ class UnifyFunctionsTest extends BrowserTest {
         cell(0, "c7").locator("input").focus();
         page.locator("#deleteRow").click();
         assertThat(cell(0, "c5").locator("input")).hasValue("'Paris'");
+    }
+
+    @Test
+    void u7_aClickSelectsASidebarTable_itsMarkAddsIt_andADoubleClickOrEnterOpensItReadOnlyInTheResultsTab() {
+        emptyDesign();
+        Locator customers = page.locator("#catalog [data-table='Customers']"), orders = page.locator("#catalog [data-table='Orders']");
+        customers.click();
+        assertThat(customers).hasClass(java.util.regex.Pattern.compile("\\bselected\\b"));
+        assertThat(page.locator(".table-card")).hasCount(0); // a click adds nothing, as in Access
+        orders.click();
+        assertThat(customers).not().hasClass(java.util.regex.Pattern.compile("\\bselected\\b"));
+        // A double-click opens the table: its first rows, read-only, in the Results tab.
+        customers.dblclick();
+        assertThat(page.locator("#resultsTab")).hasAttribute("aria-selected", "true");
+        assertThat(page.locator("#resultsView .table-caption")).containsText("Customers");
+        assertThat(page.locator("#resultsView thead th").nth(1)).hasText("customer_id");
+        assertThat(page.locator(".table-card")).hasCount(0);
+        // Enter on a table opens it too.
+        orders.focus();
+        page.keyboard().press("Enter");
+        assertThat(page.locator("#resultsView .table-caption")).containsText("Orders");
+        assertThat(page.locator("#resultsView thead th").nth(1)).hasText("order_id");
+        // The + beside a table is a button that adds it; it turns to ✓ once the table has a card.
+        Locator add = orders.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Add Orders"));
+        assertThat(add).hasText("+");
+        add.click();
+        assertThat(card("Orders")).isVisible();
+        assertThat(orders.locator(".plus")).hasText("✓");
     }
 }

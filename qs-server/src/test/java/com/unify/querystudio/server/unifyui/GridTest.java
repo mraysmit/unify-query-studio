@@ -764,7 +764,7 @@ class GridTest extends BrowserTest {
         assertThat(zoom).hasCSS("font-size", "20px");
         page.keyboard().press("Escape");
         reload();
-        page.locator("#catalog [data-table='Customers']").click();
+        page.locator("#catalog [data-table='Customers'] .plus").click();
         field("Customers", "name").dblclick();
         cell(0, "c0").locator("input").focus();
         page.keyboard().press("Shift+F2");
@@ -1038,7 +1038,7 @@ class GridTest extends BrowserTest {
         assertThat(page.locator("#toggleTableNames")).hasAttribute("aria-pressed", "false");
         // AutoJoin off: the page asks the server to draw only foreign-key joins.
         com.microsoft.playwright.Request added = page.waitForRequest("**/design:add-source",
-                () -> page.locator("#catalog [data-table='Customers']").click());
+                () -> page.locator("#catalog [data-table='Customers'] .plus").click());
         org.assertj.core.api.Assertions.assertThat(added.postData()).contains("\"autoJoin\":false");
         addField("Customers", "name");
         assertThat(cell(0, "table")).hasCount(0);
