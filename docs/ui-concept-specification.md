@@ -18,6 +18,8 @@ The prototype's own code, data model and criteria parser are not part of this sp
 
 The screen is Access's workspace, as the [Access reference](access-reference.md#the-screen-and-the-query-window) records it from the books' screenshots (decided 2026-12-13; it replaces the prototype's stacked page).
 
+![Design view in Query Studio, laid out as Access's](images/ui-screen-layout.png)
+
 - **Title bar.** A Quick Access Toolbar with *Save* at the left, then *Query Studio* and the connection's name, as Access shows the database's name.
 - **Ribbon.** Tabs *File* (New query, Options, History, Change connection, Quick guide) and *Query Design*, which is chosen while a query is open. *Query Design* has Access's groups, in Access's order: **Results** (*View*, whose arrow lists Design View, SQL View and Datasheet View; *Run*); **Query Type** (*Select* and *Crosstab*, the one in use pressed); **Query Setup** (*Add Tables*, *Insert Rows*, *Delete Rows*, *Builder*, *Insert Columns*, *Delete Columns*, *Return*); **Show/Hide** (*Totals*, *Parameters*, *Property Sheet*, *Table Names*). Make Table, Append, Update, Delete, Union, Pass-Through and Data Definition are left out: they change data or are SQL-only, and Query Studio reads. Two commands Access lacks stay in Query Setup: *Join*, so a join can be made without dragging (WCAG 2.1.1), and *Arrange*. *Unique Values* leaves the ribbon: as in Access, it is a property.
 - **Navigation Pane** down the left: a search box, then the groups *Tables* and *Queries*, each folding up at its header, with plain rows of icon and name; « shuts the pane to a narrow bar and opens it again.
@@ -338,6 +340,8 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 | Add Tables, property sheet | A dialog over the page; a sheet over the page | Panes docked at the right; the property sheet a two-column list | Access (2026-12-13) |
 
 **Deliberate departures from Access**, all recorded as decisions in the technical design:
+
+- Layout (2026-12-13): the ribbon has only the *Query Design* tab and a *File* menu; the View button lists the views rather than switching between two; the Property Sheet has no tabs; Add Tables has no *Links* tab; the Query Type group has only Select and Crosstab. Two commands Access lacks stay on the ribbon, *Join* (a join without dragging, WCAG 2.1.1) and *Arrange*; SQL view adds *Copy SQL* and *Export*; a grid cell's menu adds *Move column left* and *Move column right*. Clicking a table in the Navigation Pane adds it, where Access opens it. Microsoft's colours, icons and logos are not used.
 
 - Results are a read-only preview of the first 100 rows, there to check the design; there is no result export, because Query Studio's output is the SQL and other systems run it. Access datasheets can be editable and unbounded.
 - Undeclared parameters take the type their use gives them, where Access makes them text (standard SQL).
