@@ -655,8 +655,8 @@ class CanvasTest extends BrowserTest {
         addTable("Orders");
         joins().first().locator(".join-label").click(RIGHT);
         assertThat(menu()).isVisible();
-        assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Join Properties…", "Delete"});
-        menuItem("Join Properties…").click();
+        assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Join Properties", "Delete"});
+        menuItem("Join Properties").click();
         assertThat(menu()).isHidden();
         assertThat(page.locator("#dialogTitle")).hasText("Join Properties");
         assertThat(page.locator("#dialog input[name=joinType][value=INNER]")).isChecked();
@@ -665,11 +665,11 @@ class CanvasTest extends BrowserTest {
         Locator label = joins().first().locator(".join-label");
         label.focus();
         page.keyboard().press("Shift+F10");
-        assertThat(menuItem("Join Properties…")).isFocused();
+        assertThat(menuItem("Join Properties")).isFocused();
         page.keyboard().press("ArrowDown");
         assertThat(menuItem("Delete")).isFocused();
         page.keyboard().press("ArrowDown"); // round to the first
-        assertThat(menuItem("Join Properties…")).isFocused();
+        assertThat(menuItem("Join Properties")).isFocused();
         page.keyboard().press("ArrowUp");
         assertThat(menuItem("Delete")).isFocused();
         page.keyboard().press("Escape");
@@ -682,24 +682,13 @@ class CanvasTest extends BrowserTest {
     }
 
     @Test
-    void v23_aCardsHeaderOffersSizeToFitRemoveTableAndProperties_aFieldAddToGridAndProperties() {
+    void v23_aCardsTitleBarAndItsFieldsOfferAccesssFieldListMenu_sizeToFitRemoveTableAndProperties() {
         emptyDesign();
         addTable("Customers");
         addTable("Orders");
-        field("Customers", "email").click(RIGHT);
-        assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Add to grid", "Properties"});
-        menuItem("Add to grid").click();
-        assertThat(cell(0, "field").locator("input")).hasValue("email");
-        field("Customers", "email").click(RIGHT);
-        menuItem("Properties").click();
-        assertThat(page.locator("#dialogTitle")).hasText("Field Properties");
-        assertThat(page.locator("#dialog")).containsText("Customers.email");
-        assertThat(page.locator("#dialog")).containsText("VARCHAR");
+        field("Customers", "*").click(RIGHT); // a field, * included, has the field list's menu, as in Access
+        assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Open", "Design View", "Size to Fit", "Remove Table", "Properties…"});
         page.keyboard().press("Escape");
-        field("Customers", "*").click(RIGHT); // all fields: nothing to show the properties of
-        assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Add to grid"});
-        page.keyboard().press("Escape");
-        // As Access's field list menu, less Open and Design View: Query Studio has no table datasheet or design.
         Locator orders = card("Orders");
         orders.locator(".table-head").focus();
         for (int i = 0; i < 8; i++) {
@@ -707,23 +696,23 @@ class CanvasTest extends BrowserTest {
         }
         double small = orders.boundingBox().height;
         orders.locator(".table-head strong").click(RIGHT);
-        assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Size to Fit", "Remove table", "Properties"});
+        assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Open", "Design View", "Size to Fit", "Remove Table", "Properties…"});
         menuItem("Size to Fit").click();
         org.assertj.core.api.Assertions.assertThat(orders.boundingBox().height).isGreaterThan(small + 50);
         org.assertj.core.api.Assertions.assertThat(orders.getAttribute("style")).doesNotContain("height");
         assertThat(field("Orders", "total")).isInViewport();
         orders.locator(".table-head strong").click(RIGHT);
-        menuItem("Properties").click();
+        menuItem("Properties…").click();
         assertThat(page.locator("#propertySheet")).isVisible();
         page.keyboard().press("F4");
         card("Orders").locator(".table-head strong").click(RIGHT);
-        menuItem("Remove table").click();
+        menuItem("Remove Table").click();
         assertThat(card("Orders")).hasCount(0);
         // A click elsewhere closes a menu and chooses nothing.
         field("Customers", "city").click(RIGHT);
         page.locator("#canvasViewport").click(new Locator.ClickOptions().setPosition(5, 5));
         assertThat(menu()).isHidden();
-        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(1);
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(0);
     }
 
     @Test
@@ -733,12 +722,13 @@ class CanvasTest extends BrowserTest {
         addField("Customers", "name");
         Locator empty = page.locator("#canvasViewport");
         empty.click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT).setPosition(600, 20));
-        // As Access's upper pane menu, in its order, less Query Type, SQL Specific, Relationships and Close.
-        assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"SQL View", "Datasheet View", "Add table…", "Parameters…", "Properties"});
+        // As Access's upper pane menu, in its order; SQL View and Datasheet View choose the output panel's tabs.
+        assertThat(menu().getByRole(AriaRole.MENUITEM)).hasText(new String[] {"SQL View", "Datasheet View", "Show Table…", "Parameters…", "Query Type",
+                "SQL Specific", "Relationships…", "Properties…", "Close"});
         menuItem("Datasheet View").click();
         assertThat(page.locator("#resultsView .result-table")).isVisible();
         empty.click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT).setPosition(600, 20));
-        menuItem("Add table…").click();
+        menuItem("Show Table…").click();
         assertThat(page.locator("#addTables")).isVisible();
         page.keyboard().press("Escape");
         empty.click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT).setPosition(600, 20));
@@ -746,7 +736,7 @@ class CanvasTest extends BrowserTest {
         assertThat(page.locator("#dialogTitle")).hasText("Query Parameters");
         page.keyboard().press("Escape");
         empty.click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT).setPosition(600, 20));
-        menuItem("Properties").click();
+        menuItem("Properties…").click();
         assertThat(page.locator("#propertySheet")).isVisible();
         page.keyboard().press("F4");
         page.locator("#resultsTab").click();

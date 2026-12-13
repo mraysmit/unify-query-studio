@@ -261,6 +261,9 @@ class UnifyMenuTest extends BrowserTest {
         rightClick(description);
         item("Cut").click();
         assertThat(description).hasValue("");
+        rightClick(description);
+        item("Paste").click(); // what was cut comes back
+        assertThat(description).hasValue("Who lives where, and since when");
         rightClick(page.locator("#propUnique"));
         for (String greyed : new String[] {"Build…", "Zoom…", "Cut", "Copy", "Paste"}) {
             assertThat(item(greyed)).hasClass(GREYED);
@@ -294,6 +297,12 @@ class UnifyMenuTest extends BrowserTest {
         page.keyboard().press("Escape");
         rightClick(orders);
         item("Open").click();
+        assertThat(page.locator("#resultsView .table-caption")).containsText("Orders");
+        // A table that cannot be read says why, and the Results tab keeps what it showed.
+        answer("**/runs", 500, "{\"message\":\"The table cannot be read.\"}");
+        rightClick(page.locator("#catalog [data-table='Products']"));
+        item("Open").click();
+        assertThat(toast()).hasText("The table cannot be read.");
         assertThat(page.locator("#resultsView .table-caption")).containsText("Orders");
         rightClick(savedRow(name));
         assertThat(items()).hasText(new String[] {"Open", "Design View", "SQL View", "Export", "Rename", "Hide in this Group", "Delete", "Cut", "Copy",
@@ -453,21 +462,29 @@ class UnifyMenuTest extends BrowserTest {
         assertThat(items()).hasText(new String[] {"New Record", "Delete Record", "Cut", "Copy", "Paste", "Row Height…"});
         item("Copy").click();
         org.assertj.core.api.Assertions.assertThat(clipboard()).isEqualTo(first.locator("td").nth(1).textContent() + "\tSeattle");
-        page.locator("#resultsView").click(new Locator.ClickOptions().setButton(MouseButton.RIGHT).setPosition(20, 250));
+        rightClickDatasheet();
         assertThat(items()).hasText(new String[] {"Query Design", "SQL View", "Cut", "Copy", "Paste", "Font…", "Datasheet…", "Unhide Fields", "Close"});
         item("Unhide Fields").click();
         page.keyboard().press("Escape");
-        page.locator("#resultsView").click(new Locator.ClickOptions().setButton(MouseButton.RIGHT).setPosition(20, 250));
+        rightClickDatasheet();
         item("Query Design").click(); // the design, always shown here: the focus goes to it
         assertThat(page.locator("#canvasViewport")).isFocused();
         page.locator("#resultsTab").click();
-        page.locator("#resultsView").click(new Locator.ClickOptions().setButton(MouseButton.RIGHT).setPosition(20, 250));
+        rightClickDatasheet();
         item("SQL View").click();
         assertThat(page.locator("#sqlView")).isVisible();
         page.locator("#resultsTab").click();
-        page.locator("#resultsView").click(new Locator.ClickOptions().setButton(MouseButton.RIGHT).setPosition(20, 250));
+        rightClickDatasheet();
         item("Close").click();
         page.locator("#discardContinue").click();
         assertThat(page.locator(".table-card")).hasCount(0);
+    }
+
+    /**
+     * Right-clicks the results panel itself, outside its table: a fixed point in it can fall under the status bar when
+     * the panel is short, so the right-click is sent to the panel.
+     */
+    void rightClickDatasheet() {
+        page.locator("#resultsView").dispatchEvent("contextmenu");
     }
 }

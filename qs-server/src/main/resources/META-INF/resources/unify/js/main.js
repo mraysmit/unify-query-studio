@@ -62,12 +62,15 @@ async function loadSaved() {
 function catalogTable(source) { return catalog.tables.find(t => Design.sameName(t.qualifiedName, source.table)) || null; }
 
 // ---- Sidebar ----
+/** The sidebar's order: as the catalog and the saved queries come, or by name either way (Sort By). */
+let paneSort = null;
+const inPaneOrder = list => paneSort ? [...list].sort((a, b) => a.name.localeCompare(b.name) * (paneSort === 'asc' ? 1 : -1)) : list;
 function renderSidebar() {
   const search = $('tableSearch').value.toLowerCase();
   $('tableCount').textContent = catalog.tables.length;
-  $('catalog').innerHTML = catalogHtml(catalog.tables, q, search);
+  $('catalog').innerHTML = catalogHtml(inPaneOrder(catalog.tables), q, search);
   $('queryCount').textContent = saved.length;
-  $('savedQueries').innerHTML = savedQueriesHtml(saved, q.id);
+  $('savedQueries').innerHTML = savedQueriesHtml(inPaneOrder(saved), q.id);
 }
 
 // ---- The open query ----
@@ -767,7 +770,7 @@ $('designGrid').addEventListener('drop', e => {
 });
 // Selection changes classes in place: redrawing would replace the element under the pointer and lose a double-click.
 /** The results table, its columns as the grid's column properties say (Caption, Description, Format). */
-function showResult() { $('resultsView').innerHTML = resultsHtml(result, Design.resultProps(q, result.columns.length)); keepColumnWidths(); }
+function showResult() { $('resultsView').innerHTML = resultsHtml(result, Design.resultProps(q, result.columns.length)); keepColumnWidths(); showHiddenColumns(); }
 /** The selected column's properties on the sheet; its Format offers the formats of its kind, as Access's does. */
 function showColumnProps() {
   const c = q.columns.find(x => x.id === selectedColumn);
@@ -823,71 +826,254 @@ $('designGrid').addEventListener('change', e => {
   }
 });
 $('designGrid').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.blank != null) { e.preventDefault(); addTyped(e.target); } });
-// ---- Shortcut menus, as in Access: right-click, Shift+F10 or the Menu key opens the commands for the thing at hand.
-// The arrow keys move, Enter chooses, Esc closes and gives the focus back, and a click elsewhere closes the menu.
-// Every command is also available without the menu.
-let menuItems = [], menuReturn = null;
-function openMenu([items, from], x, y) {
-  menuItems = items; menuReturn = from;
-  $('contextMenu').innerHTML = items.map(([label], i) => `<button role="menuitem" tabindex="-1" data-item="${i}">${esc(label)}</button>`).join('');
-  $('contextMenu').hidden = false;
-  // Kept inside the window, as a menu opened near an edge is.
-  const {width, height} = $('contextMenu').getBoundingClientRect();
-  Object.assign($('contextMenu').style, {left: Math.max(0, Math.min(x, innerWidth - width)) + 'px', top: Math.max(0, Math.min(y, innerHeight - height)) + 'px'});
-  $('contextMenu').querySelector('[role=menuitem]').focus();
+// ---- Shortcut menus, as the Access page's, item for item: right-click, Shift+F10 or the Menu key opens the commands for
+// the thing at hand. An item is [label, action, options], '|' a separator; options give an item Access shows pressed when
+// on (`checked`), the key Access shows (`key`, and `keys` as ARIA names it; drawn by CSS, so each item's name is its label
+// alone), a greyed item (`greyed`: Query Studio cannot do it), or a submenu (`submenu`, its items). The arrow keys move past
+// greyed items, Enter or a click chooses, Right opens a submenu and Left closes it, Esc closes and gives the focus back,
+// and a click elsewhere closes the menu. In this layout the design is always shown: SQL View and Datasheet View choose
+// the output panel's tabs.
+const GREY = {greyed: true};
+const VIEWS = {sql: () => setTab('sql'), datasheet: () => run()};
+let menuItems = [], menuReturn = null, submenuItems = [], submenuFrom = null;
+function menuHtml(items) {
+  return items.map((it, i) => it === '|' ? '<div role="separator" class="menu-separator"></div>'
+    : `<button role="${it[2]?.checked === undefined ? 'menuitem' : 'menuitemcheckbox'}"${it[2]?.checked === undefined ? '' : ` aria-checked="${it[2].checked}"`} tabindex="-1" data-item="${i}" aria-label="${esc(it[0])}"${it[2]?.key ? ` data-key="${esc(it[2].key)}" aria-keyshortcuts="${esc(it[2].keys)}"` : ''}`
+      + `${it[2]?.submenu ? ' aria-haspopup="menu" aria-expanded="false"' : ''}${it[2]?.greyed ? ' class="greyed" aria-disabled="true"' : ''}>${esc(it[0])}</button>`).join('');
 }
-function closeMenu(refocus) { $('contextMenu').hidden = true; if (refocus) menuReturn.focus(); }
+/** Shows a menu at a point, kept inside the window as a menu opened near an edge is. */
+function showMenuAt(menu, items, x, y) {
+  menu.innerHTML = menuHtml(items); menu.hidden = false;
+  const {width, height} = menu.getBoundingClientRect();
+  Object.assign(menu.style, {left: Math.max(0, Math.min(x, innerWidth - width)) + 'px', top: Math.max(0, Math.min(y, innerHeight - height)) + 'px'});
+}
+function choosable(menu) { return [...menu.querySelectorAll('[role^=menuitem]:not([aria-disabled])')]; }
+function openMenu([items, from], x, y) {
+  closeSubmenu(); menuItems = items; menuReturn = from;
+  showMenuAt($('contextMenu'), items, x, y);
+  (choosable($('contextMenu'))[0] ?? $('contextMenu').querySelector('[role^=menuitem]')).focus(); // all greyed: the first, as Access's
+}
+function openSubmenu(button) {
+  closeSubmenu(); submenuFrom = button; submenuItems = menuItems[button.dataset.item][2].submenu;
+  const r = button.getBoundingClientRect();
+  showMenuAt($('contextSubmenu'), submenuItems, r.right, r.top);
+  button.setAttribute('aria-expanded', 'true');
+}
+function closeSubmenu() { $('contextSubmenu').hidden = true; submenuFrom?.setAttribute('aria-expanded', 'false'); submenuFrom = null; }
+function closeMenu(refocus) { closeSubmenu(); $('contextMenu').hidden = true; if (refocus) menuReturn.focus(); }
+/** Chooses an item: a greyed one does nothing, one with a submenu opens it on its first item, any other acts. */
+function chooseItem(menu, button) {
+  const it = (menu === $('contextSubmenu') ? submenuItems : menuItems)[button.dataset.item];
+  if (it[2]?.greyed) return;
+  if (it[2]?.submenu) { openSubmenu(button); choosable($('contextSubmenu'))[0].focus(); return; }
+  closeMenu(true); it[1](); // the focus goes back first, as in Access, so the command acts where the menu was opened
+}
 /** The menu for what was right-clicked or has the focus, with the element the focus goes back to; null for none. */
 function menuFor(target) {
   const join = target.closest('#connections .join');
   if (join) {
     const i = Number(join.dataset.join);
-    return [[['Join Properties…', () => showJoinProperties(i)], ['Delete', () => { Design.removeJoin(q, i); selectedJoin = null; changed(); }]], join.querySelector('.join-label')];
+    return [[['Join Properties', () => showJoinProperties(i)], ['Delete', () => { Design.removeJoin(q, i); selectedJoin = null; changed(); }, {key: 'Del', keys: 'Delete'}]], join.querySelector('.join-label')];
   }
-  const head = target.closest('.table-head'), row = target.closest('.table-field');
-  if (head || row) {
-    const alias = target.closest('[data-alias]').dataset.alias;
-    // Access's field list menu, in its order, less Open and Design View: Query Studio opens no table datasheet or design.
-    if (head) return [[['Size to Fit', () => { Design.sizeToFit(q, alias); dirty = true; renderCards(); }], ['Remove table', () => removeSource(alias)], ['Properties', () => toggleSheet(true)]], head];
-    const add = ['Add to grid', () => addColumn(alias, row.dataset.field)];
-    return [row.dataset.field === '*' ? [add] : [add, ['Properties', () => dialog('Field Properties', `<div class="form-row"><label>Field<b>${esc(alias + '.' + row.dataset.field)}</b></label><label>Type<b>${esc(row.title)}</b></label></div>`)]], row];
-  }
+  const card = target.closest('#cards .table-card');
+  if (card) return [fieldListMenu(card.dataset.alias), target.closest('.table-field') || card.querySelector('.table-head')];
   const control = target.closest('#designGrid .grid-cell:not(.head) input, #designGrid .grid-cell:not(.head) select');
   if (control) return [gridMenu(control), control];
-  if (target.closest('#canvasViewport')) {
-    // Access's upper pane menu, in its order, less Query Type, SQL Specific, Relationships and Close.
-    return [[['SQL View', () => setTab('sql')], ['Datasheet View', run], ['Add table…', showAddTables], ['Parameters…', async () => { await compileNow(); showParameters(); }],
-      ['Properties', () => toggleSheet(true)]], $('canvasViewport')];
-  }
+  const prop = target.closest('#propertySheet .prop input, #propertySheet .prop select, #propertySheet .prop textarea');
+  if (prop) return [propertyMenu(prop), prop];
+  const heading = target.closest('#resultsView thead th[data-name]');
+  if (heading) return [columnMenu(heading), heading];
+  const number = target.closest('#resultsView td.row-index');
+  if (number) return [rowMenu(number.parentElement), number];
+  const datum = target.closest('#resultsView tbody td');
+  if (datum) return [cellMenu(datum), datum];
+  if (target.closest('#resultsView')) return [datasheetMenu(), $('resultsView')];
+  if (target.closest('#sqlCode, #sqlEditor')) { if (!editingSql) openSqlEditor(); return [textMenu($('sqlEditor')), $('sqlEditor')]; }
+  const paneTable = target.closest('#catalog [data-table]');
+  if (paneTable) return [paneTableMenu(Design.tableName(paneTable.dataset.table, paneTable.dataset.schema)), paneTable];
+  const paneQuery = target.closest('#savedQueries [data-query]');
+  if (paneQuery) return [paneQueryMenu(paneQuery.dataset.query), paneQuery.querySelector('.open-query')];
+  const group = target.closest('.sidebar-heading');
+  if (group) return [groupMenu(group), $('tableSearch')];
+  if (target.closest('.sidebar')) return [paneMenu(), $('changeConnection')];
+  if (target.closest('#canvasViewport')) return [upperPaneMenu(), $('canvasViewport')];
   return null;
 }
-/** A grid cell's commands, as Access's grid menu has them, each acting on the cell's own row and column. */
+/** Access's upper pane menu; the query types that change data, Pass-Through and Data Definition are greyed. */
+function upperPaneMenu() {
+  return [['SQL View', VIEWS.sql], ['Datasheet View', VIEWS.datasheet], '|', ['Show Table…', showAddTables], ['Parameters…', async () => { await compileNow(); showParameters(); }], '|',
+    ['Query Type', null, {submenu: [['Select Query', () => { if (q.crosstab) { Design.toggleCrosstab(q); changed(); } }], ['Crosstab Query', () => { if (!q.crosstab) { Design.toggleCrosstab(q); changed(); } }],
+      ['Make Table Query…', null, GREY], ['Update Query', null, GREY], ['Append Query…', null, GREY], ['Delete Query', null, GREY]]}],
+    ['SQL Specific', null, {submenu: [['Union', VIEWS.sql], ['Pass-Through', null, GREY], ['Data Definition', null, GREY]]}], '|',
+    ['Relationships…', showRelationships], '|', ['Properties…', () => { selectedJoin = null; selectedColumn = null; selectedSource = null; markSelection(); toggleSheet(true); }], '|',
+    ['Close', () => confirmUnsaved(newQuery)]];
+}
+/** Opens a saved query after the unsaved-changes prompt, then does what was asked (run it, or show its SQL). */
+const openSaved = (id, then = () => {}) => confirmUnsaved(async () => { await open(id); then(); });
+/**
+ * Access's field list menu, on the title bar and on each field alike. Open shows a table's or view's rows, read-only, in
+ * the Results tab, or opens a saved query and runs it; Design View opens a saved query (Query Studio designs no tables).
+ */
+function fieldListMenu(alias) {
+  const s = q.sources.find(x => x.alias === alias), saved = s.kind === 'query';
+  return [['Open', () => saved ? openSaved(s.table[1], run) : openTable(s.table)], ['Design View', () => openSaved(s.table[1]), saved ? {} : GREY],
+    ['Size to Fit', () => { Design.sizeToFit(q, alias); dirty = true; renderCards(); }], ['Remove Table', () => removeSource(alias)], '|',
+    ['Properties…', () => { selectedSource = alias; selectedJoin = null; selectedColumn = null; markSelection(); toggleSheet(true); }]];
+}
+/** Access's grid menu, greying what a list or check box cannot do; then Move Column Left and Right, from the keyboard. */
 function gridMenu(control) {
-  const column = control.closest('[data-column]')?.dataset.column ?? null, criteria = /^c(\d+)$/.exec(control.closest('[data-row]').dataset.row);
-  const at = criteria ? Number(criteria[1]) : criteriaRow;
+  const column = control.closest('[data-column]')?.dataset.column ?? null, text = isText(control) ? {} : GREY;
   return [
-    ['Totals', () => { Design.toggleTotals(q); changed(); }],
-    ['Table Names', () => { tableNames = !tableNames; syncTools(); renderGrid(); }],
-    ...(isText(control) ? [['Cut', () => clipCell(control, true)], ['Copy', () => clipCell(control, false)], ['Paste', () => pasteCell(control)], ['Builder…', () => openBuilder(control)], ['Zoom…', () => zoom(control)]] : []),
-    ['Properties', () => toggleSheet(true)],
-    ['Insert row', () => { Design.insertCriteriaRow(q, at); changed(); }],
-    ['Delete row', () => { criteriaRow = Design.deleteCriteriaRow(q, at); changed(); }],
-    ['Insert column', () => { Design.insertColumn(q, column); changed(); }],
-    ...(column ? [['Delete column', () => { Design.removeColumn(q, column); selectedColumn = null; changed(); }]] : [])
+    ['Totals', () => { Design.toggleTotals(q); changed(); }, {checked: q.totals}], ['Table Names', () => { tableNames = !tableNames; syncTools(); renderGrid(); }, {checked: tableNames}], '|',
+    ['Cut', () => clipCell(control, true), text], ['Copy', () => clipCell(control, false), text], ['Paste', () => pasteCell(control), text], '|',
+    ['Build…', () => openBuilder(control), text], ['Zoom…', () => zoom(control), text], '|',
+    ['Properties…', () => toggleSheet(true)],
+    ...(column ? ['|', ['Move Column Left', () => { Design.moveColumnBy(q, column, -1); changed(); }], ['Move Column Right', () => { Design.moveColumnBy(q, column, 1); changed(); }]] : [])
   ];
+}
+/** Access's Cut, Copy and Paste, as the SQL's text has them; greyed for a list. */
+function textMenu(control) {
+  const text = isText(control) ? {} : GREY;
+  return [['Cut', () => clipCell(control, true), text], ['Copy', () => clipCell(control, false), text], ['Paste', () => pasteCell(control), text]];
+}
+/** Access's Property Sheet menu: Zoom on a text box, and no builder for Query Studio's properties. */
+function propertyMenu(control) { return [['Build…', null, GREY], ['Zoom…', () => zoom(control), isText(control) ? {} : GREY], '|', ...textMenu(control)]; }
+// ---- The results' menus, as Access's datasheet's; the preview is read-only, so what would change, sort or filter it is greyed.
+function columnCells(th) { const i = [...th.parentElement.children].indexOf(th); return [...resultTable().querySelectorAll(`tbody tr > :nth-child(${i + 1})`)]; }
+function columnMenu(th) {
+  return [['Sort Ascending', null, GREY], ['Sort Descending', null, GREY], '|',
+    ['Copy', () => copyText([th.dataset.name, ...columnCells(th).map(td => td.textContent)].join('\n'))], ['Paste', null, GREY], '|',
+    ['Field Width', () => fieldWidth(th)], ['Hide Fields', () => { hiddenColumns.add(th.dataset.name); showHiddenColumns(); }], ['Unhide Fields', unhideColumns],
+    ['Freeze Fields', null, GREY], ['Unfreeze All Fields', null, GREY]];
+}
+function cellMenu(td) { return [['Cut', null, GREY], ['Copy', () => copyText(td.textContent)], ['Paste', null, GREY], '|', ['Sort Ascending', null, GREY], ['Sort Descending', null, GREY]]; }
+function rowMenu(tr) {
+  return [['New Record', null, {greyed: true, key: 'Ctrl++', keys: 'Control+Plus'}], ['Delete Record', null, GREY], '|',
+    ['Cut', null, GREY], ['Copy', () => copyText([...tr.querySelectorAll('td:not(.row-index)')].map(td => td.textContent).join('\t'))], ['Paste', null, GREY], '|', ['Row Height…', null, GREY]];
+}
+function datasheetMenu() {
+  return [['Query Design', () => $('canvasViewport').focus()], ['SQL View', VIEWS.sql], '|', ['Cut', null, GREY], ['Copy', null, GREY], ['Paste', null, GREY], '|',
+    ['Font…', null, GREY], ['Datasheet…', null, GREY], ['Unhide Fields', unhideColumns], '|', ['Close', () => confirmUnsaved(newQuery)]];
+}
+/** Access's Column Width box: a width in pixels, or Best Fit, as wide as the column's widest value. */
+function fieldWidth(th) {
+  dialog('Column Width', `<label class="prop">Column Width (pixels)<input id="fieldWidth" type="number" min="40" max="2000" value="${th.offsetWidth}"></label>`,
+    '<button class="btn" id="bestFit">Best Fit</button><button class="btn" data-close>Cancel</button><button class="btn primary" id="widthOk">OK</button>');
+  $('widthOk').onclick = () => { setColumnWidth(th, Number($('fieldWidth').value)); closeDialog(); };
+  $('bestFit').onclick = () => { setColumnWidth(th, Math.max(...[th, ...columnCells(th)].map(textWidth)) + 2); closeDialog(); };
+}
+/** How wide a cell's text is, with the cell's padding: what Best Fit makes room for. */
+function textWidth(cell) {
+  const range = document.createRange(), style = getComputedStyle(cell);
+  const handle = cell.querySelector('.col-resize'); // a heading's resize handle sits at its right edge: not text
+  range.setStart(cell, 0); range.setEnd(cell, handle ? [...cell.childNodes].indexOf(handle) : cell.childNodes.length);
+  return range.getBoundingClientRect().width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+}
+/** Columns hidden from the preview, by name, kept for the next run as widths are; Access's Unhide Columns shows them again. */
+const hiddenColumns = new Set();
+function showHiddenColumns() {
+  for (const th of resultTable()?.querySelectorAll('thead th[data-name]') ?? []) {
+    const hide = hiddenColumns.has(th.dataset.name);
+    th.hidden = hide; columnCells(th).forEach(td => { td.hidden = hide; });
+  }
+}
+function unhideColumns() {
+  dialog('Unhide Columns', `<div class="unhide-list">${result.columns.map(c => `<label><input type="checkbox" data-unhide="${esc(c.name)}" ${hiddenColumns.has(c.name) ? '' : 'checked'}> ${esc(c.name)}</label>`).join('')}</div>`,
+    '<button class="btn primary" data-close>Close</button>');
+  $('dialogBody').onchange = e => { const name = e.target.dataset.unhide; if (e.target.checked) hiddenColumns.delete(name); else hiddenColumns.add(name); showHiddenColumns(); };
+}
+/** A table or view by qualified name: its first 100 rows, read-only, in the Results tab, labelled as the table's. */
+async function openTable(table) {
+  const r = await server.run(conn.id, {runId: uuid(), sql: 'SELECT * FROM ' + table.map(p => `"${p.replaceAll('"', '""')}"`).join('.'), maxRows: 100, parameterValues: {}});
+  if (!r.ok) { toast(messageOf(r)); return; }
+  $('resultsView').innerHTML = `<p class="table-caption">${esc(table.join('.'))}: the table's first 100 rows, read-only</p>` + resultsHtml(r.data);
+  setTab('results');
+}
+/** The database's foreign keys between the query's tables, read-only, as they are the database's. */
+function showRelationships() {
+  dialog('Relationships', '<p>No foreign keys join this query\'s tables.</p>');
+}
+// ---- The sidebar's menus, as Access's Navigation Pane's; what would change the database, or Access's groups, is greyed.
+const PASTE = {greyed: true, key: 'Ctrl+V', keys: 'Control+V'};
+const objectEdits = (rename, remove) => ['|', ['Export', null, GREY], '|', ['Rename', rename, rename ? {} : GREY], ['Hide in this Group', null, GREY], ['Delete', remove, remove ? {} : GREY], '|',
+  ['Cut', null, GREY], ['Copy', null, GREY], ['Paste', null, PASTE], '|'];
+function paneTableMenu(table) {
+  const t = catalog.tables.find(x => Design.sameName(x.qualifiedName, table));
+  return [['Open', () => openTable(table)], ['Design View', null, GREY], ...objectEdits(null, null), ['Object Properties', () => dialog(`${t.name} Properties`,
+    `<div class="form-row"><label>Name<b>${esc(t.name)}</b></label><label>Type<b>${{TABLE: 'Table', VIEW: 'View'}[t.type]}</b></label><label>In the database as<b>${esc(t.qualifiedName.join('.'))}</b></label></div>`)]];
+}
+function paneQueryMenu(id) {
+  const s = saved.find(x => x.id === id);
+  return [['Open', () => openSaved(id, run)], ['Design View', () => openSaved(id)], ['SQL View', () => openSaved(id, () => { setTab('sql'); openSqlEditor(); })],
+    ...objectEdits(() => renameSaved(id), () => deleteSaved(id)), ['Object Properties', () => dialog(`${s.name} Properties`,
+    `<div class="form-row"><label>Name<b>${esc(s.name)}</b></label><label>Type<b>Query</b></label><label>Description<b>${esc(s.description || '—')}</b></label><label>Saved<b>Version ${s.version}</b></label></div>`)]];
+}
+/** Access's Rename: the name is edited where it is; Enter or leaving keeps it, as a new version, and Esc leaves it. */
+function renameSaved(id) {
+  const label = $('savedQueries').querySelector(`[data-query="${CSS.escape(id)}"] .open-query span`);
+  label.contentEditable = 'plaintext-only'; label.focus(); getSelection().selectAllChildren(label);
+  let done = false;
+  const finish = keep => { if (done) return; done = true; if (keep) keepName(id, label.textContent.trim()); else renderSidebar(); };
+  label.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(e.key === 'Enter'); } });
+  label.addEventListener('blur', () => finish(true));
+}
+async function keepName(id, name) {
+  const s = saved.find(x => x.id === id);
+  const refused = !name ? 'A query needs a name.' : saved.some(x => x.id !== id && x.name.toLowerCase() === name.toLowerCase()) ? `There is already a query named ${name}.` : null;
+  if (refused || name === s.name) { renderSidebar(); if (refused) toast(refused); return; }
+  const r = await server.query(id), u = r.ok ? await server.saveQuery(id, {name, connectionId: r.data.connectionId, sql: r.data.sql, layout: r.data.layout,
+    description: r.data.description, baseVersion: r.data.version}) : r;
+  if (!u.ok) { renderSidebar(); toast(messageOf(u)); return; }
+  if (q.id === id) { q.name = name; q.version = u.data.version; $('queryName').textContent = name; }
+  await loadSaved(); toast(`Renamed ${name}.`);
+}
+/** Access's Delete: asked first, in Access's words; an open query is not deleted, as Access will not delete an open object. */
+function deleteSaved(id) {
+  const s = saved.find(x => x.id === id);
+  if (q.id === id) { toast(`You can't delete the query ${s.name} while it's open. Close it, and then delete it.`); return; }
+  dialog('Delete Query', `<p>Do you want to permanently delete the query ${esc(s.name)}? Its versions go with it, and queries that use it as a source will report it missing.</p>`,
+    '<button class="btn" data-close>No</button><button class="btn primary" id="confirmDelete">Yes</button>');
+  $('confirmDelete').onclick = async () => {
+    closeDialog();
+    const r = await server.deleteQuery(id);
+    if (!r.ok) { toast(messageOf(r)); return; }
+    await loadSaved(); toast(`Deleted ${s.name}.`);
+  };
+}
+const SORT_BY = () => [['Sort Ascending', () => { paneSort = 'asc'; renderSidebar(); }], ['Sort Descending', () => { paneSort = 'desc'; renderSidebar(); }]];
+/** Folds a sidebar heading's list up or out, as Access's Navigation Pane groups fold. */
+function foldGroup(head, open) { head.setAttribute('aria-expanded', String(open)); $(head.dataset.group).hidden = !open; }
+function groupMenu(head) {
+  const heads = [...document.querySelectorAll('.sidebar-heading')];
+  return [['Sort By', null, {submenu: SORT_BY()}], ['View By', null, GREY], ['Show all groups', null, GREY], '|', ['Rename', null, GREY], ['Delete', null, GREY], '|',
+    ['Expand Group', () => foldGroup(head, true)], ['Collapse Group', () => foldGroup(head, false)], ['Expand All', () => heads.forEach(h => foldGroup(h, true))],
+    ['Collapse All', () => heads.forEach(h => foldGroup(h, false))], '|', ['Show Only This Group', null, GREY], ['Hide', null, GREY], ['Unhide', null, GREY], '|', ['Paste', null, PASTE]];
+}
+function paneMenu() {
+  return [['Category', null, GREY], ['Sort By', null, {submenu: SORT_BY()}], ['View By', null, GREY], ['Show all groups', null, GREY], '|', ['Paste', null, PASTE], '|',
+    ['Search Bar', () => { $('paneSearch').hidden = !$('paneSearch').hidden; }]];
 }
 function setCell(input, text) {
   input.value = text;
   input.dispatchEvent(new Event('input', {bubbles: true})); input.dispatchEvent(new Event('change', {bubbles: true}));
 }
+/** Cut and Copy take the selected text, or the whole text when nothing is selected; Paste replaces the selection. */
 async function clipCell(input, cut) {
-  try { await navigator.clipboard.writeText(input.value); } catch { toast('The clipboard is not available here.'); return; }
-  if (cut) setCell(input, '');
+  const whole = input.selectionStart === input.selectionEnd, from = whole ? 0 : input.selectionStart, to = whole ? input.value.length : input.selectionEnd;
+  if (await copyText(input.value.slice(from, to)) && cut) editText(input, '', from, to);
+}
+/** Puts text on the clipboard; says so, and answers false, when the browser refuses. */
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch { toast('The clipboard is not available here.'); return false; }
 }
 async function pasteCell(input) {
   let text;
   try { text = await navigator.clipboard.readText(); } catch { toast('The clipboard is not available here.'); return; }
-  setCell(input, text);
+  editText(input, text, input.selectionStart, input.selectionEnd);
+}
+function editText(input, text, from, to) {
+  input.setRangeText(text, from, to, 'end');
+  input.dispatchEvent(new Event('input', {bubbles: true})); input.dispatchEvent(new Event('change', {bubbles: true}));
 }
 document.addEventListener('contextmenu', e => { const menu = menuFor(e.target); if (menu) { e.preventDefault(); openMenu(menu, e.clientX, e.clientY); } });
 document.addEventListener('keydown', e => {
@@ -897,13 +1083,22 @@ document.addEventListener('keydown', e => {
   const r = menu[1].getBoundingClientRect();
   openMenu(menu, r.left, r.bottom);
 });
-$('contextMenu').addEventListener('click', e => { const item = e.target.closest('[role=menuitem]'); if (item) { closeMenu(false); menuItems[item.dataset.item][1](); } });
-$('contextMenu').addEventListener('keydown', e => {
-  const items = [...$('contextMenu').querySelectorAll('[role=menuitem]')], i = items.indexOf(document.activeElement);
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
-  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
+for (const menu of [$('contextMenu'), $('contextSubmenu')]) {
+  menu.addEventListener('click', e => { const item = e.target.closest('[role^=menuitem]'); if (item) chooseItem(menu, item); });
+  menu.addEventListener('keydown', e => {
+    const items = choosable(menu), i = items.indexOf(document.activeElement), sub = menu === $('contextSubmenu');
+    if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && items.length) { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
+    else if (e.key === 'ArrowRight' && document.activeElement.getAttribute('aria-haspopup')) { e.preventDefault(); chooseItem(menu, document.activeElement); }
+    else if (sub && (e.key === 'ArrowLeft' || e.key === 'Escape')) { e.preventDefault(); e.stopPropagation(); const from = submenuFrom; closeSubmenu(); from.focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeMenu(true); }
+  });
+}
+// Pointing at an item with a submenu opens it, and at another item closes it, as in Access.
+$('contextMenu').addEventListener('mouseover', e => {
+  const item = e.target.closest('[role^=menuitem]');
+  if (item && item !== submenuFrom) { if (item.getAttribute('aria-haspopup')) openSubmenu(item); else closeSubmenu(); }
 });
-document.addEventListener('pointerdown', e => { if (!$('contextMenu').hidden && !e.target.closest('#contextMenu')) closeMenu(false); }, true);
+document.addEventListener('pointerdown', e => { if (!$('contextMenu').hidden && !e.target.closest('#contextMenu, #contextSubmenu')) closeMenu(false); }, true);
 // The Field cell's drop-down, as in Access: Alt+Down or ▾ opens it on the cell's own field; the arrow keys move,
 // Enter or a click chooses, and Esc or a click elsewhere closes it.
 let fieldMenu = null;
@@ -950,7 +1145,7 @@ document.addEventListener('pointerdown', e => { if (fieldMenu && !e.target.close
 // and while moving the arrow keys go to the neighbouring cell. Tab moves along the row; Ctrl+Space selects the column.
 let movingInGrid = false;
 const ARROWS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown']);
-const isText = control => control.tagName === 'INPUT' && control.type !== 'checkbox';
+const isText = control => (control.tagName === 'INPUT' && control.type !== 'checkbox') || control.tagName === 'TEXTAREA';
 function gridCells() {
   return [...document.querySelectorAll('#designGrid .grid-column')].map(col => [...col.children].slice(1)
     .map(cell => cell.querySelector('input:not(:disabled), select:not(:disabled)')));
@@ -1104,6 +1299,7 @@ async function openBuilder(input) {
 function zoomable(el) { return !!el.matches?.('#designGrid input:not([type=checkbox]):not(:disabled)'); }
 /** Finds a grid cell's input again after the grid is drawn anew, as dialogs that edit a cell need. */
 function cellOf(input) {
+  if (!input.closest('#designGrid')) return () => input; // a property's box stays where it is
   const column = input.closest('[data-column]')?.dataset.column, row = input.closest('[data-row]').dataset.row;
   return () => column ? document.querySelector(`.grid-column[data-column="${CSS.escape(column)}"] [data-row="${row}"] input`) : document.querySelector('.grid-column.blank input');
 }
@@ -1233,7 +1429,8 @@ $('sqlEditor').addEventListener('keydown', e => {
   if (e.key === 'Escape') { e.preventDefault(); closeSqlEditor(); }
 });
 $('sqlEditor').addEventListener('input', () => { clearTimeout(liveTimer); liveTimer = setTimeout(liveSql, 400); });
-$('sqlEditor').addEventListener('blur', () => { if (editingSql) applySql(); });
+// Leaving the editor applies it; opening its shortcut menu does not leave it.
+$('sqlEditor').addEventListener('blur', e => { if (editingSql && !e.relatedTarget?.closest('#contextMenu')) applySql(); });
 $('copySql').onclick = copySql; $('exportSql').onclick = exportSql;
 $('helpButton').onclick = help; $('canvasHelp').onclick = help;
 $('queryName').addEventListener('input', () => { q.name = $('queryName').textContent.trim().slice(0, 200) || 'Untitled query'; dirty = true; });

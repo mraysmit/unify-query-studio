@@ -949,7 +949,7 @@ class GridTest extends BrowserTest {
         assertThat(cell(1, "table").locator("select")).hasValue("Orders");
     }
     Locator menuItem(String label) {
-        return page.locator("#contextMenu").getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions().setName(label).setExact(true));
+        return page.locator("#contextMenu [role^=menuitem][aria-label='" + label + "']"); // Totals and Table Names are checkable
     }
 
     void rightClick(Locator cell) {
@@ -965,8 +965,8 @@ class GridTest extends BrowserTest {
         Locator criteria = cell(1, "c0").locator("input");
         criteria.fill("'Paris'");
         rightClick(criteria);
-        assertThat(page.locator("#contextMenu").getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Totals", "Table Names", "Cut", "Copy", "Paste",
-                "Builder…", "Zoom…", "Properties", "Insert row", "Delete row", "Insert column", "Delete column"});
+        assertThat(page.locator("#contextMenu [role^=menuitem]")).hasText(new String[] {"Totals", "Table Names", "Cut", "Copy", "Paste",
+                "Build…", "Zoom…", "Properties…", "Move Column Left", "Move Column Right"});
         menuItem("Copy").click();
         rightClick(cell(0, "c1").locator("input"));
         menuItem("Paste").click();
@@ -986,41 +986,26 @@ class GridTest extends BrowserTest {
         rightClick(criteria);
         menuItem("Table Names").click();
         assertThat(cell(0, "table")).hasCount(0);
-        rightClick(criteria);
-        menuItem("Insert row").click(); // above the cell's own row
-        assertThat(cell(1, "c1").locator("input")).hasValue("'Paris'");
-        rightClick(cell(1, "c0").locator("input")); // the empty row just inserted
-        menuItem("Delete row").click();
-        assertThat(cell(1, "c0").locator("input")).hasValue("'Paris'");
-        rightClick(criteria);
-        menuItem("Insert column").click(); // before the cell's column
-        assertThat(cell(1, "field").locator("input")).hasValue("");
-        assertThat(cell(2, "field").locator("input")).hasValue("city");
-        rightClick(cell(2, "field").locator("input"));
-        menuItem("Delete column").click();
-        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(2);
         rightClick(cell(0, "field").locator("input"));
-        menuItem("Properties").click();
+        menuItem("Move Column Right").click();
+        assertThat(cell(1, "field").locator("input")).hasValue("name");
+        rightClick(cell(0, "field").locator("input"));
+        menuItem("Properties…").click();
         assertThat(page.locator("#propertySheet")).isVisible();
     }
 
     @Test
-    void g22_aListOrCheckBoxHasNoCutCopyOrPaste_theEmptyColumnNoDeleteColumn_andShiftF10OpensTheMenu() {
+    void g22_aListOrCheckBoxGreysCutCopyAndPaste_theEmptyColumnDoesNotMove_andShiftF10OpensTheMenu() {
         emptyDesign();
         addTable("Customers");
         addField("Customers", "name");
         rightClick(cell(0, "sort").locator("select"));
-        assertThat(menuItem("Cut")).hasCount(0);
-        assertThat(menuItem("Zoom…")).hasCount(0);
-        menuItem("Insert row").click(); // not on a criteria row: above the row the criteria last had
-        assertThat(page.locator("[data-row='c2']")).hasCount(1);
+        assertThat(menuItem("Cut")).hasAttribute("aria-disabled", "true");
+        assertThat(menuItem("Zoom…")).hasAttribute("aria-disabled", "true");
+        page.keyboard().press("Escape");
         rightClick(page.locator(".grid-column.blank input"));
-        assertThat(menuItem("Delete column")).hasCount(0);
-        menuItem("Delete row").click();
-        assertThat(page.locator("[data-row='c2']")).hasCount(0);
-        rightClick(page.locator(".grid-column.blank input"));
-        menuItem("Insert column").click(); // the empty column: at the end
-        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(2);
+        assertThat(menuItem("Move Column Left")).hasCount(0);
+        page.keyboard().press("Escape");
         cell(0, "c0").locator("input").focus();
         page.keyboard().press("Shift+F10");
         assertThat(menuItem("Totals")).isFocused();
@@ -1176,7 +1161,7 @@ class GridTest extends BrowserTest {
         assertThat(cell(1, "field").locator("input")).hasValue(Pattern.compile("ROUND"));
         // The grid menu has Builder… too; Cancel leaves the cell.
         cell(0, "c0").locator("input").click(new Locator.ClickOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT));
-        page.locator("#contextMenu").getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions().setName("Builder…")).click();
+        page.locator("#contextMenu").getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions().setName("Build…")).click();
         assertThat(page.locator("#dialogTitle")).hasText("Expression Builder");
         page.locator("#builderText").fill("'changed'");
         page.keyboard().press("Escape");

@@ -40,6 +40,15 @@
 .brand{font-size:26px;letter-spacing:-1.3px}.brand-mark svg{width:100%;height:100%}.brand-product{display:block;font-size:12px;letter-spacing:1.1px;text-transform:uppercase;font-weight:600;color:#a7b6cd;margin-top:2px}
 .load-card .brand{font-size:24px}.load-card .brand-mark{color:#008f83}.load-card .brand-product{color:#596579}
 button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline-width:3px;outline-offset:2px}
+
+/* The Access page's menus, in this page's own colours: separators, keys at the right, greyed items, submenus, marks */
+.menu-separator{height:1px;background:var(--line);margin:4px 8px}
+.context-menu [role^=menuitem]{display:flex;justify-content:space-between;gap:28px;position:relative;border:0;background:transparent;text-align:left;padding:6px 14px;font:inherit;font-size:13px;color:#2f3a52;cursor:default}
+.context-menu [role=menuitemcheckbox]:hover,.context-menu [role=menuitemcheckbox]:focus{background:#e6edfd;color:#24407c;outline:none}
+.context-menu [data-key]::after{content:attr(data-key);color:#596579}.context-menu [aria-haspopup]::after{content:"\25B8";color:#596579}.context-menu [aria-checked=true]::before{content:"\2713";position:absolute;left:3px}
+.context-menu .greyed,.context-menu .greyed:hover,.context-menu .greyed:focus{color:#596579;background:transparent;cursor:default}#contextSubmenu{z-index:41}
+.search[hidden]{display:none}.table-caption{margin:10px 15px 0;font-size:13px;color:#596579}
+.relationships{margin:8px 0 0;padding-left:20px;line-height:1.8}.unhide-list{display:flex;flex-direction:column;gap:6px;max-height:320px;overflow:auto}.unhide-list label{display:flex;gap:8px;align-items:center}
 </style>
 </head>
 <body>
@@ -68,8 +77,8 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
   <aside class="sidebar" aria-label="Database explorer">
     <div><div class="brand"><span class="brand-mark"><svg viewBox="0 0 30 32" fill="none" aria-hidden="true"><path d="M3 5v13c0 7 5 11 12 11s12-4 12-11V5" stroke="currentColor" stroke-width="5"/><path d="M10 2v15c0 3 2 5 5 5s5-2 5-5V2" stroke="#fff" stroke-width="3"/></svg></span><span>unify<small class="brand-product">Query Studio</small></span></div></div>
     <div class="source"><svg class="icon"><use href="#i-database"/></svg><div><strong id="databaseName">No connection</strong><small id="databaseMeta"></small></div><button class="icon-button refresh" id="refreshCatalog" title="Read the catalog again" aria-label="Read the catalog again"><svg class="icon"><use href="#i-reset"/></svg></button></div>
-    <section><div class="sidebar-heading">Tables <span class="counter" id="tableCount">0</span></div><label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="tableSearch" aria-label="Find a table" placeholder="Find a table…"></label><div id="catalog"></div><div id="catalogNotices" class="catalog-notices" role="note"></div></section>
-    <section><div class="sidebar-heading">Saved queries <span class="counter" id="queryCount">0</span></div><div id="savedQueries"></div></section>
+    <section><div class="sidebar-heading" data-group="catalog" aria-expanded="true">Tables <span class="counter" id="tableCount">0</span></div><label class="search" id="paneSearch"><svg class="icon"><use href="#i-search"/></svg><input id="tableSearch" aria-label="Find a table" placeholder="Find a table…"></label><div id="catalog"></div><div id="catalogNotices" class="catalog-notices" role="note"></div></section>
+    <section><div class="sidebar-heading" data-group="savedQueries" aria-expanded="true">Saved queries <span class="counter" id="queryCount">0</span></div><div id="savedQueries"></div></section>
     <div class="sidebar-bottom"><button id="changeConnection"><svg class="icon"><use href="#i-database"/></svg>Change connection</button><button id="helpButton"><svg class="icon"><use href="#i-help"/></svg>Quick guide</button></div>
   </aside>
   <main class="main">
@@ -105,6 +114,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 <dialog id="dialog"><div class="dialog-head"><h2 id="dialogTitle"></h2><button class="icon-button" data-close aria-label="Close dialog"><svg class="icon"><use href="#i-close"/></svg></button></div><div class="dialog-body" id="dialogBody"></div><div class="dialog-foot" id="dialogFoot"></div></dialog>
 <div class="field-list" id="fieldList" role="listbox" aria-label="Fields" hidden></div>
 <div class="context-menu" id="contextMenu" role="menu" aria-label="Shortcut menu" hidden></div>
+<div class="context-menu" id="contextSubmenu" role="menu" aria-label="Submenu" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script type="module" src="unify/js/main.js"></script>
 </body>

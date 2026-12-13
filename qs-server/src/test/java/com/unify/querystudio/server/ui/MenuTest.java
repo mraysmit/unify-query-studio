@@ -227,6 +227,9 @@ class MenuTest extends BrowserTest {
         item("Cut").click();
         assertThat(description).hasValue("");
         org.assertj.core.api.Assertions.assertThat(clipboard()).isEqualTo("Who lives where, and since when");
+        rightClick(description);
+        item("Paste").click(); // what was cut comes back
+        assertThat(description).hasValue("Who lives where, and since when");
         rightClick(page.locator("#propUnique")); // a list: nothing here applies
         for (String greyed : new String[] {"Build…", "Zoom…", "Cut", "Copy", "Paste"}) {
             assertThat(item(greyed)).hasClass(GREYED);
