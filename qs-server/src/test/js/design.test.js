@@ -650,6 +650,18 @@ test('Ctrl+Up and Ctrl+Down go to the first and the last row of the column that 
   assert.deepEqual(design.moveInGrid(CELLS, {col: 2, row: 0}, 'Ctrl+ArrowDown'), null);
 });
 
+test('a letter in a grid list chooses the next item that starts with it, round from the last, as a Windows list does', () => {
+  const sorts = ['Not sorted', 'Ascending', 'Descending'];
+  assert.equal(design.itemByLetter(sorts, 0, 'd'), 2);
+  assert.equal(design.itemByLetter(sorts, 2, 'a'), 1);
+  assert.equal(design.itemByLetter(sorts, 1, 'A'), 1);
+  const totals = ['Group By', 'Sum', 'Avg', 'Min', 'Max', 'Count', 'StDev', 'Var', 'Expression', 'Where'];
+  assert.equal(design.itemByLetter(totals, 0, 's'), 1);
+  assert.equal(design.itemByLetter(totals, 1, 's'), 6);
+  assert.equal(design.itemByLetter(totals, 6, 's'), 1);
+  assert.equal(design.itemByLetter(totals, 0, 'q'), -1);
+});
+
 test('Tab moves along a row and on to the next row, Shift+Tab back, as in Access', () => {
   assert.deepEqual(design.moveInGrid(CELLS, {col: 0, row: 0}, 'Tab'), {col: 1, row: 0});
   assert.deepEqual(design.moveInGrid(CELLS, {col: 2, row: 0}, 'Tab'), {col: 0, row: 1});
