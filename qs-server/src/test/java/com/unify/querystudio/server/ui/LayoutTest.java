@@ -102,7 +102,7 @@ class LayoutTest extends BrowserTest {
 
         assertThat(page.getByRole(AriaRole.TAB, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Query Design")))
                 .hasAttribute("aria-selected", "true");
-        assertThat(page.locator("#ribbon .group-name")).hasText(new String[] {"Results", "Query Type", "Query Setup", "Show/Hide"});
+        assertThat(page.locator("#designRibbon .group-name")).hasText(new String[] {"Results", "Query Type", "Query Setup", "Show/Hide"});
         assertThat(group("Results").getByRole(AriaRole.BUTTON)).hasText(new String[] {"View", "Run"});
         assertThat(group("Query Type").getByRole(AriaRole.BUTTON)).hasText(new String[] {"Select", "Crosstab"});
         assertThat(group("Query Type").getByRole(AriaRole.BUTTON).first()).hasAttribute("aria-pressed", "true");
@@ -446,6 +446,11 @@ class LayoutTest extends BrowserTest {
     @Test
     void l9_homesClipboardWorksOnTheTextBoxLastUsed_andItsRecordsRefreshAndSave() {
         emptyDesign();
+        reload(); // no text box used yet: the Clipboard says what to do
+        ribbonTab("Home").click();
+        command("#homeRibbon", "Copy").click();
+        assertThat(toast()).hasText("Click in a text box first, then choose the command.");
+        ribbonTab("Query Design").click();
         addTable("Customers");
         addField("Customers", "city");
         Locator first = cell(0, "c0").locator("input"), second = cell(0, "c1").locator("input");
@@ -490,6 +495,9 @@ class LayoutTest extends BrowserTest {
         assertThat(page.locator("#addTables")).isVisible();
         assertThat(page.locator(".table-card")).hasCount(0);
         assertThat(ribbonTab("Query Design")).hasAttribute("aria-selected", "true"); // a query is open again
+        ribbonTab("Database Tools").click();
+        command("#toolsRibbon", "Relationships").click();
+        assertThat(page.locator("#dialog")).containsText("No foreign keys join this query's tables.");
     }
 
     @Test

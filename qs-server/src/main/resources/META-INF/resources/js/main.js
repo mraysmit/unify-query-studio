@@ -69,7 +69,7 @@ function renderSidebar() {
 // ---- The open query ----
 function load(query) {
   q = query; dirty = false; compiled = null; diagnostics = []; result = null; selectedJoin = null; selectedColumn = null; selectedSource = null; picked = null;
-  setView('design'); clearResults('Ready to run');
+  setView('design'); chooseTab($('designTab')); clearResults('Ready to run');
   closeSqlEditor();
   render(); compileNow();
 }
@@ -899,14 +899,20 @@ function setCell(input, text) {
   input.value = text;
   input.dispatchEvent(new Event('input', {bubbles: true})); input.dispatchEvent(new Event('change', {bubbles: true}));
 }
+/** Cut and Copy take the selected text, or the whole text when nothing is selected; Paste replaces the selection. */
 async function clipCell(input, cut) {
-  try { await navigator.clipboard.writeText(input.value); } catch { toast('The clipboard is not available here.'); return; }
-  if (cut) setCell(input, '');
+  const whole = input.selectionStart === input.selectionEnd, from = whole ? 0 : input.selectionStart, to = whole ? input.value.length : input.selectionEnd;
+  try { await navigator.clipboard.writeText(input.value.slice(from, to)); } catch { toast('The clipboard is not available here.'); return; }
+  if (cut) editText(input, '', from, to);
 }
 async function pasteCell(input) {
   let text;
   try { text = await navigator.clipboard.readText(); } catch { toast('The clipboard is not available here.'); return; }
-  setCell(input, text);
+  editText(input, text, input.selectionStart, input.selectionEnd);
+}
+function editText(input, text, from, to) {
+  input.setRangeText(text, from, to, 'end');
+  input.dispatchEvent(new Event('input', {bubbles: true})); input.dispatchEvent(new Event('change', {bubbles: true}));
 }
 document.addEventListener('contextmenu', e => { const menu = menuFor(e.target); if (menu) { e.preventDefault(); openMenu(menu, e.clientX, e.clientY); } });
 document.addEventListener('keydown', e => {
@@ -1245,6 +1251,38 @@ $('propSourceAlias').onchange = async () => {
   selectedSource = to; picked = null; changed();
 };
 $('historyButton').onclick = history;
+// ---- The ribbon's tabs, as Access's: a click, or Left and Right on a tab, chooses one; Query Design while a query is open.
+const RIBBON_TABS = [...document.querySelectorAll('#ribbon [role=tab]')];
+function chooseTab(tab) {
+  for (const t of RIBBON_TABS) { const on = t === tab; t.setAttribute('aria-selected', String(on)); t.tabIndex = on ? 0 : -1; $(t.getAttribute('aria-controls')).hidden = !on; }
+}
+for (const t of RIBBON_TABS) {
+  t.onclick = () => chooseTab(t);
+  t.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    e.preventDefault();
+    const next = RIBBON_TABS[(RIBBON_TABS.indexOf(t) + (e.key === 'ArrowRight' ? 1 : RIBBON_TABS.length - 1)) % RIBBON_TABS.length];
+    chooseTab(next); next.focus();
+  });
+}
+// Home's Clipboard works on the text box last used, as Access's works on the current one.
+let lastText = null;
+document.addEventListener('focusin', e => { if (e.target.matches('input:not([type=checkbox]), textarea')) lastText = e.target; });
+function textCommand(act) { if (lastText?.isConnected) act(lastText); else toast('Click in a text box first, then choose the command.'); }
+/** Database Tools' Relationships: the database's foreign keys between the query's tables, read-only, as they are the database's. */
+function showRelationships() {
+  const lines = new Set(q.sources.flatMap(s => s.fields.filter(f => f.references).flatMap(f => q.sources
+    .filter(t => t.kind !== 'query' && Design.sameName(t.table, f.references.table))
+    .map(t => `${t.alias}.${f.references.column} → ${s.alias}.${f.name}, one to many`))));
+  dialog('Relationships', lines.size ? `<p>The database's foreign keys between this query's tables; they are changed in the database.</p><ul class="relationships">${[...lines].map(l => `<li class="relationship">${esc(l)}</li>`).join('')}</ul>`
+    : '<p>No foreign keys join this query\'s tables.</p>');
+}
+const COMMANDS = {
+  view: () => VIEWS[shownView === 'design' ? 'datasheet' : 'design'](),
+  cut: () => textCommand(input => clipCell(input, true)), copy: () => textCommand(input => clipCell(input, false)), paste: () => textCommand(pasteCell),
+  refresh: () => $('refreshCatalog').click(), save: () => save(), new: () => confirmUnsaved(newQuery), export: exportSql, relationships: showRelationships
+};
+for (const b of document.querySelectorAll('[data-command]')) b.onclick = () => COMMANDS[b.dataset.command]();
 // The Navigation Pane's groups fold up at their headers, as Access's do.
 for (const head of document.querySelectorAll('.pane-group-head')) {
   head.onclick = () => { const open = head.getAttribute('aria-expanded') !== 'true'; head.setAttribute('aria-expanded', String(open)); $(head.getAttribute('aria-controls')).hidden = !open; };
