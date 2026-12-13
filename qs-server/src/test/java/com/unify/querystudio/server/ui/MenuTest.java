@@ -199,4 +199,84 @@ class MenuTest extends BrowserTest {
         item("Build…").click();
         assertThat(page.locator("#dialogTitle")).hasText("Expression Builder");
     }
+
+    @Test
+    void m3_aPropertysMenu_sqlViewsMenu_andTheDocumentTabsMenusAreAccesss() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        page.locator("#propertiesButton").click();
+        Locator description = page.locator("#propDescription");
+        description.fill("Who lives where");
+        description.selectText();
+        rightClick(description);
+        assertThat(items()).hasText(new String[] {"Build…", "Zoom…", "Cut", "Copy", "Paste"});
+        assertThat(item("Build…")).hasClass(GREYED); // no builder for this property
+        item("Copy").click();
+        org.assertj.core.api.Assertions.assertThat((String) page.evaluate("navigator.clipboard.readText()")).isEqualTo("Who lives where");
+        assertThat(description).isFocused(); // the focus goes back to where the menu was opened
+        rightClick(description);
+        item("Zoom…").click();
+        assertThat(page.locator("#zoomText")).hasValue("Who lives where");
+        page.locator("#zoomText").fill("Who lives where, and since when");
+        page.locator("#zoomOk").click();
+        assertThat(description).hasValue("Who lives where, and since when");
+        rightClick(page.locator("#propUnique")); // a list: nothing here applies
+        for (String greyed : new String[] {"Build…", "Zoom…", "Cut", "Copy", "Paste"}) {
+            assertThat(item(greyed)).hasClass(GREYED);
+        }
+        page.keyboard().press("Escape");
+        page.locator("#closeSheet").click();
+        // SQL view's text: Cut, Copy and Paste; the SQL shown opens in the editor first.
+        view("SQL View");
+        rightClick(sql());
+        assertThat(page.locator("#sqlEditor")).isVisible();
+        assertThat(items()).hasText(new String[] {"Cut", "Copy", "Paste"});
+        item("Copy").click();
+        org.assertj.core.api.Assertions.assertThat((String) page.evaluate("navigator.clipboard.readText()")).contains("SELECT");
+        assertThat(page.locator("#sqlEditor")).isFocused(); // the editor stays open, as the menu took the focus only for a moment
+        // The query's document tab: Save, Close, Close All, and its views.
+        String[] tabMenu = {"Save", "Close", "Close All", "Design View", "SQL View", "Datasheet View"};
+        rightClick(page.locator("#queryTab"));
+        assertThat(items()).hasText(tabMenu);
+        item("Design View").click();
+        assertThat(page.locator("#designView")).isVisible();
+        rightClick(page.locator("#queryTab"));
+        item("Datasheet View").click();
+        assertThat(page.locator("#resultsView .result-table")).isVisible();
+        rightClick(page.locator("#queryTab"));
+        item("SQL View").click();
+        assertThat(page.locator("#sqlView")).isVisible();
+        rightClick(page.locator("#queryTab"));
+        item("Save").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Save As");
+        page.keyboard().press("Escape");
+        // A table's tab: it cannot be saved or designed here.
+        page.locator("#catalog [data-table='Orders']").dblclick();
+        Locator tab = page.locator(".document-tab.table-doc");
+        rightClick(tab.locator(".doc-name"));
+        assertThat(items()).hasText(new String[] {"Save", "Close", "Close All", "Design View", "Datasheet View"});
+        assertThat(item("Save")).hasClass(GREYED);
+        assertThat(item("Design View")).hasClass(GREYED);
+        page.keyboard().press("Escape");
+        page.locator("#queryTab").click();
+        rightClick(tab.locator(".doc-name"));
+        item("Datasheet View").click();
+        assertThat(page.locator("#tableView")).isVisible();
+        rightClick(tab.locator(".doc-name"));
+        item("Close").click();
+        assertThat(tab).hasCount(0);
+        // Close All closes the tables and the query, after the unsaved-changes prompt.
+        page.locator("#catalog [data-table='Orders']").dblclick();
+        rightClick(tab.locator(".doc-name"));
+        item("Close All").click();
+        page.locator("#discardContinue").click();
+        assertThat(tab).hasCount(0);
+        assertThat(page.locator(".table-card")).hasCount(0);
+        addTable("Customers");
+        rightClick(page.locator("#queryTab"));
+        item("Close").click();
+        page.locator("#discardContinue").click();
+        assertThat(page.locator(".table-card")).hasCount(0);
+    }
 }
