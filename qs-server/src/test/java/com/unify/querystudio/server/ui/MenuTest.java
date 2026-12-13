@@ -361,4 +361,82 @@ class MenuTest extends BrowserTest {
         page.locator("#discardContinue").click();
         assertThat(page.locator(".table-card")).hasCount(0);
     }
+
+    @Test
+    void m5_theNavigationPanesMenusAreAccesss_forATableASavedQueryAGroupAndItsEmptyPart() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        String name = unique("Pane");
+        SavingTest.saveAs(page, name);
+        // A table: Open and Object Properties; what would change the database is greyed.
+        Locator orders = page.locator("#catalog [data-table='Orders']");
+        rightClick(orders);
+        assertThat(items()).hasText(new String[] {"Open", "Design View", "Export", "Rename", "Hide in this Group", "Delete", "Cut", "Copy", "Paste",
+                "Object Properties"});
+        for (String greyed : new String[] {"Design View", "Export", "Rename", "Hide in this Group", "Delete", "Cut", "Copy", "Paste"}) {
+            assertThat(item(greyed)).hasClass(GREYED);
+        }
+        assertThat(item("Paste")).hasAttribute("data-key", "Ctrl+V");
+        item("Object Properties").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Orders Properties");
+        assertThat(page.locator("#dialog")).containsText("Table");
+        page.keyboard().press("Escape");
+        rightClick(orders);
+        item("Open").click();
+        assertThat(page.locator("#tableView .result-table")).isVisible();
+        page.locator("#queryTab").click();
+        // A saved query: Open runs it, Design View and SQL View open it in those views.
+        Locator saved = page.locator("#savedQueries .saved-query", new com.microsoft.playwright.Page.LocatorOptions().setHasText(name));
+        rightClick(saved);
+        assertThat(items()).hasText(new String[] {"Open", "Design View", "SQL View", "Export", "Rename", "Hide in this Group", "Delete", "Cut", "Copy",
+                "Paste", "Object Properties"});
+        item("Object Properties").click();
+        assertThat(page.locator("#dialogTitle")).hasText(name + " Properties");
+        assertThat(page.locator("#dialog")).containsText("Query");
+        assertThat(page.locator("#dialog")).containsText("Version 1");
+        page.keyboard().press("Escape");
+        rightClick(saved);
+        item("SQL View").click();
+        assertThat(page.locator("#sqlView")).isVisible();
+        rightClick(saved);
+        item("Design View").click();
+        assertThat(page.locator("#designView")).isVisible();
+        rightClick(saved);
+        item("Open").click();
+        assertThat(page.locator("#resultsView .result-table")).isVisible();
+        // A group's header: sort the pane, and fold the groups up and out.
+        Locator tables = page.locator(".pane-group-head").first();
+        rightClick(tables);
+        assertThat(items()).hasText(new String[] {"Sort By", "View By", "Show all groups", "Rename", "Delete", "Expand Group", "Collapse Group",
+                "Expand All", "Collapse All", "Show Only This Group", "Hide", "Unhide", "Paste"});
+        item("Collapse Group").click();
+        assertThat(page.locator("#catalog")).isHidden();
+        rightClick(tables);
+        item("Expand Group").click();
+        assertThat(page.locator("#catalog")).isVisible();
+        rightClick(tables);
+        item("Collapse All").click();
+        assertThat(page.locator("#catalog")).isHidden();
+        assertThat(page.locator("#savedQueries")).isHidden();
+        rightClick(tables);
+        item("Expand All").click();
+        assertThat(page.locator("#savedQueries")).isVisible();
+        rightClick(tables);
+        item("Sort By").click();
+        subitem("Sort Descending").click();
+        assertThat(page.locator("#catalog [data-table]").first()).hasAttribute("data-table", "Products");
+        // The empty part: Sort By, and Search Bar, which shows or hides the search box.
+        page.locator(".nav-pane").click(new Locator.ClickOptions().setButton(MouseButton.RIGHT).setPosition(20, 560));
+        assertThat(items()).hasText(new String[] {"Category", "Sort By", "View By", "Show all groups", "Paste", "Search Bar"});
+        item("Sort By").click();
+        subitem("Sort Ascending").click();
+        assertThat(page.locator("#catalog [data-table]").first()).hasAttribute("data-table", "Customers");
+        page.locator(".nav-pane").click(new Locator.ClickOptions().setButton(MouseButton.RIGHT).setPosition(20, 560));
+        item("Search Bar").click();
+        assertThat(page.locator("#tableSearch")).isHidden();
+        page.locator(".nav-pane").click(new Locator.ClickOptions().setButton(MouseButton.RIGHT).setPosition(20, 560));
+        item("Search Bar").click();
+        assertThat(page.locator("#tableSearch")).isVisible();
+    }
 }
