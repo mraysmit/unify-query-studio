@@ -17,16 +17,15 @@ function tableLabel(t) { return (t.qualifiedName.length > 1 ? `<span class="sche
 export function tableMatches(t, search) { return t.qualifiedName.join('.').toLowerCase().includes(search); }
 function schemaAttribute(t, attribute) { return t.qualifiedName.length > 1 ? ` ${attribute}="${esc(t.qualifiedName.slice(0, -1).join('.'))}"` : ''; }
 
-/** The sidebar's table list for a (lower-case) search: ✓ for a table with a card, + otherwise. */
+/** The Navigation Pane's tables for a (lower-case) search: an icon and a name each, as Access's. */
 export function catalogHtml(tables, q, search) {
   return tables.filter(t => tableMatches(t, search)).map(t => {
-    const added = Design.onCanvas(q, t);
-    return `<button class="catalog-table ${added ? 'added' : ''}" data-table="${esc(t.name)}"${schemaAttribute(t, 'data-schema')} draggable="true" title="Add ${esc(t.qualifiedName.join('.'))} to the canvas">${ico('table')}<span>${tableLabel(t)}</span>${t.type === 'VIEW' ? '<small>view</small>' : '<small></small>'}<span class="plus">${added ? '✓' : '+'}</span></button>`;
+    return `<button class="catalog-table" data-table="${esc(t.name)}"${schemaAttribute(t, 'data-schema')} draggable="true" title="Add ${esc(t.qualifiedName.join('.'))} to the canvas">${ico('table')}<span>${tableLabel(t)}</span>${t.type === 'VIEW' ? '<small>view</small>' : '<small></small>'}</button>`;
   }).join('') || '<p class="sidebar-empty">No tables found</p>';
 }
-/** The sidebar's saved queries, the open one marked. */
+/** The Navigation Pane's saved queries, the open one marked; each is dragged into the upper pane to be a source. */
 export function savedQueriesHtml(saved, openId) {
-  return saved.map(s => `<div class="saved-query ${s.id === openId ? 'active' : ''}" data-query="${esc(s.id)}" title="${esc(s.description || '')}"><button class="open-query">${ico('query')}<span>${esc(s.name)}</span></button><button class="icon-button add-source" title="Add ${esc(s.name)} to the canvas as a source" aria-label="Add ${esc(s.name)} as a source">${ico('plus')}</button></div>`).join('')
+  return saved.map(s => `<div class="saved-query ${s.id === openId ? 'active' : ''}" draggable="true" data-query="${esc(s.id)}" title="${esc(s.description || '')}"><button class="open-query">${ico('query')}<span>${esc(s.name)}</span></button></div>`).join('')
     || '<div class="sidebar-empty">Saved queries appear here.</div>';
 }
 

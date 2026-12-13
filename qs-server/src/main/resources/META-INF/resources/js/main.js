@@ -659,9 +659,10 @@ $('refreshCatalog').onclick = async () => { if (await loadCatalog()) toast('Cata
 $('tableSearch').addEventListener('input', renderSidebar);
 $('catalog').addEventListener('click', e => { const el = e.target.closest('[data-table]'); if (el) addSource({table: Design.tableName(el.dataset.table, el.dataset.schema)}); });
 $('catalog').addEventListener('dragstart', e => { const el = e.target.closest('[data-table]'); if (el) e.dataTransfer.setData('application/x-qs-table', JSON.stringify(Design.tableName(el.dataset.table, el.dataset.schema))); });
+// A saved query is dragged into the upper pane to be a source, as in Access.
+$('savedQueries').addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-qs-query', e.target.closest('[data-query]').dataset.query); });
 $('savedQueries').addEventListener('click', e => {
   const row = e.target.closest('[data-query]'); if (!row) return;
-  if (e.target.closest('.add-source')) { addSource({query: row.dataset.query}); return; }
   confirmUnsaved(() => open(row.dataset.query));
 });
 $('cards').addEventListener('click', e => {
@@ -742,8 +743,9 @@ $('cards').addEventListener('dragstart', e => {
 $('canvasViewport').addEventListener('dragover', e => { if ([...e.dataTransfer.types].some(t => t.startsWith('application/x-qs-'))) e.preventDefault(); });
 $('canvasViewport').addEventListener('drop', e => {
   e.preventDefault();
-  const table = e.dataTransfer.getData('application/x-qs-table');
-  if (table) { const rect = $('canvas').getBoundingClientRect(); addSource({table: JSON.parse(table)}, {x: Math.max(0, e.clientX - rect.left - 80), y: Math.max(0, e.clientY - rect.top - 15)}); return; }
+  const table = e.dataTransfer.getData('application/x-qs-table'), query = e.dataTransfer.getData('application/x-qs-query');
+  const rect = $('canvas').getBoundingClientRect(), at = {x: Math.max(0, e.clientX - rect.left - 80), y: Math.max(0, e.clientY - rect.top - 15)};
+  if (table || query) { addSource(table ? {table: JSON.parse(table)} : {query}, at); return; }
   const data = e.dataTransfer.getData('application/x-qs-field'), row = e.target.closest('.table-field');
   if (data && row) { const from = JSON.parse(data); if (from.column !== '*' && row.dataset.field !== '*') addJoin(from, {source: row.closest('[data-alias]').dataset.alias, column: row.dataset.field}); }
 });
@@ -1243,6 +1245,19 @@ $('propSourceAlias').onchange = async () => {
   selectedSource = to; picked = null; changed();
 };
 $('historyButton').onclick = history;
+// The Navigation Pane's groups fold up at their headers, as Access's do.
+for (const head of document.querySelectorAll('.pane-group-head')) {
+  head.onclick = () => { const open = head.getAttribute('aria-expanded') !== 'true'; head.setAttribute('aria-expanded', String(open)); $(head.getAttribute('aria-controls')).hidden = !open; };
+}
+// « shuts the Navigation Pane to a narrow bar and » opens it, as Access's shutter does; kept in the browser.
+function shutNavPane(shut) {
+  document.querySelector('.nav-pane').classList.toggle('shut', shut);
+  const label = shut ? 'Open the Navigation Pane' : 'Shut the Navigation Pane';
+  Object.assign($('shutter'), {textContent: shut ? '»' : '«', title: label}); $('shutter').setAttribute('aria-label', label); $('shutter').setAttribute('aria-expanded', String(!shut));
+  localStorage.setItem('qs.navShut', String(shut));
+}
+$('shutter').onclick = () => shutNavPane($('shutter').getAttribute('aria-expanded') === 'true');
+shutNavPane(localStorage.getItem('qs.navShut') === 'true');
 // The File tab's menu: the arrow keys move (round, past disabled items), Esc closes it and gives the focus back to
 // File, and choosing an item or clicking elsewhere closes it.
 function fileMenu(open) {

@@ -359,7 +359,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - C3. The last connection used opens automatically on the next visit.
 - C4. *Change connection* returns to the start card.
 - C5. *Find a table* filters the table list as the user types.
-- C6. A table on the canvas shows ✓ in the list; one that is not shows +.
+- C6. Retired with the ✓ and + markers (2026-12-13): as in Access, the Navigation Pane does not say whether a table is in the query.
 - C7. On a database with schemas, the table list shows each table's schema before its name, *Find a table* matches schema and name, and a table is added by schema and name, so its SQL names both (`ConnectingOnPostgresqlTest` only).
 - C8. A database schema named `queries` is left out of the table list, and the sidebar says why: in SQL that name means the user's saved queries (`ConnectingOnPostgresqlTest` only).
 - C9. A user who may use no connection is told to ask an administrator for access.

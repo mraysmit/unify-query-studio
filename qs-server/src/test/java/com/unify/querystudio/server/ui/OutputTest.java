@@ -347,7 +347,7 @@ class OutputTest extends BrowserTest {
         SavingTest.saveAs(page, name);
         fromFile("newQuery");
         page.keyboard().press("Escape");
-        page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).locator(".add-source").click();
+        addSavedQuery(name);
         addField(name, "total");
         assertThat(sql()).containsText("FROM");
         editSql();

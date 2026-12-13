@@ -58,14 +58,6 @@ class ConnectingTest extends BrowserTest {
     }
 
     @Test
-    void c6_aTableOnTheCanvasIsTickedInTheList() {
-        emptyDesign();
-        assertThat(page.locator("#catalog [data-table='Customers'] .plus")).hasText("+");
-        addTable("Customers");
-        assertThat(page.locator("#catalog [data-table='Customers'] .plus")).hasText("✓");
-    }
-
-    @Test
     void c9_aUserWithNoConnectionsIsToldToAskForAccess() {
         answer("**/api/connections", 200, "[]");
         signIn();

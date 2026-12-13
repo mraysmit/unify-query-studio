@@ -24,8 +24,6 @@ export function blank() {
 export function sameName(a, b) { return a.length === b.length && a.every((part, i) => part === b[i]); }
 /** A table's qualified name from its name and schema (the schema may be missing). */
 export function tableName(name, schema) { return schema ? [schema, name] : [name]; }
-/** Whether a catalog table has a card on the canvas. */
-export function onCanvas(q, table) { return q.sources.some(s => sameName(s.table, table.qualifiedName)); }
 
 // ---- Grid columns
 

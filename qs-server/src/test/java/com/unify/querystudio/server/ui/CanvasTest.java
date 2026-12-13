@@ -192,7 +192,7 @@ class CanvasTest extends BrowserTest {
         SavingTest.saveAs(page, name);
         fromFile("newQuery");
         page.keyboard().press("Escape");
-        page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).locator(".add-source").click();
+        addSavedQuery(name);
         Locator card = card(name);
         assertThat(card).isVisible();
         assertThat(card.locator(".table-field[data-field='total']")).isVisible();
@@ -213,7 +213,7 @@ class CanvasTest extends BrowserTest {
         SavingTest.saveAs(page, name);
         fromFile("newQuery");
         page.keyboard().press("Escape");
-        page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).locator(".add-source").click();
+        addSavedQuery(name);
         addField(name, "total");
         assertThat(sql()).containsText(">= :MinTotal");
         page.locator("#runQuery").click();

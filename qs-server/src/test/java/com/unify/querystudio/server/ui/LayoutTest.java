@@ -374,7 +374,7 @@ class LayoutTest extends BrowserTest {
         assertThat(catalog).isVisible();
         // A row is an icon and a name, as Access's are: nothing says whether the table is in the query.
         addTable("Customers");
-        assertThat(page.locator("#catalog [data-table='Customers']")).hasText("Customers");
+        assertThat(page.locator("#catalog [data-table='Customers']")).hasText(java.util.regex.Pattern.compile("^(public\\.)?Customers$")); // the schema first, where there is one
         assertThat(page.locator("#catalog .plus")).hasCount(0);
         // « shuts the pane to a narrow bar named Navigation Pane, and the window widens; it stays shut next time.
         double before = page.locator("#queryWindow").boundingBox().width;
@@ -386,7 +386,7 @@ class LayoutTest extends BrowserTest {
         org.assertj.core.api.Assertions.assertThat(page.locator("#queryWindow").boundingBox().width).isGreaterThan(before + 150);
         assertThat(page.locator("#shutter")).hasAttribute("aria-expanded", "false");
         reload();
-        assertThat(page.locator("#addTables")).isVisible(); // the new query's
+        assertThat(page.locator("#catalog [data-table='Customers']")).isAttached(); // the connection has opened again
         assertThat(page.locator("#tableSearch")).isHidden();
         page.locator("#shutter").click();
         assertThat(page.locator("#tableSearch")).isVisible();

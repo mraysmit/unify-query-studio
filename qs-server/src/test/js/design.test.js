@@ -323,12 +323,6 @@ test('resizeCard keeps a card big enough to show its header and a field, and on 
   assert.deepEqual([q.sources[0].w, q.sources[0].h], [2000, 2000]);
 });
 
-test('onCanvas says whether a catalog table has a card, by its qualified name', () => {
-  const q = query({...ORDERS, table: ['public', 'Orders']});
-  assert.equal(design.onCanvas(q, {qualifiedName: ['public', 'Orders']}), true);
-  assert.equal(design.onCanvas(q, {qualifiedName: ['Orders']}), false);
-});
-
 test('sameName compares qualified names part by part, and tableName builds one from a schema and a name', () => {
   assert.equal(design.sameName(['public', 'Orders'], ['public', 'Orders']), true);
   assert.equal(design.sameName(['public', 'Orders'], ['Orders']), false);

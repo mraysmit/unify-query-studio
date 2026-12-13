@@ -185,6 +185,13 @@ abstract class BrowserTest {
         sql().click();
     }
 
+    /** Drags a saved query from the Navigation Pane into the upper pane, as in Access, and waits for its card. */
+    void addSavedQuery(String name) {
+        page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name))
+                .dragTo(page.locator("#canvasViewport"), new Locator.DragToOptions().setTargetPosition(400, 60));
+        assertThat(card(name)).isVisible();
+    }
+
     /** Chooses an item of the File tab's menu. */
     void fromFile(String id) {
         page.locator("#fileTab").click();

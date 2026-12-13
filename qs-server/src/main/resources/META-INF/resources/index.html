@@ -118,6 +118,12 @@
 .property-sheet .prop small{display:none}.property-sheet .prop input,.property-sheet .prop select,.property-sheet .prop textarea{font-size:13px;padding:3px 5px;min-height:0}
 .property-sheet #readHeadings{margin:4px 10px 4px 136px;align-self:flex-start}
 .status-help{color:#20293e}
+/* Access's Navigation Pane (L8): groups fold up at their headers, and « shuts it to a narrow bar */
+.pane-group-head{display:flex;width:100%;justify-content:space-between;align-items:center;text-align:left}.pane-group-head::after{content:"⌃";font-size:11px;color:#596579}.pane-group-head[aria-expanded=false]::after{content:"⌄"}
+.nav-pane .shutter{font-size:16px;color:#596579;line-height:1}.shut-label{display:none}
+.app:has(.nav-pane.shut){grid-template-columns:30px minmax(0,1fr) auto}
+.nav-pane.shut #navBody,.nav-pane.shut .pane-name,.nav-pane.shut .refresh{display:none}.nav-pane.shut .pane-title{padding:6px 2px;justify-content:center}
+.nav-pane.shut .shut-label{display:block;writing-mode:vertical-rl;transform:rotate(180deg);align-self:center;margin-top:8px;font-size:13px;font-weight:600;color:#2f3a52}
 @media(max-width:700px){.task-panes{grid-row:auto;grid-column:1/-1}.task-pane{width:100%}.app{height:auto;overflow:visible;grid-template-columns:minmax(0,1fr);grid-template-rows:none}.nav-pane,.query-window{grid-row:auto}.nav-pane{max-height:260px;border-right:0;border-bottom:1px solid #b9bfcc}.ribbon-body,.group-items{flex-wrap:wrap}.title-text{padding-right:0}.query-window>.content{overflow:visible}}
 </style>
 </head>
@@ -172,10 +178,13 @@
     </div>
   </nav>
   <aside class="nav-pane" aria-label="Navigation Pane">
-    <div class="pane-title"><span>All Objects</span><button class="icon-button refresh" id="refreshCatalog" title="Read the catalog again" aria-label="Read the catalog again"><svg class="icon"><use href="#i-reset"/></svg></button></div>
+    <div class="pane-title"><span class="pane-name">All Objects</span><button class="icon-button refresh" id="refreshCatalog" title="Read the catalog again" aria-label="Read the catalog again"><svg class="icon"><use href="#i-reset"/></svg></button><button class="icon-button shutter" id="shutter" aria-expanded="true" aria-controls="navBody" title="Shut the Navigation Pane" aria-label="Shut the Navigation Pane">«</button></div>
+    <div class="shut-label" aria-hidden="true">Navigation Pane</div>
+    <div id="navBody">
     <label class="search"><svg class="icon"><use href="#i-search"/></svg><input id="tableSearch" aria-label="Find a table" placeholder="Search…"></label>
-    <section><div class="pane-group-head">Tables</div><div id="catalog"></div><div id="catalogNotices" class="catalog-notices" role="note"></div></section>
-    <section><div class="pane-group-head">Queries</div><div id="savedQueries"></div></section>
+    <section><button class="pane-group-head" aria-expanded="true" aria-controls="tablesGroup">Tables</button><div id="tablesGroup"><div id="catalog"></div><div id="catalogNotices" class="catalog-notices" role="note"></div></div></section>
+    <section><button class="pane-group-head" aria-expanded="true" aria-controls="savedQueries">Queries</button><div id="savedQueries"></div></section>
+    </div>
   </aside>
   <main class="query-window" id="queryWindow">
     <div class="document-tabs"><div class="document-tab"><svg class="icon"><use href="#i-query"/></svg><h1 id="queryName" class="query-title" contenteditable="plaintext-only" role="textbox" aria-label="Query name" spellcheck="false">Untitled query</h1></div></div>
