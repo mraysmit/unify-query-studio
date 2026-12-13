@@ -641,6 +641,15 @@ test('the arrow keys move to the next cell that way, skipping rows and columns w
   assert.deepEqual(design.moveInGrid(CELLS, {col: 0, row: 0}, 'Enter'), null);
 });
 
+test('Ctrl+Up and Ctrl+Down go to the first and the last row of the column that has a cell, as in Access', () => {
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 0, row: 2}, 'Ctrl+ArrowUp'), {col: 0, row: 0});
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 0, row: 1}, 'Ctrl+ArrowDown'), {col: 0, row: 3});
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 1, row: 3}, 'Ctrl+ArrowUp'), {col: 1, row: 0});
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 1, row: 0}, 'Ctrl+ArrowDown'), {col: 1, row: 3});
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 0, row: 0}, 'Ctrl+ArrowUp'), null);
+  assert.deepEqual(design.moveInGrid(CELLS, {col: 2, row: 0}, 'Ctrl+ArrowDown'), null);
+});
+
 test('Tab moves along a row and on to the next row, Shift+Tab back, as in Access', () => {
   assert.deepEqual(design.moveInGrid(CELLS, {col: 0, row: 0}, 'Tab'), {col: 1, row: 0});
   assert.deepEqual(design.moveInGrid(CELLS, {col: 2, row: 0}, 'Tab'), {col: 0, row: 1});

@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-/** UI concept specification, "Keyboard and accessibility" (checklist K1–K11). */
+/** UI concept specification, "Keyboard and accessibility" (checklist K1–K12). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -477,5 +477,30 @@ class KeyboardTest extends BrowserTest {
         assertThat(toast()).hasClass(java.util.regex.Pattern.compile("visible"));
         page.locator("#canvasViewport").click();
         assertThat(toast()).not().hasClass(java.util.regex.Pattern.compile("visible"));
+    }
+
+    @Test
+    void k12_ctrlUpAndCtrlDownGoToTheFirstAndLastRow_andAOrDChoosesTheSort() {
+        emptyDesign();
+        addTable("Orders");
+        addField("Orders", "status");
+        addField("Orders", "total");
+        page.locator("#insertRow").click(); // a third criteria row
+        Locator criteria = cell(1, "c0").locator("input");
+        criteria.click();
+        page.keyboard().press("Control+ArrowUp");
+        assertThat(cell(1, "field").locator("input")).isFocused();
+        page.keyboard().press("Control+ArrowDown");
+        assertThat(cell(1, "c2").locator("input")).isFocused();
+        page.keyboard().press("F2"); // moving between cells works the same
+        page.keyboard().press("Control+ArrowUp");
+        assertThat(cell(1, "field").locator("input")).isFocused();
+        Locator sort = cell(0, "sort").locator("select");
+        sort.focus();
+        page.keyboard().press("d");
+        assertThat(sort).hasValue("DESC");
+        page.keyboard().press("a");
+        assertThat(sort).hasValue("ASC");
+        assertThat(sql()).containsText("ORDER BY \"status\"");
     }
 }
