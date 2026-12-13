@@ -909,7 +909,7 @@ function menuFor(target) {
   const paneQuery = target.closest('#savedQueries [data-query]');
   if (paneQuery) return [paneQueryMenu(paneQuery.dataset.query), paneQuery.querySelector('.open-query')];
   const group = target.closest('.sidebar-heading');
-  if (group) return [groupMenu(group), $('tableSearch')];
+  if (group) return [groupMenu(group), group];
   if (target.closest('.sidebar')) return [paneMenu(), $('changeConnection')];
   if (target.closest('#canvasViewport')) return [upperPaneMenu(), $('canvasViewport')];
   return null;
@@ -1061,7 +1061,9 @@ function deleteSaved(id) {
 }
 const SORT_BY = () => [['Sort Ascending', () => { paneSort = 'asc'; renderSidebar(); }], ['Sort Descending', () => { paneSort = 'desc'; renderSidebar(); }]];
 /** Folds a sidebar heading's list up or out, as Access's Navigation Pane groups fold. */
-function foldGroup(head, open) { head.setAttribute('aria-expanded', String(open)); $(head.dataset.group).hidden = !open; }
+function foldGroup(head, open) { head.setAttribute('aria-expanded', String(open)); $(head.getAttribute('aria-controls')).hidden = !open; }
+// A click (or Enter or Space) on a heading folds its group up or out, as the Unify project's catalogue groups fold.
+for (const head of document.querySelectorAll('.sidebar-heading')) head.addEventListener('click', () => foldGroup(head, head.getAttribute('aria-expanded') !== 'true'));
 function groupMenu(head) {
   const heads = [...document.querySelectorAll('.sidebar-heading')];
   return [['Sort By', null, {submenu: SORT_BY()}], ['View By', null, GREY], ['Show all groups', null, GREY], '|', ['Rename', null, GREY], ['Delete', null, GREY], '|',
