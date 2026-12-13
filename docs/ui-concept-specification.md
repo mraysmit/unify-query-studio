@@ -335,6 +335,7 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 - Only queries that read are in scope: select and crosstab (moved into scope and built 2026-12-12). Make Table, Append, Update and Delete change data, and Query Studio connects read-only.
 - Access returns a totals query's groups sorted by its Group By columns even without a sort, because its engine sorts to group. Query Studio adds no sort the design does not ask for, so results come in the order the database returns them (standard SQL, decided 2026-11-28).
 - Access's results datasheet can sort, filter and show a Total row of its own. The preview cannot: those belong in the query.
+- The Insert key does not switch a grid cell to overtype, as it does in Access: a browser's text boxes have no overtype mode.
 - There is no Relationships window. Joins are drawn automatically from the database's own foreign keys, which Query Studio reads and does not change.
 - The query wizards (Simple Query, Find Duplicates, Find Unmatched) are not planned. Each builds a design the canvas and grid can already build by hand. Find Unmatched, for example, is a left outer join with `IS NULL` criteria.
 
