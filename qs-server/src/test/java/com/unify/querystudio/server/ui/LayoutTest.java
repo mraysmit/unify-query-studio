@@ -103,7 +103,7 @@ class LayoutTest extends BrowserTest {
         assertThat(page.getByRole(AriaRole.TAB, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Query Design")))
                 .hasAttribute("aria-selected", "true");
         assertThat(page.locator("#designRibbon .group-name")).hasText(new String[] {"Results", "Query Type", "Query Setup", "Show/Hide"});
-        assertThat(group("Results").getByRole(AriaRole.BUTTON)).hasText(new String[] {"View", "Run"});
+        assertThat(group("Results").getByRole(AriaRole.BUTTON)).hasText(new String[] {"View", "", "Run"}); // View is split, its arrow below
         assertThat(group("Query Type").getByRole(AriaRole.BUTTON)).hasText(new String[] {"Select", "Crosstab"});
         assertThat(group("Query Type").getByRole(AriaRole.BUTTON).first()).hasAttribute("aria-pressed", "true");
         assertThat(group("Query Setup").getByRole(AriaRole.BUTTON)).hasText(new String[] {
@@ -148,7 +148,7 @@ class LayoutTest extends BrowserTest {
         assertThat(sqlView).isHidden();
         assertThat(datasheet).isHidden();
         assertThat(viewButton("Design View")).hasAttribute("aria-pressed", "true");
-        page.locator("#viewButton").click();
+        page.locator("#viewMenu").click();
         assertThat(page.locator("#contextMenu").getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Design View", "SQL View", "Datasheet View"});
         page.locator("#contextMenu").getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions().setName("SQL View")).click();
         assertThat(sqlView).isVisible();
@@ -165,7 +165,7 @@ class LayoutTest extends BrowserTest {
         page.locator("#runQuery").click(); // Run shows Datasheet view, as in Access
         assertThat(datasheet.locator(".result-table")).isVisible();
         assertThat(design).isHidden();
-        page.locator("#viewButton").click();
+        page.locator("#viewMenu").click();
         page.locator("#contextMenu").getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions().setName("Design View")).click();
         assertThat(design).isVisible();
     }
@@ -520,6 +520,30 @@ class LayoutTest extends BrowserTest {
         // The quick guide is the title bar's ?, where Access has its help.
         page.locator("header.title-bar #helpButton").click();
         assertThat(page.locator("#dialogTitle")).hasText("Make a query");
+    }
+
+    @Test
+    void l11_theViewButtonIsSplit_aClickSwitchesBetweenDesignAndDatasheet_andItsArrowListsTheViews() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        page.locator("#viewButton").click(); // from Design view, to Datasheet view
+        assertThat(page.locator("#resultsView .result-table")).isVisible();
+        page.locator("#viewButton").click(); // and back
+        assertThat(page.locator("#designView")).isVisible();
+        viewButton("SQL View").click();
+        page.locator("#viewButton").click(); // from SQL view, to Design view
+        assertThat(page.locator("#designView")).isVisible();
+        assertThat(page.locator("#viewMenu")).hasAccessibleName("Views");
+        page.locator("#viewMenu").click();
+        page.locator("#contextMenu").getByRole(AriaRole.MENUITEM, new Locator.GetByRoleOptions().setName("SQL View")).click();
+        assertThat(page.locator("#sqlView")).isVisible();
+        // Home's View is the same split button.
+        ribbonTab("Home").click();
+        page.locator("#homeRibbon [aria-label='Views']").click();
+        assertThat(page.locator("#contextMenu").getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Design View", "SQL View", "Datasheet View"});
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#homeRibbon [aria-label='Views']")).isFocused();
     }
 
     @Test
