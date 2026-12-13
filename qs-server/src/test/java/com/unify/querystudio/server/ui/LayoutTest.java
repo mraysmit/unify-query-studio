@@ -91,6 +91,66 @@ class LayoutTest extends BrowserTest {
         org.assertj.core.api.Assertions.assertThat(height("gridScroll")).isCloseTo(grid + 30, within(1.0));
     }
 
+    Locator group(String name) {
+        return page.locator("#ribbon [role=group][aria-label='" + name + "']");
+    }
+
+    @Test
+    void l3_theWorkspaceIsAccesss_titleBarRibbonNavigationPaneQueryWindowAndStatusBar() {
+        page.setViewportSize(1440, 900);
+        emptyDesign();
+        Locator titleBar = page.locator("header.title-bar");
+        assertThat(titleBar.locator("#saveQuery")).isVisible();
+        assertThat(titleBar).containsText("Query Studio");
+        assertThat(titleBar).containsText("Northstar sample");
+
+        assertThat(page.getByRole(AriaRole.TAB, new com.microsoft.playwright.Page.GetByRoleOptions().setName("Query Design")))
+                .hasAttribute("aria-selected", "true");
+        assertThat(page.locator("#ribbon .group-name")).hasText(new String[] {"Results", "Query Type", "Query Setup", "Show/Hide"});
+        assertThat(group("Results").getByRole(AriaRole.BUTTON)).hasText(new String[] {"View", "Run"});
+        assertThat(group("Query Type").getByRole(AriaRole.BUTTON)).hasText(new String[] {"Select", "Crosstab"});
+        assertThat(group("Query Type").getByRole(AriaRole.BUTTON).first()).hasAttribute("aria-pressed", "true");
+        assertThat(group("Query Setup").getByRole(AriaRole.BUTTON)).hasText(new String[] {
+                "Add Tables", "Join", "Insert Rows", "Delete Rows", "Builder", "Insert Columns", "Delete Columns", "Arrange"});
+        assertThat(group("Query Setup").getByLabel("Return")).isVisible();
+        assertThat(group("Show/Hide").getByRole(AriaRole.BUTTON)).hasText(new String[] {"Totals", "Parameters", "Property Sheet", "Table Names"});
+        assertThat(page.locator("#ribbon").getByText("Unique Values")).hasCount(0); // a property in Access, not a ribbon command
+
+        Locator pane = page.locator("aside[aria-label='Navigation Pane']");
+        assertThat(pane.locator("#tableSearch")).isVisible();
+        assertThat(pane.locator(".pane-group-head")).hasText(new String[] {"Tables", "Queries"});
+
+        assertThat(page.locator("#queryWindow .document-tab #queryName")).hasText("Untitled query");
+        assertThat(page.locator(".breadcrumb, .topbar .badge, .section-label")).hasCount(0);
+
+        BoundingBox status = page.locator("footer.statusbar").boundingBox();
+        org.assertj.core.api.Assertions.assertThat(status.y + status.height).isCloseTo(900, within(1.0));
+        assertThat(page.locator("footer.statusbar #dialectLabel")).hasText(dialect());
+        org.assertj.core.api.Assertions.assertThat((Boolean) page.evaluate("document.documentElement.scrollHeight <= innerHeight"))
+                .as("the page itself does not scroll").isTrue();
+    }
+
+    @Test
+    void l3_theFileTabHoldsNewQueryOptionsHistoryChangeConnectionAndTheQuickGuide() {
+        emptyDesign();
+        page.locator("#fileTab").click();
+        assertThat(page.locator("#fileMenu").getByRole(AriaRole.MENUITEM))
+                .hasText(new String[] {"New query", "Options", "History", "Change connection", "Quick guide"});
+        assertThat(page.locator("#newQuery")).isFocused();
+        page.keyboard().press("ArrowDown");
+        assertThat(page.locator("#optionsButton")).isFocused();
+        page.keyboard().press("ArrowUp");
+        page.keyboard().press("ArrowUp");
+        assertThat(page.locator("#helpButton")).isFocused(); // round from the first to the last; History is disabled and skipped
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#fileMenu")).isHidden();
+        assertThat(page.locator("#fileTab")).isFocused();
+        page.locator("#fileTab").click();
+        page.locator("#optionsButton").click();
+        assertThat(page.locator("#fileMenu")).isHidden();
+        assertThat(page.locator("#dialog")).isVisible();
+    }
+
     @Test
     void l1_arrowUpShrinksAPanel_andOtherKeysOrTheRightButtonLeaveIt() {
         emptyDesign();
