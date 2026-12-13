@@ -32,6 +32,9 @@ The screen is Access's workspace, as the [Access reference](access-reference.md#
 
 **An alternative page in Unify's styling** (asked for 2026-12-13). `/unify.html` is Query Studio as it was before it took Access's layout (commit `2f631a2`: the sidebar, top bar, toolbar, canvas, grid and the output panel's SQL and Results tabs, with that day's behaviour), in the Unify project's styling, from its `ui-mockup`: the navy rail (`#11223b`), the blue accent (`#2c60ce`) with its teal and amber, the soft page (`#f4f7fb`), Inter and Cascadia Code, the 3 px focus ring and the Unify brand. The prototype's violet is turned to Unify's blue at the same lightness, so the page keeps the contrast its tests ask for; where a Unify colour is paler than they allow (its card borders), the darker shade of the same hue is used. It is signed into as the main page is, shares the server, and has its own copy of that day's script and browser tests (`unifyui`, on SQLite, with that day's connecting tests on PostgreSQL as well; checklist U1). Changes to the Access page do not reach it unless asked for.
 
+**Functions brought over from the Access page** (asked for 2026-12-13), each in the Unify page's own styles, its look unchanged: Access's shortcut menus, item for item, as the *Shortcut menus* section has them, less the document tabs this layout has no place for, with *SQL View* and *Datasheet View* choosing the output panel's tabs; renaming and deleting saved queries; the results' Copy, Field Width, Hide and Unhide Fields; *1* and *∞* on join lines a foreign key backs, and *Relationships…*; the grid's `Name: expression` in the Field cell in place of the Alias row, Move Column Left and Right on a cell's menu, and nine criteria rows, only the first two labelled; opening a table read-only, in the Results tab, labelled as the table's; and the property sheet showing what is selected and only its properties. Opening a table takes a double-click, so a click on a table in the sidebar selects it, as in Access, and its ✓ or + adds it.
+
+
 ## Connecting and the table list
 
 The user picks a database first; its tables, views and saved queries then fill the sidebar, and a new query opens with the Add Tables pane showing, as Access does.
@@ -535,6 +538,13 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 **The Unify-styled page** (`unifyui`: `UnifyStyleTest`, and the checklist as it was at `2f631a2`, run against `/unify.html`)
 
 - U1. `/unify.html` is the earlier layout (sidebar, top bar, toolbar, the output panel's SQL and Results tabs) in Unify's styling: its navy rail, blue accent, soft page, Inter and Cascadia Code, and its brand; the page at `/` keeps Access's layout.
+- U2. The Unify page's shortcut menus are the Access page's, item for item, less the document tabs: separators, keys, greyed items, submenus and Totals and Table Names marked when on, on the upper pane, join lines, cards and their fields, grid cells, properties, the SQL, and the sidebar's tables, saved queries, headings and empty part.
+- U3. A saved query is renamed in place and deleted from its sidebar menu, as on the Access page.
+- U4. The results' cells, column headings, row numbers and empty part have the Access page's menus; Copy, Field Width with Best Fit, Hide Fields and Unhide Fields work.
+- U5. A join line a foreign key backs shows *1* and *∞*; *Relationships…* lists the foreign keys between the query's tables.
+- U6. The grid takes `Name: expression` in the Field cell and has no Alias row; a cell's menu moves its column; nine criteria rows show, only the first two labelled, and criteria in an empty one are another alternative.
+- U7. A click selects a table in the sidebar and its ✓ or + adds it; a double-click or Enter shows its first 100 rows, read-only, in the Results tab.
+- U8. The property sheet says what is selected and shows only its properties.
 
 **Shortcut menus** (`MenuTest`)
 
