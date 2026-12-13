@@ -14,7 +14,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 /**
  * The Access page's functions the Unify page takes, beside its menus, in its own styles: the join lines' 1 and ∞ and
  * the Relationships list (checklist U5); the grid as Access's (U6); the sidebar's tables selected, added and opened as
- * Access's Navigation Pane's (U7).
+ * Access's Navigation Pane's (U7); a property sheet for what is selected (U8).
  */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
@@ -117,5 +117,40 @@ class UnifyFunctionsTest extends BrowserTest {
         add.click();
         assertThat(card("Orders")).isVisible();
         assertThat(orders.locator(".plus")).hasText("✓");
+    }
+
+    @Test
+    void u8_thePropertySheetSaysWhatIsSelected_andShowsOnlyItsProperties_eachWithItsHelp() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        page.locator("#propertiesButton").click();
+        Locator selection = page.locator("#selectionType");
+        Locator query = page.locator("#propDescription"), field = page.locator("#propCaption"), fieldList = page.locator("#propSourceAlias");
+        assertThat(selection).hasText("Query properties");
+        assertThat(query).isVisible();
+        assertThat(page.locator("#propTopValues")).isVisible();
+        assertThat(field).isHidden();
+        assertThat(fieldList).isHidden();
+        // A column: its own properties alone, as Access's sheet shows a field's.
+        column(0).locator(".column-name").click();
+        assertThat(selection).hasText("Field properties");
+        assertThat(field).isVisible();
+        assertThat(query).isHidden();
+        assertThat(page.locator("#propTopValues")).isHidden();
+        assertThat(page.locator("#columnProps small").first()).isVisible(); // the help stays beneath each property
+        // A field list: its alias alone.
+        card("Customers").locator(".table-head strong").click();
+        assertThat(selection).hasText("Field list properties");
+        assertThat(fieldList).isVisible();
+        assertThat(page.locator("#sourceProps small")).isVisible();
+        assertThat(field).isHidden();
+        assertThat(query).isHidden();
+        // The canvas's Properties… selects the query again.
+        page.locator("#canvasViewport").click(new Locator.ClickOptions().setButton(MouseButton.RIGHT).setPosition(600, 20));
+        item("Properties…").click();
+        assertThat(selection).hasText("Query properties");
+        assertThat(query).isVisible();
+        assertThat(fieldList).isHidden();
     }
 }
