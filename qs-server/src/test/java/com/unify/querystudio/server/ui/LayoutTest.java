@@ -592,6 +592,43 @@ class LayoutTest extends BrowserTest {
     }
 
     @Test
+    void l14_aClickSelectsATableInTheNavigationPane_andADoubleClickOrEnterOpensItReadOnlyInItsOwnTab() {
+        emptyDesign();
+        Locator customers = page.locator("#catalog [data-table='Customers']"), orders = page.locator("#catalog [data-table='Orders']");
+        customers.click();
+        assertThat(customers).hasClass(java.util.regex.Pattern.compile("\\bselected\\b"));
+        assertThat(page.locator(".table-card")).hasCount(0); // a click adds nothing, as in Access
+        customers.dblclick();
+        Locator tabs = page.locator(".document-tab.table-doc");
+        assertThat(tabs).hasCount(1);
+        assertThat(tabs.first().locator(".doc-name")).hasText("Customers");
+        assertThat(page.locator("#tableView .result-table")).isVisible();
+        assertThat(page.locator("#tableView thead th").nth(1)).hasText("customer_id");
+        assertThat(page.locator("#designView")).isHidden();
+        // The query's tab shows the query again; the table's shows the table.
+        page.locator("#queryTab").click();
+        assertThat(page.locator("#designView")).isVisible();
+        assertThat(page.locator("#tableView")).isHidden();
+        tabs.first().locator(".doc-name").click();
+        assertThat(page.locator("#tableView .result-table")).isVisible();
+        // Enter opens a table too; one already open is shown, not opened twice.
+        customers.press("Enter");
+        assertThat(tabs).hasCount(1);
+        orders.press("Enter");
+        assertThat(tabs).hasCount(2);
+        assertThat(page.locator("#tableView thead th").nth(1)).hasText("order_id");
+        // Its × closes it; closing the table shown shows the query.
+        tabs.nth(1).getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Close Orders")).click();
+        assertThat(tabs).hasCount(1);
+        assertThat(page.locator("#designView")).isVisible();
+        tabs.first().getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Close Customers")).click();
+        assertThat(tabs).hasCount(0);
+        // A table joins the query when it is dragged onto the upper pane.
+        customers.dragTo(page.locator("#canvasViewport"), new Locator.DragToOptions().setTargetPosition(300, 60));
+        assertThat(card("Customers")).isVisible();
+    }
+
+    @Test
     void l1_arrowUpShrinksAPanel_andOtherKeysOrTheRightButtonLeaveIt() {
         emptyDesign();
         addTable("Customers");
