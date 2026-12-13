@@ -1,7 +1,7 @@
 // Unit tests for the page's text helpers: escaping, type badges, SQL colouring and drift messages.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {esc, badge, colorSql, driftMessage, formatKind, FORMATS, formatValue} from '../../main/resources/META-INF/resources/js/text.js';
+import {esc, badge, colorSql, driftMessage, formatKind, FORMATS, formatValue, overtypeEnd} from '../../main/resources/META-INF/resources/js/text.js';
 
 test('esc escapes the five HTML special characters', () => {
   assert.equal(esc(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
@@ -93,4 +93,14 @@ test('yes and no in Access\'s Yes/No formats; NULL and an unformatted value stay
   assert.deepEqual([f(true, 'Yes/No'), f(false, 'Yes/No'), f(1, 'True/False'), f(0, 'On/Off')], ['Yes', 'No', 'True', 'Off']);
   assert.equal(f(null, 'Currency'), null);
   assert.equal(formatValue('text', undefined, 'en-US'), 'text');
+});
+
+test('overtype replaces as many characters after the cursor as are typed, never past the end of a line, and a selection as it is', () => {
+  assert.equal(overtypeEnd('>= 500', 3, 3, 1), 4);
+  assert.equal(overtypeEnd('>= 500', 3, 3, 2), 5);
+  assert.equal(overtypeEnd('>= 500', 6, 6, 1), 6);
+  assert.equal(overtypeEnd('>= 500', 5, 5, 3), 6);
+  assert.equal(overtypeEnd('SELECT 1\nFROM t', 8, 8, 1), 8);
+  assert.equal(overtypeEnd('SELECT 1\nFROM t', 6, 6, 4), 8);
+  assert.equal(overtypeEnd('>= 500', 0, 2, 1), 2);
 });

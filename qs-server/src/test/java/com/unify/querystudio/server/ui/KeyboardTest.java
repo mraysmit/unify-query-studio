@@ -9,7 +9,7 @@ import org.junit.jupiter.api.Test;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-/** UI concept specification, "Keyboard and accessibility" (checklist K1–K12). */
+/** UI concept specification, "Keyboard and accessibility" (checklist K1–K13). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -502,5 +502,46 @@ class KeyboardTest extends BrowserTest {
         page.keyboard().press("a");
         assertThat(sort).hasValue("ASC");
         assertThat(sql()).containsText("ORDER BY \"status\"");
+    }
+
+    @Test
+    void k13_insertSwitchesTypingToOvertypeAndBack_asInAccess_andCtrlZUndoesIt() {
+        emptyDesign();
+        addTable("Orders");
+        addField("Orders", "total");
+        Locator criteria = cell(0, "c0").locator("input");
+        Locator status = page.locator("#overtypeStatus");
+        criteria.fill(">= 500");
+        criteria.press("End");
+        criteria.press("ArrowLeft");
+        criteria.press("ArrowLeft");
+        criteria.press("ArrowLeft");
+        assertThat(status).hasText("");
+        page.keyboard().press("Insert");
+        assertThat(status).hasText("Overtype");
+        page.keyboard().type("9");
+        assertThat(criteria).hasValue(">= 900");
+        assertThat(sql()).containsText(">= 900");
+        page.keyboard().press("Control+z");
+        assertThat(criteria).hasValue(">= 500");
+        page.keyboard().press("End");
+        page.keyboard().type("1");
+        assertThat(criteria).hasValue(">= 5001"); // at the end there is nothing to replace
+        page.keyboard().press("Insert");
+        assertThat(status).hasText("");
+        page.keyboard().press("Home");
+        page.keyboard().type("<");
+        assertThat(criteria).hasValue("<>= 5001");
+        // In the SQL editor, overtype stops at the end of a line.
+        sql().click();
+        Locator editor = page.locator("#sqlEditor");
+        editor.fill("SELECT 12\nFROM x");
+        page.keyboard().press("Control+Home");
+        page.keyboard().press("End");
+        page.keyboard().press("Insert");
+        page.keyboard().type("3");
+        assertThat(editor).hasValue("SELECT 123\nFROM x");
+        page.keyboard().press("Insert");
+        assertThat(status).hasText("");
     }
 }
