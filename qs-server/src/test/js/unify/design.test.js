@@ -217,12 +217,29 @@ test('deleteCriteriaRow removes a row but always keeps two, and says which row i
 // ---- Sources and joins
 
 test('sourceOf places a new card in rows of three unless dropped somewhere, and knows views and saved queries', () => {
-  const fieldsIn = [{name: 'id', type: 'INTEGER', key: true, nullable: false}, {name: 'x', type: 'VARCHAR', key: false, nullable: true}];
+  const fieldsIn = [{name: 'id', type: 'INTEGER', key: true, nullable: false}, {name: 'x', type: 'VARCHAR', key: false, nullable: true, references: {table: ['U'], column: 'id'}}];
   const s = design.sourceOf({alias: 'T', table: ['T']}, fieldsIn, 4, null, 'TABLE');
   assert.deepEqual([s.x, s.y, s.kind, s.pk], [340, 280, 'table', ['id']]);
-  assert.deepEqual(s.fields, [{name: 'id', type: 'INTEGER', nullable: false}, {name: 'x', type: 'VARCHAR', nullable: true}]);
+  assert.deepEqual(s.fields, [{name: 'id', type: 'INTEGER', nullable: false, references: null}, {name: 'x', type: 'VARCHAR', nullable: true, references: {table: ['U'], column: 'id'}}]);
   assert.deepEqual(design.sourceOf({alias: 'V', table: ['V']}, [], 0, {x: 10.4, y: 20.6}, 'VIEW'), {alias: 'V', table: ['V'], x: 10, y: 21, kind: 'view', pk: [], fields: []});
   assert.equal(design.sourceOf({alias: 'Q', table: ['queries', 'abc']}, [], 0, null, null).kind, 'query');
+});
+
+test('oneEnd finds the end of a join a foreign key makes the one end, as Access marks it 1, and none for a join no key backs', () => {
+  const customers = {alias: 'Customers', table: ['Customers'], kind: 'table', pk: ['customer_id'], fields: [{name: 'customer_id', references: null}, {name: 'city', references: null}]};
+  const orders = {alias: 'Orders', table: ['Orders'], kind: 'table', pk: ['order_id'],
+    fields: [{name: 'order_id', references: null}, {name: 'customer_id', references: {table: ['Customers'], column: 'customer_id'}}, {name: 'status', references: null}]};
+  const q = {sources: [customers, orders], joins: [], columns: []};
+  const join = (l, lc, r, rc) => ({type: 'INNER', left: {source: l, column: lc}, right: {source: r, column: rc}});
+  assert.equal(design.oneEnd(q, join('Customers', 'customer_id', 'Orders', 'customer_id')), 'left');
+  assert.equal(design.oneEnd(q, join('Orders', 'customer_id', 'Customers', 'customer_id')), 'right');
+  assert.equal(design.oneEnd(q, join('Customers', 'city', 'Orders', 'status')), null);
+  assert.equal(design.oneEnd(q, join('Orders', 'customer_id', 'Customers', 'city')), null); // the key names another column
+  const copy = {...customers, alias: 'Customers_1'}; // a second copy of the table is the same table
+  q.sources.push(copy, {...customers, alias: 'Q', table: ['queries', 'q1'], kind: 'query'});
+  assert.equal(design.oneEnd(q, join('Customers_1', 'customer_id', 'Orders', 'customer_id')), 'left');
+  assert.equal(design.oneEnd(q, join('Q', 'customer_id', 'Orders', 'customer_id')), null); // a saved query is no table
+  assert.equal(design.oneEnd(q, join('Gone', 'customer_id', 'Orders', 'customer_id')), null);
 });
 
 test('addSource adds the card and the joins the server found', () => {
