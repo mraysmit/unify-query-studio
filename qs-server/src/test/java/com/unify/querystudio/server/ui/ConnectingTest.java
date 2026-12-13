@@ -29,9 +29,8 @@ class ConnectingTest extends BrowserTest {
     void c2_pickingAConnectionFillsTheSidebarAndOpensAddTables() {
         openNorthstar();
         assertThat(page.locator("#databaseName")).hasText("Northstar sample");
-        assertThat(page.locator("#databaseMeta")).containsText(dialect());
+        assertThat(page.locator("#dialectLabel")).hasText(dialect());
         assertThat(page.locator("#catalog [data-table='Customers']")).isVisible();
-        assertThat(page.locator("#tableCount")).not().hasText("0");
     }
 
     @Test
@@ -45,7 +44,8 @@ class ConnectingTest extends BrowserTest {
     @Test
     void c4_changeConnectionReturnsToTheList() {
         emptyDesign();
-        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Change connection")).click();
+        page.locator("#fileTab").click();
+        page.getByRole(AriaRole.MENUITEM, new Page.GetByRoleOptions().setName("Change connection")).click();
         assertThat(page.locator("#startCard")).isVisible();
     }
 

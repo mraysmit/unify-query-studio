@@ -38,7 +38,6 @@ async function useConnection(id, addTables = true) {
   $('startCard').hidden = true;
   $('databaseName').textContent = conn.name;
   $('dialectLabel').textContent = conn.dialect;
-  $('statusConnection').textContent = conn.name + ' · ' + conn.dialect;
   catalog = {tables: []}; // none of another connection's tables, should this one's not be read
   await Promise.all([loadCatalog(), loadSaved()]);
   load(freshQuery());
@@ -50,7 +49,6 @@ async function loadCatalog() {
   if (!r.ok) { if (r.status) toast(messageOf(r)); return false; } // one out of reach has said so already
   catalog = r.data;
   $('catalogNotices').innerHTML = (catalog.notices || []).map(n => `<p>${esc(n)}</p>`).join('');
-  $('databaseMeta').textContent = `${conn.dialect} · ${catalog.tables.length} tables`;
   renderSidebar();
   return true;
 }
@@ -64,9 +62,7 @@ function catalogTable(source) { return catalog.tables.find(t => Design.sameName(
 // ---- Sidebar ----
 function renderSidebar() {
   const search = $('tableSearch').value.toLowerCase();
-  $('tableCount').textContent = catalog.tables.length;
   $('catalog').innerHTML = catalogHtml(catalog.tables, q, search);
-  $('queryCount').textContent = saved.length;
   $('savedQueries').innerHTML = savedQueriesHtml(saved, q.id);
 }
 
@@ -86,7 +82,7 @@ function render() {
   renderDrift(); renderSidebar(); renderCards(); renderGrid(); syncTools();
 }
 function syncTools() {
-  for (const [id, on] of [['toggleTotals', q.totals], ['toggleCrosstab', q.crosstab], ['toggleUnique', q.uniqueValues]]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', String(on)); }
+  for (const [id, on] of [['toggleTotals', q.totals], ['toggleCrosstab', q.crosstab], ['selectType', !q.crosstab]]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', String(on)); }
   const top = Design.topValuesText(q);
   if (![...$('topValues').options].some(o => o.value === top)) $('topValues').add(new Option(top, top));
   $('topValues').value = top;
@@ -462,7 +458,7 @@ async function execute(sql, values) {
   const runId = uuid();
   running = runId; $('runLabel').textContent = 'Cancel'; $('queryStatus').innerHTML = ico('info') + ' Running…';
   const r = await server.run(conn.id, {runId, sql, maxRows: 100, parameterValues: values, parameterTypes: q.parameterTypes});
-  running = null; $('runLabel').textContent = 'Run query';
+  running = null; $('runLabel').textContent = 'Run';
   if (!r.ok) { showRunError(messageOf(r)); return messageOf(r); }
   result = r.data;
   $('resultCount').textContent = result.rows.length + (result.truncated ? '+' : '');
@@ -640,7 +636,7 @@ function showParameters() {
 }
 function toggleSheet(show = $('propertySheet').hidden) { $('propertySheet').hidden = !show; if (show) $('propDescription').focus(); }
 function help() {
-  dialog('Make a query', `<ol class="help-list"><li><strong>Add sources.</strong> Click a table in the sidebar or use Add table. Foreign keys draw their joins.</li><li><strong>Join fields.</strong> Drag a field onto another source's field, or use Join. Double-click a line for Join Properties.</li><li><strong>Fill the grid.</strong> Double-click a field. Criteria on one row must all hold; each "or" row is an alternative. Write a parameter as <b>:name</b>.</li><li><strong>Check the SQL.</strong> The SQL tab shows what Query Studio hands on. Click it to edit the query as standard SQL.</li><li><strong>Preview and save.</strong> Run shows the first 100 rows. Every save keeps a version.</li></ol>`);
+  dialog('Make a query', `<ol class="help-list"><li><strong>Add sources.</strong> Click a table in the Navigation Pane or use Add Tables. Foreign keys draw their joins.</li><li><strong>Join fields.</strong> Drag a field onto another source's field, or use Join. Double-click a line for Join Properties.</li><li><strong>Fill the grid.</strong> Double-click a field. Criteria on one row must all hold; each "or" row is an alternative. Write a parameter as <b>:name</b>.</li><li><strong>Check the SQL.</strong> The SQL tab shows what Query Studio hands on. Click it to edit the query as standard SQL.</li><li><strong>Preview and save.</strong> Run shows the first 100 rows. Every save keeps a version.</li></ol>`);
 }
 
 // ---- Events ----
@@ -1179,7 +1175,7 @@ $('deleteColumn').onclick = () => { Design.removeColumn(q, selectedColumn); sele
 $('deleteRow').onclick = () => { criteriaRow = Design.deleteCriteriaRow(q, criteriaRow); changed(); };
 $('toggleTotals').onclick = () => { Design.toggleTotals(q); changed(); };
 $('toggleCrosstab').onclick = () => { Design.toggleCrosstab(q); changed(); };
-$('toggleUnique').onclick = () => { Design.setUniqueValues(q, !q.uniqueValues); changed(false); };
+$('selectType').onclick = () => { if (q.crosstab) { Design.toggleCrosstab(q); changed(); } };
 $('topValues').onchange = () => { Object.assign(q, Design.readTopValues($('topValues').value)); changed(false); };
 $('propTopValues').onchange = () => {
   const top = Design.readTopValues($('propTopValues').value);
@@ -1225,6 +1221,20 @@ $('propSourceAlias').onchange = async () => {
   selectedSource = to; picked = null; changed();
 };
 $('historyButton').onclick = history;
+// The File tab's menu: the arrow keys move (round, past disabled items), Esc closes it and gives the focus back to
+// File, and choosing an item or clicking elsewhere closes it.
+function fileMenu(open) {
+  $('fileMenu').hidden = !open; $('fileTab').setAttribute('aria-expanded', String(open));
+  if (open) $('fileMenu').querySelector('[role=menuitem]:not(:disabled)').focus();
+}
+$('fileTab').onclick = () => fileMenu($('fileMenu').hidden);
+$('fileMenu').addEventListener('click', e => { if (e.target.closest('[role=menuitem]')) fileMenu(false); }, true);
+$('fileMenu').addEventListener('keydown', e => {
+  const items = [...$('fileMenu').querySelectorAll('[role=menuitem]:not(:disabled)')], i = items.indexOf(document.activeElement);
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
+  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fileMenu(false); $('fileTab').focus(); }
+});
+document.addEventListener('pointerdown', e => { if (!$('fileMenu').hidden && !e.target.closest('#fileMenu, #fileTab')) fileMenu(false); }, true);
 $('sqlTab').onclick = () => setTab('sql'); $('resultsTab').onclick = () => setTab('results');
 $('sqlCode').addEventListener('click', openSqlEditor);
 $('sqlCode').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); openSqlEditor(); } });

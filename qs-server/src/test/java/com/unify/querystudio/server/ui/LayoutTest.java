@@ -115,6 +115,14 @@ class LayoutTest extends BrowserTest {
         assertThat(group("Query Setup").getByLabel("Return")).isVisible();
         assertThat(group("Show/Hide").getByRole(AriaRole.BUTTON)).hasText(new String[] {"Totals", "Parameters", "Property Sheet", "Table Names"});
         assertThat(page.locator("#ribbon").getByText("Unique Values")).hasCount(0); // a property in Access, not a ribbon command
+        page.locator("#toggleCrosstab").click(); // the query type in use is pressed, as on Access's ribbon
+        assertThat(page.locator("#toggleCrosstab")).hasAttribute("aria-pressed", "true");
+        assertThat(page.locator("#selectType")).hasAttribute("aria-pressed", "false");
+        page.locator("#selectType").click();
+        assertThat(page.locator("#selectType")).hasAttribute("aria-pressed", "true");
+        assertThat(page.locator("#toggleCrosstab")).hasAttribute("aria-pressed", "false");
+        page.locator("#selectType").click(); // already a select query: nothing changes
+        assertThat(page.locator("#selectType")).hasAttribute("aria-pressed", "true");
 
         Locator pane = page.locator("aside[aria-label='Navigation Pane']");
         assertThat(pane.locator("#tableSearch")).isVisible();
@@ -145,6 +153,13 @@ class LayoutTest extends BrowserTest {
         page.keyboard().press("Escape");
         assertThat(page.locator("#fileMenu")).isHidden();
         assertThat(page.locator("#fileTab")).isFocused();
+        page.locator("#fileTab").click();
+        page.locator("#tableSearch").click(); // a click elsewhere closes it
+        assertThat(page.locator("#fileMenu")).isHidden();
+        assertThat(page.locator("#fileTab")).hasAttribute("aria-expanded", "false");
+        page.locator("#fileTab").click();
+        page.locator("#fileTab").click(); // File again closes it too
+        assertThat(page.locator("#fileMenu")).isHidden();
         page.locator("#fileTab").click();
         page.locator("#optionsButton").click();
         assertThat(page.locator("#fileMenu")).isHidden();

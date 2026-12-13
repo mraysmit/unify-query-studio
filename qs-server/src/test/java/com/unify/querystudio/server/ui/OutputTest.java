@@ -338,7 +338,7 @@ class OutputTest extends BrowserTest {
         addField("Orders", "total");
         String name = unique("Inner");
         SavingTest.saveAs(page, name);
-        page.locator("#newQuery").click();
+        fromFile("newQuery");
         page.keyboard().press("Escape");
         page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).locator(".add-source").click();
         addField(name, "total");
@@ -470,7 +470,7 @@ class OutputTest extends BrowserTest {
         com.microsoft.playwright.Request cancel = page.waitForRequest("**/api/runs/*", () -> page.locator("#runQuery").click());
         org.assertj.core.api.Assertions.assertThat(cancel.method()).isEqualTo("DELETE");
         release();
-        assertThat(page.locator("#runLabel")).hasText("Run query");
+        assertThat(page.locator("#runLabel")).hasText("Run");
     }
 
     @Test

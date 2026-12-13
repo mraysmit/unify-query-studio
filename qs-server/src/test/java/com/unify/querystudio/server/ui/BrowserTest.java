@@ -174,7 +174,13 @@ abstract class BrowserTest {
         assertThat(page.locator("#addTables")).isHidden();
     }
 
-    /** Adds a table from the sidebar list and waits for its card. */
+    /** Chooses an item of the File tab's menu. */
+    void fromFile(String id) {
+        page.locator("#fileTab").click();
+        page.locator("#" + id).click();
+    }
+
+    /** Adds a table from the Navigation Pane and waits for its card. */
     Locator addTable(String table) {
         page.locator("#catalog [data-table='" + table + "']").click();
         Locator card = card(table);

@@ -188,7 +188,9 @@ class GridTest extends BrowserTest {
         emptyDesign();
         addTable("Customers");
         addField("Customers", "country");
-        page.locator("#toggleUnique").click();
+        page.locator("#propertiesButton").click();
+        page.locator("#propUnique").selectOption("yes");
+        page.locator("#closeSheet").click();
         // Calcite writes Unique Values over one field as a GROUP BY.
         assertThat(sql()).containsText("GROUP BY \"country\"");
         page.locator("#topValues").selectOption("5");
@@ -559,7 +561,6 @@ class GridTest extends BrowserTest {
         enter(page.locator("#propTopValues"), "0");
         assertThat(sql()).not().containsText(onEach("LIMIT", "FETCH"));
         page.locator("#propUnique").selectOption("yes");
-        assertThat(page.locator("#toggleUnique")).hasAttribute("aria-pressed", "true");
         assertThat(sql()).containsText("GROUP BY \"country\"");
         page.locator("#closeSheet").click();
         assertThat(sheet).isHidden();
@@ -786,10 +787,10 @@ class GridTest extends BrowserTest {
         assertThat(outputAll).hasValue("no");
         assertThat(sql()).not().containsText("\"email\"");
         page.locator("#propUnique").dblclick();
-        assertThat(page.locator("#toggleUnique")).hasAttribute("aria-pressed", "true");
+        assertThat(page.locator("#propUnique")).hasValue("yes");
         page.locator("#propUniqueRecords").dblclick();
         assertThat(page.locator("#propUniqueRecords")).hasValue("yes");
-        assertThat(page.locator("#toggleUnique")).hasAttribute("aria-pressed", "false");
+        assertThat(page.locator("#propUnique")).hasValue("no");
     }
 
     @Test
@@ -869,7 +870,6 @@ class GridTest extends BrowserTest {
         page.locator("#propertiesButton").click();
         page.locator("#propUniqueRecords").selectOption("yes");
         assertThat(page.locator("#propUnique")).hasValue("no");
-        assertThat(page.locator("#toggleUnique")).hasAttribute("aria-pressed", "false");
         // A design Unique Records can't be written as says why.
         cell(1, "show").locator("input").check();
         assertThat(page.locator("#sqlNotice")).containsText(
@@ -1038,7 +1038,7 @@ class GridTest extends BrowserTest {
     @Test
     void g33_theOptionsDialogsSettingsApplyToNewQueries_andAreKeptForTheUser() {
         emptyDesign();
-        page.locator("#optionsButton").click();
+        fromFile("optionsButton");
         assertThat(page.locator("#dialogTitle")).hasText("Options");
         assertThat(page.locator("#optShowTableNames")).isChecked();
         assertThat(page.locator("#optAutoJoin")).isChecked();
@@ -1048,7 +1048,7 @@ class GridTest extends BrowserTest {
         page.locator("#optOutputAll").check();
         page.locator("#saveOptions").click();
         assertThat(page.locator("#toggleTableNames")).hasAttribute("aria-pressed", "true"); // the open query keeps its own
-        page.locator("#newQuery").click();
+        fromFile("newQuery");
         page.keyboard().press("Escape");
         assertThat(page.locator("#toggleTableNames")).hasAttribute("aria-pressed", "false");
         // AutoJoin off: the page asks the server to draw only foreign-key joins.
@@ -1061,13 +1061,13 @@ class GridTest extends BrowserTest {
         assertThat(page.locator("#propOutputAll")).hasValue("yes");
         // Kept for the next visit; Cancel changes nothing.
         reload();
-        page.locator("#optionsButton").click();
+        fromFile("optionsButton");
         assertThat(page.locator("#optShowTableNames")).not().isChecked();
         assertThat(page.locator("#optAutoJoin")).not().isChecked();
         assertThat(page.locator("#optOutputAll")).isChecked();
         page.locator("#optAutoJoin").check();
         page.keyboard().press("Escape");
-        page.locator("#optionsButton").click();
+        fromFile("optionsButton");
         assertThat(page.locator("#optAutoJoin")).not().isChecked();
     }
     @Test

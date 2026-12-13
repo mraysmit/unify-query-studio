@@ -306,10 +306,10 @@ class KeyboardTest extends BrowserTest {
         assertThat(page.locator("#dialogTitle")).hasText("New join");
         assertTextContrast("the join dialog");
         page.keyboard().press("Escape");
-        page.locator("#helpButton").click();
+        fromFile("helpButton");
         assertTextContrast("the quick guide");
         page.keyboard().press("Escape");
-        page.locator("#changeConnection").click();
+        fromFile("changeConnection");
         assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes");
         assertTextContrast("the unsaved changes dialog");
         page.locator("#discardContinue").click();
@@ -358,7 +358,7 @@ class KeyboardTest extends BrowserTest {
         addTable("Orders");
         addField("Customers", "name");
         page.locator("#queryName").click();
-        page.keyboard().press("Shift+Tab"); // into the sidebar's last control, then forward through the page
+        page.keyboard().press("Shift+Tab"); // into the Navigation Pane's last control, then forward through the page
         java.util.Set<String> without = new java.util.LinkedHashSet<>(), reached = new java.util.HashSet<>();
         for (int i = 0; i < 90; i++) {
             page.keyboard().press("Tab");
@@ -395,7 +395,7 @@ class KeyboardTest extends BrowserTest {
         page.setViewportSize(320, 640);
         org.assertj.core.api.Assertions.assertThat(((Number) page.evaluate("() => document.documentElement.scrollWidth")).intValue())
                 .as("the page's width at 320 px").isLessThanOrEqualTo(320);
-        for (String panel : new String[] {"#canvasViewport", "#gridScroll", "#outputPanel", ".sidebar", ".topbar", ".toolbar", "#runQuery"}) {
+        for (String panel : new String[] {"#canvasViewport", "#gridScroll", "#outputPanel", ".nav-pane", ".title-bar", "#ribbon", "#runQuery"}) {
             com.microsoft.playwright.options.BoundingBox b = page.locator(panel).first().boundingBox();
             org.assertj.core.api.Assertions.assertThat(b.x + b.width).as("right edge of %s", panel).isLessThanOrEqualTo(320.5);
         }
