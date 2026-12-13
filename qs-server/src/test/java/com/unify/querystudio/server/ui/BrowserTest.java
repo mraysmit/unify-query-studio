@@ -198,9 +198,21 @@ abstract class BrowserTest {
         page.locator("#" + id).click();
     }
 
-    /** Adds a table from the Navigation Pane and waits for its card. */
+    /**
+     * Adds a table with the Add Tables pane, double-clicking it there as in Access, and leaves the pane as it
+     * was: a click in the Navigation Pane only selects a table.
+     */
+    void addSourceFromPane(String table) {
+        boolean open = page.locator("#addTables").isVisible();
+        if (!open) page.locator("#addTable").click();
+        page.locator("[data-pick-tab='tables']").click();
+        page.locator("#pickList .pick", new Page.LocatorOptions().setHas(page.locator("[data-pick='" + table + "']"))).dblclick();
+        if (!open) page.locator("#addTables [data-close-pane]").click();
+    }
+
+    /** Adds a table with the Add Tables pane and waits for its card. */
     Locator addTable(String table) {
-        page.locator("#catalog [data-table='" + table + "']").click();
+        addSourceFromPane(table);
         Locator card = card(table);
         assertThat(card).isVisible();
         return card;

@@ -623,6 +623,11 @@ class LayoutTest extends BrowserTest {
         assertThat(page.locator("#designView")).isVisible();
         tabs.first().getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Close Customers")).click();
         assertThat(tabs).hasCount(0);
+        // A table that cannot be read says why.
+        answer("**/runs", 500, "{\"message\":\"The table cannot be read.\"}");
+        page.locator("#catalog [data-table='Products']").dblclick();
+        assertThat(toast()).hasText("The table cannot be read.");
+        assertThat(tabs).hasCount(0);
         // A table joins the query when it is dragged onto the upper pane.
         customers.dragTo(page.locator("#canvasViewport"), new Locator.DragToOptions().setTargetPosition(300, 60));
         assertThat(card("Customers")).isVisible();

@@ -45,7 +45,7 @@ The user picks a database first; its tables, views and saved queries then fill t
 
 - Down the left, as Access's: headed *All Objects*, a search box that filters the tables as the user types, then the groups *Tables* and *Queries*, each folding up at its header. « shuts the pane to a narrow bar labelled *Navigation Pane*, and » opens it again; whether it is shut is kept in the browser.
 - One row per table or view: its icon and name, a *view* tag for views; nothing says whether it is in the query, as in Access (the prototype's ✓ and + went on 2026-12-13).
-- Clicking a table adds it to the canvas, which Access does not (it opens the table, and Query Studio opens no tables); dragging a row onto the upper pane adds it where it is dropped, as in Access.
+- As in Access, a click selects a table, and a double-click or Enter opens it: its first 100 rows, read-only, under its own document tab beside the query's, which its × closes (L14). Dragging a row onto the upper pane adds it to the query where it is dropped; Add Tables adds it too.
 - *Queries* lists the user's saved queries; clicking one opens it. As in Access, a saved query is dragged into the upper pane, or added from Add Tables' *Queries* tab, to be a source (the prototype's + button went on 2026-12-13).
 
 **Add Tables pane**
@@ -341,7 +341,7 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 
 **Deliberate departures from Access**, all recorded as decisions in the technical design:
 
-- Layout (2026-12-13): the ribbon has only the *Query Design* tab and a *File* menu; the View button lists the views rather than switching between two; the Query Type group has only Select and Crosstab. Two commands Access lacks stay on the ribbon, *Join* (a join without dragging, WCAG 2.1.1) and *Arrange*; SQL view adds *Copy SQL* and *Export*; a grid cell's menu adds *Move column left* and *Move column right*. Clicking a table in the Navigation Pane adds it, where Access opens it. Microsoft's colours, icons and logos are not used.
+- Layout (2026-12-13): the ribbon's tabs hold only the Access commands Query Studio carries out (Home has no Sort & Filter, Find, Window or Text Formatting; Create has only Query Design; External Data only an SQL file; Database Tools only Relationships, read-only); Backstage view has no Save As, Print, Account or Feedback; the Query Type group has only Select and Crosstab. Two commands Access lacks stay on the ribbon, *Join* (a join without dragging, WCAG 2.1.1) and *Arrange*; SQL view adds *Copy SQL* and *Export*; a grid cell's menu adds *Move column left* and *Move column right*. A table opened from the Navigation Pane is read-only and shows its first 100 rows. Microsoft's colours, icons and logos are not used.
 
 - Results are a read-only preview of the first 100 rows, there to check the design; there is no result export, because Query Studio's output is the SQL and other systems run it. Access datasheets can be editable and unbounded.
 - Undeclared parameters take the type their use gives them, where Access makes them text (standard SQL).
@@ -349,7 +349,7 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 - Only queries that read are in scope: select and crosstab (moved into scope and built 2026-12-12). Make Table, Append, Update and Delete change data, and Query Studio connects read-only.
 - Access returns a totals query's groups sorted by its Group By columns even without a sort, because its engine sorts to group. Query Studio adds no sort the design does not ask for, so results come in the order the database returns them (standard SQL, decided 2026-11-28).
 - Access's results datasheet can sort, filter and show a Total row of its own. The preview cannot: those belong in the query.
-- There is no Relationships window. Joins are drawn automatically from the database's own foreign keys, which Query Studio reads and does not change.
+- Database Tools' *Relationships* lists the foreign keys between the query's tables, read-only: there is no Relationships window to edit them. Joins are drawn automatically from the database's own foreign keys, which Query Studio reads and does not change.
 - The query wizards (Simple Query, Find Duplicates, Find Unmatched) are not planned. Each builds a design the canvas and grid can already build by hand. Find Unmatched, for example, is a left outer join with `IS NULL` criteria.
 
 ## Behaviour checklist
@@ -371,7 +371,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 
 **Relationships canvas** (`CanvasTest`)
 
-- V1. A card shows `*` and each field, with a key on primary-key fields, a type badge, and the declared type on hover.
+- V1. A card shows `*` and each field, with a key on primary-key fields, and the declared type on hover.
 - V2. Adding a table already on the canvas adds a second copy named `Customers_1`.
 - V3. Foreign keys draw inner join lines when a source is added.
 - V4. × removes a source with its grid columns and joins, and lets go of its selected fields.

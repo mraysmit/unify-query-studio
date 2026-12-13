@@ -39,6 +39,7 @@ async function useConnection(id, addTables = true) {
   $('databaseName').textContent = conn.name;
   $('dialectLabel').textContent = conn.dialect;
   catalog = {tables: []}; // none of another connection's tables, should this one's not be read
+  openTables = []; // nor its open tables
   await Promise.all([loadCatalog(), loadSaved()]);
   load(freshQuery());
   if (addTables) showAddTables();
@@ -400,7 +401,7 @@ async function exportSql() {
 /** Design view, SQL view or Datasheet view, which replace one another in the query window, as in Access. */
 let shownView = 'design';
 function setView(view) {
-  shownView = view;
+  shownView = view; shownTable = null; $('tableView').hidden = true; renderDocTabs(); // the query's tab is shown
   $('designView').hidden = view !== 'design'; $('sqlView').hidden = view !== 'sql'; $('datasheetView').hidden = view !== 'datasheet';
   for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === view));
   if (view === 'design') { drawJoins(); mark(); }
@@ -657,7 +658,43 @@ $('connectionList').addEventListener('click', e => { const b = e.target.closest(
 $('changeConnection').onclick = () => confirmUnsaved(() => { conn = null; localStorage.removeItem('qs.connection'); showStart(); });
 $('refreshCatalog').onclick = async () => { if (await loadCatalog()) toast('Catalog read again.'); };
 $('tableSearch').addEventListener('input', renderSidebar);
-$('catalog').addEventListener('click', e => { const el = e.target.closest('[data-table]'); if (el) addSource({table: Design.tableName(el.dataset.table, el.dataset.schema)}); });
+// As in Access's Navigation Pane: a click selects a table, a double-click or Enter opens it; dragging adds it to the query.
+$('catalog').addEventListener('click', e => {
+  const el = e.target.closest('[data-table]');
+  if (el) { document.querySelectorAll('#catalog .selected').forEach(x => x.classList.remove('selected')); el.classList.add('selected'); }
+});
+$('catalog').addEventListener('dblclick', e => { const el = e.target.closest('[data-table]'); if (el) openTable(el); });
+$('catalog').addEventListener('keydown', e => { const el = e.target.closest('[data-table]'); if (el && e.key === 'Enter') { e.preventDefault(); openTable(el); } });
+// ---- Tables opened from the Navigation Pane, as Access opens them: their rows, read-only, under their own document tab.
+let openTables = [], shownTable = null;
+function renderDocTabs() {
+  $('tableTabs').innerHTML = openTables.map(t => `<div class="document-tab table-doc ${t === shownTable ? 'active' : ''}" data-doc="${esc(t.key)}"><button class="doc-name">${ico('table')}${esc(t.name)}</button><button class="icon-button doc-close" aria-label="Close ${esc(t.name)}" title="Close">${ico('close')}</button></div>`).join('');
+  $('queryTab').classList.toggle('active', !shownTable);
+}
+function showTable(t) {
+  shownTable = t;
+  for (const id of ['designView', 'sqlView', 'datasheetView']) $(id).hidden = true;
+  $('tableView').hidden = false; $('tableRows').innerHTML = t.html;
+  renderDocTabs();
+}
+async function openTable(el) {
+  const table = Design.tableName(el.dataset.table, el.dataset.schema), key = table.join('.'), open = openTables.find(t => t.key === key);
+  if (open) { showTable(open); return; }
+  const r = await server.run(conn.id, {runId: uuid(), sql: 'SELECT * FROM ' + table.map(p => `"${p.replaceAll('"', '""')}"`).join('.'), maxRows: 100, parameterValues: {}});
+  if (!r.ok) { toast(messageOf(r)); return; }
+  const t = {key, name: el.dataset.table, html: resultsHtml(r.data)};
+  openTables.push(t); showTable(t);
+}
+function closeTable(key) {
+  const t = openTables.find(x => x.key === key);
+  openTables = openTables.filter(x => x !== t);
+  if (t === shownTable) setView(shownView); else renderDocTabs();
+}
+$('tableTabs').addEventListener('click', e => {
+  const tab = e.target.closest('[data-doc]');
+  if (e.target.closest('.doc-close')) closeTable(tab.dataset.doc); else if (tab) showTable(openTables.find(t => t.key === tab.dataset.doc));
+});
+$('queryTab').addEventListener('click', () => { if (shownTable) setView(shownView); });
 $('catalog').addEventListener('dragstart', e => { const el = e.target.closest('[data-table]'); if (el) e.dataTransfer.setData('application/x-qs-table', JSON.stringify(Design.tableName(el.dataset.table, el.dataset.schema))); });
 // A saved query is dragged into the upper pane to be a source, as in Access.
 $('savedQueries').addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-qs-query', e.target.closest('[data-query]').dataset.query); });

@@ -20,7 +20,7 @@ function schemaAttribute(t, attribute) { return t.qualifiedName.length > 1 ? ` $
 /** The Navigation Pane's tables for a (lower-case) search: an icon and a name each, as Access's. */
 export function catalogHtml(tables, q, search) {
   return tables.filter(t => tableMatches(t, search)).map(t => {
-    return `<button class="catalog-table" data-table="${esc(t.name)}"${schemaAttribute(t, 'data-schema')} draggable="true" title="Add ${esc(t.qualifiedName.join('.'))} to the canvas">${ico('table')}<span>${tableLabel(t)}</span>${t.type === 'VIEW' ? '<small>view</small>' : '<small></small>'}</button>`;
+    return `<button class="catalog-table" data-table="${esc(t.name)}"${schemaAttribute(t, 'data-schema')} draggable="true" title="Double-click to open ${esc(t.qualifiedName.join('.'))}; drag it onto the upper pane to add it to the query">${ico('table')}<span>${tableLabel(t)}</span>${t.type === 'VIEW' ? '<small>view</small>' : '<small></small>'}</button>`;
   }).join('') || '<p class="sidebar-empty">No tables found</p>';
 }
 /** The Navigation Pane's saved queries, the open one marked; each is dragged into the upper pane to be a source. */
