@@ -14,7 +14,8 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 /**
  * The Access page's functions the Unify page takes, beside its menus, in its own styles: the join lines' 1 and ∞ and
  * the Relationships list (checklist U5); the grid as Access's (U6); the sidebar's tables selected, added and opened as
- * Access's Navigation Pane's (U7); a property sheet for what is selected (U8).
+ * Access's Navigation Pane's (U7); a property sheet for what is selected (U8); the sidebar's groups
+ * folding at their headings, as the Unify project's catalogue groups do (U9).
  */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
@@ -152,5 +153,38 @@ class UnifyFunctionsTest extends BrowserTest {
         assertThat(selection).hasText("Query properties");
         assertThat(query).isVisible();
         assertThat(fieldList).isHidden();
+    }
+
+    @Test
+    void u9_theSidebarsHeadingsFoldTheirGroups_aChevronDownWhenOpenAndRightWhenFolded() {
+        emptyDesign();
+        Locator tables = page.locator(".sidebar-heading[data-group='catalog']"), saved = page.locator(".sidebar-heading[data-group='savedQueries']");
+        java.util.regex.Pattern folded = java.util.regex.Pattern.compile("matrix\\([^,]+, -1, 1,"); // rotate(-90deg)
+        // Each heading is a button, named for its group, that says whether the group is open.
+        assertThat(page.getByRole(com.microsoft.playwright.options.AriaRole.BUTTON, new com.microsoft.playwright.Page.GetByRoleOptions()
+                .setName(java.util.regex.Pattern.compile("^Tables")))).hasCount(1);
+        assertThat(tables).hasAttribute("aria-expanded", "true");
+        assertThat(tables.locator(".chevron")).isVisible();
+        assertThat(tables.locator(".chevron")).hasCSS("transform", "none");
+        // A click folds the whole group, its search too; the other group stays open.
+        tables.click();
+        assertThat(tables).hasAttribute("aria-expanded", "false");
+        assertThat(page.locator("#catalog")).isHidden();
+        assertThat(page.locator("#tableSearch")).isHidden();
+        assertThat(tables.locator(".chevron")).hasCSS("transform", folded);
+        assertThat(page.locator("#savedQueries")).isVisible();
+        // Enter and Space work as a click does.
+        tables.press("Enter");
+        assertThat(tables).hasAttribute("aria-expanded", "true");
+        assertThat(page.locator("#catalog [data-table='Customers']")).isVisible();
+        assertThat(page.locator("#tableSearch")).isVisible();
+        saved.focus();
+        page.keyboard().press("Space");
+        assertThat(saved).hasAttribute("aria-expanded", "false");
+        assertThat(page.locator("#savedQueries")).isHidden();
+        // Its menu gives the focus back to the heading, which stays in sight when the group is folded.
+        saved.click(new Locator.ClickOptions().setButton(MouseButton.RIGHT));
+        page.keyboard().press("Escape");
+        assertThat(saved).isFocused();
     }
 }

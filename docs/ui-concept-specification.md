@@ -535,7 +535,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - L13. The grid shows empty rows below *or:*, unlabelled, as Access's does; criteria typed into any of them are another alternative, and the rows in between stay empty.
 - L14. In the Navigation Pane a click selects a table, and a double-click or Enter opens it, as in Access: read-only, its first 100 rows in Datasheet view, under its own document tab beside the query's, which closes with its ×. Tables are added to the query by dragging them onto the upper pane or from Add Tables.
 
-**The Unify-styled page** (`unifyui`: `UnifyStyleTest`, `UnifyMenuTest` (U2–U4), `UnifyFunctionsTest` (U5–U8), and the checklist as it was at `2f631a2`, run against `/unify.html`)
+**The Unify-styled page** (`unifyui`: `UnifyStyleTest`, `UnifyMenuTest` (U2–U4), `UnifyFunctionsTest` (U5–U9), and the checklist as it was at `2f631a2`, run against `/unify.html`)
 
 - U1. `/unify.html` is the earlier layout (sidebar, top bar, toolbar, the output panel's SQL and Results tabs) in Unify's styling: its navy rail, blue accent, soft page, Inter and Cascadia Code, and its brand; the page at `/` keeps Access's layout.
 - U2. The Unify page's shortcut menus are the Access page's, item for item, less the document tabs: separators, keys, greyed items, submenus and Totals and Table Names marked when on, on the upper pane, join lines, cards and their fields, grid cells, properties, the SQL, and the sidebar's tables, saved queries, headings and empty part.
@@ -545,6 +545,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - U6. The grid takes `Name: expression` in the Field cell and has no Alias row; a cell's menu moves its column; nine criteria rows show, only the first two labelled, and criteria in an empty one are another alternative.
 - U7. A click selects a table in the sidebar and its ✓ or + adds it; a double-click or Enter shows its first 100 rows, read-only, in the Results tab.
 - U8. The property sheet says what is selected and shows only its properties.
+- U9. The sidebar's *Tables* and *Saved queries* headings fold their groups up and out, as the Unify project's catalogue groups do: a click, Enter or Space on the heading folds the whole group (the table search with it), and a chevron after the count points down when it is open and right when it is folded. (Asked for 2026-12-13.)
 
 **Shortcut menus** (`MenuTest`)
 
