@@ -205,7 +205,7 @@ class LayoutTest extends BrowserTest {
         emptyDesign();
         addTable("Customers");
         addField("Customers", "name");
-        assertThat(page.locator(".grid-label")).hasText(new String[] {"", "Field:", "Table:", "Sort:", "Show:", "Criteria:", "or:"});
+        assertThat(page.locator(".grid-label")).hasText(new String[] {"", "Field:", "Table:", "Sort:", "Show:", "Criteria:", "or:", "", "", "", "", "", "", ""});
         assertThat(page.locator(".grid-label").nth(1)).hasCSS("text-align", "right");
         // Above each column, a thin bar with nothing on it: clicking it selects the column.
         assertThat(cell(0, "head")).hasText("");
@@ -573,6 +573,22 @@ class LayoutTest extends BrowserTest {
         assertThat(pickTabs).hasText(new String[] {"Tables", "Links", "Queries", "All"});
         pickTabs.nth(1).click();
         assertThat(page.locator("#pickList")).hasText("This connection has no linked tables: Query Studio reads one database.");
+    }
+
+    @Test
+    void l13_theGridShowsEmptyRowsBelowOr_unlabelled_andCriteriaTypedIntoAnyOfThemAreAnotherAlternative() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "city");
+        assertThat(page.locator(".grid-label")).hasText(new String[] {"", "Field:", "Table:", "Sort:", "Show:", "Criteria:", "or:", "", "", "", "", "", "", ""});
+        Locator sixth = cell(0, "c5").locator("input");
+        sixth.fill("'Paris'");
+        sixth.press("Tab");
+        assertThat(sql()).containsText("'Paris'");
+        cell(0, "c0").locator("input").fill("'Seattle'");
+        assertThat(sql()).containsText(java.util.regex.Pattern.compile("'Seattle'.*OR.*'Paris'|'Paris'.*OR.*'Seattle'", java.util.regex.Pattern.DOTALL));
+        assertThat(cell(0, "c2").locator("input")).hasValue(""); // the rows in between stay empty
+        assertThat(page.locator(".grid-label")).hasCount(14); // and the grid has no more rows than it showed
     }
 
     @Test
