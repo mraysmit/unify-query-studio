@@ -409,6 +409,89 @@ class LayoutTest extends BrowserTest {
         assertThat(field(name, "name")).isVisible();
     }
 
+    Locator ribbonTab(String name) {
+        return page.getByRole(AriaRole.TAB, new com.microsoft.playwright.Page.GetByRoleOptions().setName(name).setExact(true));
+    }
+
+    Locator command(String panel, String name) {
+        return page.locator(panel).getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName(name).setExact(true));
+    }
+
+    @Test
+    void l9_theRibbonHasAccesssTabs_andMovesBetweenThemByClickOrArrowKeys() {
+        emptyDesign();
+        assertThat(page.locator("#ribbon [role=tab]")).hasText(new String[] {"Home", "Create", "External Data", "Database Tools", "Query Design"});
+        assertThat(ribbonTab("Query Design")).hasAttribute("aria-selected", "true");
+        ribbonTab("Home").click();
+        assertThat(ribbonTab("Home")).hasAttribute("aria-selected", "true");
+        assertThat(ribbonTab("Query Design")).hasAttribute("aria-selected", "false");
+        assertThat(page.locator("#designRibbon")).isHidden();
+        assertThat(page.locator("#homeRibbon .group-name")).hasText(new String[] {"Views", "Clipboard", "Records"});
+        page.keyboard().press("ArrowRight");
+        assertThat(ribbonTab("Create")).isFocused();
+        assertThat(ribbonTab("Create")).hasAttribute("aria-selected", "true");
+        assertThat(page.locator("#createRibbon .group-name")).hasText(new String[] {"Queries"});
+        page.keyboard().press("ArrowRight");
+        assertThat(page.locator("#externalRibbon .group-name")).hasText(new String[] {"Export"});
+        page.keyboard().press("ArrowRight");
+        assertThat(page.locator("#toolsRibbon .group-name")).hasText(new String[] {"Relationships"});
+        page.keyboard().press("ArrowRight");
+        page.keyboard().press("ArrowRight"); // round from the last to the first
+        assertThat(ribbonTab("Home")).isFocused();
+        page.keyboard().press("ArrowLeft");
+        assertThat(ribbonTab("Query Design")).hasAttribute("aria-selected", "true");
+        assertThat(page.locator("#designRibbon")).isVisible();
+    }
+
+    @Test
+    void l9_homesClipboardWorksOnTheTextBoxLastUsed_andItsRecordsRefreshAndSave() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "city");
+        Locator first = cell(0, "c0").locator("input"), second = cell(0, "c1").locator("input");
+        first.fill("'Paris'");
+        first.selectText();
+        ribbonTab("Home").click();
+        command("#homeRibbon", "Copy").click();
+        org.assertj.core.api.Assertions.assertThat((String) page.evaluate("navigator.clipboard.readText()")).isEqualTo("'Paris'");
+        second.click();
+        command("#homeRibbon", "Paste").click();
+        assertThat(second).hasValue("'Paris'");
+        assertThat(sql()).containsText("OR");
+        first.selectText();
+        command("#homeRibbon", "Cut").click();
+        assertThat(first).hasValue("");
+        page.waitForRequest("**/catalog", () -> command("#homeRibbon", "Refresh All").click());
+        command("#homeRibbon", "Save").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Save As");
+        page.keyboard().press("Escape");
+        command("#homeRibbon", "View").click();
+        assertThat(page.locator("#datasheetView")).isVisible();
+    }
+
+    @Test
+    void l9_createsQueryDesign_externalDatasSqlFile_andDatabaseToolsRelationships() throws Exception {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        addField("Customers", "name");
+        ribbonTab("Database Tools").click();
+        command("#toolsRibbon", "Relationships").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Relationships");
+        assertThat(page.locator("#dialog .relationship")).hasText(new String[] {"Customers.customer_id → Orders.customer_id, one to many"});
+        page.keyboard().press("Escape");
+        ribbonTab("External Data").click();
+        com.microsoft.playwright.Download download = page.waitForDownload(() -> command("#externalRibbon", "SQL File").click());
+        org.assertj.core.api.Assertions.assertThat(java.nio.file.Files.readString(download.path())).contains("\"name\"");
+        ribbonTab("Create").click();
+        command("#createRibbon", "Query Design").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes"); // the design has changed
+        page.locator("#discardContinue").click();
+        assertThat(page.locator("#addTables")).isVisible();
+        assertThat(page.locator(".table-card")).hasCount(0);
+        assertThat(ribbonTab("Query Design")).hasAttribute("aria-selected", "true"); // a query is open again
+    }
+
     @Test
     void l1_arrowUpShrinksAPanel_andOtherKeysOrTheRightButtonLeaveIt() {
         emptyDesign();
