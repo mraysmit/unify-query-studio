@@ -274,6 +274,8 @@ Everything the mouse can do has a keyboard route, using Access's keys where Acce
 | Arrow keys, while moving in the grid | Go to the neighbouring cell | Access |
 | Tab, Shift+Tab in the grid | Go along the row, on to the next or previous row | Access |
 | Ctrl+Space | Select the focused cell's grid column | Access |
+| Ctrl+Up, Ctrl+Down in the grid | Go to the column's first or last row | Access |
+| A letter in a grid list | Choose the next item that starts with it, such as *a* for Ascending and *d* for Descending in Sort | Access |
 | Delete on a selected card | Remove the source | Access |
 | Shift+arrow keys on a card header | Resize the card 10 px | Query Studio |
 | Ctrl-click on a field | Add the field to the selection or take it out | Access |
@@ -480,6 +482,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - K9. At 320 px wide, the width of a 1280 px window zoomed to 400%, the page needs no sideways scroll: the sidebar, the top bar and the toolbar wrap above the panels, and the canvas, the grid and the results scroll inside their panels, as content laid out in two dimensions (WCAG 1.4.10).
 - K10. The border of each text box, list and search box, the grip of each bar that resizes a panel, and the ring round a focused grid cell have at least 3:1 contrast against what they are drawn on (WCAG 1.4.11).
 - K11. A message at the foot of the page stays until the next key or click, as Access's message boxes stay until answered; it does not go on a timer (WCAG 2.2.1). It is announced as a status (WCAG 4.1.3).
+- K12. Ctrl+Up and Ctrl+Down go to the first and last row of the grid column, whether editing or moving between cells. In a grid list, a letter chooses the next item that starts with it, each key on its own: *d* then *a* in Sort gives Descending, then Ascending.
 
 **Layout** (`LayoutTest`)
 

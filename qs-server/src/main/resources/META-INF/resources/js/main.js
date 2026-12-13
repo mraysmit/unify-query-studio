@@ -965,12 +965,22 @@ $('designGrid').addEventListener('keydown', e => {
     if (isText(control)) { if (movingInGrid) control.select(); else control.setSelectionRange(control.value.length, control.value.length); }
     return;
   }
+  // A letter chooses in a list, each key on its own as in Access's grid (the browser would join quick keys into one search).
+  if (control.tagName === 'SELECT' && /^[a-z]$/i.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) {
+    e.preventDefault();
+    const i = Design.itemByLetter([...control.options].map(o => o.text), control.selectedIndex, e.key);
+    if (i >= 0 && i !== control.selectedIndex) { control.selectedIndex = i; control.dispatchEvent(new Event('change', {bubbles: true})); }
+    return;
+  }
   if (e.key === ' ' && e.ctrlKey) {
     e.preventDefault();
     selectedColumn = control.closest('[data-column]').dataset.column; selectedJoin = null; selectedSource = null; markSelection();
     return;
   }
-  const key = e.key === 'Tab' ? (e.shiftKey ? 'Shift+Tab' : 'Tab') : movingInGrid && ARROWS.has(e.key) ? e.key : null;
+  // Ctrl+Up and Ctrl+Down go to the first and last row, as in Access, whether editing or moving.
+  const key = e.key === 'Tab' ? (e.shiftKey ? 'Shift+Tab' : 'Tab')
+    : e.ctrlKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') ? 'Ctrl+' + e.key
+    : movingInGrid && ARROWS.has(e.key) ? e.key : null;
   if (!key) return;
   const cells = gridCells(), col = cells.findIndex(c => c.includes(control)), at = {col, row: cells[col].indexOf(control)};
   const to = Design.moveInGrid(cells.map(c => c.map(Boolean)), at, key);

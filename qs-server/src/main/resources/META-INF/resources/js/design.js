@@ -366,6 +366,14 @@ const STEPS = {ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowU
  * the row and on to the next row, Shift+Tab back. `cells[col][row]` says whether a cell can take the focus;
  * null when there is nowhere to go.
  */
+/** The item a letter chooses in a grid list: the next that starts with it, round from the last, as in a Windows list; -1 for none. */
+export function itemByLetter(labels, current, letter) {
+  for (let i = 1; i <= labels.length; i++) {
+    const at = (current + i) % labels.length;
+    if (labels[at].toLowerCase().startsWith(letter.toLowerCase())) return at;
+  }
+  return -1;
+}
 export function moveInGrid(cells, at, key) {
   if (key === 'Tab' || key === 'Shift+Tab') {
     const rows = cells[0].length, order = [];
@@ -375,6 +383,11 @@ export function moveInGrid(cells, at, key) {
       if (cells[order[i].col][order[i].row]) return order[i];
     }
     return null;
+  }
+  if (key === 'Ctrl+ArrowUp' || key === 'Ctrl+ArrowDown') {
+    const rows = cells[at.col].map((cell, row) => cell ? row : -1).filter(row => row >= 0);
+    const row = key === 'Ctrl+ArrowUp' ? rows[0] : rows.at(-1);
+    return row === at.row ? null : {col: at.col, row};
   }
   const [dc, dr] = STEPS[key] ?? [0, 0];
   if (!dc && !dr) return null;
