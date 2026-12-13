@@ -547,6 +547,35 @@ class LayoutTest extends BrowserTest {
     }
 
     @Test
+    void l12_thePropertySheetHasAccesssTabs_GeneralAndForAFieldLookup_andAddTablesHasALinksTab() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        page.locator("#propertiesButton").click();
+        Locator tabs = page.locator("#propertySheet [role=tab]:visible");
+        assertThat(tabs).hasText(new String[] {"General"});
+        assertThat(tabs.first()).hasAttribute("aria-selected", "true");
+        cell(0, "head").click();
+        assertThat(tabs).hasText(new String[] {"General", "Lookup"});
+        tabs.nth(1).click();
+        assertThat(tabs.nth(1)).hasAttribute("aria-selected", "true");
+        assertThat(page.locator("#propDisplayControl")).hasValue("Text Box");
+        assertThat(page.locator("#propDisplayControl")).isDisabled(); // the preview is read-only
+        assertThat(page.locator("#propCaption")).isHidden();
+        tabs.first().click();
+        assertThat(page.locator("#propCaption")).isVisible();
+        tabs.nth(1).click();
+        card("Customers").locator(".table-head").click(); // a field list has General only, and shows it
+        assertThat(tabs).hasText(new String[] {"General"});
+        assertThat(page.locator("#propSourceAlias")).isVisible();
+        page.locator("#addTable").click();
+        Locator pickTabs = page.locator("#addTables [role=tab]");
+        assertThat(pickTabs).hasText(new String[] {"Tables", "Links", "Queries", "All"});
+        pickTabs.nth(1).click();
+        assertThat(page.locator("#pickList")).hasText("This connection has no linked tables: Query Studio reads one database.");
+    }
+
+    @Test
     void l1_arrowUpShrinksAPanel_andOtherKeysOrTheRightButtonLeaveIt() {
         emptyDesign();
         addTable("Customers");
