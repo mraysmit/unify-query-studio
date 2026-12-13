@@ -104,39 +104,42 @@ test('without Table Names the grid has no Table row, and the empty column a cell
   }
 });
 
-test('the grid has a label column, a column per grid column, the empty column and Add field', () => {
+test('the grid has a label column, a column per grid column, the empty column and empty columns to its edge', () => {
   const q = query(ORDERS);
   design.addColumns(q, 'Orders', ['status', 'total']);
   const {html, template} = view.gridHtml(q, null);
-  assert.equal(template, '102px var(--column-width) var(--column-width) var(--column-width) 106px');
+  assert.equal(template, '102px var(--column-width) var(--column-width) var(--column-width) minmax(var(--column-width), 1fr)');
   q.columns[1].width = 240;
-  assert.equal(view.gridHtml(q, null).template, '102px var(--column-width) 240px var(--column-width) 106px');
+  assert.equal(view.gridHtml(q, null).template, '102px var(--column-width) 240px var(--column-width) minmax(var(--column-width), 1fr)');
   assert.match(part(html, 'data-row="head"', 'div'), /<span class="col-resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the column status"><\/span>/);
-  assert.deepEqual([...html.matchAll(/<div class="grid-label">([^<]*)<\/div>/g)].map(m => m[1]), ['', 'Field', 'Table', 'Alias', 'Sort', 'Show', 'Criteria', 'or']);
+  assert.deepEqual([...html.matchAll(/<div class="grid-label">([^<]*)<\/div>/g)].map(m => m[1]), ['', 'Field:', 'Table:', 'Sort:', 'Show:', 'Criteria:', 'or:']);
   assert.equal(count(html, /class="grid-column (selected)? ?"/), 2);
   assert.equal(count(html, 'class="grid-column blank"'), 1);
-  assert.match(html, /id="addFieldButton"/);
+  assert.match(html, /<div class="grid-filler" aria-hidden="true"><\/div>$/);
+  assert.doesNotMatch(html, /addFieldButton|placeholder=/);
 });
 
-test('the first column cannot move left nor the last right, and the selected column is marked', () => {
+test('a column has a blank selector bar that selects it, and the selected column is marked', () => {
   const q = query(ORDERS);
   const [status, total] = design.addColumns(q, 'Orders', ['status', 'total']);
   const {html} = view.gridHtml(q, total.id);
-  assert.match(part(html, `data-column="${status.id}"`, 'div class="grid-cell" data-row="field"'), /data-move="-1" aria-label="Move status left" disabled/);
-  assert.match(part(html, `data-column="${total.id}"`, 'div class="grid-cell" data-row="field"'), /class="grid-column selected".*data-move="1" aria-label="Move total right" disabled/s);
+  assert.match(part(html, `data-column="${status.id}"`, 'div class="grid-cell" data-row="field"'), /<span class="column-name" role="button" tabindex="0" aria-label="Select the column status"><\/span>/);
+  assert.match(part(html, `data-column="${total.id}"`, 'div class="grid-cell" data-row="field"'), /class="grid-column selected"/);
+  assert.doesNotMatch(html, /data-move|data-remove/);
 });
 
-test('a column shows its field, table, alias, sort, Show and criteria', () => {
+test('a column shows its field after its output name, its table, sort, Show and criteria', () => {
   const q = query(ORDERS);
   const [c] = design.addColumns(q, 'Orders', ['total']);
   Object.assign(c, {alias: 'Amount', sort: 'DESC', show: false});
   design.setCriteria(q, 1, c.id, "> 'a&b'");
   const {html} = view.gridHtml(q, null);
-  assert.match(html, /<span class="column-name"[^>]*>Amount<\/span>/);
-  assert.match(html, /data-prop="field" value="total"/);
+  assert.match(html, /aria-label="Select the column Amount"/);
+  assert.match(html, /data-prop="field" value="Amount: total"/);
   assert.match(html, /<select data-prop="table" aria-label="Table of total" ><option value="Orders" selected>Orders<\/option><\/select>/);
   assert.match(html, /<button class="field-drop" tabindex="-1" aria-label="List the fields" title="List the fields \(Alt\+Down\)">▾<\/button>/);
   assert.match(html, /<option value="DESC" selected>Descending/);
+  assert.match(html, /<option value="" >/); // not sorted: blank, as in Access
   assert.match(html, /data-prop="show" aria-label="Show total" >/);
   assert.match(html, /data-criteria="1" value="&gt; &#39;a&amp;b&#39;"/);
 });
@@ -174,10 +177,10 @@ test('a Table.* column has no alias, sort, total or criteria', () => {
   design.toggleTotals(q);
   const {html} = view.gridHtml(q, null);
   assert.match(html, /data-prop="field" value="Orders.\*"/);
-  for (const prop of ['data-prop="alias"', 'data-prop="total"', 'data-prop="sort"', 'data-criteria="0"', 'data-criteria="1"']) {
+  for (const prop of ['data-prop="total"', 'data-prop="sort"', 'data-criteria="0"', 'data-criteria="1"']) {
     assert.match(part(html, prop, 'div'), / disabled/, prop);
   }
-  assert.match(html, /placeholder="Add the field separately"/);
+  assert.match(html, /title="Add the field separately, with Show cleared, to sort or filter on it"/);
 });
 
 test('an expression column has no table, and an empty column can choose one', () => {

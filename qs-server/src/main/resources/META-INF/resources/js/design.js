@@ -67,7 +67,9 @@ export function moveColumn(q, id, targetId) {
   q.columns.splice(to, 0, ...q.columns.splice(from, 1));
   return true;
 }
-/** The Field cell's text: the field's name, Table.* or the expression. */
+/** The Field cell's text, as Access shows it: the output name, if one is given, before the field: `Name: expression`. */
+export function cellText(c) { return c.alias ? `${c.alias}: ${fieldText(c)}` : fieldText(c); }
+/** The field's name, Table.* or the expression. */
 export function fieldText(c) { return c.expression != null ? c.expression : c.field === '*' ? c.table + '.*' : c.field ?? ''; }
 export function fieldType(q, c) { return q.sources.find(s => s.alias === c.table)?.fields.find(f => f.name === c.field)?.type; }
 
@@ -91,8 +93,7 @@ export function readField(q, text, current) {
 export function setField(q, c, text) {
   if (!text.trim()) return;
   const f = readField(q, text, c);
-  Object.assign(c, {table: f.table, field: f.field, expression: f.expression});
-  if (f.alias) c.alias = f.alias;
+  Object.assign(c, {table: f.table, field: f.field, expression: f.expression, alias: f.alias || ''}); // the cell holds the name too
 }
 /** Adds the column typed into the empty column; null for blank text. */
 export function addTypedColumn(q, text) {
@@ -143,7 +144,7 @@ export function setTotal(c, total) {
 export function canShow(q, c) { return !(q.totals && c.total === 'WHERE'); }
 /** The grid's row labels; the Table row only while Table Names is on, as in Access. */
 export function rowLabels(q, tableNames = true) {
-  return ['', 'Field', ...(tableNames ? ['Table'] : []), 'Alias', ...(q.totals ? ['Total'] : []), ...(q.crosstab ? ['Crosstab', 'Sort'] : ['Sort', 'Show']),
+  return ['', 'Field', ...(tableNames ? ['Table'] : []), ...(q.totals ? ['Total'] : []), ...(q.crosstab ? ['Crosstab', 'Sort'] : ['Sort', 'Show']),
     ...q.criteria.map((_, r) => r === 0 ? 'Criteria' : 'or')];
 }
 

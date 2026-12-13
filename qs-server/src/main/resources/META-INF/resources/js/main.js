@@ -285,14 +285,6 @@ function renderGrid() {
   $('deleteColumn').disabled = !selectedColumn;
   markDrift(); mark();
 }
-function showAddField() {
-  if (!q.sources.length) { showAddTables(); return; }
-  dialog('Add a field', `<p>Pick a source and one of its fields.</p><div class="form-row"><label>Source<select id="fieldSource">${q.sources.map(s => `<option>${esc(s.alias)}</option>`).join('')}</select></label><label>Field<select id="fieldName"></select></label></div>`,
-    '<button class="btn" data-close>Cancel</button><button class="btn primary" id="confirmAddField">Add field</button>');
-  const fill = () => { $('fieldName').innerHTML = ['*', ...q.sources.find(s => s.alias === $('fieldSource').value).fields.map(f => f.name)].map(f => `<option>${esc(f)}</option>`).join(''); };
-  $('fieldSource').onchange = fill; fill();
-  $('confirmAddField').onclick = () => { closeDialog(); addColumn($('fieldSource').value, $('fieldName').value); };
-}
 
 // ---- Drift: what changed in the database since the query was saved ----
 function renderDrift() {
@@ -414,15 +406,15 @@ function clearResults(status) {
 function showRunError(message) {
   $('resultCount').textContent = '!';
   $('resultsView').innerHTML = `<div class="empty-state error-state">${ico('info')}<strong>Check your query</strong><span>${esc(message)}</span></div>`;
-  $('queryStatus').innerHTML = ico('info') + ' Query needs attention'; setView('datasheet');
+  $('queryStatus').innerHTML = ico('info') + ' Query needs attention';
 }
 async function run() {
   if (running) { await server.cancel(running); return; }
   if (editingSql) await applySql();
   await compileNow();
   const sql = q.sqlOnly ? q.sqlOnly.sql : compiled?.canonicalSql;
-  if (diagnostics.length) { showRunError(diagnostics.map(d => d.message).join(' ')); return; }
-  if (!sql) { showRunError('Add fields to the grid first.'); return; }
+  const refused = diagnostics.length ? diagnostics.map(d => d.message).join(' ') : !sql ? 'Add fields to the grid first.' : null;
+  if (refused) { setView('datasheet'); showRunError(refused); return; }
   const params = q.sqlOnly ? [] : compiled.parameters, values = {};
   for (const p of params) { // one at a time, as Access asks
     const value = await askParameter(p); if (value === undefined) return;
@@ -461,6 +453,9 @@ function askParameter(p, problem = null) {
 /** Runs the query and shows its rows; the database's message if it refuses to run it, otherwise null. */
 async function execute(sql, values) {
   const runId = uuid();
+  // Datasheet view shows at once, as the run starts; a run that ends after the user has gone back to Design view
+  // fills it in without taking them there.
+  setView('datasheet');
   running = runId; $('runLabel').textContent = 'Cancel'; $('queryStatus').innerHTML = ico('info') + ' Running…';
   const r = await server.run(conn.id, {runId, sql, maxRows: 100, parameterValues: values, parameterTypes: q.parameterTypes});
   running = null; $('runLabel').textContent = 'Run';
@@ -470,7 +465,6 @@ async function execute(sql, values) {
   showResult();
   $('queryStatus').innerHTML = ico('check') + ` ${result.rows.length}${result.truncated ? '+' : ''} row${result.rows.length === 1 ? '' : 's'} · ${result.durationMs} ms`;
   $('resultLimit').textContent = result.truncated ? 'Showing the first 100 rows; there are more.' : 'Preview limit: 100 rows';
-  setView('datasheet');
   return null;
 }
 
@@ -641,7 +635,7 @@ function showParameters() {
 }
 function toggleSheet(show = $('propertySheet').hidden) { $('propertySheet').hidden = !show; if (show) $('propDescription').focus(); }
 function help() {
-  dialog('Make a query', `<ol class="help-list"><li><strong>Add sources.</strong> Click a table in the Navigation Pane or use Add Tables. Foreign keys draw their joins.</li><li><strong>Join fields.</strong> Drag a field onto another source's field, or use Join. Double-click a line for Join Properties.</li><li><strong>Fill the grid.</strong> Double-click a field. Criteria on one row must all hold; each "or" row is an alternative. Write a parameter as <b>:name</b>.</li><li><strong>Check the SQL.</strong> The SQL tab shows what Query Studio hands on. Click it to edit the query as standard SQL.</li><li><strong>Preview and save.</strong> Run shows the first 100 rows. Every save keeps a version.</li></ol>`);
+  dialog('Make a query', `<ol class="help-list"><li><strong>Add sources.</strong> Click a table in the Navigation Pane or use Add Tables. Foreign keys draw their joins.</li><li><strong>Join fields.</strong> Drag a field onto another source's field, or use Join. Double-click a line for Join Properties.</li><li><strong>Fill the grid.</strong> Double-click a field, and name it by typing <b>Name:</b> before it. Criteria on one row must all hold; each "or" row is an alternative. Try <b>&gt;= 100</b>, <b>'Completed'</b>, <b>LIKE 'S%'</b>, <b>IS NULL</b>, or a parameter such as <b>&gt;= :MinTotal</b>; a cell may leave out its column.</li><li><strong>Check the SQL.</strong> SQL view shows what Query Studio hands on. Click it to edit the query as standard SQL.</li><li><strong>Preview and save.</strong> Run shows the first 100 rows. Every save keeps a version.</li></ol>`);
 }
 
 // ---- Events ----
@@ -793,12 +787,8 @@ $('connections').addEventListener('click', e => { const g = e.target.closest('.j
 $('connections').addEventListener('dblclick', e => { const g = e.target.closest('.join'); if (g) showJoinProperties(Number(g.dataset.join)); });
 $('connections').addEventListener('keydown', e => { const g = e.target.closest('.join'); if (g && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); showJoinProperties(Number(g.dataset.join)); } });
 $('designGrid').addEventListener('click', e => {
-  if (e.target.closest('#addFieldButton')) { showAddField(); return; }
   const col = e.target.closest('[data-column]'); if (!col) return;
   const i = q.columns.findIndex(c => c.id === col.dataset.column);
-  if (e.target.closest('[data-remove]')) { Design.removeColumn(q, q.columns[i].id); changed(); return; }
-  const move = e.target.closest('[data-move]');
-  if (move) { Design.moveColumnBy(q, q.columns[i].id, Number(move.dataset.move)); changed(); return; }
   if (e.target.closest('.column-name')) { selectedColumn = q.columns[i].id; selectedJoin = null; selectedSource = null; markSelection(); }
 });
 $('designGrid').addEventListener('focusin', e => { const el = e.target.closest('[data-criteria]'); if (el) criteriaRow = Number(el.dataset.criteria); });
@@ -807,7 +797,6 @@ $('designGrid').addEventListener('input', e => {
   const el = e.target; const col = el.closest('[data-column]'); if (!col) return;
   const c = q.columns.find(x => x.id === col.dataset.column);
   if (el.dataset.criteria != null) { Design.setCriteria(q, Number(el.dataset.criteria), c.id, el.value); changed(false); }
-  else if (el.dataset.prop === 'alias') { c.alias = el.value; changed(false); }
 });
 $('designGrid').addEventListener('change', e => {
   const el = e.target;
@@ -874,6 +863,8 @@ function gridMenu(control) {
     ['Insert row', () => { Design.insertCriteriaRow(q, at); changed(); }],
     ['Delete row', () => { criteriaRow = Design.deleteCriteriaRow(q, at); changed(); }],
     ['Insert column', () => { Design.insertColumn(q, column); changed(); }],
+    // Moving a column from the keyboard, which Access does only by dragging its selector bar (WCAG 2.1.1).
+    ...(column ? [['Move column left', () => { Design.moveColumnBy(q, column, -1); changed(); }], ['Move column right', () => { Design.moveColumnBy(q, column, 1); changed(); }]] : []),
     ...(column ? [['Delete column', () => { Design.removeColumn(q, column); selectedColumn = null; changed(); }]] : [])
   ];
 }
@@ -990,7 +981,8 @@ $('designGrid').addEventListener('keydown', e => {
   const cells = gridCells(), col = cells.findIndex(c => c.includes(control)), at = {col, row: cells[col].indexOf(control)};
   const to = Design.moveInGrid(cells.map(c => c.map(Boolean)), at, key);
   if (to) { e.preventDefault(); moveToCell(cells[to.col][to.row]); }
-  else if (key === 'Tab') { e.preventDefault(); $('addFieldButton').focus(); }
+  // From the last cell, Tab goes to the empty column, where a field is typed; from there it leaves the grid.
+  else if (key === 'Tab') { if (control.dataset.blank == null) { e.preventDefault(); document.querySelector('.grid-column.blank input').focus(); } }
   else if (key !== 'Shift+Tab') e.preventDefault(); // while moving, a key with nowhere to go does nothing
 });
 // ---- Overtype, as in Access: Insert switches every text box between inserting and replacing what follows the

@@ -199,6 +199,24 @@ class LayoutTest extends BrowserTest {
     }
 
     @Test
+    void l4_runShowsDatasheetViewAsItStarts_andARunThatEndsAfterGoingBackToDesignViewLeavesTheUserThere() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        hold("/runs");
+        page.locator("#runQuery").click();
+        waitUntilHeld();
+        assertThat(page.locator("#datasheetView")).isVisible();
+        viewButton("Design View").click();
+        release();
+        assertThat(page.locator("#queryStatus")).containsText("rows");
+        assertThat(page.locator("#designView")).isVisible();
+        assertThat(page.locator("#datasheetView")).isHidden();
+        viewButton("Datasheet View").click();
+        assertThat(page.locator("#resultsView .result-table")).isVisible();
+    }
+
+    @Test
     void l4_designViewIsTheTwoPanesFillingTheWindow_withNoHeadingsOrCaptions() {
         page.setViewportSize(1440, 900);
         emptyDesign();
@@ -219,7 +237,7 @@ class LayoutTest extends BrowserTest {
         assertThat(page.locator(".grid-label").nth(1)).hasCSS("text-align", "right");
         // Above each column, a thin bar with nothing on it: clicking it selects the column.
         assertThat(cell(0, "head")).hasText("");
-        assertThat(cell(0, "head").getByRole(AriaRole.BUTTON)).hasCount(0);
+        assertThat(cell(0, "head").locator("button")).hasCount(0); // no ‹, › or ×
         org.assertj.core.api.Assertions.assertThat(cell(0, "head").boundingBox().height).isLessThanOrEqualTo(14);
         cell(0, "head").click();
         assertThat(column(0)).hasClass(java.util.regex.Pattern.compile("\\bselected\\b"));

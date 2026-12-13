@@ -170,21 +170,22 @@ class KeyboardTest extends BrowserTest {
         page.keyboard().press("ArrowDown"); // the Table row's drop-down
         assertThat(cell(1, "table").locator("select")).isFocused();
         page.keyboard().press("ArrowDown");
-        assertThat(cell(1, "alias").locator("input")).isFocused();
+        assertThat(cell(1, "sort").locator("select")).isFocused();
         page.keyboard().press("ArrowLeft");
-        assertThat(cell(0, "alias").locator("input")).isFocused();
-        page.keyboard().type("Who"); // typing replaces the selected text, as in Access
-        assertThat(cell(0, "alias").locator("input")).hasValue("Who");
-        page.keyboard().press("F2");
-        page.keyboard().press("F2"); // moving again
-        page.keyboard().press("ArrowDown");
         assertThat(cell(0, "sort").locator("select")).isFocused();
         page.keyboard().press("ArrowDown"); // a list moves on too, its value unchanged
+        assertThat(cell(0, "show").locator("input")).isFocused();
+        page.keyboard().press("ArrowDown");
+        assertThat(cell(0, "c0").locator("input")).isFocused();
+        page.keyboard().type("'Who'"); // typing replaces the selected text, as in Access
+        assertThat(cell(0, "c0").locator("input")).hasValue("'Who'");
+        page.keyboard().press("F2");
+        page.keyboard().press("F2"); // moving again
+        page.keyboard().press("ArrowUp");
         assertThat(cell(0, "show").locator("input")).isFocused();
         page.keyboard().press("F2"); // a check box and a list switch too
         page.keyboard().press("F2");
         assertThat(cell(0, "sort").locator("select")).hasValue("");
-        page.keyboard().press("ArrowUp");
         page.keyboard().press("ArrowUp");
         page.keyboard().press("ArrowUp");
         page.keyboard().press("ArrowUp");
@@ -220,11 +221,11 @@ class KeyboardTest extends BrowserTest {
         assertThat(name).isFocused();
         page.keyboard().press("Control+Space");
         assertThat(column(0)).hasClass(java.util.regex.Pattern.compile("\\bselected\\b"));
-        // Tab from the grid's last cell goes to + Add field, its last control; Shift+Tab from the first cell
-        // to the column's header, as the browser would.
+        // Tab from the grid's last cell goes to the empty column, where a field is typed; Shift+Tab from the
+        // first cell to the column's selector bar, as the browser would.
         cell(1, "c1").locator("input").click();
         page.keyboard().press("Tab");
-        assertThat(page.locator("#addFieldButton")).isFocused();
+        assertThat(page.locator(".grid-column.blank input")).isFocused();
         name.click();
         page.keyboard().press("Shift+Tab");
         assertThat(name).not().isFocused();
@@ -234,7 +235,8 @@ class KeyboardTest extends BrowserTest {
     /**
      * WCAG 1.4.3: every piece of text the page shows, placeholders included, against the background it is
      * drawn on (the colours of its ancestors, laid over each other), with the opacity it is drawn at. Text
-     * of a disabled control, and marks hidden from assistive technology as decoration, are exempt.
+     * of a disabled control, marks hidden from assistive technology as decoration, and text not drawn until
+     * pointed at (opacity 0, as the grid's ▾), are exempt.
      * Each failure is "ratio | element | colour | background".
      */
     static final String TEXT_CONTRAST = """
@@ -247,7 +249,7 @@ class KeyboardTest extends BrowserTest {
               const background = el => { const layers = []; for (; el; el = el.parentElement) { const c = rgba(getComputedStyle(el).backgroundColor); if (c[3] > 0) { layers.push(c); if (c[3] >= 1) break; } } return layers.reduceRight((bg, c) => over(c, bg), [255, 255, 255, 1]); };
               const opacity = el => { let o = 1; for (; el; el = el.parentElement) o *= Number(getComputedStyle(el).opacity); return o; };
               const shown = el => { const r = el.getBoundingClientRect(); return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden'; };
-              const exempt = el => el.closest(':disabled, [aria-hidden=true], svg, option') !== null;
+              const exempt = el => el.closest(':disabled, [aria-hidden=true], svg, option') !== null || getComputedStyle(el).opacity === '0'; // text not drawn until pointed at
               const name = el => el.tagName.toLowerCase() + (el.id ? '#' + el.id : '') + (typeof el.className === 'string' && el.className ? '.' + el.className.trim().split(/\\s+/).join('.') : '') + ' "' + (el.textContent || el.placeholder || '').trim().slice(0, 25) + '"';
               const check = (el, fg, bg, large, what) => { const r = ratio(fg, bg); if (r < (large ? 3 : 4.5)) out.push(r.toFixed(2) + ' | ' + what + name(el) + ' | ' + fg.slice(0, 3) + ' | ' + bg.slice(0, 3)); };
               const seen = new Set(), walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);

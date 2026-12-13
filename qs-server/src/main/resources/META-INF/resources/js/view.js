@@ -66,7 +66,7 @@ function tableSelect(q, c) {
 }
 /** The grid's columns: the labels, each column at its own width or the default, the empty column and Add field. */
 export function gridTemplate(q) {
-  return `102px ${[...q.columns.map(c => c.width ? c.width + 'px' : 'var(--column-width)'), 'var(--column-width)'].join(' ')} 106px`;
+  return `102px ${[...q.columns.map(c => c.width ? c.width + 'px' : 'var(--column-width)'), 'var(--column-width)'].join(' ')} minmax(var(--column-width), 1fr)`;
 }
 export function gridHtml(q, selectedId, {tableNames = true} = {}) {
   const labels = Design.rowLabels(q, tableNames);
@@ -74,21 +74,20 @@ export function gridHtml(q, selectedId, {tableNames = true} = {}) {
   const columns = q.columns.map((c, i) => {
     const all = c.field === '*', totals = Design.totalsFor(q, c), text = Design.fieldText(c);
     return `<div class="grid-column ${selectedId === c.id ? 'selected' : ''}" data-column="${esc(c.id)}">
-      <div class="grid-cell head" data-row="head" draggable="true" title="Drag to move the column"><span class="column-name" tabindex="0" title="Select the column; Delete removes it">${esc(c.alias || text)}</span><span class="col-resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the column ${esc(text)}"></span><div class="column-controls"><button data-move="-1" aria-label="Move ${esc(text)} left" ${i === 0 ? 'disabled' : ''}>‹</button><button data-move="1" aria-label="Move ${esc(text)} right" ${i === q.columns.length - 1 ? 'disabled' : ''}>›</button><button data-remove aria-label="Remove ${esc(text)}">×</button></div></div>
-      <div class="grid-cell" data-row="field"><input data-prop="field" value="${esc(text)}" aria-label="Field" autocomplete="off" spellcheck="false">${FIELD_DROP}</div>
+      <div class="grid-cell head" data-row="head" draggable="true" title="Click to select the column; drag to move it"><span class="column-name" role="button" tabindex="0" aria-label="Select the column ${esc(c.alias || text)}"></span><span class="col-resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the column ${esc(text)}"></span></div>
+      <div class="grid-cell" data-row="field"><input data-prop="field" value="${esc(Design.cellText(c))}" aria-label="Field" autocomplete="off" spellcheck="false">${FIELD_DROP}</div>
       ${tableNames ? `<div class="grid-cell" data-row="table">${tableSelect(q, c)}</div>` : ''}
-      <div class="grid-cell" data-row="alias"><input data-prop="alias" value="${esc(c.alias)}" aria-label="Alias of ${esc(text)}" placeholder="Optional name" autocomplete="off" ${all ? 'disabled' : ''}></div>
       ${q.totals ? `<div class="grid-cell" data-row="total">${select('total', c, totals, all)}</div>` : ''}
       ${q.crosstab ? `<div class="grid-cell" data-row="crosstab">${select('crosstab', c, CROSSTAB, all)}</div>` : ''}
-      <div class="grid-cell" data-row="sort">${select('sort', c, [['', 'Not sorted'], ['ASC', 'Ascending'], ['DESC', 'Descending']], all)}</div>
+      <div class="grid-cell" data-row="sort">${select('sort', c, [['', ''], ['ASC', 'Ascending'], ['DESC', 'Descending']], all)}</div>
       ${q.crosstab ? '' : `<div class="grid-cell" data-row="show"><input type="checkbox" data-prop="show" aria-label="Show ${esc(text)}" ${c.show ? 'checked' : ''}></div>`}
-      ${q.criteria.map((row, r) => `<div class="grid-cell criteria-cell" data-row="c${r}"><input data-criteria="${r}" value="${esc(row[c.id] || '')}" aria-label="${r === 0 ? 'Criteria' : 'or'} for ${esc(text)}" placeholder="${all ? 'Add the field separately' : r === 0 ? 'Add a condition…' : 'Or condition…'}" autocomplete="off" spellcheck="false" ${all ? 'disabled' : ''}></div>`).join('')}
+      ${q.criteria.map((row, r) => `<div class="grid-cell criteria-cell" data-row="c${r}"><input data-criteria="${r}" value="${esc(row[c.id] || '')}" aria-label="${r === 0 ? 'Criteria' : 'or'} for ${esc(text)}" ${all ? 'title="Add the field separately, with Show cleared, to sort or filter on it"' : ''} autocomplete="off" spellcheck="false" ${all ? 'disabled' : ''}></div>`).join('')}
     </div>`;
   }).join('');
-  const blankColumn = `<div class="grid-column blank"><div class="grid-cell head" data-row="head"></div><div class="grid-cell" data-row="field"><input data-blank aria-label="New field or expression" placeholder="Field or expression" autocomplete="off" spellcheck="false">${FIELD_DROP}</div>${labels.slice(2).map(() => '<div class="grid-cell"></div>').join('')}</div>`;
+  const blankColumn = `<div class="grid-column blank"><div class="grid-cell head" data-row="head"></div><div class="grid-cell" data-row="field"><input data-blank aria-label="New field or expression" autocomplete="off" spellcheck="false">${FIELD_DROP}</div>${labels.slice(2).map(() => '<div class="grid-cell"></div>').join('')}</div>`;
   return {
     template: gridTemplate(q),
-    html: `<div class="grid-labels">${labels.map(l => `<div class="grid-label">${l}</div>`).join('')}</div>${columns}${blankColumn}<div class="grid-add"><button id="addFieldButton" title="Pick a source and field">+ Add field</button></div>`
+    html: `<div class="grid-labels">${labels.map(l => `<div class="grid-label">${l && l + ':'}</div>`).join('')}</div>${columns}${blankColumn}<div class="grid-filler" aria-hidden="true"></div>`
   };
 }
 

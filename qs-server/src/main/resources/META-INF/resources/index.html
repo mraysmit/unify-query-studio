@@ -86,6 +86,18 @@
 .view-bar{display:flex;gap:4px;justify-content:flex-end;padding:4px 8px;border-bottom:1px solid #d5d9e2}.view-bar button{display:flex;align-items:center;gap:6px;font-size:13px;color:#2f3a52;padding:4px 8px;border-radius:4px}.view-bar button:hover{background:#efeafd}.view-bar .icon{width:15px;height:15px}
 .datasheet-footer{display:flex;justify-content:space-between;gap:10px;padding:4px 10px;font-size:12px;color:#2f3a52;border-top:1px solid #d5d9e2;background:#f7f7fa}
 .property-sheet{bottom:27px}.view-buttons{display:flex;gap:2px}.view-buttons button{display:grid;place-items:center;min-width:26px;height:20px;border-radius:3px;color:#2f3a52}.view-buttons button:hover{background:#ddd6f6}.view-buttons button[aria-pressed=true]{background:#ddd6f6;color:#2f2470}.view-buttons .icon{width:14px;height:14px}.view-sql{font-size:10px;font-weight:700}
+/* Access's grid (L5): labels ending in a colon, a thin selector bar over each column, blank cells, empty columns to the edge */
+.design-grid{min-height:100%;align-content:start}
+.grid-label,.grid-cell{height:24px}.grid-label{justify-content:flex-end;text-align:right;padding:0 8px;color:#2f3a52;font-size:13px}
+.grid-label:first-child,.grid-column .grid-cell:first-child,.grid-filler>.grid-cell:first-child{height:11px}
+.design-grid .grid-cell.head{padding:0;background:#dfe2ea;border-bottom:1px solid var(--grid-line)}.design-grid .grid-cell.head:hover{background:#cfd3de}
+.design-grid .column-name{display:block;width:100%;height:100%;max-width:none;padding:0;cursor:default}
+.grid-column.selected .grid-cell.head,.grid-column.selected .grid-cell.head:hover{background:#4c3d9a}.grid-column.selected{background:#f1eefa}
+.grid-cell input:not([type=checkbox]),.grid-cell select{height:22px;font-size:13px;padding:2px 4px;border-radius:0}
+.design-grid select{appearance:none;-webkit-appearance:none}.design-grid select:not(:focus){background-image:none}
+.grid-cell .field-drop{opacity:0}.grid-cell:hover .field-drop,.grid-cell:focus-within .field-drop{opacity:1}
+.grid-cell[data-row=show]{justify-content:center}.grid-cell input[type=checkbox]{margin:0}
+.grid-filler{background-image:linear-gradient(to right,transparent calc(var(--column-width) - 1px),var(--grid-line) 0);background-size:var(--column-width) 100%;min-height:100%}
 @media(max-width:700px){.app{height:auto;overflow:visible;grid-template-columns:minmax(0,1fr);grid-template-rows:none}.nav-pane,.query-window{grid-row:auto}.nav-pane{max-height:260px;border-right:0;border-bottom:1px solid #b9bfcc}.ribbon-body,.group-items{flex-wrap:wrap}.title-text{padding-right:0}.query-window>.content{overflow:visible}}
 </style>
 </head>

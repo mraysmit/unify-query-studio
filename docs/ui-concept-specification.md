@@ -106,29 +106,28 @@ A *New…* button, as Access's Join Properties has, picks two sources and fields
 
 ## Query design grid
 
-The grid sits below the canvas with one column per query field and one row per property, as in the prototype; its rows, options and criteria behave as the Access design grid does.
+The grid is the lower pane, with one column per query field and one row per property, laid out as Access's (2026-12-13): row labels ending in a colon down its left, a thin blank selector bar over each column, cells left blank until filled (no hints), drop-down arrows only in the cell being edited, the Show box centred, and empty columns on to the pane's right edge. Its rows, options and criteria behave as the Access design grid does.
 
 **Rows, top to bottom**
 
 | Row | Shown | Content |
 | --- | --- | --- |
-| Field | Always | Field name, `Table.*`, or an expression; accepts Access's `Alias: expression`. Also a drop-down, as in Access (its ▾ or Alt+Down), listing `Table.*` and the fields of the column's source, or every source's fields named with it in the empty column; it opens on the cell's own field, the arrow keys move, Enter or a click chooses, and Esc or a click elsewhere closes it |
+| Field | Always | Field name, `Table.*`, or an expression; an output name goes before it, as Access's `Name: expression`, and stays in the cell; taking it out of the cell takes the name away. Also a drop-down, as in Access (its ▾ or Alt+Down), listing `Table.*` and the fields of the column's source, or every source's fields named with it in the empty column; it opens on the cell's own field, the arrow keys move, Enter or a click chooses, and Esc or a click elsewhere closes it |
 | Table | Unless *Table Names* is off | A drop-down of the sources, as in Access, which limits the Field drop-down; a source without the column's field leaves the column waiting for one of its fields. Blank and fixed for an expression |
-| Alias | Always | Output name; kept in step with an `Alias:` typed in the Field row |
 | Total | When *Totals* is on | Group By, Sum, Avg, Min, Max, Count, StDev, Var, Expression, Where |
-| Sort | Always | Not sorted, Ascending, Descending. Sorts take priority from left to right across the grid, as in Access, so moving a column changes the order |
+| Sort | Always | Blank (not sorted), Ascending, Descending. Sorts take priority from left to right across the grid, as in Access, so moving a column changes the order |
 | Show | Always | Checkbox; Spacebar toggles it |
 | Criteria | Always | Standard SQL condition; the column may be left out |
 | or | Always, plus any number more | Further alternative criteria rows |
 
 **Columns**
 
-- The column header shows the field name with ‹ and › to move the column and × to remove it, as in the prototype. Columns can also be dragged by the header: a column dropped on another takes its place, and one dropped on the empty column goes to the end.
-- *+ Add field* at the right end opens a dialog to pick a source and field. Typing a name or expression into the empty column's Field cell also adds a field, as in Access.
+- Clicking a column's selector bar selects it, as in Access; Delete then removes it. Columns are dragged by the selector bar: a column dropped on another takes its place, and one dropped on the empty column goes to the end. From the keyboard, a cell's shortcut menu has *Move column left* and *Move column right*, which Access lacks (WCAG 2.1.1).
+- Typing a name or expression into the empty column's Field cell adds a field, as in Access; so does its drop-down. The prototype's *+ Add field* button and dialog are gone (2026-12-13).
 - Removing a source from the canvas removes its columns.
-- *Insert column* (beside *Insert row*, or the cell's shortcut menu) adds an empty column before the selected one, or at the end when none is selected, as Access's Insert Columns does. An empty column is left out of the SQL and of the field count until a field is typed into it. *Delete column* removes the selected column, as Access's Delete Columns does; it is disabled while no column is selected.
+- *Insert column* (beside *Insert row*, or the cell's shortcut menu) adds an empty column before the selected one, or at the end when none is selected, as Access's Insert Columns does. An empty column is left out of the SQL until a field is typed into it. *Delete column* removes the selected column, as Access's Delete Columns does; it is disabled while no column is selected.
 - Ctrl+Space selects the column of the focused cell, as in Access; Delete then removes it.
-- A column is made wider or narrower at its header's right edge, by dragging or with the arrow keys on the edge (10 px a step), as results columns are; double-clicking the edge fits the column to its contents, as in Access. Widths are saved with the layout.
+- A column is made wider or narrower at its selector bar's right edge, by dragging or with the arrow keys on the edge (10 px a step), as results columns are; double-clicking the edge fits the column to its contents, as in Access. Widths are saved with the layout.
 - *Table Names* in the toolbar hides or shows the Table row, as Access's Table Names button does. Whether a new query shows it is a designer option.
 
 **Designer options.** An *Options* dialog, opened from the top bar, holds three settings that apply to new queries, as Access's Tables/Queries options do (*Enable AutoJoin* to every source added). Each user's choices are kept in the browser; Cancel changes nothing:
@@ -156,7 +155,7 @@ The grid sits below the canvas with one column per query field and one row per p
 
 - Shift+F2 opens a Zoom box for long expressions, as in Access: the cell's text in a large box. OK (or Enter) puts it back into the cell, which updates the design as typing would; Cancel (or Esc) leaves the cell. Either way the cell has focus again. A *Font* button changes the Zoom box's font and size, as Access's does; the choice is kept in the browser for the next Zoom.
 - *Builder* (toolbar, Ctrl+F2, or the cell's shortcut menu) opens Expression Builder on the cell's text, laid out as Access's: the expression in a large box at the top, a row of operator buttons, and three lists below that work together. *Expression Elements* lists the query's sources (saved queries used as sources among them), then Functions, Constants and Operators. *Expression Categories* lists what the chosen element holds: a source's fields, the groups of standard SQL functions the connected database runs (Text, Numbers, Dates and times, Conversion and conditions, Aggregates), the constants, or the operator groups Arithmetic, Comparison, Logical and String. *Expression Values* lists the items in the chosen category. Double-clicking a field, function, constant or operator inserts it at the cursor, and the box can be typed in. A function is inserted with its arguments as placeholders (`«text»`); the first is selected, and clicking one selects it, to be typed over or deleted. Fields are inserted qualified by their source (`"Orders"."Total"`). OK puts the expression into the cell, as Zoom's OK does; the toolbar's Builder works on the grid cell last used, or the empty column. Access's forms, reports and Common Expressions are left out: Query Studio has no forms or reports.
-- F2 switches a cell between editing its text and moving between cells, as in Access: while moving, the arrow keys go to the neighbouring cell, skipping rows with nothing to edit, and typing replaces the cell's text. Tab moves along the row and on to the next row, Shift+Tab back; from the last cell, Tab goes to *+ Add field*.
+- F2 switches a cell between editing its text and moving between cells, as in Access: while moving, the arrow keys go to the neighbouring cell, skipping rows with nothing to edit, and typing replaces the cell's text. Tab moves along the row and on to the next row, Shift+Tab back; from the last cell, Tab goes to the empty column's Field cell.
 - Cell text is kept as typed. SQL edited in SQL view comes back into the grid in Calcite's standard SQL form, for example `IN ('A', 'B')` and `DATE '2026-11-01'`.
 - An invalid cell gets a red outline and the message on hover, with the characters at fault underlined. Other cells stay editable.
 
@@ -402,7 +401,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 
 - G1. Double-clicking a field adds a grid column, marks the field on its card, and updates the SQL; so does dragging the field onto the grid.
 - G2. Enter on a focused field adds it.
-- G3. ‹ and › move a column; × removes it.
+- G3. *Move column left* on a cell's shortcut menu moves its column, the first column staying first; the selector bar selects a column and Delete removes it.
 - G4. *Totals* adds the Total row set to Group By; Sum, Avg, StDev and Var are offered only for number fields.
 - G5. Choosing Where clears Show; ticking Show on a Where column is refused in Access's words.
 - G6. Criteria on one row are ANDed; rows are ORed. Emptying a cell drops its condition.
@@ -414,14 +413,14 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G12. *Parameters* lists each `:name` with the type the criteria give it; with none, it says how to write one.
 - G13. F4 opens and closes the property sheet, and so do *Properties* and the sheet's close button; Output All Fields changes the SQL; Top Values and Unique Values set on the sheet change the SQL and the toolbar.
 - G14. Delete removes the selected grid column; clicking the row labels keeps the selection.
-- G15. *+ Add field* picks a source and field in a dialog; with no sources yet, it opens the Add Tables pane.
+- G15. Retired with the *+ Add field* button (2026-12-13): the empty column's Field cell and its drop-down add fields, as in Access.
 - G16. A criteria or Field cell that cannot be read, or that names something the database does not have, underlines the characters at fault, once however often the design compiles; correcting the cell clears it.
 - G17. A column dragged by its header onto another column takes that column's place; dropped on the empty column it goes to the end, and dropped on itself nothing changes. The drop mark goes when the drag leaves the grid.
 - G18. Shift+F2 in a cell opens the Zoom box with the cell's text; OK (or Enter) puts the edited text into the cell and updates the SQL, Cancel leaves the cell, and the cell has focus again. In the empty column, OK adds the column; OK without a change leaves the cell and the results as they were.
 - G19. A column's Field cell takes a field of its own source (preferred when another source has the same name), `Table.field`, `Table.*` or `Name: expression`; emptying it changes nothing.
-- G20. The Alias, Sort and Show rows change the SQL.
+- G20. An output name typed before the field (`Customer: name`), Sort and Show change the SQL.
 - G21. The grid takes only fields and columns dropped on it; text dragged out of a cell or a card header starts no move.
-- G22. Right-clicking a grid cell, or Shift+F10 in it, opens its menu; Cut, Copy and Paste use the clipboard (and say so when the browser refuses it), Zoom opens on the cell, Totals and Table Names toggle, and the row and column commands act on the cell's own row and column. A list or check box has no Cut, Copy, Paste or Zoom, and the empty column no Delete column; the menu stays inside the window.
+- G22. Right-clicking a grid cell, or Shift+F10 in it, opens its menu; Cut, Copy and Paste use the clipboard (and say so when the browser refuses it), Zoom opens on the cell, Totals and Table Names toggle, and the row and column commands act on the cell's own row and column. A list or check box has no Cut, Copy, Paste or Zoom, and the empty column no Delete column or Move column; the menu stays inside the window.
 - G23. The Field cell's drop-down (▾ or Alt+Down) lists `Table.*` and the fields of the column's source, opening on the cell's own field; the arrow keys, Enter, a click, Esc and a click elsewhere work it. The Table row is a drop-down of the sources that limits the Field list, and the empty column lists every source's fields named with it.
 - G24. *Insert column* adds an empty column before the selected one, or at the end; the SQL leaves empty columns out until a field is typed into one, and a grid of empty columns has no SQL yet. *Delete column* removes the selected column, and is disabled while none is selected.
 - G25. A field dropped on a grid column is inserted before it, and a selection before it in card order; dropped on the empty column, it goes to the end.
@@ -488,7 +487,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - K2. The borders of the upper pane and the grid have at least 4.5:1 contrast against the page and against the panel.
 - K3. The grid's lines have at least 4:1 contrast against the cells.
 - K4. A table card's border has at least 4.5:1 contrast against the canvas, its header and field lines 4:1 against the card, its header at least 1.3:1 against the field list, and its title 4.5:1 against the header.
-- K5. In the grid, F2 switches between editing and moving between cells; while moving, the arrow keys go to the neighbouring cell (skipping rows with nothing to edit), a key with nowhere to go leaves the selection, and typing replaces the text. Tab moves along a row and on to the next, Shift+Tab back, from the last cell to *+ Add field*; Ctrl+Space selects the column.
+- K5. In the grid, F2 switches between editing and moving between cells; while moving, the arrow keys go to the neighbouring cell (skipping rows with nothing to edit), a key with nowhere to go leaves the selection, and typing replaces the text. Tab moves along a row and on to the next, Shift+Tab back, from the last cell to the empty column's Field cell; Ctrl+Space selects the column.
 - K6. All text, placeholders included, has at least 4.5:1 contrast against what it is drawn on (3:1 when large), in the design, the results, the property sheet and the dialogs (WCAG 1.4.3). The text of a disabled control is exempt, and so are marks hidden from assistive technology as decoration.
 - K7. No control is inside another: a card's *Remove* button is beside its header, not in it, so each is reached and named on its own (WCAG 4.1.2).
 - K8. Every place Tab reaches shows a focus ring (WCAG 2.4.7).
@@ -503,7 +502,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - L1. One split bar between the upper pane and the grid moves space between them, by dragging or with the Up and Down arrow keys; other keys and the right button leave it. The size is kept for the next visit.
 - L2. The grid's columns sit side by side, none overlapping the next, in a normal window (1440 px) and a wide one (1920 px).
 - L3. The workspace is Access's: a title bar with Save and the connection's name; a ribbon whose *Query Design* tab has the groups Results, Query Type, Query Setup and Show/Hide in that order, holding Access's commands; the Navigation Pane on the left; the query window under a tab with the query's name; a status bar along the bottom. The page itself never scrolls at 1440 × 900.
-- L4. Design view, SQL view and Datasheet view replace one another in the query window, chosen from the View button's list, from the status bar's view buttons or with the upper pane's shortcut menu; Run shows Datasheet view. Design view has the upper and lower panes, one split bar between them, and no headings or captions.
+- L4. Design view, SQL view and Datasheet view replace one another in the query window, chosen from the View button's list, from the status bar's view buttons or with the upper pane's shortcut menu; Run shows Datasheet view as the run starts, and a run that ends after the user has gone back to Design view fills Datasheet view in without taking them there. Design view has the upper and lower panes, one split bar between them, and no headings or captions.
 - L5. The grid is Access's: row labels ending in a colon, right-aligned; a blank selector bar over each column, which selects it; empty cells blank, Sort included; the Show box centred; empty columns to the grid's right edge; no Alias row (`Name: expression` in the Field cell names a column, and stays there) and no *Add field* button.
 - L6. A field list is Access's: a title bar with the source's name, `*`, then the field names with a key beside primary keys, and no close button, type badge or dot. Join lines have no label; a join from a foreign key shows *1* and *∞* at its ends.
 - L7. Add Tables and the Property Sheet dock at the right of the query window, which narrows to make room. The Property Sheet says what is selected (*Selection type*) and lists properties in two columns; a property's explanation shows in the status bar while it has the focus.
