@@ -540,10 +540,10 @@ class LayoutTest extends BrowserTest {
         assertThat(page.locator("#sqlView")).isVisible();
         // Home's View is the same split button.
         ribbonTab("Home").click();
-        page.locator("#homeRibbon [aria-label='Views']").click();
+        page.locator("#homeRibbon button[aria-label='Views']").click();
         assertThat(page.locator("#contextMenu").getByRole(AriaRole.MENUITEM)).hasText(new String[] {"Design View", "SQL View", "Datasheet View"});
         page.keyboard().press("Escape");
-        assertThat(page.locator("#homeRibbon [aria-label='Views']")).isFocused();
+        assertThat(page.locator("#homeRibbon button[aria-label='Views']")).isFocused();
     }
 
     @Test

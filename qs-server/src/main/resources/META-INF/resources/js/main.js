@@ -1278,11 +1278,11 @@ function showRelationships() {
     : '<p>No foreign keys join this query\'s tables.</p>');
 }
 const COMMANDS = {
-  view: () => VIEWS[shownView === 'design' ? 'datasheet' : 'design'](),
+  view: switchView, views: button => viewList(button),
   cut: () => textCommand(input => clipCell(input, true)), copy: () => textCommand(input => clipCell(input, false)), paste: () => textCommand(pasteCell),
   refresh: () => $('refreshCatalog').click(), save: () => save(), new: () => confirmUnsaved(newQuery), export: exportSql, relationships: showRelationships
 };
-for (const b of document.querySelectorAll('[data-command]')) b.onclick = () => COMMANDS[b.dataset.command]();
+for (const b of document.querySelectorAll('[data-command]')) b.onclick = () => COMMANDS[b.dataset.command](b);
 // The Navigation Pane's groups fold up at their headers, as Access's do.
 for (const head of document.querySelectorAll('.pane-group-head')) {
   head.onclick = () => { const open = head.getAttribute('aria-expanded') !== 'true'; head.setAttribute('aria-expanded', String(open)); $(head.getAttribute('aria-controls')).hidden = !open; };
@@ -1317,7 +1317,10 @@ $('backstageSave').onclick = () => save();
 $('openList').addEventListener('click', e => { const row = e.target.closest('[data-query]'); if (row) { closeBackstage(); confirmUnsaved(() => open(row.dataset.query)); } });
 // The status bar's view buttons and the View button's list switch views, as Access's do.
 for (const b of document.querySelectorAll('[data-view]')) b.onclick = VIEWS[b.dataset.view];
-$('viewButton').onclick = () => { const r = $('viewButton').getBoundingClientRect(); openMenu([[['Design View', VIEWS.design], ['SQL View', VIEWS.sql], ['Datasheet View', VIEWS.datasheet]], $('viewButton')], r.left, r.bottom); };
+// The View button is split, as Access's: a click switches between Design view and Datasheet view, its arrow lists the views.
+function switchView() { VIEWS[shownView === 'design' ? 'datasheet' : 'design'](); }
+function viewList(from) { const r = from.getBoundingClientRect(); openMenu([[['Design View', VIEWS.design], ['SQL View', VIEWS.sql], ['Datasheet View', VIEWS.datasheet]], from], r.left, r.bottom); }
+$('viewButton').onclick = switchView; $('viewMenu').onclick = () => viewList($('viewMenu'));
 $('sqlCode').addEventListener('click', openSqlEditor);
 $('sqlCode').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); openSqlEditor(); } });
 $('sqlEditor').addEventListener('keydown', e => {
