@@ -260,6 +260,38 @@ class LayoutTest extends BrowserTest {
     }
 
     @Test
+    void l6_aFieldListIsAccesss_andAJoinLineHasNoLabel_butOneAndManyAtAForeignKeysEnds() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        Locator list = card("Customers");
+        // A title bar with the name, centred; then *, and the field names, a key beside the primary key.
+        assertThat(list.locator(".table-head")).hasText("Customers");
+        assertThat(list.locator(".table-head")).hasCSS("justify-content", "center");
+        assertThat(list.locator(".table-field").first()).hasText("*");
+        assertThat(field("Customers", "customer_id").locator(".field-key .icon")).isVisible();
+        assertThat(field("Customers", "name")).hasText("name");
+        // No close button, type badge or icon; and no dot on a field in the grid.
+        assertThat(list.locator("button, .datatype, .table-head svg")).hasCount(0);
+        addField("Customers", "name");
+        assertThat(list.locator(".selected-dot")).hasCount(0);
+        // The foreign key's line: no label, but 1 at the key's end and ∞ at the other.
+        Locator line = page.locator("#connections .join").first();
+        assertThat(line.locator(".join-end")).hasText(new String[] {"1", "∞"});
+        BoundingBox one = line.locator(".join-end").first().boundingBox(), many = line.locator(".join-end").last().boundingBox();
+        BoundingBox customers = list.boundingBox(), orders = card("Orders").boundingBox();
+        org.assertj.core.api.Assertions.assertThat(Math.abs(one.x - (customers.x + customers.width)))
+                .as("1 beside Customers").isLessThan(Math.abs(one.x - orders.x));
+        org.assertj.core.api.Assertions.assertThat(Math.abs(many.x - orders.x))
+                .as("∞ beside Orders").isLessThan(Math.abs(many.x - (customers.x + customers.width)));
+        assertThat(line.locator(".join-label text")).hasCount(0);
+        // A join no foreign key backs has neither, as in Access.
+        field("Customers", "city").dragTo(field("Orders", "status"));
+        assertThat(page.locator("#connections .join")).hasCount(2);
+        assertThat(page.locator("#connections .join").last().locator(".join-end")).hasCount(0);
+    }
+
+    @Test
     void l1_arrowUpShrinksAPanel_andOtherKeysOrTheRightButtonLeaveIt() {
         emptyDesign();
         addTable("Customers");

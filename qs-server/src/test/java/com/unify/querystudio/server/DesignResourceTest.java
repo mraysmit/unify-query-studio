@@ -14,6 +14,7 @@ import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
 import static org.hamcrest.Matchers.matchesPattern;
 import static org.hamcrest.Matchers.not;
+import static org.hamcrest.Matchers.nullValue;
 
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
@@ -128,7 +129,11 @@ class DesignResourceTest {
                 .body("joins[0].right.source", equalTo("Orders"))
                 .body("joins[0].right.column", equalTo("customer_id"))
                 .body("fields.find { it.name == 'order_id' }.key", equalTo(true))
-                .body("fields.find { it.name == 'status' }.key", equalTo(false));
+                .body("fields.find { it.name == 'status' }.key", equalTo(false))
+                // A foreign key's field names what it references, for the join line's 1 and ∞, as in Access.
+                .body("fields.find { it.name == 'customer_id' }.references.table", contains("Customers"))
+                .body("fields.find { it.name == 'customer_id' }.references.column", equalTo("customer_id"))
+                .body("fields.find { it.name == 'status' }.references", nullValue());
         alice().body(onCanvas.formatted("Customers")).when().post("/api/connections/northstar/design:add-source").then()
                 .statusCode(200)
                 .body("source.alias", equalTo("Customers_1"))

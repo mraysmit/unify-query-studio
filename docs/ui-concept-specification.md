@@ -56,13 +56,12 @@ The user picks a database first; its tables, views and saved queries then fill t
 
 ## Relationships canvas
 
-The canvas shows each source as a card with its field list, and each join as a line between two fields; it is the upper pane of the Access designer in the prototype's visual style.
+The canvas is the upper pane of the Access designer: a plain grey area, scrolling both ways, with each source as a field list (here called a card) and each join as a line between two fields, drawn as Access draws them (2026-12-13).
 
 **Table cards**
 
-- A card has a coloured header with the source's name (or its alias, such as `Customers_1`) and a × that removes the source along with its grid columns and joins.
-- The field list starts with `*` (all fields), then one row per field: a key icon on primary-key fields, the name, and a type badge (`123`, `abc`, `date`, `time`, `bool`, `bin`). Hovering shows the database's declared type and whether the field is required.
-- Fields already in the grid show a small dot.
+- A card has a title bar with the source's name (or its alias, such as `Customers_1`), centred, as Access's field list has; there is no close button. Delete on the selected card, or *Remove table* on its shortcut menu, removes the source along with its grid columns and joins. Hovering over the title says whether it is a table, a view or a saved query.
+- The field list starts with `*` (all fields), then one row per field: a key icon on primary-key fields and the name, as in Access. Hovering shows the database's declared type and whether the field is required.
 - Cards are moved by dragging the header, or with the arrow keys when the header has focus (10 px a step). The pointer is a grab hand over the header and the normal arrow over the fields. *Arrange* lays cards out in rows of three.
 - The canvas scrolls when cards extend beyond it. Card positions are saved with the query but never change its meaning.
 - A card is resized by dragging its right edge, bottom edge or lower-right corner, as Access's field lists are, or with Shift and the arrow keys on its focused header (10 px a step). A long field list then shows more fields; one too short for its fields scrolls, and join lines follow it. Sizes are saved with the layout.
@@ -85,7 +84,7 @@ The canvas shows each source as a card with its field list, and each join as a l
 
 **Join lines**
 
-- A line connects the two fields. For an outer join it carries an arrow pointing to the side that shows only matching rows, as in Access. The prototype's label (`INNER`, `LEFT`, `RIGHT`) stays on the line as well.
+- A line connects the two fields, leaving each with a short level stub, as in Access. For an outer join it carries an arrow pointing to the side that shows only matching rows. A join that a foreign key backs, however it was made, shows *1* at the key's end and *∞* at the foreign key's, as Access does where a relationship enforces referential integrity. The prototype's label (`INNER`, `LEFT`, `RIGHT`) is gone (2026-12-13); the line's name says the join type to a screen reader.
 - Several lines between the same two sources form one compound join.
 - Clicking a line selects it; Delete removes it. Double-clicking opens Join Properties.
 - Right-clicking a line opens its shortcut menu, as in Access: *Join Properties…*, where the join type is chosen, and *Delete*; see *Shortcut menus*.
@@ -504,7 +503,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - L3. The workspace is Access's: a title bar with Save and the connection's name; a ribbon whose *Query Design* tab has the groups Results, Query Type, Query Setup and Show/Hide in that order, holding Access's commands; the Navigation Pane on the left; the query window under a tab with the query's name; a status bar along the bottom. The page itself never scrolls at 1440 × 900.
 - L4. Design view, SQL view and Datasheet view replace one another in the query window, chosen from the View button's list, from the status bar's view buttons or with the upper pane's shortcut menu; Run shows Datasheet view as the run starts, and a run that ends after the user has gone back to Design view fills Datasheet view in without taking them there. Design view has the upper and lower panes, one split bar between them, and no headings or captions.
 - L5. The grid is Access's: row labels ending in a colon, right-aligned; a blank selector bar over each column, which selects it; empty cells blank, Sort included; the Show box centred; empty columns to the grid's right edge; no Alias row (`Name: expression` in the Field cell names a column, and stays there) and no *Add field* button.
-- L6. A field list is Access's: a title bar with the source's name, `*`, then the field names with a key beside primary keys, and no close button, type badge or dot. Join lines have no label; a join from a foreign key shows *1* and *∞* at its ends.
+- L6. A field list is Access's: a title bar with the source's name, centred, `*`, then the field names with a key beside primary keys, and no close button, icon, type badge or dot. Join lines have no label; a join a foreign key backs shows *1* at the key's end and *∞* at the other, and one no foreign key backs shows neither.
 - L7. Add Tables and the Property Sheet dock at the right of the query window, which narrows to make room. The Property Sheet says what is selected (*Selection type*) and lists properties in two columns; a property's explanation shows in the status bar while it has the focus.
 - L8. The Navigation Pane's *Tables* and *Queries* groups fold up at their headers, and « shuts the pane to a narrow bar and opens it again.
 

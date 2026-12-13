@@ -767,3 +767,20 @@ test('applyDesign shows a column unless the design says it is hidden', () => {
   assert.equal(q.columns[0].show, true);
   assert.deepEqual(q.criteria, [{}, {}]);
 });
+
+test('oneEnd finds the end of a join a foreign key makes the one end, as Access marks it 1, and none for a join no key backs', () => {
+  const customers = {alias: 'Customers', table: ['Customers'], kind: 'table', pk: ['customer_id'], fields: [{name: 'customer_id', references: null}, {name: 'city', references: null}]};
+  const orders = {alias: 'Orders', table: ['Orders'], kind: 'table', pk: ['order_id'],
+    fields: [{name: 'order_id', references: null}, {name: 'customer_id', references: {table: ['Customers'], column: 'customer_id'}}, {name: 'status', references: null}]};
+  const q = {sources: [customers, orders], joins: [], columns: []};
+  const join = (l, lc, r, rc) => ({type: 'INNER', left: {source: l, column: lc}, right: {source: r, column: rc}});
+  assert.equal(design.oneEnd(q, join('Customers', 'customer_id', 'Orders', 'customer_id')), 'left');
+  assert.equal(design.oneEnd(q, join('Orders', 'customer_id', 'Customers', 'customer_id')), 'right');
+  assert.equal(design.oneEnd(q, join('Customers', 'city', 'Orders', 'status')), null);
+  assert.equal(design.oneEnd(q, join('Orders', 'customer_id', 'Customers', 'city')), null); // the key names another column
+  const copy = {...customers, alias: 'Customers_1'}; // a second copy of the table is the same table
+  q.sources.push(copy, {...customers, alias: 'Q', table: ['queries', 'q1'], kind: 'query'});
+  assert.equal(design.oneEnd(q, join('Customers_1', 'customer_id', 'Orders', 'customer_id')), 'left');
+  assert.equal(design.oneEnd(q, join('Q', 'customer_id', 'Orders', 'customer_id')), null); // a saved query is no table
+  assert.equal(design.oneEnd(q, join('Gone', 'customer_id', 'Orders', 'customer_id')), null);
+});

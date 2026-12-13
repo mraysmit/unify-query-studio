@@ -49,13 +49,14 @@ test('the saved query list marks the open query', () => {
 
 // ---- Table cards
 
-test('a card shows * first, then each field with a key on the primary key, a type badge and the declared type', () => {
+test('a card shows * first, then each field by name with a key on the primary key, and the declared type on hover', () => {
   const html = view.cardsHtml(query(ORDERS), {});
   assert.match(html, /data-alias="Orders" style="left: 40px; top: 30px;"/);
   assert.deepEqual([...html.matchAll(/data-field="([^"]+)"/g)].map(m => m[1]), ['*', 'order_id', 'status', 'total']);
   assert.match(part(html, 'data-field="*"', 'div'), /title="All fields"/);
-  assert.match(part(html, 'data-field="order_id"', 'div'), /title="INTEGER · required".*#i-key.*<span class="datatype">123<\/span>/s);
-  assert.match(part(html, 'data-field="status"', 'div'), /title="VARCHAR".*<span class="field-key" aria-hidden="true">·<\/span>.*abc/s);
+  assert.match(part(html, 'data-field="order_id"', 'div'), /title="INTEGER · required".*#i-key.*<span>order_id<\/span><\/div>/s);
+  assert.match(part(html, 'data-field="status"', 'div'), /title="VARCHAR".*<span class="field-key" aria-hidden="true">·<\/span><span>status<\/span><\/div>/s);
+  assert.doesNotMatch(html, /datatype/); // no type badge, as in Access
 });
 
 test('a card has handles on its right edge, bottom edge and corner, and a resized card its size', () => {
@@ -72,21 +73,22 @@ test('the selected card is marked', () => {
   assert.match(view.cardsHtml(query(ORDERS), {}), /class="table-card" data-alias="Orders"/);
 });
 
-test('a field in the grid has a dot, and a selected field is pressed', () => {
+test('a field in the grid looks like any other, and a selected field is pressed', () => {
   const q = query(ORDERS);
   design.addColumns(q, 'Orders', ['total']);
   const html = view.cardsHtml(q, {picked: {source: 'Orders', fields: ['status']}});
-  assert.match(part(html, 'data-field="total"', 'div'), /class="table-field selected .*selected-dot/s);
+  assert.doesNotMatch(html, /selected-dot|table-field selected/);
   assert.match(part(html, 'data-field="status"', 'div'), /picked.*aria-pressed="true"/s);
   assert.match(part(html, 'data-field="order_id"', 'div'), /aria-pressed="false"/s);
   assert.doesNotMatch(html, /join-source/);
 });
 
-test('headers take turns in four colours, a saved query\'s is amber with its own icon, and a view says so', () => {
+test('a title bar holds the name alone, as Access\'s does, and says on hover whether it is a table, a view or a saved query', () => {
   const html = view.cardsHtml(query(ORDERS, SAVED, {...ORDERS, alias: 'V', kind: 'view'}), {});
-  assert.match(part(html, 'data-alias="Orders"', 'div class="table-field'), /table-head violet/);
-  assert.match(part(html, 'data-alias="Big orders"', 'div class="table-field'), /table-head amber.*#i-query/s);
-  assert.match(part(html, 'data-alias="V"', 'div class="table-field'), /table-head teal.*<small class="kind">view<\/small>/s);
+  assert.match(part(html, 'data-alias="Orders"', 'div class="card-fields'), /<div class="table-head" tabindex="0" role="button" title="Table: [^"]*" aria-label="Move Orders"><strong>Orders<\/strong><\/div>$/);
+  assert.match(part(html, 'data-alias="Big orders"', 'div class="card-fields'), /title="Saved query: /);
+  assert.match(part(html, 'data-alias="V"', 'div class="card-fields'), /title="View: /);
+  assert.doesNotMatch(html, /remove-table|class="kind"/);
 });
 
 // ---- The design grid
