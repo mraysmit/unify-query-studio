@@ -535,7 +535,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - L13. The grid shows empty rows below *or:*, unlabelled, as Access's does; criteria typed into any of them are another alternative, and the rows in between stay empty.
 - L14. In the Navigation Pane a click selects a table, and a double-click or Enter opens it, as in Access: read-only, its first 100 rows in Datasheet view, under its own document tab beside the query's, which closes with its ×. Tables are added to the query by dragging them onto the upper pane or from Add Tables.
 
-**The Unify-styled page** (`unifyui`: `UnifyStyleTest`, `UnifyMenuTest` (U2–U4), and the checklist as it was at `2f631a2`, run against `/unify.html`)
+**The Unify-styled page** (`unifyui`: `UnifyStyleTest`, `UnifyMenuTest` (U2–U4), `UnifyFunctionsTest` (U5–U8), and the checklist as it was at `2f631a2`, run against `/unify.html`)
 
 - U1. `/unify.html` is the earlier layout (sidebar, top bar, toolbar, the output panel's SQL and Results tabs) in Unify's styling: its navy rail, blue accent, soft page, Inter and Cascadia Code, and its brand; the page at `/` keeps Access's layout.
 - U2. The Unify page's shortcut menus are the Access page's, item for item, less the document tabs: separators, keys, greyed items, submenus and Totals and Table Names marked when on, on the upper pane, join lines, cards and their fields, grid cells, properties, the SQL, and the sidebar's tables, saved queries, headings and empty part.

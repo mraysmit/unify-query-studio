@@ -798,6 +798,9 @@ function showColumnProps() {
 }
 function markSelection() {
   showColumnProps();
+  // The sheet shows the selection's properties, as Access's does: a column's, a field list's, or the query's.
+  $('selectionType').textContent = selectedColumn ? 'Field properties' : selectedSource ? 'Field list properties' : 'Query properties';
+  $('queryProps').hidden = !!(selectedColumn || selectedSource);
   $('sourceProps').hidden = !selectedSource; $('propSourceAlias').value = selectedSource ?? '';
   document.querySelectorAll('#cards .table-card').forEach(el => el.classList.toggle('selected', el.dataset.alias === selectedSource));
   document.querySelectorAll('#connections .join').forEach(g => g.classList.toggle('selected', Number(g.dataset.join) === selectedJoin));
