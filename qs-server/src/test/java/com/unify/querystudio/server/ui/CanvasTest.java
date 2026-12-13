@@ -613,7 +613,7 @@ class CanvasTest extends BrowserTest {
     @Test
     void v21_theQuickGuideShowsHowToMakeAQuery() {
         emptyDesign();
-        fromFile("helpButton");
+        page.locator("#helpButton").click(); // the title bar's ?
         assertThat(page.locator("#dialogTitle")).hasText("Make a query");
         assertThat(page.locator("#dialog .help-list li")).hasCount(5);
     }

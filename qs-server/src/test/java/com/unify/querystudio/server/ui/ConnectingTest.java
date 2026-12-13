@@ -44,8 +44,7 @@ class ConnectingTest extends BrowserTest {
     @Test
     void c4_changeConnectionReturnsToTheList() {
         emptyDesign();
-        page.locator("#fileTab").click();
-        page.getByRole(AriaRole.MENUITEM, new Page.GetByRoleOptions().setName("Change connection")).click();
+        fromFile("changeConnection"); // File's Close, as Access closes a database
         assertThat(page.locator("#startCard")).isVisible();
     }
 

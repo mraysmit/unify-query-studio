@@ -309,7 +309,7 @@ class KeyboardTest extends BrowserTest {
         assertThat(page.locator("#dialogTitle")).hasText("New join");
         assertTextContrast("the join dialog");
         page.keyboard().press("Escape");
-        fromFile("helpButton");
+        page.locator("#helpButton").click(); // the title bar's ?
         assertTextContrast("the quick guide");
         page.keyboard().press("Escape");
         fromFile("changeConnection");

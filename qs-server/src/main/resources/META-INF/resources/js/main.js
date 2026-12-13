@@ -69,7 +69,7 @@ function renderSidebar() {
 // ---- The open query ----
 function load(query) {
   q = query; dirty = false; compiled = null; diagnostics = []; result = null; selectedJoin = null; selectedColumn = null; selectedSource = null; picked = null;
-  setView('design'); chooseTab($('designTab')); clearResults('Ready to run');
+  setView('design'); chooseTab($('designTab')); closeBackstage(); clearResults('Ready to run');
   closeSqlEditor();
   render(); compileNow();
 }
@@ -1296,20 +1296,25 @@ function shutNavPane(shut) {
 }
 $('shutter').onclick = () => shutNavPane($('shutter').getAttribute('aria-expanded') === 'true');
 shutNavPane(localStorage.getItem('qs.navShut') === 'true');
-// The File tab's menu: the arrow keys move (round, past disabled items), Esc closes it and gives the focus back to
-// File, and choosing an item or clicking elsewhere closes it.
-function fileMenu(open) {
-  $('fileMenu').hidden = !open; $('fileTab').setAttribute('aria-expanded', String(open));
-  if (open) $('fileMenu').querySelector('[role=menuitem]:not(:disabled)').focus();
+// ---- Backstage view, as Access's File tab: a page over the workspace that opens on Info; Back or Esc returns.
+function backstage(open) {
+  $('backstage').hidden = !open; $('fileTab').setAttribute('aria-expanded', String(open));
+  if (open) { backstagePage('infoPage'); $('infoItem').focus(); } else $('fileTab').focus();
 }
-$('fileTab').onclick = () => fileMenu($('fileMenu').hidden);
-$('fileMenu').addEventListener('click', e => { if (e.target.closest('[role=menuitem]')) fileMenu(false); }, true);
-$('fileMenu').addEventListener('keydown', e => {
-  const items = [...$('fileMenu').querySelectorAll('[role=menuitem]:not(:disabled)')], i = items.indexOf(document.activeElement);
-  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
-  if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); fileMenu(false); $('fileTab').focus(); }
-});
-document.addEventListener('pointerdown', e => { if (!$('fileMenu').hidden && !e.target.closest('#fileMenu, #fileTab')) fileMenu(false); }, true);
+function closeBackstage() { $('backstage').hidden = true; $('fileTab').setAttribute('aria-expanded', 'false'); }
+function backstagePage(id) {
+  for (const b of document.querySelectorAll('.bs-item[data-page]')) { const on = b.dataset.page === id; b.setAttribute('aria-current', on ? 'page' : 'false'); $(b.dataset.page).hidden = !on; }
+  $('infoName').textContent = q.name; $('infoConnection').textContent = `${conn.name} · ${conn.dialect}`; $('infoDescription').textContent = q.description || '';
+  $('openList').innerHTML = savedQueriesHtml(saved, q.id);
+}
+$('fileTab').onclick = () => backstage(true);
+$('backstageBack').onclick = () => backstage(false);
+$('backstage').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); backstage(false); } });
+for (const b of document.querySelectorAll('.bs-item[data-page]')) b.onclick = () => backstagePage(b.dataset.page);
+// New, Save, Close and Options leave Backstage as they act; History's versions open a query, which leaves it too.
+$('backstage').addEventListener('click', e => { if (e.target.closest('#newQuery, #backstageSave, #changeConnection, #optionsButton')) closeBackstage(); }, true);
+$('backstageSave').onclick = () => save();
+$('openList').addEventListener('click', e => { const row = e.target.closest('[data-query]'); if (row) { closeBackstage(); confirmUnsaved(() => open(row.dataset.query)); } });
 // The status bar's view buttons and the View button's list switch views, as Access's do.
 for (const b of document.querySelectorAll('[data-view]')) b.onclick = VIEWS[b.dataset.view];
 $('viewButton').onclick = () => { const r = $('viewButton').getBoundingClientRect(); openMenu([[['Design View', VIEWS.design], ['SQL View', VIEWS.sql], ['Datasheet View', VIEWS.datasheet]], $('viewButton')], r.left, r.bottom); };

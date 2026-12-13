@@ -134,6 +134,10 @@ class LayoutTest extends BrowserTest {
                 .as("the page itself does not scroll").isTrue();
     }
 
+    Locator viewButton(String view) {
+        return page.locator("footer.statusbar [aria-label='" + view + "']");
+    }
+
     @Test
     void l4_designSqlAndDatasheetViewsReplaceOneAnotherInTheQueryWindow() {
         emptyDesign();

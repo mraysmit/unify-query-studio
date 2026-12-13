@@ -192,9 +192,9 @@ abstract class BrowserTest {
         assertThat(card(name)).isVisible();
     }
 
-    /** Chooses an item of the File tab's menu. */
+    /** Chooses an item of the File tab's Backstage view. */
     void fromFile(String id) {
-        page.locator("#fileTab").click();
+        if (page.locator("#backstage").isHidden()) page.locator("#fileTab").click(); // Backstage view, if not there already
         page.locator("#" + id).click();
     }
 

@@ -21,7 +21,7 @@ The screen is Access's workspace, as the [Access reference](access-reference.md#
 ![Design view in Query Studio, laid out as Access's](images/ui-screen-layout.png)
 
 - **Title bar.** A Quick Access Toolbar with *Save* at the left, then *Query Studio* and the connection's name, as Access shows the database's name.
-- **Ribbon.** Tabs *File* (New query, Options, History, Change connection, Quick guide) and *Query Design*, which is chosen while a query is open. *Query Design* has Access's groups, in Access's order: **Results** (*View*, whose arrow lists Design View, SQL View and Datasheet View; *Run*); **Query Type** (*Select* and *Crosstab*, the one in use pressed); **Query Setup** (*Add Tables*, *Insert Rows*, *Delete Rows*, *Builder*, *Insert Columns*, *Delete Columns*, *Return*); **Show/Hide** (*Totals*, *Parameters*, *Property Sheet*, *Table Names*). Make Table, Append, Update, Delete, Union, Pass-Through and Data Definition are left out: they change data or are SQL-only, and Query Studio reads. Two commands Access lacks stay in Query Setup: *Join*, so a join can be made without dragging (WCAG 2.1.1), and *Arrange*. *Unique Values* leaves the ribbon: as in Access, it is a property.
+- **Ribbon.** Access's tabs (L9): *File*, which opens Backstage view (L10: Info with the query's versions, New, Open, Save, Close, Options), *Home*, *Create*, *External Data*, *Database Tools*, and *Query Design*, which is chosen while a query is open. The quick guide is the title bar's *?*. *Query Design* has Access's groups, in Access's order: **Results** (*View*, whose arrow lists Design View, SQL View and Datasheet View; *Run*); **Query Type** (*Select* and *Crosstab*, the one in use pressed); **Query Setup** (*Add Tables*, *Insert Rows*, *Delete Rows*, *Builder*, *Insert Columns*, *Delete Columns*, *Return*); **Show/Hide** (*Totals*, *Parameters*, *Property Sheet*, *Table Names*). Make Table, Append, Update, Delete, Union, Pass-Through and Data Definition are left out: they change data or are SQL-only, and Query Studio reads. Two commands Access lacks stay in Query Setup: *Join*, so a join can be made without dragging (WCAG 2.1.1), and *Arrange*. *Unique Values* leaves the ribbon: as in Access, it is a property.
 - **Navigation Pane** down the left: a search box, then the groups *Tables* and *Queries*, each folding up at its header, with plain rows of icon and name; « shuts the pane to a narrow bar and opens it again.
 - **Query window** in the rest of the space, under a document tab with the query's name (*Query1* style naming is not copied: a new query is *Untitled query*). Nothing scrolls the page; the panes scroll inside the window.
 - **Views.** *Design view* shows the upper pane (field lists and join lines) and the lower pane (the grid), with one split bar between them and no headings or captions. *SQL view* and *Datasheet view* replace the design in the same window, as in Access. The View button, the status bar's view buttons and the upper pane's shortcut menu switch between them; Run shows Datasheet view.
@@ -38,7 +38,7 @@ The user picks a database first; its tables, views and saved queries then fill t
 
 - On first visit a start card lists the connections the user may use, each with its name and database type. Users never type connection details.
 - The last connection used opens automatically on the next visit.
-- *Change connection* in the sidebar returns to the list. Unsaved changes trigger the unsaved-changes prompt first.
+- *Close* in Backstage view returns to the list, as Access's Close closes a database. Unsaved changes trigger the unsaved-changes prompt first.
 - The sidebar's connection card shows the connection name and database type, with a refresh button that re-reads the catalog.
 
 **Navigation Pane**
@@ -131,7 +131,7 @@ The grid is the lower pane, with one column per query field and one row per prop
 - A column is made wider or narrower at its selector bar's right edge, by dragging or with the arrow keys on the edge (10 px a step), as results columns are; double-clicking the edge fits the column to its contents, as in Access. Widths are saved with the layout.
 - *Table Names* in the toolbar hides or shows the Table row, as Access's Table Names button does. Whether a new query shows it is a designer option.
 
-**Designer options.** An *Options* dialog, opened from the top bar, holds three settings that apply to new queries, as Access's Tables/Queries options do (*Enable AutoJoin* to every source added). Each user's choices are kept in the browser; Cancel changes nothing:
+**Designer options.** An *Options* dialog, opened from Backstage view, holds three settings that apply to new queries, as Access's Tables/Queries options do (*Enable AutoJoin* to every source added). Each user's choices are kept in the browser; Cancel changes nothing:
 
 - *Show Table Names*: on by default.
 - *Enable AutoJoin*: on by default. When it is off, only foreign keys draw join lines when a source is added.
@@ -361,7 +361,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - C1. The start card lists only the connections the user may use, with name and database type.
 - C2. Picking a connection fills the sidebar and opens a new query with the Add Tables pane.
 - C3. The last connection used opens automatically on the next visit.
-- C4. *Change connection* returns to the start card.
+- C4. *Close* in Backstage view returns to the start card.
 - C5. *Find a table* filters the table list as the user types.
 - C6. Retired with the ✓ and + markers (2026-12-13): as in Access, the Navigation Pane does not say whether a table is in the query.
 - C7. On a database with schemas, the table list shows each table's schema before its name, *Find a table* matches schema and name, and a table is added by schema and name, so its SQL names both (`ConnectingOnPostgresqlTest` only).
@@ -390,7 +390,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - V18. *Arrange* puts the cards back in rows of three.
 - V19. A database view is marked as a view in the table list, in the Add Tables pane and on its card.
 - V20. A source the server cannot add is reported, and no card is drawn.
-- V21. *Quick guide* on the File tab shows how to make a query.
+- V21. The title bar's *?* shows the quick guide to making a query.
 - V22. Right-clicking a join line, or Shift+F10 or the Menu key on a focused line, opens a menu with *Join Properties…* and *Delete*; the arrow keys move round it, Enter chooses, and Esc closes it and gives the focus back.
 - V23. Right-clicking a card's header offers *Size to Fit*, which gives a resized card back the size that shows all its fields, *Remove table* and *Properties*; a field *Add to grid* and *Properties* (`*` only *Add to grid*); the empty canvas *SQL View*, *Datasheet View*, which runs the query, *Add table…*, *Parameters…* and *Properties*, also from Shift+F10 on the canvas. A click elsewhere closes a menu.
 - V24. A selected card's Alias property renames the source: the card, its joins, the Table row and the criteria that name it follow, and the name survives saving and opening; a name in use or not a name is refused, and the alias stays. Without a selected card, the sheet shows no alias.
