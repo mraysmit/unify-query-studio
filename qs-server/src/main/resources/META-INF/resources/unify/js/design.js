@@ -170,12 +170,24 @@ export function sourceOf(source, fields, index, position, type) {
   const place = defaultPlace(index);
   return {alias: source.alias, table: source.table, x: Math.round(position?.x ?? place.x), y: Math.round(position?.y ?? place.y),
     kind: source.table[0] === 'queries' && source.table.length === 2 ? 'query' : type === 'VIEW' ? 'view' : 'table',
-    pk: fields.filter(f => f.key).map(f => f.name), fields: fields.map(f => ({name: f.name, type: f.type, nullable: f.nullable}))};
+    pk: fields.filter(f => f.key).map(f => f.name), fields: fields.map(f => ({name: f.name, type: f.type, nullable: f.nullable, references: f.references ?? null}))};
 }
 /** Adds a source the server added, with the joins it found (foreign keys, AutoJoin). */
 export function addSource(q, source, fields, joins, position, type) {
   q.sources.push(sourceOf(source, fields, q.sources.length, position, type));
   q.joins.push(...joins);
+}
+/**
+ * Which end of a join a foreign key makes the "one" end: 'left' or 'right', the end whose field the other end's
+ * field refers to; null for a join no foreign key backs. Access marks these ends 1 and ∞.
+ */
+export function oneEnd(q, j) {
+  const source = alias => q.sources.find(s => s.alias === alias);
+  const refers = (from, to) => {
+    const ref = source(from.source)?.fields.find(f => f.name === from.column)?.references, target = source(to.source);
+    return !!ref && !!target && target.kind !== 'query' && sameName(ref.table, target.table) && ref.column === to.column;
+  };
+  return refers(j.right, j.left) ? 'left' : refers(j.left, j.right) ? 'right' : null;
 }
 /** Removes a source with its grid columns and joins. */
 export function removeSource(q, alias) {

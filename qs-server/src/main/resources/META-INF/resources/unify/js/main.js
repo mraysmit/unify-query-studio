@@ -241,7 +241,11 @@ function drawJoins() {
     const mx = (p.x + t.x) / 2, my = (p.y + t.y) / 2;
     const head = j.type === 'LEFT' ? {at: t, dir: forward ? 1 : -1} : j.type === 'RIGHT' ? {at: p, dir: forward ? -1 : 1} : null;
     const arrow = head ? `<path class="join-arrow" d="M ${head.at.x} ${head.at.y} l ${-9 * head.dir} -5 l 0 10 Z"/>` : '';
-    return `<g class="join ${selectedJoin === i ? 'selected' : ''}" data-join="${i}"><path class="join-path" d="${path}"/><path class="join-hit" d="${path}"/><circle cx="${p.x}" cy="${p.y}" r="3.5"/><circle cx="${t.x}" cy="${t.y}" r="3.5"/>${arrow}<g class="join-label" tabindex="0" role="button" aria-label="${esc(j.type)} join between ${esc(j.left.source)} and ${esc(j.right.source)}"><rect x="${mx - 26}" y="${my - 10}" width="52" height="20" rx="4"/><text x="${mx}" y="${my + 3.5}" text-anchor="middle">${esc(j.type)}</text></g></g>`;
+    // 1 at the key's end and ∞ at the foreign key's, where a foreign key backs the join, as Access marks them.
+    const one = Design.oneEnd(q, j);
+    const mark = (at, dir, text) => `<text class="join-end" x="${at.x + 7 * dir}" y="${at.y - 6}" text-anchor="${dir > 0 ? 'start' : 'end'}">${text}</text>`;
+    const ends = one ? mark(p, s, one === 'left' ? '1' : '∞') + mark(t, -s, one === 'left' ? '∞' : '1') : '';
+    return `<g class="join ${selectedJoin === i ? 'selected' : ''}" data-join="${i}"><path class="join-path" d="${path}"/><path class="join-hit" d="${path}"/><circle cx="${p.x}" cy="${p.y}" r="3.5"/><circle cx="${t.x}" cy="${t.y}" r="3.5"/>${arrow}${ends}<g class="join-label" tabindex="0" role="button" aria-label="${esc(j.type)} join between ${esc(j.left.source)} and ${esc(j.right.source)}"><rect x="${mx - 26}" y="${my - 10}" width="52" height="20" rx="4"/><text x="${mx}" y="${my + 3.5}" text-anchor="middle">${esc(j.type)}</text></g></g>`;
   }).join('');
 }
 function addJoin(left, right, type) {
@@ -991,7 +995,11 @@ async function openTable(table) {
 }
 /** The database's foreign keys between the query's tables, read-only, as they are the database's. */
 function showRelationships() {
-  dialog('Relationships', '<p>No foreign keys join this query\'s tables.</p>');
+  const lines = new Set(q.sources.flatMap(s => s.fields.filter(f => f.references).flatMap(f => q.sources
+    .filter(t => t.kind !== 'query' && Design.sameName(t.table, f.references.table))
+    .map(t => `${t.alias}.${f.references.column} → ${s.alias}.${f.name}, one to many`))));
+  dialog('Relationships', lines.size ? `<p>The database's foreign keys between this query's tables; they are changed in the database.</p><ul class="relationships">${[...lines].map(l => `<li class="relationship">${esc(l)}</li>`).join('')}</ul>`
+    : '<p>No foreign keys join this query\'s tables.</p>');
 }
 // ---- The sidebar's menus, as Access's Navigation Pane's; what would change the database, or Access's groups, is greyed.
 const PASTE = {greyed: true, key: 'Ctrl+V', keys: 'Control+V'};
