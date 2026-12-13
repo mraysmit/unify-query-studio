@@ -468,6 +468,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - Q12. A saved query or a history that cannot be read is reported.
 - Q13. Leaving the page with unsaved changes asks first.
 - Q14. Clicking the saved query list outside a query opens nothing.
+- Q15. A query saved while its SQL is being edited stays in SQL view, and opens again in SQL view with the editor on its SQL; saved from the design, it opens in the design, as Access queries reopen in the view they were saved in.
 
 **Keyboard and accessibility** (`KeyboardTest`)
 

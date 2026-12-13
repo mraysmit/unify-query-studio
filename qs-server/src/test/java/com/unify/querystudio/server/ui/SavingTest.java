@@ -220,10 +220,11 @@ class SavingTest extends BrowserTest {
         page.locator("#saveName").fill(name);
         page.locator("#confirmSave").click();
         assertThat(savedQuery(name)).isVisible();
+        assertThat(page.locator("#sqlEditor")).isVisible(); // saving in SQL view stays in it
         reload();
         savedQuery(name).locator(".open-query").click();
         assertThat(page.locator("#sqlEditor")).isVisible();
-        assertThat(page.locator("#sqlEditor")).hasValue(Pattern.compile("^SELECT .+ FROM .+", Pattern.DOTALL));
+        assertThat(page.locator("#sqlEditor")).hasValue(Pattern.compile("^SELECT .+\\sFROM .+", Pattern.DOTALL));
         assertThat(page.locator("#sqlEditor")).isFocused();
         page.keyboard().press("Escape");
         assertThat(page.locator("#sqlEditor")).isHidden();

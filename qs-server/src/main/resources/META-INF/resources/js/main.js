@@ -522,34 +522,37 @@ async function savableSql() {
   return compiled.canonicalSql;
 }
 async function save(then) {
+  const view = editingSql ? 'sql' : null; // the view it is saved in, before applying the SQL closes the editor
   const sql = await savableSql(); if (sql == null) return false;
-  if (!q.id) return askName(sql, then);
-  const r = await server.saveQuery(q.id, {name: q.name, connectionId: conn.id, sql, layout: Design.layout(q), baseVersion: q.version, description: q.description});
-  if (r.status === 409) { conflict(sql, r.data.current, then); return false; }
+  if (!q.id) return askName(sql, then, view);
+  const r = await server.saveQuery(q.id, {name: q.name, connectionId: conn.id, sql, layout: Design.layout(q, view), baseVersion: q.version, description: q.description});
+  if (r.status === 409) { conflict(sql, r.data.current, then, view); return false; }
   if (!r.ok) { toast(messageOf(r)); return false; }
-  q.version = r.data.version; dirty = false; await loadSaved(); toast(`Saved version ${q.version}.`); then?.(); return true;
+  q.version = r.data.version; dirty = false; await loadSaved(); toast(`Saved version ${q.version}.`); stayIn(view); then?.(); return true;
 }
-function askName(sql, then) {
+/** Saved in SQL view, the query stays in it, as in Access: the editor opens again on the SQL as saved. */
+function stayIn(view) { if (view === 'sql') openSqlEditor(); }
+function askName(sql, then, view) {
   dialog('Save As', '<label class="prop">Query name<input id="saveName" autocomplete="off"></label>', '<button class="btn" data-close>Cancel</button><button class="btn primary" id="confirmSave">Save</button>');
   $('saveName').value = q.name === 'Untitled query' ? '' : q.name; $('saveName').focus();
   $('saveName').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('confirmSave').click(); } };
   $('confirmSave').onclick = async () => {
     const name = $('saveName').value.trim(); if (!name) { $('saveName').focus(); return; }
-    closeDialog(); q.name = name; await create(sql, name, then);
+    closeDialog(); q.name = name; await create(sql, name, then, view);
   };
   return false;
 }
-async function create(sql, name, then) {
-  const r = await server.createQuery({name, connectionId: conn.id, sql, layout: Design.layout(q), description: q.description});
+async function create(sql, name, then, view) {
+  const r = await server.createQuery({name, connectionId: conn.id, sql, layout: Design.layout(q, view), description: q.description});
   if (!r.ok) { toast(messageOf(r)); return; }
   q.id = r.data.id; q.version = r.data.version; q.name = name; dirty = false;
-  await loadSaved(); render(); toast(`Saved ${name}.`); then?.();
+  await loadSaved(); render(); toast(`Saved ${name}.`); stayIn(view); then?.();
 }
-function conflict(sql, current, then) {
+function conflict(sql, current, then, view) {
   dialog('Someone saved first', `<p>${esc(current.author)} saved a newer version (version ${current.version}) since you opened this query. Nothing has been overwritten.</p>`,
     '<button class="btn" data-close>Cancel</button><button class="btn" id="openNewer">Open newer version</button><button class="btn primary" id="saveCopy">Save as a copy</button>');
   $('openNewer').onclick = () => { closeDialog(); open(current.id); };
-  $('saveCopy').onclick = async () => { closeDialog(); q.id = null; await create(sql, q.name + ' (copy)', then); };
+  $('saveCopy').onclick = async () => { closeDialog(); q.id = null; await create(sql, q.name + ' (copy)', then, view); };
 }
 async function open(id, version) {
   const r = await server.query(id);
@@ -565,6 +568,7 @@ async function open(id, version) {
   if (parsed.data?.design) await fromDesign(parsed.data.design); else q.sqlOnly = {sql: view.sql, reason: parsed.data?.reason || messageOf(parsed)};
   Design.placeCards(q, view.layout);
   load(q);
+  if (view.layout?.view === 'sql') { await compiling; openSqlEditor(); } // it opens in the view it was saved in
   if (version != null) { dirty = true; toast(`Version ${version} is open. Save to restore it as the newest version.`); }
 }
 /** The open query's versions; History is disabled until the query is saved. */

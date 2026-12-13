@@ -196,12 +196,13 @@ export function arrange(q) { q.sources.forEach((s, i) => Object.assign(s, defaul
  * Each card's place, and its size once resized, by alias; and the grid's column widths once one is set, by
  * position among the columns that are saved (empty ones are not), as saved with the query.
  */
-export function layout(q) {
+export function layout(q, view) {
   const saved = {sources: Object.fromEntries(q.sources.map(s => [s.alias, s.w ? {x: s.x, y: s.y, w: s.w, h: s.h} : {x: s.x, y: s.y}]))};
   const columns = q.columns.filter(c => !isEmpty(c));
   if (columns.some(c => c.width)) saved.columns = columns.map(c => c.width ?? null);
   if (Object.keys(q.parameterTypes).length) saved.parameters = {...q.parameterTypes};
   if (columns.some(c => c.props)) saved.columnProps = columns.map(c => c.props ?? null);
+  if (view === 'sql') saved.view = view; // saved in SQL view, it opens in SQL view, as in Access
   return saved;
 }
 /** Puts cards back where a saved layout has them, at their saved size, and the grid's columns at their widths. */
