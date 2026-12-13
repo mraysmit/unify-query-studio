@@ -279,4 +279,85 @@ class MenuTest extends BrowserTest {
         page.locator("#discardContinue").click();
         assertThat(page.locator(".table-card")).hasCount(0);
     }
+
+    String clipboard() {
+        return (String) page.evaluate("navigator.clipboard.readText()");
+    }
+
+    @Test
+    void m4_theDatasheetsMenusAreAccesss_andCopyFieldWidthHideAndUnhideWorkOnThePreview() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        addField("Customers", "city");
+        cell(1, "c0").locator("input").fill("'Seattle'");
+        page.locator("#runQuery").click();
+        Locator city = page.locator("#resultsView thead th[data-name='city']");
+        assertThat(city).isVisible();
+        // A column heading: its values copied, its width set, hidden and shown again.
+        rightClick(city);
+        assertThat(items()).hasText(new String[] {"Sort Ascending", "Sort Descending", "Copy", "Paste", "Field Width", "Hide Fields", "Unhide Fields",
+                "Freeze Fields", "Unfreeze All Fields"});
+        for (String greyed : new String[] {"Sort Ascending", "Sort Descending", "Paste", "Freeze Fields", "Unfreeze All Fields"}) {
+            assertThat(item(greyed)).hasClass(GREYED);
+        }
+        item("Copy").click();
+        org.assertj.core.api.Assertions.assertThat(clipboard()).startsWith("city\nSeattle\nSeattle");
+        rightClick(city);
+        item("Field Width").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Column Width");
+        page.locator("#fieldWidth").fill("220");
+        page.locator("#widthOk").click();
+        org.assertj.core.api.Assertions.assertThat(city.boundingBox().width).isCloseTo(220, org.assertj.core.api.Assertions.within(1.0));
+        rightClick(city);
+        item("Field Width").click();
+        page.locator("#bestFit").click(); // as wide as its widest value
+        org.assertj.core.api.Assertions.assertThat(city.boundingBox().width).isLessThan(150);
+        rightClick(city);
+        item("Hide Fields").click();
+        assertThat(city).isHidden();
+        assertThat(page.locator("#resultsView tbody tr").first().locator("td:visible")).hasCount(2); // # and name
+        page.locator("#runQuery").click(); // kept hidden when run again, as widths are
+        assertThat(page.locator("#resultsView thead th[data-name='name']")).isVisible();
+        assertThat(city).isHidden();
+        rightClick(page.locator("#resultsView thead th[data-name='name']"));
+        item("Unhide Fields").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Unhide Columns");
+        assertThat(page.locator("#dialog [data-unhide='name']")).isChecked();
+        page.locator("#dialog [data-unhide='city']").check();
+        assertThat(city).isVisible();
+        page.locator("#dialog [data-unhide='city']").uncheck();
+        assertThat(city).isHidden();
+        page.locator("#dialog [data-unhide='city']").check();
+        page.keyboard().press("Escape");
+        // A cell and a row's number: Copy, the rest greyed, as the preview is read-only.
+        Locator first = page.locator("#resultsView tbody tr").first();
+        rightClick(first.locator("td").nth(1));
+        assertThat(items()).hasText(new String[] {"Cut", "Copy", "Paste", "Sort Ascending", "Sort Descending"});
+        item("Copy").click();
+        org.assertj.core.api.Assertions.assertThat(clipboard()).isEqualTo(first.locator("td").nth(1).textContent());
+        rightClick(first.locator("td.row-index"));
+        assertThat(items()).hasText(new String[] {"New Record", "Delete Record", "Cut", "Copy", "Paste", "Row Height…"});
+        assertThat(item("New Record")).hasAttribute("data-key", "Ctrl++");
+        assertThat(item("New Record")).hasClass(GREYED);
+        item("Copy").click();
+        org.assertj.core.api.Assertions.assertThat(clipboard()).isEqualTo(first.locator("td").nth(1).textContent() + "\tSeattle");
+        // The datasheet's empty part.
+        page.locator("#resultsView").click(new Locator.ClickOptions().setButton(MouseButton.RIGHT).setPosition(20, 300));
+        assertThat(items()).hasText(new String[] {"Query Design", "SQL View", "Cut", "Copy", "Paste", "Font…", "Datasheet…", "Unhide Fields", "Close"});
+        item("SQL View").click();
+        assertThat(page.locator("#sqlView")).isVisible();
+        view("Datasheet View");
+        page.locator("#resultsView").click(new Locator.ClickOptions().setButton(MouseButton.RIGHT).setPosition(20, 300));
+        item("Unhide Fields").click();
+        page.keyboard().press("Escape");
+        page.locator("#resultsView").click(new Locator.ClickOptions().setButton(MouseButton.RIGHT).setPosition(20, 300));
+        item("Query Design").click();
+        assertThat(page.locator("#designView")).isVisible();
+        view("Datasheet View");
+        page.locator("#resultsView").click(new Locator.ClickOptions().setButton(MouseButton.RIGHT).setPosition(20, 300));
+        item("Close").click();
+        page.locator("#discardContinue").click();
+        assertThat(page.locator(".table-card")).hasCount(0);
+    }
 }
