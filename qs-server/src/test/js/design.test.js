@@ -181,11 +181,11 @@ test('setTotal to Where clears Show, and a Where column cannot be shown while to
 
 test('rowLabels lists the grid rows, with Total only when totals are on and one or row per extra criteria row', () => {
   const q = query(ORDERS);
-  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Sort', 'Show', 'Criteria', 'or']);
+  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Sort', 'Show', 'Criteria', 'or', '', '', '', '', '', '', '']);
   design.toggleTotals(q);
   q.criteria.push({});
-  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Total', 'Sort', 'Show', 'Criteria', 'or', 'or']);
-  assert.deepEqual(design.rowLabels(q, false), ['', 'Field', 'Total', 'Sort', 'Show', 'Criteria', 'or', 'or']);
+  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Total', 'Sort', 'Show', 'Criteria', 'or', '', '', '', '', '', '', '']);
+  assert.deepEqual(design.rowLabels(q, false), ['', 'Field', 'Total', 'Sort', 'Show', 'Criteria', 'or', '', '', '', '', '', '', '']);
 });
 
 // ---- Criteria
@@ -415,11 +415,11 @@ test('Crosstab makes a totals query with the Crosstab row, and again a totals qu
   const [id, total] = design.addColumns(q, 'Orders', ['order_id', 'total']);
   design.toggleCrosstab(q);
   assert.deepEqual([q.crosstab, q.totals, id.total, id.crosstab], [true, true, 'GROUP_BY', '']);
-  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Total', 'Crosstab', 'Sort', 'Criteria', 'or']);
+  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Total', 'Crosstab', 'Sort', 'Criteria', 'or', '', '', '', '', '', '', '']);
   total.total = 'SUM';
   design.toggleCrosstab(q);
   assert.deepEqual([q.crosstab, q.totals, total.total], [false, true, 'SUM']);
-  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Total', 'Sort', 'Show', 'Criteria', 'or']);
+  assert.deepEqual(design.rowLabels(q), ['', 'Field', 'Table', 'Total', 'Sort', 'Show', 'Criteria', 'or', '', '', '', '', '', '', '']);
   design.toggleCrosstab(q);
   design.toggleTotals(q);
   assert.deepEqual([q.crosstab, q.totals], [false, false]);
@@ -777,4 +777,18 @@ test('oneEnd finds the end of a join a foreign key makes the one end, as Access 
   assert.equal(design.oneEnd(q, join('Customers_1', 'customer_id', 'Orders', 'customer_id')), 'left');
   assert.equal(design.oneEnd(q, join('Q', 'customer_id', 'Orders', 'customer_id')), null); // a saved query is no table
   assert.equal(design.oneEnd(q, join('Gone', 'customer_id', 'Orders', 'customer_id')), null);
+});
+
+test('the grid shows nine criteria rows, or the query\'s if more; a cell typed in an empty one makes the rows up to it', () => {
+  const q = query(ORDERS);
+  const [c] = design.addColumns(q, 'Orders', ['status']);
+  assert.equal(design.criteriaShown(q), 9);
+  design.setCriteria(q, 5, c.id, "'Open'");
+  assert.equal(q.criteria.length, 6);
+  assert.deepEqual(q.criteria.slice(2, 5), [{}, {}, {}]);
+  assert.equal(design.deleteCriteriaRow(q, 7), 7); // below the query's rows: nothing to delete
+  assert.equal(q.criteria.length, 6);
+  for (let r = 0; r < 6; r++) design.insertCriteriaRow(q, 0);
+  assert.equal(design.criteriaShown(q), 12);
+  assert.equal(design.rowLabels(q).filter(l => l === 'or').length, 1); // only the second criteria row is labelled or
 });

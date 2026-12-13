@@ -223,7 +223,7 @@ class KeyboardTest extends BrowserTest {
         assertThat(column(0)).hasClass(java.util.regex.Pattern.compile("\\bselected\\b"));
         // Tab from the grid's last cell goes to the empty column, where a field is typed; Shift+Tab from the
         // first cell to the column's selector bar, as the browser would.
-        cell(1, "c1").locator("input").click();
+        cell(1, "c8").locator("input").click();
         page.keyboard().press("Tab");
         assertThat(page.locator(".grid-column.blank input")).isFocused();
         name.click();
@@ -493,8 +493,8 @@ class KeyboardTest extends BrowserTest {
         criteria.click();
         page.keyboard().press("Control+ArrowUp");
         assertThat(cell(1, "field").locator("input")).isFocused();
-        page.keyboard().press("Control+ArrowDown");
-        assertThat(cell(1, "c2").locator("input")).isFocused();
+        page.keyboard().press("Control+ArrowDown"); // the grid's last row, as in Access
+        assertThat(cell(1, "c8").locator("input")).isFocused();
         page.keyboard().press("F2"); // moving between cells works the same
         page.keyboard().press("Control+ArrowUp");
         assertThat(cell(1, "field").locator("input")).isFocused();

@@ -119,7 +119,7 @@ The grid is the lower pane, with one column per query field and one row per prop
 | Sort | Always | Blank (not sorted), Ascending, Descending. Sorts take priority from left to right across the grid, as in Access, so moving a column changes the order |
 | Show | Always | Checkbox; Spacebar toggles it |
 | Criteria | Always | Standard SQL condition; the column may be left out |
-| or | Always, plus any number more | Further alternative criteria rows |
+| or | Always, then unlabelled rows to nine in all, and any number more | Further alternative criteria rows |
 
 **Columns**
 
@@ -148,7 +148,7 @@ The grid is the lower pane, with one column per query field and one row per prop
 **Criteria rows**
 
 - Conditions in one row must all hold (AND); rows are alternatives (OR), as in Access. The prototype's hint saying so went with the grid's header (2026-12-13); the quick guide says it.
-- *Insert Rows* adds a criteria row above the selected one; *Delete Rows* removes it. There is no fixed limit on rows.
+- *Insert Rows* adds a criteria row above the selected one; *Delete Rows* removes it. There is no fixed limit on rows. As in Access, the grid shows nine criteria rows, or the query's if it has more: only the first two are labelled (*Criteria:*, *or:*), and criteria typed into an empty row below the query's rows are another alternative, the rows between staying empty (L13).
 - Under a Group By or aggregate column, criteria filter the grouped results; under a Where column they filter rows before grouping. The user sees this from the column's Total setting, as in Access.
 - Criteria are standard SQL, for example `>= 100`, `'Completed'`, `LIKE 'S%'`, `IS NULL`. A cell may leave out its column (`>= 100` means "this column >= 100"; a bare value means equality), or be a complete condition. The prototype's footnote of examples went with the panel's captions (2026-12-13); the quick guide has them.
 

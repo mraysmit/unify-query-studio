@@ -141,19 +141,26 @@ export function setTotal(c, total) {
 /** A Where column cannot be shown while totals are on ({@link WHERE_SHOWN} says why). */
 export function canShow(q, c) { return !(q.totals && c.total === 'WHERE'); }
 /** The grid's row labels; the Table row only while Table Names is on, as in Access. */
+/** The criteria rows the grid shows: the query's, and empty ones below them to nine in all, as Access's grid shows. */
+export const GRID_CRITERIA_ROWS = 9;
+export function criteriaShown(q) { return Math.max(q.criteria.length, GRID_CRITERIA_ROWS); }
+/** The row labels, as Access's: only the first two criteria rows are labelled, Criteria and or. */
 export function rowLabels(q, tableNames = true) {
   return ['', 'Field', ...(tableNames ? ['Table'] : []), ...(q.totals ? ['Total'] : []), ...(q.crosstab ? ['Crosstab', 'Sort'] : ['Sort', 'Show']),
-    ...q.criteria.map((_, r) => r === 0 ? 'Criteria' : 'or')];
+    ...Array.from({length: criteriaShown(q)}, (_, r) => r === 0 ? 'Criteria' : r === 1 ? 'or' : '')];
 }
 
 // ---- Criteria rows
 
+/** Sets a criteria cell; a row below the query's rows makes the rows up to it, the ones between empty. */
 export function setCriteria(q, row, id, text) {
+  while (q.criteria.length <= row) q.criteria.push({});
   if (text) q.criteria[row][id] = text; else delete q.criteria[row][id];
 }
 export function insertCriteriaRow(q, at) { q.criteria.splice(at, 0, {}); }
 /** Removes a row, or empties it when only two are left; returns the row selected next. */
 export function deleteCriteriaRow(q, at) {
+  if (at >= q.criteria.length) return at; // an empty row below the query's: nothing to delete
   if (q.criteria.length > 2) q.criteria.splice(at, 1); else q.criteria[at] = {};
   return Math.min(at, q.criteria.length - 1);
 }

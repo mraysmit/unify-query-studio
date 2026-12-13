@@ -79,7 +79,7 @@ export function gridHtml(q, selectedId, {tableNames = true} = {}) {
       ${q.crosstab ? `<div class="grid-cell" data-row="crosstab">${select('crosstab', c, CROSSTAB, all)}</div>` : ''}
       <div class="grid-cell" data-row="sort">${select('sort', c, [['', ''], ['ASC', 'Ascending'], ['DESC', 'Descending']], all)}</div>
       ${q.crosstab ? '' : `<div class="grid-cell" data-row="show"><input type="checkbox" data-prop="show" aria-label="Show ${esc(text)}" ${c.show ? 'checked' : ''}></div>`}
-      ${q.criteria.map((row, r) => `<div class="grid-cell criteria-cell" data-row="c${r}"><input data-criteria="${r}" value="${esc(row[c.id] || '')}" aria-label="${r === 0 ? 'Criteria' : 'or'} for ${esc(text)}" ${all ? 'title="Add the field separately, with Show cleared, to sort or filter on it"' : ''} autocomplete="off" spellcheck="false" ${all ? 'disabled' : ''}></div>`).join('')}
+      ${Array.from({length: Design.criteriaShown(q)}, (_, r) => q.criteria[r] ?? {}).map((row, r) => `<div class="grid-cell criteria-cell" data-row="c${r}"><input data-criteria="${r}" value="${esc(row[c.id] || '')}" aria-label="${r === 0 ? 'Criteria' : 'or'} for ${esc(text)}" ${all ? 'title="Add the field separately, with Show cleared, to sort or filter on it"' : ''} autocomplete="off" spellcheck="false" ${all ? 'disabled' : ''}></div>`).join('')}
     </div>`;
   }).join('');
   const blankColumn = `<div class="grid-column blank"><div class="grid-cell head" data-row="head"></div><div class="grid-cell" data-row="field"><input data-blank aria-label="New field or expression" autocomplete="off" spellcheck="false">${FIELD_DROP}</div>${labels.slice(2).map(() => '<div class="grid-cell"></div>').join('')}</div>`;

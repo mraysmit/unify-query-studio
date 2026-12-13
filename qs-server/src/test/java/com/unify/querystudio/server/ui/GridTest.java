@@ -112,12 +112,13 @@ class GridTest extends BrowserTest {
         emptyDesign();
         addTable("Customers");
         addField("Customers", "city");
-        assertThat(column(0).locator("[data-row^='c']")).hasCount(2);
+        cell(0, "c1").locator("input").fill("'Paris'");
         cell(0, "c1").locator("input").focus();
-        page.locator("#insertRow").click();
-        assertThat(column(0).locator("[data-row^='c']")).hasCount(3);
+        page.locator("#insertRow").click(); // above the row: its criteria move down one
+        assertThat(cell(0, "c1").locator("input")).hasValue("");
+        assertThat(cell(0, "c2").locator("input")).hasValue("'Paris'");
         page.locator("#deleteRow").click();
-        assertThat(column(0).locator("[data-row^='c']")).hasCount(2);
+        assertThat(cell(0, "c1").locator("input")).hasValue("'Paris'");
     }
 
     @Test
@@ -396,7 +397,6 @@ class GridTest extends BrowserTest {
         assertThat(sql()).containsText("WHERE");
         cell(0, "c1").locator("input").focus();
         page.locator("#deleteRow").click();
-        assertThat(column(0).locator("[data-row^='c']")).hasCount(2);
         assertThat(cell(0, "c1").locator("input")).hasValue("");
         assertThat(sql()).not().containsText("WHERE");
     }
@@ -1003,16 +1003,17 @@ class GridTest extends BrowserTest {
         emptyDesign();
         addTable("Customers");
         addField("Customers", "name");
+        cell(0, "c1").locator("input").fill("'Ann'");
         rightClick(cell(0, "sort").locator("select"));
         assertThat(menuItem("Cut")).hasCount(0);
         assertThat(menuItem("Zoom…")).hasCount(0);
         menuItem("Insert row").click(); // not on a criteria row: above the row the criteria last had
-        assertThat(page.locator("[data-row='c2']")).hasCount(1);
+        assertThat(cell(0, "c2").locator("input")).hasValue("'Ann'");
         rightClick(page.locator(".grid-column.blank input"));
         assertThat(menuItem("Delete column")).hasCount(0);
         assertThat(menuItem("Move column left")).hasCount(0);
         menuItem("Delete row").click();
-        assertThat(page.locator("[data-row='c2']")).hasCount(0);
+        assertThat(cell(0, "c1").locator("input")).hasValue("'Ann'");
         rightClick(page.locator(".grid-column.blank input"));
         menuItem("Insert column").click(); // the empty column: at the end
         assertThat(page.locator(".grid-column:not(.blank)")).hasCount(2);

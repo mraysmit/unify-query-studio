@@ -114,7 +114,7 @@ test('the grid has a label column, a column per grid column, the empty column an
   q.columns[1].width = 240;
   assert.equal(view.gridHtml(q, null).template, '102px var(--column-width) 240px var(--column-width) minmax(var(--column-width), 1fr)');
   assert.match(part(html, 'data-row="head"', 'div'), /<span class="col-resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the column status"><\/span>/);
-  assert.deepEqual([...html.matchAll(/<div class="grid-label">([^<]*)<\/div>/g)].map(m => m[1]), ['', 'Field:', 'Table:', 'Sort:', 'Show:', 'Criteria:', 'or:']);
+  assert.deepEqual([...html.matchAll(/<div class="grid-label">([^<]*)<\/div>/g)].map(m => m[1]), ['', 'Field:', 'Table:', 'Sort:', 'Show:', 'Criteria:', 'or:', '', '', '', '', '', '', '']);
   assert.equal(count(html, /class="grid-column (selected)? ?"/), 2);
   assert.equal(count(html, 'class="grid-column blank"'), 1);
   assert.match(html, /<div class="grid-filler" aria-hidden="true"><\/div>$/);
