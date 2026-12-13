@@ -4,9 +4,9 @@
 
 ## Purpose and principles
 
-This specification defines what users see and do in Query Studio. The screen layout comes from the prototype, `query-studio.html`, and the behaviour comes from the Microsoft Access query designer.
+This specification defines what users see and do in Query Studio. The screen layout and the behaviour both come from the Microsoft Access query designer; the prototype, `query-studio.html`, supplied the first layout, replaced by Access's on 2026-12-13.
 
-- **Layout from the prototype.** Regions, their order, the visual language (cards, grid, tabs) and the interactions the prototype introduced (drag, double-click) are kept where Access has none of its own.
+- **Layout from Access** (decided 2026-12-13, when the user pointed out the major differences). The screen is laid out as Access's: a ribbon, the Navigation Pane, one query window with the field lists above the grid, views that replace one another, docked panes on the right and a status bar. The prototype's look (colours, type) stays where Access's layout does not depend on it; Microsoft's own artwork, logos and theme colours are not copied.
 - **The core requirement is to copy the Microsoft Access query designer** (restated by the user, 2026-12-12). Where the prototype and Access differ, Access wins, even when that removes something the prototype added; a feature of the Access query designer is in scope unless it depends on Access SQL. Features outside the designer (the datasheet, the wizards, the Relationships window) are not.
 - **Behaviour from Access.** Wherever the Access query designer defines how something works (join options, the Total row, naming, messages), Query Studio does the same. **SQL is standard SQL**: cells do not use Microsoft Access SQL syntax, and results are what the target database returns (decided 2026-11-28). The [Access reference](access-reference.md) records that behaviour with sources.
 - **Conflicts are resolved explicitly.** Where the prototype and Access differ, the last section lists each difference and its resolution.
@@ -16,11 +16,15 @@ The prototype's own code, data model and criteria parser are not part of this sp
 
 ## Screen layout
 
-The prototype's single-screen layout is kept: a sidebar of sources on the left and, on the right, the top bar, toolbar, relationships canvas, design grid and output panel stacked top to bottom.
+The screen is Access's workspace, as the [Access reference](access-reference.md#the-screen-and-the-query-window) records it from the books' screenshots (decided 2026-12-13; it replaces the prototype's stacked page).
 
-![Main screen: sidebar plus five stacked regions](images/ui-screen-layout.png)
-
-The toolbar gains Access's Top Values and Parameters; the SQL dialect becomes a label set by the connection, no longer a choice. Access's Table Names, Builder, Insert Columns, Delete Columns and Crosstab join them (built 2026-12-12).
+- **Title bar.** A Quick Access Toolbar with *Save* at the left, then *Query Studio* and the connection's name, as Access shows the database's name.
+- **Ribbon.** Tabs *File* (New query, Options, History, Change connection, Quick guide) and *Query Design*, which is chosen while a query is open. *Query Design* has Access's groups, in Access's order: **Results** (*View*, whose arrow lists Design View, SQL View and Datasheet View; *Run*); **Query Type** (*Select* and *Crosstab*, the one in use pressed); **Query Setup** (*Add Tables*, *Insert Rows*, *Delete Rows*, *Builder*, *Insert Columns*, *Delete Columns*, *Return*); **Show/Hide** (*Totals*, *Parameters*, *Property Sheet*, *Table Names*). Make Table, Append, Update, Delete, Union, Pass-Through and Data Definition are left out: they change data or are SQL-only, and Query Studio reads. Two commands Access lacks stay in Query Setup: *Join*, so a join can be made without dragging (WCAG 2.1.1), and *Arrange*. *Unique Values* leaves the ribbon: as in Access, it is a property.
+- **Navigation Pane** down the left: a search box, then the groups *Tables* and *Queries*, each folding up at its header, with plain rows of icon and name; « shuts the pane to a narrow bar and opens it again.
+- **Query window** in the rest of the space, under a document tab with the query's name (*Query1* style naming is not copied: a new query is *Untitled query*). Nothing scrolls the page; the panes scroll inside the window.
+- **Views.** *Design view* shows the upper pane (field lists and join lines) and the lower pane (the grid), with one split bar between them and no headings or captions. *SQL view* and *Datasheet view* replace the design in the same window, as in Access. The View button, the status bar's view buttons and the upper pane's shortcut menu switch between them; Run shows Datasheet view.
+- **Panes on the right.** *Add Tables* and the *Property Sheet* dock at the right of the query window, which narrows to make room, as Access for Microsoft 365's task panes do.
+- **Status bar.** The query's state at the left (*Ready to run*, *Running…*, *N rows · N ms*); at the right the connection's database type, *Overtype* while it is on, and the view buttons Datasheet, SQL and Design.
 
 **Features added 2026-12-12.** Features dated 2026-12-12 below come from comparing this specification with the Access query designer on that day. All are built (phase 6 of the technical design's delivery plan), each test-first with a browser test in the behaviour checklist.
 
@@ -302,12 +306,12 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 
 | Topic | Prototype | Access | Resolution |
 | --- | --- | --- | --- |
-| Output name | Separate Alias row | `Alias: expression` in the Field row | Both, kept in step |
+| Output name | Separate Alias row | `Alias: expression` in the Field row | Access (2026-12-13): the Alias row is gone; `Name: expression` in the Field cell names the column |
 | Adding a source already on the canvas | Refused with a message | Adds a second copy, `Customers_1` | Access |
-| Join line | Text label (`INNER`, `LEFT`) | Arrow toward the matching-only side | Both: arrow and label |
+| Join line | Text label (`INNER`, `LEFT`) | Arrow toward the matching-only side; *1* and *∞* where a foreign key enforces the relationship | Access (2026-12-13) |
 | Creating joins | Drag, Shift-click, Join dialog | Drag | Drag and the Join dialog; Shift-click is Access's range selection (decided 2026-12-12) |
 | Join option wording | "Matching records only", "All records from the left table" | "Only include rows where the joined fields from both tables are equal", "Include ALL records from '…'" | Access |
-| Removing duplicates | *Distinct* toggle | Unique Values property | Toggle kept, named *Unique Values* |
+| Removing duplicates | *Distinct* toggle | Unique Values property | Access (2026-12-13): the property only |
 | Criteria rows | Criteria plus one *or* row | Any number of rows, Insert Rows and Delete Rows | Access |
 | Total options | Group By, Count, Sum, Avg, Min, Max | Adds StDev, Var, Expression, Where | Access, without First and Last (arbitrary results) |
 | Criteria on a Group By column | Applied in WHERE | Applied in HAVING | Access |
@@ -318,7 +322,7 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 | SQL view | Read-only preview | Editable; the grid is rebuilt from it | Access |
 | SQL dialect | Dropdown in the toolbar | Not applicable | Removed; the connection sets it |
 | Hidden columns on reopening | Stay where they were | Reported to move to the right (Access 2003 help; unverified now) | Prototype |
-| Field type badges | Shown on each field | Not shown | Prototype |
+| Field type badges | Shown on each field | Not shown | Access (2026-12-13): the type shows on hover |
 | Top Values, Parameters, property sheet | Absent | Present | Access |
 | Shift-click on a field | Starts a join | Selects a range of fields | Access (decided and built 2026-12-12). The Shift-click join (V12) was removed; joins are made by dragging and through the Join dialog |
 | Shortcut menus | Absent | On join lines, field lists, the upper pane and the grid | Access (built 2026-12-12) |
@@ -327,6 +331,11 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 | Crosstab queries | Absent | A query type with a Crosstab row | Access (built 2026-12-12; out of scope until then) |
 | Parameter prompts | Not applicable | One prompt at a time | Access (built 2026-12-12) |
 | Unique Records | Absent | Unique Records property (`DISTINCTROW`) | Access (built 2026-12-12), in standard SQL |
+| Screen layout | A page: sidebar, top bar, toolbar, then canvas, grid and output panel stacked and scrolling | Ribbon, Navigation Pane, one query window, status bar | Access (2026-12-13) |
+| SQL and results | A panel under the grid with *SQL* and *Results* tabs, always showing | Design, SQL and Datasheet views replace one another in the query window | Access (2026-12-13) |
+| Grid | A header row with the field's name, ‹ › and ×; hints in empty cells; *+ Add field* | Labels ending in a colon; a blank selector bar over each column; blank cells; empty columns to the edge | Access (2026-12-13). Moving and removing a column from the keyboard stays, on the column's shortcut menu |
+| Field lists | Coloured header with ×, type badges, a dot on fields in the grid | Title bar with the name, field names only | Access (2026-12-13) |
+| Add Tables, property sheet | A dialog over the page; a sheet over the page | Panes docked at the right; the property sheet a two-column list | Access (2026-12-13) |
 
 **Deliberate departures from Access**, all recorded as decisions in the technical design:
 
@@ -491,6 +500,12 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 
 - L1. A bar beneath each of the canvas, the grid and the output panel resizes it, by dragging or with the Up and Down arrow keys; other keys and the right button leave it. The sizes are kept for the next visit.
 - L2. The grid's columns sit side by side, none overlapping the next, in a normal window (1440 px) and a wide one (1920 px).
+- L3. The workspace is Access's: a title bar with Save and the connection's name; a ribbon whose *Query Design* tab has the groups Results, Query Type, Query Setup and Show/Hide in that order, holding Access's commands; the Navigation Pane on the left; the query window under a tab with the query's name; a status bar along the bottom. The page itself never scrolls at 1440 × 900.
+- L4. Design view, SQL view and Datasheet view replace one another in the query window, chosen from the View button's list, from the status bar's view buttons or with the upper pane's shortcut menu; Run shows Datasheet view. Design view has the upper and lower panes, one split bar between them, and no headings or captions.
+- L5. The grid is Access's: row labels ending in a colon; a blank selector bar over each column; empty cells blank; empty columns to the grid's right edge; no Alias row (`Name: expression` names a column) and no *Add field* button.
+- L6. A field list is Access's: a title bar with the source's name, `*`, then the field names with a key beside primary keys, and no close button, type badge or dot. Join lines have no label; a join from a foreign key shows *1* and *∞* at its ends.
+- L7. Add Tables and the Property Sheet dock at the right of the query window, which narrows to make room. The Property Sheet says what is selected (*Selection type*) and lists properties in two columns; a property's explanation shows in the status bar while it has the focus.
+- L8. The Navigation Pane's *Tables* and *Queries* groups fold up at their headers, and « shuts the pane to a narrow bar and opens it again.
 
 
 **Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
