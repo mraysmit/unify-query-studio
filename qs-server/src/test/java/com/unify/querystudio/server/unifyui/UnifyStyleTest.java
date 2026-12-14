@@ -27,6 +27,17 @@ class UnifyStyleTest extends BrowserTest {
     @TestHTTPResource("/")
     URL accessPage;
 
+    /** The Unify mark's two strokes, as Unify's ui-mockup draws them (index.html, its brand-mark). */
+    static final String UNIFY_U = "M3 5v13c0 7 5 11 12 11s12-4 12-11V5";
+    static final String UNIFY_INNER = "M10 2v15c0 3 2 5 5 5s5-2 5-5V2";
+
+    /** The mark is the Unify mockup's: the U in the mark's colour, five wide, and the inner stroke in white, three wide. */
+    static void assertUnifyMark(String svg) {
+        org.assertj.core.api.Assertions.assertThat(svg.replace("'", "\""))
+                .contains("<path d=\"" + UNIFY_U + "\" stroke=\"currentColor\" stroke-width=\"5\"")
+                .contains("<path d=\"" + UNIFY_INNER + "\" stroke=\"#fff\" stroke-width=\"3\"");
+    }
+
     static final Pattern FOLDED = Pattern.compile("matrix\\([^,]+, -1, 1,"); // rotate(-90deg)
 
     @Test
@@ -50,8 +61,25 @@ class UnifyStyleTest extends BrowserTest {
         view("SQL View");
         assertThat(page.locator("#sqlCode")).hasCSS("font-family", Pattern.compile("^\"Cascadia Code\", \"?SFMono-Regular\"?, Consolas, monospace$")); // the stack once; quotes as the browser writes them
         view("Design View");
-        assertThat(page.locator("header.title-bar .brand")).containsText("unify");
-        assertThat(page.locator("header.title-bar .brand")).containsText("Query Studio");
+        // The Unify project's logo (its ui-mockup's brand): its mark, the U in teal with a white stroke, and "unify", at the
+        // title bar's left as at the top left of Unify's own; Query Studio's name is the title's.
+        Locator logo = page.locator("header.title-bar > .brand:first-child");
+        assertThat(logo).hasText("unify");
+        assertThat(logo.locator(".brand-mark svg")).hasAttribute("viewBox", "0 0 30 32");
+        assertUnifyMark(logo.locator(".brand-mark svg").innerHTML());
+        assertThat(logo.locator(".brand-mark")).hasCSS("color", "rgb(113, 217, 201)"); // #71d9c9
+        assertThat(logo).hasCSS("color", "rgb(255, 255, 255)");
+        assertThat(logo).hasCSS("font-weight", "650");
+        assertThat(page.locator("header.title-bar .title-text")).containsText("Query Studio");
+        // The start screen shows the same logo, in its own colours on Unify's navy.
+        Locator start = page.locator("#startCard .brand-logo");
+        assertUnifyMark(start.locator("svg").innerHTML());
+        assertThat(start).hasCSS("background-color", "rgb(17, 34, 59)");
+        assertThat(start.locator(".brand-mark")).hasCSS("color", "rgb(113, 217, 201)");
+        // The tab's icon is the Unify mark.
+        String icon = page.locator("link[rel=icon]").getAttribute("href");
+        org.assertj.core.api.Assertions.assertThat(java.net.URLDecoder.decode(icon, java.nio.charset.StandardCharsets.UTF_8))
+                .startsWith("data:image/svg+xml,").contains(UNIFY_U).contains(UNIFY_INNER).contains("#71d9c9").contains("#11223b");
         assertThat(page).hasTitle("Query Studio · Unify");
         // The Navigation Pane's groups fold with the Unify mockup's chevron: down when open, right when folded.
         Locator tables = page.locator(".pane-group-head[aria-controls='tablesGroup']");

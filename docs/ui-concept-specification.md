@@ -549,6 +549,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - U8. The property sheet says what is selected and shows only its properties.
 - U9. The sidebar's *Tables* and *Saved queries* headings fold their groups up and out, as the Unify project's catalogue groups do: a click, Enter or Space on the heading folds the whole group (the table search with it), and a chevron after the count points down when it is open and right when it is folded. (Asked for 2026-12-13.)
 - U10. `/unify.html` has the Access page's layout, point for point (title bar, ribbon and Backstage; Navigation Pane; the query window's views, document tabs and status bar; Add Tables and the Property Sheet docked; Access's field lists, join lines and grid), in Unify's styling: the rail for the title bar and the Navigation Pane, the soft page, Run and the chosen ribbon tab in blue, Inter and Cascadia Code, the Unify brand, the chevron on the groups, and no violet. (Asked for 2026-12-13.)
+- U11. The Unify page's logo and icon are the Unify project's (its ui-mockup's brand): the mark, a teal U (`#71d9c9`) with a white inner stroke, and "unify" in white at weight 650, at the title bar's left, with Query Studio's name in the title; on the start screen the same logo on Unify's navy; and the mark on navy as the tab's icon. (Asked for 2026-12-14.)
 
 **Shortcut menus** (`MenuTest`)
 
