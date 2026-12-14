@@ -20,7 +20,7 @@ import java.util.function.Predicate;
  * @param binder       parameter values to the driver
  * @param systemSchema schemas the catalog never shows (a database without schemas reports none)
  * @param systemTable  tables the catalog never shows
- * @param readOnly     driver properties that open a connection read-only
+ * @param readOnly     driver properties that open a connection read-only (and, for SQLite, with LIKE minding case)
  * @param lacks        the standard functions (by {@link Functions.Function#name()}) the database cannot run
  */
 public record DialectSupport(
@@ -39,7 +39,8 @@ public record DialectSupport(
                     new SqliteColumnTypeResolver(), new SqliteParameterBinder(),
                     schema -> false, name -> name.startsWith("sqlite_"),
                     // SQLITE_OPEN_READONLY (0x01) without SQLITE_OPEN_CREATE: no writes, and a missing file is an error.
-                    properties("open_mode", "1"),
+                    // LIKE minds case, as standard SQL's and PostgreSQL's do; SQLite's own ignores it (decided 2026-12-14).
+                    properties("open_mode", "1", "case_sensitive_like", "true"),
                     // SQLite has no OVERLAY syntax (phase 6 spike); EXTRACT is written with strftime.
                     java.util.Set.of("OVERLAY")),
             "postgresql", new DialectSupport("postgresql", "PostgreSQL", QueryStudioPostgresqlDialect.INSTANCE,
