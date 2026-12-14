@@ -114,6 +114,7 @@ public final class QueryCompiler {
                 .parserConfig(CANONICAL)
                 .defaultSchema(schema)
                 .typeSystem(AverageTypeSystem.INSTANCE)
+                .operatorTable(SampleAggregates.OPERATORS)
                 // Otherwise IN lists of 20+ values become a join against VALUES.
                 .sqlToRelConverterConfig(SqlToRelConverter.config().withInSubQueryThreshold(Integer.MAX_VALUE))
                 .context(Contexts.of(connection))
