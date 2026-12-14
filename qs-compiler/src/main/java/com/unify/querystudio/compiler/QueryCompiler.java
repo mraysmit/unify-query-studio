@@ -352,8 +352,33 @@ public final class QueryCompiler {
 
     /** Target SQL, one clause per line; the dialect writes and escapes every literal. */
     private SqlString write(RelNode rel) {
-        return new RelToSqlConverter(dialect.sqlDialect()).visitRoot(rel).asStatement()
+        return new RelToSqlConverter(dialect.sqlDialect()).visitRoot(typedEmptyRows(rel)).asStatement()
                 .toSqlString(c -> c.withDialect(dialect.sqlDialect()).withClauseStartsLine(true).withIndentation(0));
+    }
+
+    /**
+     * Rows no criteria can meet: Calcite plans them as a VALUES with no rows, which it writes as one row of bare NULLs
+     * that a false condition removes. PostgreSQL types a bare NULL in VALUES as text, so arithmetic on it fails (a
+     * query that should return no rows fails instead). Written as a row of NULLs each cast to its column's type, with
+     * the same false condition, every database runs it.
+     */
+    private static RelNode typedEmptyRows(RelNode rel) {
+        return rel.accept(new RelHomogeneousShuttle() {
+            @Override
+            public RelNode visit(RelNode other) {
+                if (other instanceof org.apache.calcite.rel.core.Values values && values.getTuples().isEmpty()) {
+                    org.apache.calcite.rex.RexBuilder rex = values.getCluster().getRexBuilder();
+                    // CASTs Calcite keeps as written: a bare null literal it writes as NULL whatever its type.
+                    List<org.apache.calcite.rex.RexNode> nulls = values.getRowType().getFieldList().stream()
+                            .map(f -> rex.makeAbstractCast(f.getType(), rex.makeNullLiteral(f.getType()), false)).toList();
+                    RelNode row = org.apache.calcite.rel.logical.LogicalProject.create(
+                            org.apache.calcite.rel.logical.LogicalValues.createOneRow(values.getCluster()), List.of(), nulls,
+                            values.getRowType().getFieldNames());
+                    return org.apache.calcite.rel.logical.LogicalFilter.create(row, rex.makeLiteral(false));
+                }
+                return super.visit(other);
+            }
+        });
     }
 
     /**
