@@ -352,7 +352,7 @@ public final class QueryCompiler {
 
     /** Target SQL, one clause per line; the dialect writes and escapes every literal. */
     private SqlString write(RelNode rel) {
-        return new RelToSqlConverter(dialect.sqlDialect()).visitRoot(typedEmptyRows(rel)).asStatement()
+        return SubqueryNames.keep(new RelToSqlConverter(dialect.sqlDialect()).visitRoot(typedEmptyRows(rel)).asStatement())
                 .toSqlString(c -> c.withDialect(dialect.sqlDialect()).withClauseStartsLine(true).withIndentation(0));
     }
 
