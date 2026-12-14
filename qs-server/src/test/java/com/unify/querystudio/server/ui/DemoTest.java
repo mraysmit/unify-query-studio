@@ -246,4 +246,20 @@ class DemoTest extends BrowserTest {
         assertThat(savedNames()).doesNotContain("Left behind (demo)");
         assertThat(page.locator("#savedQueries")).not().containsText("Left behind");
     }
+
+    @Test
+    void d8_resultsStayOnScreenLongEnoughToRead_withTheCaptionSayingWhatTheyAre() {
+        emptyDesign();
+        page.locator("#demoButton").click();
+        demoButton("none").click();
+        panel().locator(".demo-list input[value='criteria']").check();
+        demoButton("run").click(); // at Normal speed
+        Locator rows = page.locator("#resultsView tbody tr");
+        assertThat(rows).hasCount(12, new LocatorAssertions.HasCountOptions().setTimeout(60_000));
+        page.waitForTimeout(2500);
+        assertThat(rows).hasCount(12); // still there to be read
+        assertThat(caption()).hasText("The 12 completed orders, in Datasheet view.");
+        finished();
+        assertThat(failures(results())).isEmpty();
+    }
 }
