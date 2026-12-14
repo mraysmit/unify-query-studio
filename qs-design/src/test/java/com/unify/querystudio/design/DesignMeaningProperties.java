@@ -164,6 +164,21 @@ class DesignMeaningProperties {
                 design.columns().get(1)), true, false, null));
     }
 
+    /**
+     * F8: the sample variance and deviation of a one-row group are NULL, but Calcite typed VAR_SAMP and STDDEV_SAMP of
+     * a column that has no NULLs as never NULL, and so rewrote "IS NULL" on them as FALSE: no rows, where every group
+     * of one row was meant.
+     */
+    @Example
+    void aOneRowGroupsSampleVarianceAndDeviationAreNull_andCriteriaFindThem() {
+        for (var function : List.of(org.apache.calcite.sql.fun.SqlStdOperatorTable.VAR_SAMP, org.apache.calcite.sql.fun.SqlStdOperatorTable.STDDEV_SAMP)) {
+            onBoth(new DesignView(List.of(new Source("Customers", List.of("Customers"))), List.of(), List.of(
+                    GridColumn.field("Customers", "customer_id").sort(Direction.ASCENDING),
+                    GridColumn.field("Customers", "customer_id").total(Total.aggregate(function)).criteria("IS NULL")),
+                    true, false, null));
+        }
+    }
+
     private static void onBoth(DesignView design) {
         check(design, sqlite, sqliteCompiler, SQLITE);
         onPostgresql(design);
