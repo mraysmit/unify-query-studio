@@ -68,6 +68,7 @@ class UnifyStyleTest extends BrowserTest {
         assertThat(logo.locator(".brand-mark svg")).hasAttribute("viewBox", "0 0 30 32");
         assertUnifyMark(logo.locator(".brand-mark svg").innerHTML());
         assertThat(logo.locator(".brand-mark")).hasCSS("color", "rgb(113, 217, 201)"); // #71d9c9
+        assertThat(logo.locator(".brand-mark")).hasCSS("background-color", "rgba(0, 0, 0, 0)"); // the mark alone, on no tile
         assertThat(logo).hasCSS("color", "rgb(255, 255, 255)");
         assertThat(logo).hasCSS("font-weight", "650");
         assertThat(page.locator("header.title-bar .title-text")).containsText("Query Studio");
@@ -76,9 +77,10 @@ class UnifyStyleTest extends BrowserTest {
         assertUnifyMark(start.locator("svg").innerHTML());
         assertThat(start).hasCSS("background-color", "rgb(17, 34, 59)");
         assertThat(start.locator(".brand-mark")).hasCSS("color", "rgb(113, 217, 201)");
+        assertThat(start.locator(".brand-mark")).hasCSS("background-color", "rgba(0, 0, 0, 0)");
         // The tab's icon is the Unify mark.
         String icon = page.locator("link[rel=icon]").getAttribute("href");
-        org.assertj.core.api.Assertions.assertThat(java.net.URLDecoder.decode(icon, java.nio.charset.StandardCharsets.UTF_8))
+        org.assertj.core.api.Assertions.assertThat(icon.replace("%23", "#").replace("%3C", "<").replace("%3E", ">"))
                 .startsWith("data:image/svg+xml,").contains(UNIFY_U).contains(UNIFY_INNER).contains("#71d9c9").contains("#11223b");
         assertThat(page).hasTitle("Query Studio · Unify");
         // The Navigation Pane's groups fold with the Unify mockup's chevron: down when open, right when folded.
