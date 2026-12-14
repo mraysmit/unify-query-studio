@@ -56,7 +56,8 @@ class DesignMeaningProperties {
     @BeforeContainer
     static void open() throws Exception {
         dir = Files.createTempDirectory("northstar-meaning");
-        sqlite = DriverManager.getConnection("jdbc:sqlite:" + NorthstarDatabase.create(dir.resolve("northstar.db")));
+        // Opened as Query Studio opens a database: read-only, and for SQLite with LIKE minding case (F6).
+        sqlite = SQLITE.openReadOnly("jdbc:sqlite:" + NorthstarDatabase.create(dir.resolve("northstar.db")));
         sqliteCompiler = new QueryCompiler(CatalogReader.read(sqlite, SQLITE), SQLITE);
         postgresql = DriverManager.getConnection(NorthstarPostgres.create());
         postgresqlCompiler = new QueryCompiler(CatalogReader.read(postgresql, POSTGRESQL), POSTGRESQL);
@@ -76,8 +77,6 @@ class DesignMeaningProperties {
     @Property(tries = 1000)
     void theSqlEachGridGivesReturnsTheRowsTheGridMeans_onSqlite(@ForAll("designs") DesignView design) {
         cover(design);
-        // Awaiting a decision: SQLite's LIKE ignores case, standard SQL's and PostgreSQL's do not (finding F6).
-        Assume.that(design.columns().stream().noneMatch(c -> c.criteria().stream().anyMatch(t -> t.contains("LIKE"))));
         check(design, sqlite, sqliteCompiler, SQLITE);
     }
 
@@ -131,6 +130,15 @@ class DesignMeaningProperties {
                 GridColumn.field("Products", "price").total(Total.aggregate(org.apache.calcite.sql.fun.SqlStdOperatorTable.SUM))
                         .crosstab(Crosstab.VALUE)),
                 true, false, null, false, new java.math.BigDecimal("50"), false, true, List.of("TRUE", "FALSE"));
+        onBoth(design);
+    }
+
+    /** F6 (decided 2026-12-14): LIKE minds case on SQLite as standard SQL and PostgreSQL do. */
+    @Example
+    void likeMindsCase_onSqliteAsOnPostgresql() {
+        DesignView design = DesignView.of(List.of(new Source("Customers", List.of("Customers"))), List.of(), List.of(
+                GridColumn.field("Customers", "name"), GridColumn.field("Customers", "email").criteria("LIKE 'A%'")));
+        // The sample's emails are all lower case: with case minded, none begins with A.
         onBoth(design);
     }
 
