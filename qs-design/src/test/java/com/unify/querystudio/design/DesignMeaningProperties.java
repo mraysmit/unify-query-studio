@@ -142,6 +142,28 @@ class DesignMeaningProperties {
         onBoth(design);
     }
 
+    /**
+     * F7: on SQLite, which has no VAR_SAMP or STDDEV_SAMP, their stand-in summed squares in floating point, so groups
+     * whose variance is the same (here a third) came out a little apart, and sorted wrongly among themselves.
+     */
+    @Example
+    void equalVariancesAreEqual_onSqliteAsOnPostgresql() {
+        DesignView design = new DesignView(List.of(new Source("Orders", List.of("Orders")), new Source("Customers", List.of("Customers")),
+                new Source("My OrderItems", List.of("OrderItems")), new Source("Orders_1", List.of("Orders"))), List.of(
+                new JoinLine("Orders", "customer_id", "Customers", "customer_id", JoinType.INNER),
+                new JoinLine("My OrderItems", "order_id", "Orders", "order_id", JoinType.INNER),
+                new JoinLine("Orders", "order_id", "Orders_1", "order_id", JoinType.INNER)), List.of(
+                GridColumn.field("Orders", "order_id").total(Total.aggregate(org.apache.calcite.sql.fun.SqlStdOperatorTable.VAR_SAMP))
+                        .sort(Direction.ASCENDING),
+                GridColumn.expression("\"Orders\".\"order_id\" - \"Orders\".\"order_id\" / 2").sort(Direction.ASCENDING)),
+                true, false, null);
+        onBoth(design);
+        onBoth(new DesignView(design.sources(), design.joins(), List.of(
+                GridColumn.field("Orders", "order_id").total(Total.aggregate(org.apache.calcite.sql.fun.SqlStdOperatorTable.STDDEV_SAMP))
+                        .sort(Direction.ASCENDING),
+                design.columns().get(1)), true, false, null));
+    }
+
     private static void onBoth(DesignView design) {
         check(design, sqlite, sqliteCompiler, SQLITE);
         onPostgresql(design);
