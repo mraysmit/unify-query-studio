@@ -338,8 +338,10 @@ public final class QueryCompiler {
     }
 
     /**
-     * The query with its subqueries (Unique Records' EXISTS) made joins, by Calcite's {@code SubQueryRemoveRule} and
-     * decorrelator, so the field trimmer sees every field read, those the subquery correlates on too.
+     * The query with its subqueries (Unique Records' EXISTS) made correlates, by Calcite's {@code SubQueryRemoveRule}, so
+     * the field trimmer sees every field read, those the subquery correlates on too (a correlate keeps the fields it
+     * requires). It is not decorrelated: Calcite's decorrelator cannot take a correlated field compared with anything
+     * but a field of the subquery, such as criteria on the outer table's field (F9).
      */
     private static RelNode withoutSubQueries(RelNode rel) {
         HepPlanner planner = new HepPlanner(new HepProgramBuilder()
@@ -347,8 +349,7 @@ public final class QueryCompiler {
                 .addRuleInstance(org.apache.calcite.rel.rules.CoreRules.PROJECT_SUB_QUERY_TO_CORRELATE)
                 .build());
         planner.setRoot(rel);
-        return org.apache.calcite.sql2rel.RelDecorrelator.decorrelateQuery(planner.findBestExp(),
-                RelFactories.LOGICAL_BUILDER.create(rel.getCluster(), null));
+        return planner.findBestExp();
     }
 
     /** Target SQL, one clause per line; the dialect writes and escapes every literal. */

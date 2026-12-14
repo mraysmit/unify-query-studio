@@ -161,7 +161,7 @@ class NamedParametersTest {
         assertThat(q.queryParameters()).extracting(QueryParameter::name).containsExactly("MinTotal");
         assertThat(q.targetSql()).doesNotContain("Completed");
         // Saved queries record the fields they read, for drift: those in EXISTS too.
-        assertThat(q.references()).extracting(r -> r.table().getLast() + "." + r.column()).contains(
+        assertThat(q.references()).extracting(r -> r.table().getLast() + "." + r.column()).containsExactlyInAnyOrder(
                 "Customers.name", "Customers.customer_id", "Orders.customer_id", "Orders.total", "Orders.status");
         assertThat(run(q.bind(java.util.Map.of("MinTotal", 100)))).isNotEmpty().isEqualTo(run(compiler.compile("""
                 SELECT DISTINCT "Customers"."name" FROM "Customers"
