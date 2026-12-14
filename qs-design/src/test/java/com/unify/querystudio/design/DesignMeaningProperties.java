@@ -14,6 +14,9 @@ import net.jqwik.api.Example;
 import net.jqwik.api.ForAll;
 import net.jqwik.api.Property;
 import net.jqwik.api.Provide;
+import net.jqwik.api.ShrinkingMode;
+import net.jqwik.api.Tag;
+import net.jqwik.api.lifecycle.AfterProperty;
 import net.jqwik.api.lifecycle.AfterContainer;
 import net.jqwik.api.lifecycle.BeforeContainer;
 import net.jqwik.api.statistics.Statistics;
@@ -74,16 +77,41 @@ class DesignMeaningProperties {
         }
     }
 
-    @Property(tries = 1000)
+    // The build replays a fixed set of designs (a fixed seed), so it is repeatable and unrelated work is never stopped by a
+    // newly found edge case; fresh random designs are the hunt's work (below). The seeds are those of the hunt of 2026-12-14,
+    // which found nothing in 20,000 designs each.
+    @Property(tries = 1000, seed = "7475449400643581920")
     void theSqlEachGridGivesReturnsTheRowsTheGridMeans_onSqlite(@ForAll("designs") DesignView design) {
         cover(design);
         check(design, sqlite, sqliteCompiler, SQLITE);
     }
 
-    @Property(tries = 400)
+    @Property(tries = 400, seed = "5598188420756425769")
     void theSqlEachGridGivesReturnsTheRowsTheGridMeans_onPostgresql(@ForAll("designs") DesignView design) {
         cover(design);
         onPostgresql(design);
+    }
+
+    // ------------------------------------------------------------------ the hunt: mvn -pl qs-design test -Phunt
+
+    static final Hunt HUNT = new Hunt("The meaning hunt");
+
+    /** Fresh random designs, many more than the build's, every failure kept and reported at the end (see {@link Hunt}). */
+    @Property(tries = 20_000, shrinking = ShrinkingMode.OFF)
+    @Tag("hunt")
+    void hunt_onSqlite(@ForAll("designs") DesignView design) {
+        HUNT.check("SQLite", design, () -> check(design, sqlite, sqliteCompiler, SQLITE));
+    }
+
+    @Property(tries = 20_000, shrinking = ShrinkingMode.OFF)
+    @Tag("hunt")
+    void hunt_onPostgresql(@ForAll("designs") DesignView design) {
+        HUNT.check("PostgreSQL", design, () -> onPostgresql(design));
+    }
+
+    @AfterProperty
+    void reportTheHunt() {
+        HUNT.report();
     }
 
     // ------------------------------------------------------------------ what the properties found, each kept as an example
