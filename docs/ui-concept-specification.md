@@ -327,6 +327,7 @@ Everything the mouse can do has a keyboard route, using Access's keys where Acce
 As Unify's mockup has one (its *Run demo*), both pages have an automated demo. **Run demo** in the title bar, beside *?*, opens a panel at the bottom left; on the start screen, which covers the title bar, **Watch a demo** opens it. Tick scenarios, choose a speed (Slow, Normal, Fast, or Instant for a test run) and press **Run**.
 
 - A pointer moves to each control and clicks, double-clicks, right-clicks, types or chooses, as a user would, through the designer's own controls; its bubble names each action, for example "Double-click: Customers", and the panel's caption narrates the scenario.
+- After each result (query results, the SQL, Relationships, an opened table) the demo holds for about four seconds at Normal speed, its caption saying what is shown, so it can be read before the next step.
 - Each scenario's checks appear with ✓ or ✗ as they run, against answers known from the Northstar sample's data; when the run ends, the panel says how many passed.
 - Pause and Stop work at any time, and time spent paused does not count towards a step's time limit. The panel can be minimised, or closed when no demo is running.
 - While it runs, a transparent layer takes the clicks, and keys outside the panel do nothing. The pointer and the panel stay above the designer's dialogs.
@@ -598,5 +599,6 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - D5. Without the Northstar sample, the demo says so and does not start.
 - D6. While a query of the user's runs, the demo asks them to wait for it and does not start.
 - D7. A step that fails ends its scenario with the reason, a check that fails or throws shows ✗ with its reason, and a query the scenario saved is deleted.
+- D8. Query results stay on screen long enough to read, with the caption saying what they are. (Asked for 2026-12-14.)
 
 **Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.

@@ -121,6 +121,11 @@ export function installDemo(page) {
     caption(text);
     await wait(1100);
   }
+  /** Holds on what the designer shows (results above all), saying what it is, long enough to read before moving on. */
+  async function look(text) {
+    caption(text);
+    await wait(4000);
+  }
   function check(label, test) {
     let pass = false, note = '';
     try {
@@ -180,6 +185,7 @@ export function installDemo(page) {
         await click('#toolsRibbon [data-command=relationships]', 'Relationships');
         check('Relationships lists Customers to Orders, one to many',
           () => /Customers\.customer_id → Orders\.customer_id, one to many/.test($('#dialogBody').textContent));
+        await look('One foreign key joins them: a customer has many orders.');
         await click('#dialogFoot [data-close]', 'OK');
       },
     },
@@ -195,6 +201,7 @@ export function installDemo(page) {
         await until(() => /JOIN/.test($('#sqlCode').textContent), 'the SQL');
         check('The SQL selects the three fields from the two tables, joined',
           () => /^SELECT\b.*"name".*"city".*"total".*\bFROM\b.*"Customers".*\bJOIN\b.*"Orders"/s.test($('#sqlCode').textContent));
+        await look('The three fields, from Customers joined to Orders on the foreign key.');
         await view('Design View');
       },
     },
@@ -209,6 +216,7 @@ export function installDemo(page) {
         await runQuery();
         check('12 orders are completed', () => rows().length === 12);
         check('Every row\'s status is Completed', () => rows().every(r => value(r, 1) === 'Completed'));
+        await look('The 12 completed orders, in Datasheet view.');
       },
     },
     {
@@ -225,6 +233,7 @@ export function installDemo(page) {
           const totals = rows().map(r => number(value(r, 1)));
           return totals[0] === 437 && totals.every((t, i) => i === 0 || t <= totals[i - 1]);
         });
+        await look('The five largest orders, largest first.');
       },
     },
     {
@@ -239,6 +248,7 @@ export function installDemo(page) {
         await runQuery();
         check('One row for each of the 5 countries with orders', () => rows().length === 5);
         check('The USA\'s orders total 1806', () => rows().some(r => value(r, 0) === 'USA' && number(value(r, 1)) === 1806));
+        await look('Each country with its orders\' total.');
       },
     },
     {
@@ -255,6 +265,7 @@ export function installDemo(page) {
         await runQuery();
         check('A column for each status', () => KNOWN_STATUSES.every(s => heads().includes(s)));
         check('A row for each of the 5 countries with orders', () => rows().length === 5);
+        await look('A row for each country, a column for each status, and the totals where they meet.');
       },
     },
     {
@@ -270,6 +281,7 @@ export function installDemo(page) {
         await click('#confirmParameter', 'OK');
         await until(() => /^\d+$/.test($('#resultCount').textContent), 'the results');
         check('9 orders are of 200 or more', () => rows().length === 9 && rows().every(r => number(value(r, 1)) >= 200));
+        await look('The 9 orders of 200 or more.');
       },
     },
     {
@@ -282,6 +294,7 @@ export function installDemo(page) {
         await runQuery();
         check('The results have a With tax column', () => heads().includes('With tax'));
         check('Each With tax is its total times 1.2', () => rows().every(r => Math.abs(number(value(r, 2)) - 1.2 * number(value(r, 1))) < 0.01));
+        await look('Each order\'s total, and its total with tax.');
       },
     },
     {
@@ -296,6 +309,7 @@ export function installDemo(page) {
         await view('Design View');
         await until(() => fields().includes('country'), 'the grid to follow the SQL');
         check('The grid shows country where city was', () => fields().join() === 'name,country');
+        await look('The grid now shows country where city was.');
       },
     },
     {
@@ -332,6 +346,7 @@ export function installDemo(page) {
         await until(() => $$('#tableRows tbody tr').length, 'the table');
         check('Products opens under its own tab', () => /Products/.test($('#tableTabs').textContent) && !$('#tableView').hidden);
         check('All 10 products show', () => $$('#tableRows tbody tr').length === 10);
+        await look('The 10 products, read-only.');
         await click('#tableTabs .doc-close', 'Close Products');
         check('Closing it returns to the query', () => $('#tableView').hidden && !$('#designView').hidden);
       },
