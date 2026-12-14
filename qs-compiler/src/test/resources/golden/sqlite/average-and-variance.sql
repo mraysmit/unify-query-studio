@@ -1,4 +1,4 @@
-SELECT "status", AVG("total") AS "average", (SUM(CAST("total" AS DOUBLE) * CAST("total" AS DOUBLE)) - CAST(SUM("total") AS DOUBLE) * CAST(SUM("total") AS DOUBLE) / COUNT("total")) / CASE WHEN COUNT("total") = 1 THEN NULL ELSE COUNT("total") - 1 END AS "variance"
+SELECT "status", AVG("total") AS "average", CASE WHEN COUNT("total") > 1 THEN CAST(COUNT("total") * SUM("total" * "total") - SUM("total") * SUM("total") AS DOUBLE) / (COUNT("total") * (COUNT("total") - 1)) ELSE NULL END AS "variance"
 FROM "Orders"
 GROUP BY "status"
 ORDER BY "status"

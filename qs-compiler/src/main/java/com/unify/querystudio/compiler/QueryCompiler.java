@@ -145,7 +145,7 @@ public final class QueryCompiler {
             ParameterNames register = new ParameterNames(marked.names());
             Planner planner = Frameworks.getPlanner(Frameworks.newConfigBuilder(config)
                     .context(Contexts.of(connection, register)).build());
-            SqlNode parsed = typeParameters(planner.parse(marked.sql()), marked.names());
+            SqlNode parsed = exactVariances(typeParameters(planner.parse(marked.sql()), marked.names()));
             if (!parsed.isA(SqlKind.QUERY)) {
                 throw new CompilationException(List.of(Diagnostic.whole("Only SELECT queries can be designed and run.")), null);
             }
@@ -354,6 +354,54 @@ public final class QueryCompiler {
     private SqlString write(RelNode rel) {
         return SubqueryNames.keep(new RelToSqlConverter(dialect.sqlDialect()).visitRoot(typedEmptyRows(rel)).asStatement())
                 .toSqlString(c -> c.withDialect(dialect.sqlDialect()).withClauseStartsLine(true).withIndentation(0));
+    }
+
+    /**
+     * VAR_SAMP and STDDEV_SAMP where the database has neither (SQLite), as n·Σx² − (Σx)² over n(n − 1): for whole
+     * numbers the top is exact, so equal variances come out equal. Calcite's own stand-in sums squares in floating point
+     * and subtracts (Σx)²/n, so groups whose variance is the same came out a little apart, and sorted or compared
+     * wrongly (finding F7). Fewer than two values give null, as the functions do.
+     */
+    private SqlNode exactVariances(SqlNode node) {
+        boolean variance = !dialect.sqlDialect().supportsAggregateFunction(SqlKind.VAR_SAMP);
+        boolean deviation = !dialect.sqlDialect().supportsAggregateFunction(SqlKind.STDDEV_SAMP);
+        if (!variance && !deviation) {
+            return node;
+        }
+        return node.accept(new org.apache.calcite.sql.util.SqlShuttle() {
+            @Override
+            public SqlNode visit(org.apache.calcite.sql.SqlCall call) {
+                SqlNode visited = super.visit(call);
+                if (!(visited instanceof org.apache.calcite.sql.SqlCall c) || c.operandCount() != 1 || c.getFunctionQuantifier() != null) {
+                    return visited;
+                }
+                // Before validation a function is known by its name alone.
+                String name = c.getOperator().getName();
+                boolean var = name.equalsIgnoreCase("VAR_SAMP") && variance;
+                boolean sd = name.equalsIgnoreCase("STDDEV_SAMP") && deviation;
+                if (!var && !sd) {
+                    return visited;
+                }
+                SqlParserPos pos = c.getParserPosition();
+                SqlNode x = c.operand(0);
+                java.util.function.Supplier<SqlNode> n = () -> SqlStdOperatorTable.COUNT.createCall(pos, x.clone(x.getParserPosition()));
+                java.util.function.Supplier<SqlNode> sum = () -> SqlStdOperatorTable.SUM.createCall(pos, x.clone(x.getParserPosition()));
+                SqlNode squares = SqlStdOperatorTable.SUM.createCall(pos,
+                        SqlStdOperatorTable.MULTIPLY.createCall(pos, x.clone(x.getParserPosition()), x.clone(x.getParserPosition())));
+                SqlNode top = SqlStdOperatorTable.MINUS.createCall(pos, SqlStdOperatorTable.MULTIPLY.createCall(pos, n.get(), squares),
+                        SqlStdOperatorTable.MULTIPLY.createCall(pos, sum.get(), sum.get()));
+                SqlNode real = SqlStdOperatorTable.CAST.createCall(pos, top, new org.apache.calcite.sql.SqlDataTypeSpec(
+                        new org.apache.calcite.sql.SqlBasicTypeNameSpec(org.apache.calcite.sql.type.SqlTypeName.DOUBLE, pos), pos));
+                SqlNode one = org.apache.calcite.sql.SqlLiteral.createExactNumeric("1", pos);
+                SqlNode bottom = SqlStdOperatorTable.MULTIPLY.createCall(pos, n.get(), SqlStdOperatorTable.MINUS.createCall(pos, n.get(), one));
+                SqlNode varianceOf = new org.apache.calcite.sql.fun.SqlCase(pos, null,
+                        SqlNodeList.of(SqlStdOperatorTable.GREATER_THAN.createCall(pos, n.get(), one.clone(pos))),
+                        SqlNodeList.of(SqlStdOperatorTable.DIVIDE.createCall(pos, real, bottom)),
+                        org.apache.calcite.sql.SqlLiteral.createNull(pos));
+                return var ? varianceOf : SqlStdOperatorTable.POWER.createCall(pos, varianceOf,
+                        org.apache.calcite.sql.SqlLiteral.createExactNumeric("0.5", pos));
+            }
+        });
     }
 
     /**
