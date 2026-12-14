@@ -69,6 +69,15 @@ class PostgresqlParameterBinderTest {
     }
 
     @Test
+    void wholeNumbersOfAnIntegerTypeBindAsIntegers_soFunctionsTakingThemAcceptThem() throws Exception {
+        // Calcite gives an INTEGER literal's value as a BigDecimal; as numeric, SUBSTRING's position is refused.
+        assertThat(typeOf(new BigDecimal("3"), SqlTypeName.INTEGER)).isEqualTo("integer");
+        assertThat(typeOf(new BigDecimal("9000000000"), SqlTypeName.BIGINT)).isEqualTo("bigint");
+        assertThat(count("SUBSTRING(status FROM ? FOR 4) = 'Comp'", new BigDecimal("1"), SqlTypeName.INTEGER)).isPositive();
+        assertThat(typeOf(new BigDecimal("2.5"), SqlTypeName.DECIMAL)).isEqualTo("numeric"); // a decimal stays a decimal
+    }
+
+    @Test
     void textAndBooleansBindAsTextAndBoolean() throws Exception {
         assertThat(typeOf(new NlsString("O'Brien", null, null), SqlTypeName.VARCHAR)).isEqualTo("character varying");
         assertThat(typeOf(true, SqlTypeName.BOOLEAN)).isEqualTo("boolean");
