@@ -84,9 +84,6 @@ class DesignMeaningProperties {
     @Property(tries = 400)
     void theSqlEachGridGivesReturnsTheRowsTheGridMeans_onPostgresql(@ForAll("designs") DesignView design) {
         cover(design);
-        // Awaiting a decision: PostgreSQL sorts nulls last when ascending, Access and SQLite first (finding F4).
-        Assume.that(!(design.columns().stream().anyMatch(c -> c.sort() != null)
-                && (design.totals() || design.joins().stream().anyMatch(j -> j.type() != JoinType.INNER))));
         onPostgresql(design);
     }
 
@@ -159,7 +156,8 @@ class DesignMeaningProperties {
     private static void check(DesignView design, Connection connection, QueryCompiler compiler, DialectSupport dialect) {
         GridMeaning.Expected expected;
         try {
-            expected = GridMeaning.rows(design);
+            // Each database sorts nulls its own way (F4, decided 2026-12-14): SQLite first when ascending, as Access does.
+            expected = GridMeaning.rows(design, dialect == SQLITE);
         } catch (GridMeaning.TooLarge e) {
             Assume.that(false);
             return;

@@ -42,8 +42,9 @@ import java.util.regex.Pattern;
  *       Max, Sum, Avg, StDev and Var over each group's non-null values; a crosstab's Value totalled per heading;</li>
  *   <li>Unique Records: each row of the one source the shown fields come from, once, where the rest of the query has
  *       a match; Unique Values: no two rows alike;</li>
- *   <li>sorts left to right, nulls first when ascending, as in Access; Top Values the first n rows in that order, or
- *       ceil(rows × p / 100) of them.</li>
+ *   <li>sorts left to right, nulls where the database puts them (decided 2026-12-14: each database's own order;
+ *       SQLite's, first when ascending, is Access's, PostgreSQL's last); Top Values the first n rows in that order,
+ *       or ceil(rows × p / 100) of them.</li>
  * </ul>
  * Criteria cells and calculated fields are read in the forms {@link NorthstarDesigns} writes them, with SQL's three
  * valued logic: a comparison with null is unknown, and a row or group is kept only where its criteria are true.
@@ -135,16 +136,20 @@ final class GridMeaning {
 
     // ------------------------------------------------------------------ the whole query
 
-    static Expected rows(DesignView design) {
+    /**
+     * The rows the design means on a database that sorts nulls first when ascending (SQLite, as Access does) or last
+     * (PostgreSQL): each database's own order, as decided.
+     */
+    static Expected rows(DesignView design, boolean nullsFirstAscending) {
         List<Row> from = from(design.sources(), design.joins());
         if (design.uniqueRecords()) {
-            return uniqueRecords(design, from);
+            return uniqueRecords(design, from, nullsFirstAscending);
         }
-        return design.totals() ? totals(design, from) : details(design, from);
+        return design.totals() ? totals(design, from, nullsFirstAscending) : details(design, from, nullsFirstAscending);
     }
 
     /** A query without totals: each row of the canvas its criteria keep. */
-    private static Expected details(DesignView design, List<Row> from) {
+    private static Expected details(DesignView design, List<Row> from, boolean nullsFirst) {
         List<GridColumn> columns = design.columns();
         List<Output> out = new ArrayList<>();
         for (Row row : from) {
@@ -153,11 +158,11 @@ final class GridMeaning {
             }
             out.add(new Output(outputRow(design, row), sortKey(columns, c -> value(c, row))));
         }
-        return finish(design, aliases(design), starWidth(design), out);
+        return finish(design, aliases(design), starWidth(design), out, nullsFirst);
     }
 
     /** Unique Records: each row of the shown source once, where the rest of the query has a match. */
-    private static Expected uniqueRecords(DesignView design, List<Row> from) {
+    private static Expected uniqueRecords(DesignView design, List<Row> from, boolean nullsFirst) {
         List<GridColumn> columns = design.columns();
         String shown = columns.stream().filter(c -> c.expression() == null && (c.show() || c.sort() != null))
                 .map(GridColumn::table).findFirst().orElseThrow();
@@ -173,11 +178,11 @@ final class GridMeaning {
             own.put(shown, source);
             out.add(new Output(outputRow(design, own), sortKey(columns, c -> value(c, own))));
         }
-        return finish(design, aliases(design), 0, out);
+        return finish(design, aliases(design), 0, out, nullsFirst);
     }
 
     /** A totals query, or a crosstab: a row per group the criteria keep. */
-    private static Expected totals(DesignView design, List<Row> from) {
+    private static Expected totals(DesignView design, List<Row> from, boolean nullsFirst) {
         List<GridColumn> columns = design.columns();
         boolean crosstab = design.crosstab();
         Function<GridColumn, Boolean> rowCriterion = c -> c.total() instanceof Total.Where
@@ -225,14 +230,14 @@ final class GridMeaning {
         if (crosstab) {
             design.columnHeadings().forEach(h -> aliases.add(null));
         }
-        return finish(design, aliases, 0, out);
+        return finish(design, aliases, 0, out, nullsFirst);
     }
 
     private record Output(List<Object> row, List<Object> sortKey) {
     }
 
     /** Unique Values, then the sort, then Top Values. */
-    private static Expected finish(DesignView design, List<String> aliases, int starWidth, List<Output> rows) {
+    private static Expected finish(DesignView design, List<String> aliases, int starWidth, List<Output> rows, boolean nullsFirst) {
         List<Output> out = rows;
         if (design.uniqueValues()) {
             Map<List<String>, Output> distinct = new LinkedHashMap<>();
@@ -243,7 +248,7 @@ final class GridMeaning {
         }
         List<Direction> directions = design.columns().stream().map(GridColumn::sort).filter(java.util.Objects::nonNull).toList();
         out = new ArrayList<>(out);
-        out.sort((a, b) -> compareKeys(a.sortKey(), b.sortKey(), directions));
+        out.sort((a, b) -> compareKeys(a.sortKey(), b.sortKey(), directions, nullsFirst));
         List<List<List<Object>>> blocks = new ArrayList<>();
         List<String> last = null;
         for (Output o : out) {
@@ -326,12 +331,13 @@ final class GridMeaning {
         return key;
     }
 
-    /** Sort keys compared left to right; nulls first when ascending, last when descending, as in Access. */
-    private static int compareKeys(List<Object> a, List<Object> b, List<Direction> directions) {
+    /** Sort keys compared left to right; nulls low (first ascending, last descending) or high, as the database has them. */
+    private static int compareKeys(List<Object> a, List<Object> b, List<Direction> directions, boolean nullsFirst) {
+        int low = nullsFirst ? -1 : 1;
         for (int i = 0; i < directions.size(); i++) {
             Object x = a.get(i);
             Object y = b.get(i);
-            int c = x == null ? (y == null ? 0 : -1) : y == null ? 1 : compare(x, y);
+            int c = x == null ? (y == null ? 0 : low) : y == null ? -low : compare(x, y);
             if (c != 0) {
                 return directions.get(i) == Direction.DESCENDING ? -c : c;
             }
