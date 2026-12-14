@@ -324,7 +324,7 @@ Everything the mouse can do has a keyboard route, using Access's keys where Acce
 
 ## Automated demo
 
-As Unify's mockup has one (its *Run demo*), both pages have an automated demo. **Run demo** in the title bar, beside *?*, opens a panel at the bottom left. Tick scenarios, choose a speed (Slow, Normal, Fast, or Instant for a test run) and press **Run**.
+As Unify's mockup has one (its *Run demo*), both pages have an automated demo. **Run demo** in the title bar, beside *?*, opens a panel at the bottom left; on the start screen, which covers the title bar, **Watch a demo** opens it. Tick scenarios, choose a speed (Slow, Normal, Fast, or Instant for a test run) and press **Run**.
 
 - A pointer moves to each control and clicks, double-clicks, right-clicks, types or chooses, as a user would, through the designer's own controls; its bubble names each action, for example "Double-click: Customers", and the panel's caption narrates the scenario.
 - Each scenario's checks appear with ✓ or ✗ as they run, against answers known from the Northstar sample's data; when the run ends, the panel says how many passed.
@@ -345,7 +345,7 @@ As Unify's mockup has one (its *Run demo*), both pages have an automated demo. *
 | Save, rename and delete a query | Save As, then Rename and Delete from the Navigation Pane's menu |
 | Open a table read-only | A table opened from the Navigation Pane under its own tab |
 
-Each scenario starts from a new, empty query on the Northstar sample (a connection whose id or name says Northstar), with the default options. The demo needs that connection, and does not start while a query of yours is running.
+Each scenario starts from a new, empty query on the Northstar sample (the connection with the id `northstar`), with the default options. The demo needs that connection, and does not start while a query of yours is running.
 
 - **Before the demo:** the designer keeps what you have open, unsaved changes included, with your options, the Navigation Pane's state and your parameter values.
 - **After the demo:** it puts all of that back, or the start screen if no database was chosen. A query the demo saved is deleted, even if the demo was stopped first; the server's audit log still records it. The demo publishes its results as JSON on the results element (`data-results`), and the browser tests run every scenario at Instant speed on SQLite and PostgreSQL and require every check to pass.
@@ -592,7 +592,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 **Automated demo** (`DemoTest`, on both pages and both databases)
 
 - D1. Every scenario passes its checks, and afterwards the designer is as it was: the open query with its unsaved changes, the options, the Navigation Pane and the parameter values. No query the demo saved remains. (Asked for 2026-12-14.)
-- D2. *Run demo* in the title bar opens the panel with every scenario ticked; All and None change the ticks, Run with none ticked asks for one, and the panel minimises and closes.
+- D2. *Run demo* in the title bar (and *Watch a demo* on the start screen) opens the panel with every scenario ticked; All and None change the ticks, Run with none ticked asks for one, and the panel minimises and closes.
 - D3. Pause holds the demo and Resume continues it; keys outside the panel do nothing while it runs, and keys in it work; Stop ends it, marking the scenario stopped; Run and Close do nothing while it runs.
 - D4. Started from the start screen, the demo ends on the start screen.
 - D5. Without the Northstar sample, the demo says so and does not start.

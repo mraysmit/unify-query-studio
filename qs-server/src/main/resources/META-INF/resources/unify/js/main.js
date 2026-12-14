@@ -4,6 +4,7 @@ import {esc, colorSql, driftMessage, formatKind, FORMATS, overtypeEnd} from './t
 import * as Design from './design.js';
 import {createServer, messageOf} from './api.js';
 import {ico, connectionsHtml, catalogHtml, savedQueriesHtml, cardsHtml, gridHtml, gridTemplate, resultsHtml, picksHtml} from './view.js';
+import {installDemo} from './demo.js';
 const $ = id => document.getElementById(id);
 const uuid = () => globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
 
@@ -598,7 +599,8 @@ function newQuery() { load(freshQuery()); showAddTables(); }
  * The designer's options, as Access's Tables/Queries options: Show Table Names and Output All Fields for new
  * queries, and Enable AutoJoin when sources are added. Kept in the browser for each user.
  */
-const options = {showTableNames: true, autoJoin: true, outputAllFields: false, ...JSON.parse(localStorage.getItem('qs.options') || '{}')};
+const DEFAULT_OPTIONS = {showTableNames: true, autoJoin: true, outputAllFields: false};
+const options = {...DEFAULT_OPTIONS, ...JSON.parse(localStorage.getItem('qs.options') || '{}')};
 function freshQuery() {
   tableNames = options.showTableNames;
   return {...Design.blank(), outputAllFields: options.outputAllFields};
@@ -1594,6 +1596,30 @@ document.addEventListener('keydown', e => {
     else if (selectedColumn) { Design.removeColumn(q, selectedColumn); selectedColumn = null; changed(); }
     else if (selectedSource) removeSource(selectedSource);
   }
+});
+// ---- The automated demo (demo.js) drives the page through its own controls. The page only keeps what is open, gives each
+// scenario a new query on the sample with the default options, and afterwards puts back what it kept.
+const paneGroups = () => [...document.querySelectorAll('.pane-group-head')];
+function tidy() { closeDialog(); closeMenu(false); closeFieldList(); toggleSheet(false); $('addTables').hidden = true; $('tableSearch').value = ''; }
+installDemo({
+  connections: () => connections,
+  busy: () => !!running,
+  keep: async () => ({connection: conn?.id, query: structuredClone(q), dirty, tableNames, options: {...options}, parameters: {...parameterValues},
+    shut: $('shutter').getAttribute('aria-expanded') === 'false', folded: paneGroups().map(h => h.getAttribute('aria-expanded') === 'false'),
+    saved: (await server.queries()).data.map(s => s.id)}),
+  fresh: async id => {
+    tidy(); Object.assign(options, DEFAULT_OPTIONS); shutNavPane(false); paneGroups().forEach(h => foldGroup(h, true));
+    await useConnection(id, false);
+  },
+  /** Puts back what was kept; a query the demo saved (named "… (demo)", and saved since) is deleted, even if it was stopped first. */
+  restore: async kept => {
+    for (const s of (await server.queries()).data) if (!kept.saved.includes(s.id) && s.name.endsWith('(demo)')) await server.deleteQuery(s.id);
+    tidy(); Object.assign(options, kept.options); shutNavPane(kept.shut); paneGroups().forEach((h, i) => foldGroup(h, !kept.folded[i]));
+    for (const name of Object.keys(parameterValues)) delete parameterValues[name];
+    sessionStorage.setItem('qs.parameters', JSON.stringify(Object.assign(parameterValues, kept.parameters)));
+    if (!kept.connection) { conn = null; localStorage.removeItem('qs.connection'); showStart(); return; }
+    await useConnection(kept.connection, false); tableNames = kept.tableNames; load(kept.query); dirty = kept.dirty;
+  },
 });
 window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('resize', () => { if (conn) { updateCanvasSize(); drawJoins(); mark(); } });

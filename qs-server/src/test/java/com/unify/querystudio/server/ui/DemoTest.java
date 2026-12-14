@@ -88,6 +88,7 @@ class DemoTest extends BrowserTest {
 
     @Test
     void d1_everyScenarioPasses_andTheDesignerIsBackAsItWas_unsavedChangesOptionsAndPaneIncluded() {
+        page.addInitScript("sessionStorage.setItem('qs.parameters', JSON.stringify({Mine: '7'}))"); // a value the user gave earlier
         emptyDesign();
         // The user's own state, which the demo changes for itself and must put back.
         fromFile("optionsButton");
@@ -96,7 +97,6 @@ class DemoTest extends BrowserTest {
         addTable("Customers");
         addField("Customers", "name");
         page.locator("#shutter").click();
-        page.evaluate("() => sessionStorage.setItem('qs.parameters', JSON.stringify({Mine: '7'}))");
 
         page.locator("#demoButton").click();
         assertThat(panel()).isVisible();
@@ -118,11 +118,12 @@ class DemoTest extends BrowserTest {
         assertThat(page.locator(".nav-pane")).hasClass(java.util.regex.Pattern.compile("\\bshut\\b"));
         assertThat(page.evaluate("() => sessionStorage.getItem('qs.parameters')")).isEqualTo("{\"Mine\":\"7\"}");
         assertThat(savedNames()).noneMatch(name -> name.endsWith("(demo)"));
-        page.locator("#shutter").click();
-        addTable("Orders");
-        assertThat(page.locator("#connections .join")).hasCount(0); // AutoJoin is still off
         fromFile("newQuery");
-        assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes");
+        assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes"); // the changes are still unsaved
+        page.locator("#dialogFoot [data-close]").click();
+        page.locator("#shutter").click();
+        com.microsoft.playwright.Request added = page.waitForRequest("**/design:add-source", () -> addSourceFromPane("Orders"));
+        assertThat(added.postData()).contains("\"autoJoin\":false"); // AutoJoin is still off
     }
 
     @Test
@@ -183,7 +184,7 @@ class DemoTest extends BrowserTest {
     @Test
     void d4_startedFromTheStartScreen_theStartScreenComesBack() {
         signIn();
-        page.locator("#demoButton").click();
+        page.locator("#startCard [data-open-demo]").click(); // the start screen covers the title bar
         demoButton("none").click();
         panel().locator(".demo-list label", new Locator.LocatorOptions().setHasText("Open a table read-only")).locator("input").check();
         page.locator("#demo-speed").selectOption(INSTANT);
@@ -198,7 +199,7 @@ class DemoTest extends BrowserTest {
     void d5_withoutTheNorthstarSample_theDemoSaysSoAndDoesNotStart() {
         answer("**/api/connections", 200, "[]");
         signIn();
-        page.locator("#demoButton").click();
+        page.locator("#startCard [data-open-demo]").click(); // the start screen covers the title bar
         demoButton("run").click();
         assertThat(caption()).hasText("The demo runs on the Northstar sample database, and this server has no connection to it for you.");
         assertThat(page.locator(".demo-shield")).hasCount(0);
