@@ -148,7 +148,7 @@ public final class DesignToSql {
             }
         }
         return new SqlSelect(POS, keywords, select, from, where, groupBy, criteria.having(), null,
-                design.topPercent() == null ? null : topPercent(orderBy, design.topPercent()),
+                design.topPercent() == null ? null : topPercent(orderBy, design.uniqueValues() ? select : null, design.topPercent()),
                 orderBy.isEmpty() ? null : orderBy, null,
                 design.topValues() == null ? null : SqlLiteral.createExactNumeric(design.topValues().toString(), POS), null);
     }
@@ -159,13 +159,38 @@ public final class DesignToSql {
      * integer comparison needs no CEIL, which SQLite only has with its math functions. Calcite writes the
      * QUALIFY as a subquery for databases without it.
      *
+     * <p>With Unique Values the rows counted are the unique ones, as Access counts them; but QUALIFY comes before
+     * DISTINCT in SQL. So each row is numbered by its rank among the unique rows, in sort order and then by every output
+     * field ({@code DENSE_RANK}: duplicates share a rank, and are kept or left out together), and the unique rows are
+     * counted as the ranks up plus the ranks down, less one.
+     *
      * @param orderBy the query's own sort, which the row numbers follow (empty: the rows' order is arbitrary)
+     * @param unique  the select list, when Unique Values is on; null otherwise
+     * @throws DesignException where the unique rows can't be ranked: a table's fields output all at once
      */
-    public static SqlNode topPercent(SqlNodeList orderBy, java.math.BigDecimal percent) {
-        String sort = orderBy.isEmpty() ? "" : "ORDER BY " + orderBy.stream().map(CellSql::text).collect(Collectors.joining(", "));
+    public static SqlNode topPercent(SqlNodeList orderBy, SqlNodeList unique, java.math.BigDecimal percent) {
+        String sort = orderBy.stream().map(CellSql::text).collect(Collectors.joining(", "));
+        String sql;
+        if (unique == null) {
+            sql = "(ROW_NUMBER() OVER (" + (sort.isEmpty() ? "" : "ORDER BY " + sort) + ") - 1) * 100 < COUNT(*) OVER () * ";
+        } else {
+            List<String> up = new ArrayList<>(orderBy.stream().map(CellSql::text).toList());
+            List<String> down = new ArrayList<>(orderBy.stream().map(k -> k.getKind() == SqlKind.DESCENDING
+                    ? CellSql.text(((SqlCall) k).operand(0)) : CellSql.text(k) + " DESC").toList());
+            for (SqlNode item : unique) {
+                SqlNode field = item.getKind() == SqlKind.AS ? ((SqlCall) item).operand(0) : item;
+                if (field instanceof SqlIdentifier id && id.isStar()) {
+                    throw new DesignException("Top Values as a percentage of unique rows needs each output field in its own "
+                            + "column, not Table.* or Output All Fields.", null);
+                }
+                up.add(CellSql.text(field));
+                down.add(CellSql.text(field) + " DESC");
+            }
+            String rank = "DENSE_RANK() OVER (ORDER BY " + String.join(", ", up) + ")";
+            sql = "(" + rank + " - 1) * 100 < (" + rank + " + DENSE_RANK() OVER (ORDER BY " + String.join(", ", down) + ") - 1) * ";
+        }
         try {
-            return SqlParser.create("(ROW_NUMBER() OVER (" + sort + ") - 1) * 100 < COUNT(*) OVER () * " + percent.toPlainString(),
-                    QueryCompiler.CANONICAL).parseExpression();
+            return SqlParser.create(sql + percent.toPlainString(), QueryCompiler.CANONICAL).parseExpression();
         } catch (SqlParseException e) {
             throw new IllegalStateException("Top Values' own SQL must parse", e);
         }

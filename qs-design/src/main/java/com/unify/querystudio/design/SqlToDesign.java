@@ -109,19 +109,28 @@ public final class SqlToDesign {
 
         /**
          * The percentage of Top Values' QUALIFY, if the clause is exactly what {@link DesignToSql#topPercent} writes for
-         * the query's own sort; null for any other.
+         * the query's own sort (and, with DISTINCT, its select list); null for any other.
          */
-        private static java.math.BigDecimal topPercent(SqlNode qualify, SqlNodeList orderList) {
+        private static java.math.BigDecimal topPercent(SqlNode qualify, SqlNodeList orderList, SqlNodeList unique) {
             if (qualify instanceof SqlBasicCall less && less.getKind() == SqlKind.LESS_THAN
                     && less.operand(1) instanceof SqlBasicCall times && times.getKind() == SqlKind.TIMES
                     && times.operand(1) instanceof SqlNumericLiteral n) {
                 java.math.BigDecimal p = n.bigDecimalValue();
                 if (p != null && p.signum() > 0 && p.compareTo(java.math.BigDecimal.valueOf(100)) <= 0
-                        && DesignToSql.topPercent(orderList, p).equalsDeep(qualify, org.apache.calcite.util.Litmus.IGNORE)) {
+                        && same(() -> DesignToSql.topPercent(orderList, unique, p), qualify)) {
                     return p;
                 }
             }
             return null;
+        }
+
+        /** Whether the clause is the one written: false where none would be written for this query. */
+        private static boolean same(java.util.function.Supplier<SqlNode> written, SqlNode clause) {
+            try {
+                return written.get().equalsDeep(clause, org.apache.calcite.util.Litmus.IGNORE);
+            } catch (DesignException e) {
+                return false;
+            }
         }
 
         DesignView build(SqlNode node) {
@@ -157,7 +166,8 @@ public final class SqlToDesign {
             }
             java.math.BigDecimal topPercent = null;
             if (select.getQualify() != null) {
-                topPercent = topPercent(select.getQualify(), orderList == null ? SqlNodeList.EMPTY : orderList);
+                topPercent = topPercent(select.getQualify(), orderList == null ? SqlNodeList.EMPTY : orderList,
+                        select.isDistinct() ? select.getSelectList() : null);
                 if (topPercent == null || topValues != null) {
                     throw new NotRepresentable("A QUALIFY clause can only be shown in SQL view, unless it is Top Values as a percentage.");
                 }
