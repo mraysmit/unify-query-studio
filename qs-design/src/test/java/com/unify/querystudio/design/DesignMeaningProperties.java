@@ -179,6 +179,25 @@ class DesignMeaningProperties {
         }
     }
 
+    /**
+     * F9: Unique Records over an outer join, with criteria no row can meet (country 'A' and country 'Seattle'): Calcite's
+     * decorrelator failed an assertion on the EXISTS that Unique Records writes, so the grid gave no SQL at all.
+     */
+    @Example
+    void uniqueRecordsWithCriteriaNoRowCanMeet_overAnOuterJoin_returnNoRows() {
+        onBoth(new DesignView(List.of(new Source("Orders", List.of("Orders")), new Source("OrderItems", List.of("OrderItems")),
+                new Source("Customers", List.of("Customers")), new Source("Customers_1", List.of("Customers"))), List.of(
+                new JoinLine("Orders", "order_id", "OrderItems", "order_id", JoinType.LEFT),
+                new JoinLine("Customers", "customer_id", "Orders", "customer_id", JoinType.INNER),
+                new JoinLine("Customers", "email", "Customers_1", "email", JoinType.INNER)), List.of(
+                GridColumn.field("Customers_1", "country").criteria("'A'"),
+                GridColumn.field("Orders", "order_id").show(false),
+                GridColumn.field("Customers_1", "country").criteria("'Seattle'"),
+                GridColumn.field("Orders", "order_id").show(false),
+                GridColumn.field("OrderItems", "item_id").show(false).criteria(">= 5", "> 1000000")),
+                false, false, 10, false, null, true));
+    }
+
     private static void onBoth(DesignView design) {
         check(design, sqlite, sqliteCompiler, SQLITE);
         onPostgresql(design);
