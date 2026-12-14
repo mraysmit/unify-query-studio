@@ -242,7 +242,8 @@ final class GridMeaning {
         if (design.uniqueValues()) {
             Map<List<String>, Output> distinct = new LinkedHashMap<>();
             for (Output o : rows) {
-                distinct.putIfAbsent(normRow(o.row(), starWidth), o);
+                // Alike column by column: the order-free form the comparison uses would make rows alike that are not.
+                distinct.putIfAbsent(o.row().stream().map(GridMeaning::norm).toList(), o);
             }
             out = new ArrayList<>(distinct.values());
         }
