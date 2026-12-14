@@ -34,6 +34,12 @@
       <artifactId>qs-testkit</artifactId>
       <scope>test</scope>
     </dependency>
+    <!-- DesignMeaningProperties runs the SQL each generated design gives, as Query Studio runs it. -->
+    <dependency>
+      <groupId>com.unify.querystudio</groupId>
+      <artifactId>qs-execution</artifactId>
+      <scope>test</scope>
+    </dependency>
     <dependency>
       <groupId>org.xerial</groupId>
       <artifactId>sqlite-jdbc</artifactId>

@@ -300,6 +300,29 @@ class DesignToSqlTest {
     }
 
     @Test
+    void withUniqueValues_aTopValuesPercentageCountsTheUniqueRows_whichDenseRankNumbers() throws Exception {
+        // QUALIFY comes before DISTINCT in SQL, so the row numbers count the unique rows: each row's rank among them,
+        // and their number, the ranks up plus the ranks down, less one.
+        DesignView design = DesignView.of(List.of(ORDERS), List.of(), List.of(field("Orders", "status").sort(Direction.DESCENDING)))
+                .withUniqueValues(true).withTopPercent(new java.math.BigDecimal("50"));
+        String sql = DesignToSql.toSql(design);
+        assertThat(sql).contains("QUALIFY ((DENSE_RANK() OVER (ORDER BY \"Orders\".\"status\" DESC, \"Orders\".\"status\")) - 1) * 100"
+                + " < ((DENSE_RANK() OVER (ORDER BY \"Orders\".\"status\" DESC, \"Orders\".\"status\"))"
+                + " + (DENSE_RANK() OVER (ORDER BY \"Orders\".\"status\", \"Orders\".\"status\" DESC)) - 1) * 50");
+        long statuses = run("SELECT DISTINCT \"status\" FROM \"Orders\"").size();
+        assertThat(run(sql)).hasSize((int) Math.ceil(statuses * 50 / 100.0));
+        // A table's fields all at once can't be ranked, so that is refused, saying why.
+        DesignView star = DesignView.of(List.of(ORDERS), List.of(), List.of(GridColumn.allFields("Orders")))
+                .withUniqueValues(true).withTopPercent(new java.math.BigDecimal("50"));
+        assertThatThrownBy(() -> DesignToSql.toSql(star)).isInstanceOf(DesignException.class)
+                .hasMessage("Top Values as a percentage of unique rows needs each output field in its own column, not Table.* "
+                        + "or Output All Fields.");
+        assertThatThrownBy(() -> DesignToSql.toSql(DesignView.of(List.of(ORDERS), List.of(), List.of(field("Orders", "status")))
+                .withOutputAllFields(true).withUniqueValues(true).withTopPercent(java.math.BigDecimal.TEN)))
+                .isInstanceOf(DesignException.class);
+    }
+
+    @Test
     void aTopValuesPercentageIsMoreThanNothingAndAtMostAll_andNotATopValuesCountAsWell() {
         DesignView design = DesignView.of(List.of(CUSTOMERS), List.of(), List.of(field("Customers", "name")));
         assertThatThrownBy(() -> design.withTopPercent(java.math.BigDecimal.ZERO)).isInstanceOf(IllegalArgumentException.class);
