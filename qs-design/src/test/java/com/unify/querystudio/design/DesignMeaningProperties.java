@@ -117,6 +117,21 @@ class DesignMeaningProperties {
         onBoth(design);
     }
 
+    /**
+     * F5: a crosstab on a yes/no field has columns named true and false; SQLite ignores those names inside a subquery,
+     * as Top Values as a percentage writes one, and its outer query read them as the text 'true'.
+     */
+    @Example
+    void aCrosstabsTrueAndFalseColumnsKeepTheirValues_underTopValuesAsAPercentage() {
+        DesignView design = new DesignView(List.of(new Source("Products", List.of("Products"))), List.of(), List.of(
+                GridColumn.field("Products", "category").crosstab(Crosstab.ROW_HEADING).sort(Direction.ASCENDING),
+                GridColumn.field("Products", "in_stock").crosstab(Crosstab.COLUMN_HEADING),
+                GridColumn.field("Products", "price").total(Total.aggregate(org.apache.calcite.sql.fun.SqlStdOperatorTable.SUM))
+                        .crosstab(Crosstab.VALUE)),
+                true, false, null, false, new java.math.BigDecimal("50"), false, true, List.of("TRUE", "FALSE"));
+        onBoth(design);
+    }
+
     private static void onBoth(DesignView design) {
         check(design, sqlite, sqliteCompiler, SQLITE);
         onPostgresql(design);
