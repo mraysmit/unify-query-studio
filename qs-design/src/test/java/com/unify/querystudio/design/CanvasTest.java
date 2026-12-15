@@ -137,6 +137,14 @@ class CanvasTest {
     }
 
     @Test
+    void autoJoin_offDrawsOnlyForeignKeyJoins_asAccesssEnableAutoJoinOptionDoes() {
+        DesignView store = Canvas.addSource(DesignView.of(List.of(), List.of(), List.of()), noForeignKeys, List.of("Store"), false);
+        assertThat(Canvas.addSource(store, noForeignKeys, List.of("Region"), false).joins()).isEmpty();
+        assertThat(Canvas.addSource(store, noForeignKeys, List.of("Linked"), false).joins()).containsExactly(
+                new JoinLine("Store", "store_id", "Linked", "store_id", JoinType.INNER));
+    }
+
+    @Test
     void autoJoin_isNeverUsedWithAView() {
         assertThat(add(noForeignKeys, "Store", "RegionView").joins()).isEmpty();
     }
@@ -185,5 +193,35 @@ class CanvasTest {
         assertThat(r.query().sql()).doesNotContain("queries").contains(">= 100");
         assertThat(SqlToDesign.toDesign(r.canonicalSql())).isInstanceOfSatisfying(SqlToDesign.Representable.class,
                 back -> assertThat(back.design().sources()).containsExactlyInAnyOrderElementsOf(design.sources()));
+    }
+    @Test
+    void renamingASourceRenamesItsCardJoinsColumnsAndTheCellsThatNameIt_asAccesssAliasPropertyDoes() {
+        DesignView design = new DesignView(List.of(Source.of("Customers"), Source.of("Orders")),
+                List.of(new JoinLine("Customers", "customer_id", "Orders", "customer_id", JoinType.INNER)),
+                List.of(GridColumn.field("Customers", "name").criteria("<> \"Customers\".\"city\""),
+                        GridColumn.expression("UPPER(\"Customers\".\"name\")"), GridColumn.field("Orders", "total")),
+                false, false, null);
+        DesignView renamed = Canvas.renameSource(design, "Customers", "Buyers");
+        assertThat(renamed.sources()).containsExactly(new Source("Buyers", List.of("Customers")), Source.of("Orders"));
+        assertThat(renamed.joins()).containsExactly(new JoinLine("Buyers", "customer_id", "Orders", "customer_id", JoinType.INNER));
+        assertThat(renamed.columns().get(0).table()).isEqualTo("Buyers");
+        assertThat(renamed.columns().get(0).criteria()).containsExactly("<> \"Buyers\".\"city\"");
+        assertThat(renamed.columns().get(1).expression()).isEqualTo("UPPER(\"Buyers\".\"name\")");
+        assertThat(renamed.columns().get(2)).isEqualTo(design.columns().get(2));
+        assertThat(Canvas.renameSource(design, "Customers", "Customers")).isEqualTo(design);
+    }
+
+    @Test
+    void anAliasAlreadyUsedOrNotAName_isRefused() {
+        DesignView design = new DesignView(List.of(Source.of("Customers"), Source.of("Orders")), List.of(), List.of(), false, false, null);
+        assertThatThrownBy(() -> Canvas.renameSource(design, "Customers", "Orders"))
+                .isInstanceOf(DesignException.class).hasMessage("Another source is already named Orders.");
+        for (String bad : List.of("", "  ", " Buyers", "a.b", "a\"b")) {
+            assertThatThrownBy(() -> Canvas.renameSource(design, "Customers", bad)).as(bad)
+                    .isInstanceOf(DesignException.class)
+                    .hasMessage("An alias is a name without a dot, a double quote, or spaces at either end.");
+        }
+        assertThatThrownBy(() -> Canvas.renameSource(design, "Nope", "Buyers"))
+                .isInstanceOf(DesignException.class).hasMessage("There is no source named Nope.");
     }
 }

@@ -99,4 +99,30 @@ class AuditLogTest {
         assertThat(status.get()).isEqualTo(409);
         assertThat(event(runId).outcome()).isEqualTo("CANCELLED");
     }
+
+    /** The last event of this user: its action, outcome and row count. */
+    List<Object> lastOf(String user) throws SQLException {
+        try (Connection c = db.getConnection();
+             PreparedStatement s = c.prepareStatement("""
+                     SELECT action, outcome, row_count FROM audit_event WHERE user_name = ? ORDER BY at DESC LIMIT 1""")) {
+            s.setString(1, user);
+            try (ResultSet r = s.executeQuery()) {
+                assertThat(r.next()).as("an audit event of %s", user).isTrue();
+                return java.util.Arrays.asList(r.getString(1), r.getString(2), r.getObject(3, Integer.class));
+            }
+        }
+    }
+
+    @Test
+    void readingColumnHeadingsIsAuditedAsSuch_whetherRefusedOrDone() throws Exception {
+        String design = DesignResourceTest.CROSSTAB.formatted("status", "<> 'Cancelled'", "[]");
+        String viewer = "viewer-" + UUID.randomUUID();
+        PermissionsTest.as(viewer, "viewer").body(design).post("/api/connections/northstar/design:column-headings")
+                .then().statusCode(403);
+        assertThat(lastOf(viewer)).containsExactly("COLUMN_HEADINGS", "DENIED", null);
+        String user = "user-" + UUID.randomUUID();
+        PermissionsTest.as(user, "user").body(design).post("/api/connections/northstar/design:column-headings")
+                .then().statusCode(200);
+        assertThat(lastOf(user)).containsExactly("COLUMN_HEADINGS", "OK", 3);
+    }
 }

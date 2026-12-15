@@ -150,9 +150,32 @@ class SharedSuiteTest {
                     FETCH NEXT 3 ROWS ONLY""", """
                     SELECT c.country, COUNT(o.order_id) FROM {Customers} c JOIN {Orders} o ON o.customer_id = c.customer_id
                     GROUP BY c.country ORDER BY COUNT(o.order_id) DESC, c.country LIMIT 3"""),
+            new Case("top-values-percent", """
+                    SELECT "Orders"."order_id", "Orders"."total" FROM {Orders}
+                    QUALIFY (ROW_NUMBER() OVER (ORDER BY "Orders"."total" DESC, "Orders"."order_id") - 1) * 100 < COUNT(*) OVER () * 12
+                    ORDER BY "Orders"."total" DESC, "Orders"."order_id\"""", """
+                    SELECT order_id, total FROM {Orders} ORDER BY total DESC, order_id LIMIT 3"""),
             new Case("unique-values", """
                     SELECT DISTINCT "Customers"."country" FROM {Customers} ORDER BY "Customers"."country\"""", """
                     SELECT country FROM {Customers} GROUP BY country ORDER BY country"""),
+            // Unique Records (G36): each customer once, the other sources filtering in a correlated EXISTS.
+            new Case("unique-records", """
+                    SELECT "Customers"."name" FROM {Customers}
+                    WHERE EXISTS (SELECT * FROM {OrderItems} INNER JOIN {Orders} ON "Orders"."order_id" = "OrderItems"."order_id"
+                    WHERE "Customers"."customer_id" = "Orders"."customer_id" AND "OrderItems"."quantity" >= 2)
+                    ORDER BY "Customers"."name\"""", """
+                    SELECT name FROM {Customers} WHERE customer_id IN (SELECT o.customer_id FROM {Orders} o
+                    JOIN {OrderItems} i ON i.order_id = o.order_id WHERE i.quantity >= 2) ORDER BY name"""),
+            // Crosstab (G35): a row per country, a column per status, the order totals where they meet.
+            new Case("crosstab", """
+                    SELECT "Customers"."country",
+                    SUM(CASE WHEN "Orders"."status" = 'Completed' THEN "Orders"."total" END) AS "Completed",
+                    SUM(CASE WHEN "Orders"."status" = 'Shipped' THEN "Orders"."total" END) AS "Shipped"
+                    FROM {Customers} INNER JOIN {Orders} ON "Customers"."customer_id" = "Orders"."customer_id"
+                    GROUP BY "Customers"."country"
+                    ORDER BY "Customers"."country\"""", """
+                    SELECT c.country, SUM(o.total) FILTER (WHERE o.status = 'Completed'), SUM(o.total) FILTER (WHERE o.status = 'Shipped')
+                    FROM {Customers} c JOIN {Orders} o ON o.customer_id = c.customer_id GROUP BY c.country ORDER BY c.country"""),
             new Case("calculated-field-across-four-tables", """
                     SELECT "Products"."category", SUM("OrderItems"."quantity" * "OrderItems"."unit_price") AS "amount"
                     FROM {Customers}
@@ -166,6 +189,15 @@ class SharedSuiteTest {
                     JOIN {Orders} o ON o.customer_id = c.customer_id JOIN {OrderItems} i ON i.order_id = o.order_id
                     JOIN {Products} p ON p.product_id = i.product_id
                     WHERE c.country = 'USA' GROUP BY p.category ORDER BY p.category"""),
+            // COALESCE on text and a CAST to VARCHAR (which Calcite writes with a character set) and EXTRACT
+            // (which SQLite lacks): a cell may use any of them (phase 6 spike finding).
+            new Case("functions-in-cells", """
+                    SELECT "Orders"."order_id", COALESCE("Orders"."status", 'none') AS "status",
+                    CAST("Orders"."total" AS VARCHAR) AS "total_text"
+                    FROM {Orders} WHERE EXTRACT(MONTH FROM "Orders"."order_date") = 10
+                    ORDER BY "Orders"."order_id\"""", """
+                    SELECT order_id, status, CAST(total AS VARCHAR(40)) FROM {Orders}
+                    WHERE order_date >= '2026-10-01' AND order_date < '2026-11-01' ORDER BY order_id"""),
             new Case("parameters", """
                     SELECT "Orders"."order_id" FROM {Orders}
                     WHERE "Orders"."total" >= :MinTotal AND "Orders"."order_date" >= :From AND "Orders"."status" = :Status

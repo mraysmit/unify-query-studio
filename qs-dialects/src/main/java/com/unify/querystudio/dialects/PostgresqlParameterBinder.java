@@ -1,6 +1,7 @@
 package com.unify.querystudio.dialects;
 
 import org.apache.calcite.rel.type.RelDataType;
+import org.apache.calcite.sql.type.SqlTypeName;
 import org.apache.calcite.util.DateString;
 import org.apache.calcite.util.NlsString;
 import org.apache.calcite.util.TimeString;
@@ -27,6 +28,11 @@ public final class PostgresqlParameterBinder implements ParameterBinder {
             case null -> statement.setNull(index, Types.NULL);
             case NlsString s -> statement.setString(index, s.getValue());
             case Boolean b -> statement.setBoolean(index, b);
+            // A whole number of an integer type as an integer: functions such as SUBSTRING take integers, not numeric.
+            case BigDecimal d when integer(type) && d.stripTrailingZeros().scale() <= 0 -> {
+                if (type.getSqlTypeName() == SqlTypeName.BIGINT) statement.setLong(index, d.longValueExact());
+                else statement.setInt(index, d.intValueExact());
+            }
             case BigDecimal d -> statement.setBigDecimal(index, d);
             case Long l -> statement.setLong(index, l);
             case Integer i -> statement.setLong(index, i);
@@ -36,5 +42,12 @@ public final class PostgresqlParameterBinder implements ParameterBinder {
             case TimestampString t -> statement.setObject(index, LocalDateTime.parse(t.toString().replace(' ', 'T')));
             default -> statement.setString(index, value.toString());
         }
+    }
+
+    private static boolean integer(RelDataType type) {
+        return type != null && switch (type.getSqlTypeName()) {
+            case TINYINT, SMALLINT, INTEGER, BIGINT -> true;
+            default -> false;
+        };
     }
 }

@@ -25,9 +25,13 @@ export function createServer(fetch, {unreachable = () => {}} = {}) {
   return {
     connections: () => request('GET', 'api/connections'),
     catalog: connectionId => request('GET', connection(connectionId, 'catalog')),
+    functions: connectionId => request('GET', connection(connectionId, 'functions')),
     compile: (connectionId, design) => request('POST', connection(connectionId, 'design:compile'), design),
     /** Adds a table ({table: qualified name}) or a saved query ({query: id}) to `design` (null for its fields alone). */
     addSource: (connectionId, design, source) => request('POST', connection(connectionId, 'design:add-source'), {design, ...source}),
+    renameSource: (connectionId, design, from, to) => request('POST', connection(connectionId, 'design:rename-source'), {design, from, to}),
+    /** A crosstab's Column Headings read from the data, as literals. */
+    columnHeadings: (connectionId, design) => request('POST', connection(connectionId, 'design:column-headings'), design),
     parse: (connectionId, sql) => request('POST', connection(connectionId, 'sql:parse'), {sql}),
     run: (connectionId, run) => request('POST', connection(connectionId, 'runs'), run),
     cancel: runId => request('DELETE', `api/runs/${encodeURIComponent(runId)}`),
@@ -36,6 +40,7 @@ export function createServer(fetch, {unreachable = () => {}} = {}) {
     versions: id => request('GET', savedQuery(id, '/versions')),
     createQuery: body => request('POST', 'api/queries', body),
     saveQuery: (id, body) => request('PUT', savedQuery(id), body),
+    deleteQuery: id => request('DELETE', savedQuery(id)),
   };
 }
 

@@ -91,7 +91,9 @@ class PostgresqlApiTest {
                 .body("fields.find { it.name == 'order_id' }.key", equalTo(true))
                 .body("fields.find { it.name == 'order_id' }.nullable", equalTo(false))
                 .body("fields.find { it.name == 'customer_id' }.key", equalTo(false))
-                .body("fields.find { it.name == 'customer_id' }.nullable", equalTo(true));
+                .body("fields.find { it.name == 'customer_id' }.nullable", equalTo(true))
+                .body("fields.find { it.name == 'customer_id' }.references.table", contains("public", "Customers"))
+                .body("fields.find { it.name == 'customer_id' }.references.column", equalTo("customer_id"));
     }
 
     @Test

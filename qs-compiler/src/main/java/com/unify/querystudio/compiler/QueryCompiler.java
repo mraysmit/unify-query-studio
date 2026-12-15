@@ -1,5 +1,13 @@
 package com.unify.querystudio.compiler;
 
+import org.apache.calcite.sql.SqlCall;
+import org.apache.calcite.sql.SqlDynamicParam;
+import org.apache.calcite.sql.SqlSelect;
+import org.apache.calcite.sql.SqlNodeList;
+import org.apache.calcite.sql.SqlBasicTypeNameSpec;
+import org.apache.calcite.sql.SqlDataTypeSpec;
+import org.apache.calcite.sql.util.SqlShuttle;
+import org.apache.calcite.sql.fun.SqlStdOperatorTable;
 import com.unify.querystudio.dialects.DialectSupport;
 import org.apache.calcite.avatica.util.Casing;
 import org.apache.calcite.avatica.util.Quoting;
@@ -32,6 +40,7 @@ import org.apache.calcite.rex.RexDynamicParam;
 import org.apache.calcite.rex.RexLiteral;
 import org.apache.calcite.rex.RexNode;
 import org.apache.calcite.rex.RexShuttle;
+import org.apache.calcite.rex.RexSubQuery;
 import org.apache.calcite.rex.RexUtil;
 import org.apache.calcite.runtime.CalciteContextException;
 import org.apache.calcite.schema.SchemaPlus;
@@ -81,12 +90,22 @@ public final class QueryCompiler {
             .withQuotedCasing(Casing.UNCHANGED)
             .withCaseSensitive(true);
 
+    /** The types a parameter can be declared as in the Parameters dialog, as Access's Query Parameters. */
+    public static final Set<String> DECLARABLE = Set.of("VARCHAR", "INTEGER", "BIGINT", "DECIMAL", "DOUBLE", "DATE",
+            "TIME", "TIMESTAMP", "BOOLEAN");
+
     private final FrameworkConfig config;
     private final CalciteConnectionConfigImpl connection;
     private final DialectSupport dialect;
+    private final Map<String, SqlTypeName> parameterTypes;
 
     public QueryCompiler(SchemaPlus schema, DialectSupport dialect) {
+        this(schema, dialect, Map.of());
+    }
+
+    private QueryCompiler(SchemaPlus schema, DialectSupport dialect, Map<String, SqlTypeName> parameterTypes) {
         this.dialect = dialect;
+        this.parameterTypes = parameterTypes;
         Properties properties = new Properties();
         // The Planner takes NULL ordering from here, not from the validator config (phase 1 finding).
         properties.setProperty(CalciteConnectionProperty.DEFAULT_NULL_COLLATION.camelName(), dialect.nullCollation().name());
@@ -95,10 +114,29 @@ public final class QueryCompiler {
                 .parserConfig(CANONICAL)
                 .defaultSchema(schema)
                 .typeSystem(AverageTypeSystem.INSTANCE)
+                .operatorTable(SampleAggregates.OPERATORS)
                 // Otherwise IN lists of 20+ values become a join against VALUES.
                 .sqlToRelConverterConfig(SqlToRelConverter.config().withInSubQueryThreshold(Integer.MAX_VALUE))
                 .context(Contexts.of(connection))
                 .build();
+    }
+
+    /**
+     * This compiler with parameter types declared, as Access's Query Parameters dialog declares them: each use
+     * of a declared parameter is cast to its type, so Calcite types it so and the target SQL shows the type.
+     *
+     * @param types type names by parameter name (without its colon), each one of {@link #DECLARABLE}
+     * @throws CompilationException if a type is not one a parameter can be declared as
+     */
+    public QueryCompiler withParameterTypes(Map<String, String> types) {
+        Map<String, SqlTypeName> declared = new HashMap<>();
+        types.forEach((name, type) -> {
+            if (!DECLARABLE.contains(type)) {
+                throw new CompilationException(List.of(Diagnostic.whole(type + " is not a type a parameter can be declared as.")), null);
+            }
+            declared.put(name, SqlTypeName.valueOf(type));
+        });
+        return new QueryCompiler(config.getDefaultSchema(), dialect, Map.copyOf(declared));
     }
 
     public CompiledQuery compile(String canonicalSql) {
@@ -108,7 +146,7 @@ public final class QueryCompiler {
             ParameterNames register = new ParameterNames(marked.names());
             Planner planner = Frameworks.getPlanner(Frameworks.newConfigBuilder(config)
                     .context(Contexts.of(connection, register)).build());
-            SqlNode parsed = planner.parse(marked.sql());
+            SqlNode parsed = exactVariances(typeParameters(planner.parse(marked.sql()), marked.names()));
             if (!parsed.isA(SqlKind.QUERY)) {
                 throw new CompilationException(List.of(Diagnostic.whole("Only SELECT queries can be designed and run.")), null);
             }
@@ -159,6 +197,45 @@ public final class QueryCompiler {
     }
 
     /**
+     * Casts each use of a declared parameter to its type. A parameter alone in a select list with no declared
+     * type has nothing to type it, so it is cast to VARCHAR: text, as Access makes an undeclared parameter.
+     */
+    private SqlNode typeParameters(SqlNode query, List<String> names) {
+        SqlNode typed = query.accept(new SqlShuttle() {
+            @Override
+            public SqlNode visit(SqlDynamicParam param) {
+                SqlTypeName type = param.getIndex() < names.size() ? parameterTypes.get(names.get(param.getIndex())) : null;
+                return type == null ? param : cast(param, type);
+            }
+        });
+        typed.accept(new SqlShuttle() {
+            @Override
+            public SqlNode visit(SqlCall call) {
+                if (call instanceof SqlSelect select) {
+                    SqlNodeList items = select.getSelectList();
+                    for (int i = 0; i < items.size(); i++) {
+                        SqlNode item = items.get(i);
+                        if (item instanceof SqlDynamicParam p) {
+                            items.set(i, cast(p, SqlTypeName.VARCHAR));
+                        } else if (item.getKind() == SqlKind.AS && ((SqlCall) item).operand(0) instanceof SqlDynamicParam p) {
+                            ((SqlCall) item).setOperand(0, cast(p, SqlTypeName.VARCHAR));
+                        }
+                    }
+                }
+                return super.visit(call);
+            }
+        });
+        return typed;
+    }
+
+    private static SqlNode cast(SqlNode value, SqlTypeName type) {
+        SqlBasicTypeNameSpec spec = type == SqlTypeName.DECIMAL
+                ? new SqlBasicTypeNameSpec(type, 19, 6, SqlParserPos.ZERO) // Calcite's bare DECIMAL has no decimals
+                : new SqlBasicTypeNameSpec(type, SqlParserPos.ZERO);
+        return SqlStdOperatorTable.CAST.createCall(SqlParserPos.ZERO, value, new SqlDataTypeSpec(spec, SqlParserPos.ZERO));
+    }
+
+    /**
      * Validates a query assembled from separately parsed parts, as the designer assembles one from its
      * cells, without writing it as text first: a validation error keeps the position of the part at
      * fault. Calcite's Planner validates only after a parse (learning test CalcitePositionsLearningTest),
@@ -195,11 +272,19 @@ public final class QueryCompiler {
         rel.accept(new RelHomogeneousShuttle() {
             @Override
             public RelNode visit(RelNode other) {
+                RelHomogeneousShuttle rels = this;
                 other.accept(new RexShuttle() {
                     @Override
                     public RexNode visitDynamicParam(RexDynamicParam param) {
                         types.putIfAbsent(param.getIndex(), param.getType());
                         return param;
+                    }
+
+                    /** An EXISTS (Unique Records) holds a query of its own. */
+                    @Override
+                    public RexNode visitSubQuery(RexSubQuery subQuery) {
+                        subQuery.rel.accept(rels);
+                        return super.visitSubQuery(subQuery);
                     }
                 });
                 return super.visit(other);
@@ -229,7 +314,8 @@ public final class QueryCompiler {
      * scan left without one uses every field. Saved queries are views, so their tables count too.
      */
     private static List<FieldReference> references(RelNode rel) {
-        RelNode trimmed = new RelFieldTrimmer(null, RelFactories.LOGICAL_BUILDER.create(rel.getCluster(), null)).trim(rel);
+        RelNode trimmed = new RelFieldTrimmer(null, RelFactories.LOGICAL_BUILDER.create(rel.getCluster(), null))
+                .trim(withoutSubQueries(rel));
         Set<FieldReference> refs = new LinkedHashSet<>();
         new RelVisitor() {
             @Override
@@ -251,10 +337,98 @@ public final class QueryCompiler {
         return List.copyOf(refs);
     }
 
+    /**
+     * The query with its subqueries (Unique Records' EXISTS) made correlates, by Calcite's {@code SubQueryRemoveRule}, so
+     * the field trimmer sees every field read, those the subquery correlates on too (a correlate keeps the fields it
+     * requires). It is not decorrelated: Calcite's decorrelator cannot take a correlated field compared with anything
+     * but a field of the subquery, such as criteria on the outer table's field (F9).
+     */
+    private static RelNode withoutSubQueries(RelNode rel) {
+        HepPlanner planner = new HepPlanner(new HepProgramBuilder()
+                .addRuleInstance(org.apache.calcite.rel.rules.CoreRules.FILTER_SUB_QUERY_TO_CORRELATE)
+                .addRuleInstance(org.apache.calcite.rel.rules.CoreRules.PROJECT_SUB_QUERY_TO_CORRELATE)
+                .build());
+        planner.setRoot(rel);
+        return planner.findBestExp();
+    }
+
     /** Target SQL, one clause per line; the dialect writes and escapes every literal. */
     private SqlString write(RelNode rel) {
-        return new RelToSqlConverter(dialect.sqlDialect()).visitRoot(rel).asStatement()
+        return SubqueryNames.keep(new RelToSqlConverter(dialect.sqlDialect()).visitRoot(typedEmptyRows(rel)).asStatement())
                 .toSqlString(c -> c.withDialect(dialect.sqlDialect()).withClauseStartsLine(true).withIndentation(0));
+    }
+
+    /**
+     * VAR_SAMP and STDDEV_SAMP where the database has neither (SQLite), as n·Σx² − (Σx)² over n(n − 1): for whole
+     * numbers the top is exact, so equal variances come out equal. Calcite's own stand-in sums squares in floating point
+     * and subtracts (Σx)²/n, so groups whose variance is the same came out a little apart, and sorted or compared
+     * wrongly (finding F7). Fewer than two values give null, as the functions do.
+     */
+    private SqlNode exactVariances(SqlNode node) {
+        boolean variance = !dialect.sqlDialect().supportsAggregateFunction(SqlKind.VAR_SAMP);
+        boolean deviation = !dialect.sqlDialect().supportsAggregateFunction(SqlKind.STDDEV_SAMP);
+        if (!variance && !deviation) {
+            return node;
+        }
+        return node.accept(new org.apache.calcite.sql.util.SqlShuttle() {
+            @Override
+            public SqlNode visit(org.apache.calcite.sql.SqlCall call) {
+                SqlNode visited = super.visit(call);
+                if (!(visited instanceof org.apache.calcite.sql.SqlCall c) || c.operandCount() != 1 || c.getFunctionQuantifier() != null) {
+                    return visited;
+                }
+                // Before validation a function is known by its name alone.
+                String name = c.getOperator().getName();
+                boolean var = name.equalsIgnoreCase("VAR_SAMP") && variance;
+                boolean sd = name.equalsIgnoreCase("STDDEV_SAMP") && deviation;
+                if (!var && !sd) {
+                    return visited;
+                }
+                SqlParserPos pos = c.getParserPosition();
+                SqlNode x = c.operand(0);
+                java.util.function.Supplier<SqlNode> n = () -> SqlStdOperatorTable.COUNT.createCall(pos, x.clone(x.getParserPosition()));
+                java.util.function.Supplier<SqlNode> sum = () -> SqlStdOperatorTable.SUM.createCall(pos, x.clone(x.getParserPosition()));
+                SqlNode squares = SqlStdOperatorTable.SUM.createCall(pos,
+                        SqlStdOperatorTable.MULTIPLY.createCall(pos, x.clone(x.getParserPosition()), x.clone(x.getParserPosition())));
+                SqlNode top = SqlStdOperatorTable.MINUS.createCall(pos, SqlStdOperatorTable.MULTIPLY.createCall(pos, n.get(), squares),
+                        SqlStdOperatorTable.MULTIPLY.createCall(pos, sum.get(), sum.get()));
+                SqlNode real = SqlStdOperatorTable.CAST.createCall(pos, top, new org.apache.calcite.sql.SqlDataTypeSpec(
+                        new org.apache.calcite.sql.SqlBasicTypeNameSpec(org.apache.calcite.sql.type.SqlTypeName.DOUBLE, pos), pos));
+                SqlNode one = org.apache.calcite.sql.SqlLiteral.createExactNumeric("1", pos);
+                SqlNode bottom = SqlStdOperatorTable.MULTIPLY.createCall(pos, n.get(), SqlStdOperatorTable.MINUS.createCall(pos, n.get(), one));
+                SqlNode varianceOf = new org.apache.calcite.sql.fun.SqlCase(pos, null,
+                        SqlNodeList.of(SqlStdOperatorTable.GREATER_THAN.createCall(pos, n.get(), one.clone(pos))),
+                        SqlNodeList.of(SqlStdOperatorTable.DIVIDE.createCall(pos, real, bottom)),
+                        org.apache.calcite.sql.SqlLiteral.createNull(pos));
+                return var ? varianceOf : SqlStdOperatorTable.POWER.createCall(pos, varianceOf,
+                        org.apache.calcite.sql.SqlLiteral.createExactNumeric("0.5", pos));
+            }
+        });
+    }
+
+    /**
+     * Rows no criteria can meet: Calcite plans them as a VALUES with no rows, which it writes as one row of bare NULLs
+     * that a false condition removes. PostgreSQL types a bare NULL in VALUES as text, so arithmetic on it fails (a
+     * query that should return no rows fails instead). Written as a row of NULLs each cast to its column's type, with
+     * the same false condition, every database runs it.
+     */
+    private static RelNode typedEmptyRows(RelNode rel) {
+        return rel.accept(new RelHomogeneousShuttle() {
+            @Override
+            public RelNode visit(RelNode other) {
+                if (other instanceof org.apache.calcite.rel.core.Values values && values.getTuples().isEmpty()) {
+                    org.apache.calcite.rex.RexBuilder rex = values.getCluster().getRexBuilder();
+                    // CASTs Calcite keeps as written: a bare null literal it writes as NULL whatever its type.
+                    List<org.apache.calcite.rex.RexNode> nulls = values.getRowType().getFieldList().stream()
+                            .map(f -> rex.makeAbstractCast(f.getType(), rex.makeNullLiteral(f.getType()), false)).toList();
+                    RelNode row = org.apache.calcite.rel.logical.LogicalProject.create(
+                            org.apache.calcite.rel.logical.LogicalValues.createOneRow(values.getCluster()), List.of(), nulls,
+                            values.getRowType().getFieldNames());
+                    return org.apache.calcite.rel.logical.LogicalFilter.create(row, rex.makeLiteral(false));
+                }
+                return super.visit(other);
+            }
+        });
     }
 
     /**
@@ -330,6 +504,13 @@ public final class QueryCompiler {
                     ? RexUtil.expandSearch(rex, null, call).accept(this)
                     : super.visitCall(call);
             return RexUtil.flatten(rex, visited);
+        }
+
+        /** The conditions of a subquery (Unique Records' EXISTS) bind their values too. */
+        @Override
+        public RexNode visitSubQuery(RexSubQuery subQuery) {
+            RexSubQuery visited = (RexSubQuery) super.visitSubQuery(subQuery);
+            return visited.clone(conditions(visited.rel, this));
         }
 
         @Override

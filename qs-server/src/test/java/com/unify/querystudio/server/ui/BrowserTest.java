@@ -6,6 +6,7 @@ import com.microsoft.playwright.CDPSession;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
+import com.microsoft.playwright.Route;
 import com.microsoft.playwright.options.AriaRole;
 import io.quarkus.test.common.http.TestHTTPResource;
 import org.junit.jupiter.api.AfterAll;
@@ -39,6 +40,8 @@ abstract class BrowserTest {
 
     BrowserContext context;
     Page page;
+    /** Errors the page's scripts threw and did not catch: any fails the test. */
+    final java.util.List<String> pageErrors = new java.util.ArrayList<>();
 
     /**
      * Where to write which parts of the page's script each test ran, when asked for with
@@ -46,6 +49,8 @@ abstract class BrowserTest {
      */
     static final String JS_COVERAGE = System.getProperty("ui.js-coverage");
     CDPSession coverage;
+    /** Coverage taken before each reload: a reload discards what the page's scripts ran until then. */
+    final java.util.List<String> coverageBeforeReload = new java.util.ArrayList<>();
 
     @BeforeAll
     static void launch() {
@@ -66,6 +71,7 @@ abstract class BrowserTest {
                 .setPermissions(java.util.List.of("clipboard-read", "clipboard-write")));
         context.setDefaultTimeout(10_000);
         page = context.newPage();
+        page.onPageError(pageErrors::add);
         if (JS_COVERAGE != null) {
             coverage = context.newCDPSession(page);
             coverage.send("Profiler.enable");
@@ -80,10 +86,71 @@ abstract class BrowserTest {
     void closeContext(TestInfo test) throws IOException {
         if (coverage != null) {
             Path dir = Files.createDirectories(Path.of(JS_COVERAGE));
-            Files.writeString(dir.resolve(getClass().getSimpleName() + "-" + test.getTestMethod().orElseThrow().getName() + ".json"),
-                    coverage.send("Profiler.takePreciseCoverage").toString());
+            String name = getClass().getSimpleName() + "-" + test.getTestMethod().orElseThrow().getName();
+            coverageBeforeReload.add(coverage.send("Profiler.takePreciseCoverage").toString());
+            for (int i = 0; i < coverageBeforeReload.size(); i++) {
+                Files.writeString(dir.resolve(name + (i == 0 ? "" : "-" + i) + ".json"), coverageBeforeReload.get(i));
+            }
         }
         context.close();
+        org.assertj.core.api.Assertions.assertThat(pageErrors).as("errors thrown in the page").isEmpty();
+    }
+
+    /** Reloads the page, as a user would; with coverage on, what the page ran until now is kept first. */
+    void reload() {
+        if (coverage != null) {
+            coverageBeforeReload.add(coverage.send("Profiler.takePreciseCoverage").toString());
+        }
+        page.reload();
+    }
+
+    /**
+     * Answers the next call to this path (a glob, such as {@code **}{@code /api/connections}) with this status
+     * and JSON body instead of the server. Only for answers the test server cannot be made to give: failures,
+     * and states no test user can reach.
+     */
+    void answer(String path, int status, String body) {
+        page.route(path, route -> route.fulfill(new Route.FulfillOptions().setStatus(status)
+                .setContentType("application/json").setBody(body)), new Page.RouteOptions().setTimes(1));
+    }
+
+    /** The next call to this path cannot reach the server, as when the network is down. */
+    void cut(String path) {
+        page.route(path, Route::abort, new Page.RouteOptions().setTimes(1));
+    }
+
+    /**
+     * Holds the page's next call to a path ending like this on its way to the server, until {@link #release()}:
+     * a slow server. The page must be open. (A route cannot hold a call in Playwright for Java: one its
+     * handler does not answer goes on at once.)
+     */
+    void hold(String ending) {
+        page.evaluate("""
+                ending => {
+                  const fetch = window.fetch;
+                  window.heldCalls = [];
+                  window.fetch = (path, options) => {
+                    if (!String(path).endsWith(ending) || window.fetch.held) return fetch(path, options);
+                    window.fetch.held = true;
+                    return new Promise(resolve => window.heldCalls.push(() => resolve(fetch(path, options))));
+                  };
+                }""", ending);
+    }
+
+    /** Waits until the held call has been made. */
+    void waitUntilHeld() {
+        page.waitForFunction("() => window.heldCalls.length > 0");
+    }
+
+    /** Waits until the held call has been made, then sends it on to the server. */
+    void release() {
+        waitUntilHeld();
+        page.evaluate("() => window.heldCalls.shift()()");
+    }
+
+    /** The message the page shows briefly at the bottom. */
+    Locator toast() {
+        return page.locator("#toast");
     }
 
     /** Opens the designer and signs in on the identity provider's page; the start card shows. */
@@ -107,9 +174,45 @@ abstract class BrowserTest {
         assertThat(page.locator("#addTables")).isHidden();
     }
 
-    /** Adds a table from the sidebar list and waits for its card. */
+    /** Switches the query window to a view with the status bar's buttons: "Design View", "SQL View" or "Datasheet View". */
+    void view(String name) {
+        page.locator("footer.statusbar [aria-label='" + name + "']").click();
+    }
+
+    /** Opens the SQL editor in SQL view. */
+    void editSql() {
+        view("SQL View");
+        sql().click();
+    }
+
+    /** Drags a saved query from the Navigation Pane into the upper pane, as in Access, and waits for its card. */
+    void addSavedQuery(String name) {
+        page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name))
+                .dragTo(page.locator("#canvasViewport"), new Locator.DragToOptions().setTargetPosition(400, 60));
+        assertThat(card(name)).isVisible();
+    }
+
+    /** Chooses an item of the File tab's Backstage view. */
+    void fromFile(String id) {
+        if (page.locator("#backstage").isHidden()) page.locator("#fileTab").click(); // Backstage view, if not there already
+        page.locator("#" + id).click();
+    }
+
+    /**
+     * Adds a table with the Add Tables pane, double-clicking it there as in Access, and leaves the pane as it
+     * was: a click in the Navigation Pane only selects a table.
+     */
+    void addSourceFromPane(String table) {
+        boolean open = page.locator("#addTables").isVisible();
+        if (!open) page.locator("#addTable").click();
+        page.locator("[data-pick-tab='tables']").click();
+        page.locator("#pickList .pick", new Page.LocatorOptions().setHas(page.locator("[data-pick='" + table + "']"))).dblclick();
+        if (!open) page.locator("#addTables [data-close-pane]").click();
+    }
+
+    /** Adds a table with the Add Tables pane and waits for its card. */
     Locator addTable(String table) {
-        page.locator("#catalog [data-table='" + table + "']").click();
+        addSourceFromPane(table);
         Locator card = card(table);
         assertThat(card).isVisible();
         return card;

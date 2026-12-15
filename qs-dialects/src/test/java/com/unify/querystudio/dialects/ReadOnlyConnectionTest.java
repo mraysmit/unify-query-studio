@@ -5,6 +5,7 @@ import org.junit.jupiter.api.io.TempDir;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.ResultSet;
@@ -33,6 +34,20 @@ class ReadOnlyConnectionTest {
                     .isInstanceOf(SQLException.class);
             assertThatThrownBy(() -> c.createStatement().execute("CREATE TABLE u (y INTEGER)"))
                     .isInstanceOf(SQLException.class);
+        }
+    }
+
+    @Test
+    void sqliteConnectionsMatchLikeWithItsCase_asStandardSqlDoes(@TempDir Path dir) throws Exception {
+        Path db = dir.resolve("t.db");
+        try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + db)) {
+            c.createStatement().execute("CREATE TABLE t (x INTEGER)");
+        }
+        // SQLite's own LIKE ignores case; standard SQL's, and PostgreSQL's, do not (finding F6, decided 2026-12-14).
+        try (Connection c = SQLITE.openReadOnly("jdbc:sqlite:" + db);
+             ResultSet rs = c.createStatement().executeQuery("SELECT 'amelia' LIKE 'A%', 'Amelia' LIKE 'A%', 'amelia' NOT LIKE 'A%'")) {
+            assertThat(rs.next()).isTrue();
+            assertThat(List.of(rs.getInt(1), rs.getInt(2), rs.getInt(3))).containsExactly(0, 1, 1);
         }
     }
 

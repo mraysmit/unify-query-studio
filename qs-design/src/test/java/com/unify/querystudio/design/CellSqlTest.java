@@ -133,10 +133,22 @@ class CellSqlTest {
             "`= 1 2`           ~ `2`",
             "`IN (1,, 2)`      ~ `,`",
             "`>= )`            ~ `>= )`",    // every token the parser names
+            "`>=   `           ~ `>=`",      // nothing after the comparison: its end, without the spaces
+            "`\"Orders.total  ` ~ `\"Orders.total`", // an unclosed quoted name, to its last character
+            "`>= 1\n  0`       ~ `0`",       // a fault on the cell's second line
     })
     void aCriteriaCellThatCannotBeReadNamesTheCharactersAtFault(String cell, String atFault) {
         CriteriaException e = error(() -> CellSql.predicate(cell, TOTAL));
         assertThat(underlined(cell, e)).isEqualTo(atFault);
+    }
+
+    @Test
+    void anEmptyFieldCell_aBareQuestionMark_andAnUnclosedNameAreRefusedWithTheReason() {
+        assertThat(error(() -> CellSql.expression("  ")).getMessage()).isEqualTo("The Field cell is empty.");
+        assertThat(error(() -> CellSql.predicate("?", TOTAL)).getMessage()).contains(":name");
+        assertThat(error(() -> CellSql.predicate("= \"Orders", TOTAL)).getMessage()).isEqualTo("Close the quote around the name.");
+        // A cell with a bare ? cannot be read, so no position is in it.
+        assertThat(CellSql.range("?", true, 1, new SqlParserPos(1, 1))).isNull();
     }
 
     @Test
@@ -200,5 +212,23 @@ class CellSqlTest {
     @Test
     void aCellParsedOnALineOfItsOwnStillNamesTheCharactersOfASyntaxError() {
         assertThat(underlined(">= 1 0", error(() -> CellSql.predicate(">= 1 0", TOTAL, 5)))).isEqualTo("0");
+    }
+    @Test
+    void renamingASourceRewritesOnlyTheNamesThatAreItsInACell() {
+        assertThat(CellSql.renameSource("\"Customers\".\"city\" = 'Paris'", true, "Customers", "Buyers"))
+                .isEqualTo("\"Buyers\".\"city\" = 'Paris'");
+        assertThat(CellSql.renameSource(">= Customers.customer_id AND < 10", true, "Customers", "Buyers"))
+                .isEqualTo(">= \"Buyers\".customer_id AND < 10");
+        // Text in a string, another source's names and a lone field name stay as typed.
+        assertThat(CellSql.renameSource("'Customers.city' OR \"Orders\".\"status\" = city", true, "Customers", "Buyers"))
+                .isEqualTo("'Customers.city' OR \"Orders\".\"status\" = city");
+        assertThat(CellSql.renameSource("UPPER(\"Customers\".\"name\") || :Suffix", false, "Customers", "Buyers"))
+                .isEqualTo("UPPER(\"Buyers\".\"name\") || :Suffix");
+        assertThat(CellSql.renameSource("\"Customers\".\"a\" + \"Customers\".\"b\"", false, "Customers", "Customer \"X\""))
+                .isEqualTo("\"Customer \"\"X\"\"\".\"a\" + \"Customer \"\"X\"\"\".\"b\"");
+        // A cell that cannot be read, or that is empty, is left as it is.
+        assertThat(CellSql.renameSource("> Customers.city +", true, "Customers", "Buyers")).isEqualTo("> Customers.city +");
+        assertThat(CellSql.renameSource("", true, "Customers", "Buyers")).isEqualTo("");
+        assertThat(CellSql.renameSource(null, false, "Customers", "Buyers")).isNull();
     }
 }

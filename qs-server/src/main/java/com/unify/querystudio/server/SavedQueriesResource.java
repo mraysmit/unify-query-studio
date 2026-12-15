@@ -7,6 +7,7 @@ import com.unify.querystudio.compiler.QueryCompiler;
 import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
+import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.GET;
 import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
@@ -110,6 +111,16 @@ public class SavedQueriesResource {
                     new Conflict("Someone saved a newer version since you opened this query.", s.current())).build();
             case SavedQueryStore.NotFound n -> throw new NotFoundException();
         };
+    }
+
+    /** Deletes a query with every version, as Access deletes a query from its Navigation Pane; only its owner may. */
+    @DELETE
+    @Path("{id}")
+    public Response delete(@PathParam("id") String id) throws SQLException {
+        if (!store.delete(uuid(id), me())) {
+            throw new NotFoundException();
+        }
+        return Response.noContent().build();
     }
 
     @GET

@@ -13,6 +13,12 @@
   <name>Query Studio :: Design</name>
   <description>Maps the Access-style design view to canonical Calcite SQL and back: criteria cells, join graph, grid.</description>
 
+  <properties>
+    <!-- Which tagged tests run: everything but the hunts, unless -Phunt. -->
+    <qs.test.groups></qs.test.groups>
+    <qs.test.excludedGroups>hunt</qs.test.excludedGroups>
+  </properties>
+
   <dependencies>
     <dependency>
       <groupId>org.apache.calcite</groupId>
@@ -32,6 +38,12 @@
     <dependency>
       <groupId>com.unify.querystudio</groupId>
       <artifactId>qs-testkit</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <!-- DesignMeaningProperties runs the SQL each generated design gives, as Query Studio runs it. -->
+    <dependency>
+      <groupId>com.unify.querystudio</groupId>
+      <artifactId>qs-execution</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
@@ -60,4 +72,33 @@
       <scope>test</scope>
     </dependency>
   </dependencies>
+
+  <build>
+    <plugins>
+      <!-- The round-trip property (DesignRoundTripProperties) runs in every build, with the tests. -->
+      <plugin>
+        <artifactId>maven-surefire-plugin</artifactId>
+        <configuration>
+          <includes>
+            <include>**/*Test.java</include>
+            <include>**/*Properties.java</include>
+          </includes>
+          <!-- The hunts (tag "hunt": many fresh random designs) run only with -Phunt; the build runs everything else. -->
+          <groups>${qs.test.groups}</groups>
+          <excludedGroups>${qs.test.excludedGroups}</excludedGroups>
+        </configuration>
+      </plugin>
+    </plugins>
+  </build>
+
+  <profiles>
+    <!-- mvn -pl qs-design test -Phunt: only the hunts, for faults the build's fixed designs miss (see Hunt). -->
+    <profile>
+      <id>hunt</id>
+      <properties>
+        <qs.test.groups>hunt</qs.test.groups>
+        <qs.test.excludedGroups>none</qs.test.excludedGroups>
+      </properties>
+    </profile>
+  </profiles>
 </project>

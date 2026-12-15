@@ -65,6 +65,20 @@ class SavedQueriesTest {
     }
 
     @Test
+    void deletingAQueryRemovesItAndEveryVersion_andOnlyItsOwnerMay() {
+        String id = save("alice", "Gone soon", SQL_1);
+        as("alice").body(query("Gone soon", SQL_2, 1)).put("/api/queries/" + id).then().statusCode(200);
+        as("bob").delete("/api/queries/" + id).then().statusCode(404); // another user's is not there for them
+        as("alice").get("/api/queries/" + id).then().statusCode(200);
+        as("alice").delete("/api/queries/" + id).then().statusCode(204);
+        as("alice").get("/api/queries/" + id).then().statusCode(404);
+        as("alice").get("/api/queries/" + id + "/versions").then().statusCode(404);
+        as("alice").get("/api/queries").then().statusCode(200).body("id", not(hasItem(id)));
+        as("alice").delete("/api/queries/" + id).then().statusCode(404); // gone already
+        as("alice").delete("/api/queries/not-a-uuid").then().statusCode(404);
+    }
+
+    @Test
     void everySaveIsANewVersion() {
         String id = save("alice", "Totals", SQL_1);
         as("alice").body(query("Totals", SQL_2, 1)).put("/api/queries/" + id).then()

@@ -107,6 +107,32 @@ public final class SqlToDesign {
         private boolean totals;
         private int expressionNames;
 
+        /**
+         * The percentage of Top Values' QUALIFY, if the clause is exactly what {@link DesignToSql#topPercent} writes for
+         * the query's own sort (and, with DISTINCT, its select list); null for any other.
+         */
+        private static java.math.BigDecimal topPercent(SqlNode qualify, SqlNodeList orderList, SqlNodeList unique) {
+            if (qualify instanceof SqlBasicCall less && less.getKind() == SqlKind.LESS_THAN
+                    && less.operand(1) instanceof SqlBasicCall times && times.getKind() == SqlKind.TIMES
+                    && times.operand(1) instanceof SqlNumericLiteral n) {
+                java.math.BigDecimal p = n.bigDecimalValue();
+                if (p != null && p.signum() > 0 && p.compareTo(java.math.BigDecimal.valueOf(100)) <= 0
+                        && same(() -> DesignToSql.topPercent(orderList, unique, p), qualify)) {
+                    return p;
+                }
+            }
+            return null;
+        }
+
+        /** Whether the clause is the one written: false where none would be written for this query. */
+        private static boolean same(java.util.function.Supplier<SqlNode> written, SqlNode clause) {
+            try {
+                return written.get().equalsDeep(clause, org.apache.calcite.util.Litmus.IGNORE);
+            } catch (DesignException e) {
+                return false;
+            }
+        }
+
         DesignView build(SqlNode node) {
             SqlNodeList orderList = null;
             SqlNode offset = null;
@@ -138,22 +164,41 @@ public final class SqlToDesign {
                 }
                 topValues = n.intValue(true);
             }
-            if (select.getWindowList() != null && !select.getWindowList().isEmpty() || select.getQualify() != null) {
+            java.math.BigDecimal topPercent = null;
+            if (select.getQualify() != null) {
+                topPercent = topPercent(select.getQualify(), orderList == null ? SqlNodeList.EMPTY : orderList,
+                        select.isDistinct() ? select.getSelectList() : null);
+                if (topPercent == null || topValues != null) {
+                    throw new NotRepresentable("A QUALIFY clause can only be shown in SQL view, unless it is Top Values as a percentage.");
+                }
+            }
+            if (select.getWindowList() != null && !select.getWindowList().isEmpty()) {
                 throw new NotRepresentable("Window functions can only be shown in SQL view.");
             }
             rejectWindows(select.getSelectList());
+            if (select.getFrom() == null) {
+                throw new NotRepresentable("A query without a FROM clause can only be shown in SQL view.");
+            }
 
+            SqlSelect uniqueRecords = uniqueRecordsSubquery(select);
             from(select.getFrom());
             totals = select.getGroup() != null || select.getHaving() != null
                     || select.getSelectList().stream().anyMatch(Builder::containsAggregate);
 
-            for (SqlNode item : select.getSelectList()) {
+            int pivots = pivotStart(select);
+            List<SqlNode> items = select.getSelectList().getList();
+            for (SqlNode item : pivots < 0 ? items : items.subList(0, pivots)) {
                 selectItem(item);
+                if (pivots >= 0) {
+                    columns.set(columns.size() - 1, columns.getLast().crosstab(Crosstab.ROW_HEADING));
+                }
             }
+            List<String> headings = pivots < 0 ? List.of() : pivot(items.subList(pivots, items.size()));
             if (select.getGroup() != null) {
                 groupBy(select.getGroup());
             }
-            List<List<SqlNode>> whereRows = rows(select.getWhere());
+            // Unique Records' other sources join after the select list, which shows only the one source.
+            List<List<SqlNode>> whereRows = rows(uniqueRecords == null ? select.getWhere() : uniqueRecords(uniqueRecords));
             List<List<SqlNode>> havingRows = rows(select.getHaving());
             // As Access lays them out: WHERE's rows and HAVING's rows each start at the first criteria row.
             criteria(whereRows, true);
@@ -175,7 +220,127 @@ public final class SqlToDesign {
                 }
                 withCriteria.add(columns.get(i).criteria(cellsInOrder));
             }
-            return new DesignView(sources, joins, withCriteria, totals, select.isDistinct(), topValues, false);
+            return new DesignView(sources, joins, withCriteria, totals, select.isDistinct(), topValues, false, topPercent,
+                    uniqueRecords != null, pivots >= 0, headings);
+        }
+
+        // ---------------------------------------------------------------- Crosstab
+
+        /** One crosstab column: {@code AGG(CASE WHEN heading = value THEN total END) AS "value"}. */
+        private record PivotItem(String aggregate, SqlNode heading, SqlNode value, SqlNode total) {
+        }
+
+        /**
+         * Where a crosstab's columns start in the select list, as {@link DesignToSql} writes them: after at least one row
+         * heading, every item is a conditional aggregate of one heading and total, named by its heading value. -1 for any
+         * other query, whose conditional aggregates are expressions. A crosstab's row headings may all be totals, leaving
+         * nothing to group by.
+         */
+        private static int pivotStart(SqlSelect select) {
+            List<SqlNode> items = select.getSelectList().getList();
+            int start = items.size();
+            while (start > 0 && pivotItem(items.get(start - 1)) != null) {
+                start--;
+            }
+            if (start == 0 || start == items.size()) {
+                return -1;
+            }
+            PivotItem first = pivotItem(items.get(start));
+            for (SqlNode item : items.subList(start, items.size())) {
+                PivotItem p = pivotItem(item);
+                if (!p.aggregate().equals(first.aggregate()) || !text(p.heading()).equals(text(first.heading()))
+                        || !text(p.total()).equals(text(first.total()))) {
+                    return -1;
+                }
+            }
+            return start;
+        }
+
+        private static PivotItem pivotItem(SqlNode item) {
+            if (item.getKind() != SqlKind.AS || !(((SqlCall) item).operand(0) instanceof SqlBasicCall call)
+                    || call.operandCount() != 1 || call.getFunctionQuantifier() != null
+                    || !AGGREGATES.containsKey(call.getOperator().getName().toUpperCase(Locale.ROOT))
+                    || !(call.operand(0) instanceof org.apache.calcite.sql.fun.SqlCase kase) || kase.getValueOperand() != null
+                    || kase.getWhenOperands().size() != 1
+                    || kase.getElseOperand() != null && !org.apache.calcite.sql.SqlUtil.isNullLiteral(kase.getElseOperand(), false)
+                    || kase.getWhenOperands().get(0).getKind() != SqlKind.EQUALS) {
+                return null;
+            }
+            SqlCall when = (SqlCall) kase.getWhenOperands().get(0);
+            String name = DesignToSql.headingName(when.operand(1));
+            if (name == null || !name.equals(((SqlIdentifier) ((SqlCall) item).operand(1)).getSimple())) {
+                return null;
+            }
+            return new PivotItem(call.getOperator().getName().toUpperCase(Locale.ROOT), when.operand(0), when.operand(1),
+                    kase.getThenOperands().get(0));
+        }
+
+        /** Adds the Column Heading and Value columns of a crosstab's columns, and returns its Column Headings. */
+        private List<String> pivot(List<SqlNode> items) {
+            PivotItem first = pivotItem(items.getFirst());
+            SqlNode heading = qualify(first.heading());
+            columns.add((heading instanceof SqlIdentifier id && id.names.size() == 2 ? GridColumn.field(id.names.get(0), id.names.get(1))
+                    : GridColumn.expression(CellSql.text(heading))).crosstab(Crosstab.COLUMN_HEADING));
+            values.add(text(heading));
+            SqlNode total = qualify(first.total());
+            SqlAggFunction aggregate = AGGREGATES.get(first.aggregate());
+            columns.add((total instanceof SqlIdentifier id && id.names.size() == 2 ? GridColumn.field(id.names.get(0), id.names.get(1))
+                    : GridColumn.expression(CellSql.text(total))).total(Total.aggregate(aggregate)).crosstab(Crosstab.VALUE));
+            values.add(text(aggregate.createCall(SqlParserPos.ZERO, total)));
+            return items.stream().map(item -> CellSql.text(pivotItem(item).value())).toList();
+        }
+
+        // ---------------------------------------------------------------- Unique Records
+
+        /**
+         * The subquery of the {@code EXISTS} that {@link DesignToSql} writes for Unique Records: the query's one source,
+         * not distinct and not totalled, filtered only by {@code EXISTS (SELECT * FROM …)} of a plain subquery; null for
+         * any other query.
+         */
+        private static SqlSelect uniqueRecordsSubquery(SqlSelect select) {
+            if (select.getFrom() instanceof SqlJoin || select.isDistinct() || select.getGroup() != null
+                    || select.getHaving() != null || select.getSelectList().stream().anyMatch(Builder::containsAggregate)
+                    || !(select.getWhere() instanceof SqlCall exists) || exists.getKind() != SqlKind.EXISTS
+                    || !(exists.operand(0) instanceof SqlSelect subquery)) {
+                return null;
+            }
+            boolean plain = !subquery.isDistinct() && subquery.getGroup() == null && subquery.getHaving() == null
+                    && subquery.getOrderList() == null && subquery.getFetch() == null && subquery.getOffset() == null
+                    && subquery.getQualify() == null && subquery.getFrom() != null
+                    && subquery.getSelectList().size() == 1 && subquery.getSelectList().get(0) instanceof SqlIdentifier star
+                    && star.isStar() && star.names.size() == 1;
+            return plain ? subquery : null;
+        }
+
+        /**
+         * Adds the subquery's sources, and its equalities between the shown source and them as inner joins; the rest of
+         * its condition, the criteria, is returned.
+         */
+        private SqlNode uniqueRecords(SqlSelect subquery) {
+            String shown = sources.getFirst().alias();
+            from(subquery.getFrom());
+            List<String> others = sources.stream().skip(1).map(Source::alias).toList();
+            if (others.contains(shown)) {
+                throw new NotRepresentable("A source in EXISTS named " + shown + ", as the query's own source is, "
+                        + "can only be shown in SQL view.");
+            }
+            List<SqlNode> criteria = new ArrayList<>();
+            for (SqlNode condition : subquery.getWhere() == null ? List.<SqlNode>of() : conjuncts(subquery.getWhere())) {
+                if (condition.getKind() == SqlKind.EQUALS
+                        && ((SqlCall) condition).operand(0) instanceof SqlIdentifier a && a.names.size() == 2
+                        && ((SqlCall) condition).operand(1) instanceof SqlIdentifier b && b.names.size() == 2
+                        && (a.names.getFirst().equals(shown) ? others.contains(b.names.getFirst())
+                            : b.names.getFirst().equals(shown) && others.contains(a.names.getFirst()))) {
+                    joins.add(new JoinLine(a.names.get(0), a.names.get(1), b.names.get(0), b.names.get(1), JoinType.INNER));
+                } else {
+                    criteria.add(condition);
+                }
+            }
+            SqlNode result = criteria.isEmpty() ? null : criteria.getFirst();
+            for (SqlNode condition : criteria.subList(Math.min(1, criteria.size()), criteria.size())) {
+                result = SqlStdOperatorTable.AND.createCall(SqlParserPos.ZERO, result, condition);
+            }
+            return result;
         }
 
         // ---------------------------------------------------------------- FROM
@@ -277,7 +442,8 @@ public final class SqlToDesign {
             if (node instanceof SqlIdentifier id && id.isSimple() && id.isComponentQuoted(0)) {
                 return new SqlIdentifier(List.of(onlySource(), id.getSimple()), SqlParserPos.ZERO);
             }
-            if (node instanceof SqlCall call) {
+            // A subquery has sources of its own; its names are left as written.
+            if (node instanceof SqlCall call && !node.getKind().belongsTo(SqlKind.QUERY)) {
                 List<SqlNode> operands = call.getOperandList();
                 for (int i = 0; i < operands.size(); i++) {
                     // COUNT(*) counts rows; its * belongs to no source.
@@ -399,7 +565,7 @@ public final class SqlToDesign {
                 GridColumn c = columns.get(i);
                 boolean free = !cells.containsKey(i) || !cells.get(i).containsKey(row) || (i == last && joinLast);
                 boolean kind = !totals || (where == c.total() instanceof Total.Where);
-                if (free && kind && values.get(i).equals(value) && !c.allFields()) {
+                if (free && kind && values.get(i).equals(value) && !c.allFields() && !pivoting(c)) {
                     return i;
                 }
             }
@@ -436,7 +602,7 @@ public final class SqlToDesign {
         }
 
         private int groupColumn(SqlNode item) {
-            return indexOf(text(item), c -> !(c.total() instanceof Total.Aggregate));
+            return indexOf(text(item), c -> !(c.total() instanceof Total.Aggregate) && !pivoting(c));
         }
 
         private int addHidden(SqlNode target, Total total) {
@@ -521,6 +687,8 @@ public final class SqlToDesign {
             List<Integer> placed = new ArrayList<>();
             List<Direction> directions = new ArrayList<>();
             List<SqlNode> keys = new ArrayList<>();
+            /** The column a key names by its output name, as standard SQL resolves an ORDER BY name first; -1 for none. */
+            List<Integer> named = new ArrayList<>();
             boolean inOrder = true;
             for (SqlNode item : orderList) {
                 Direction direction = Direction.ASCENDING;
@@ -532,10 +700,11 @@ public final class SqlToDesign {
                 if (key.getKind() == SqlKind.NULLS_FIRST || key.getKind() == SqlKind.NULLS_LAST) {
                     throw new NotRepresentable("NULLS FIRST and NULLS LAST can only be shown in SQL view.");
                 }
-                key = qualify(key);
-                int index = indexOf(text(key), c -> true);
-                if (index < 0 && key instanceof SqlIdentifier id && id.isSimple()) {
-                    index = indexOfName(id.getSimple());
+                int index = key instanceof SqlIdentifier id && id.isSimple() ? indexOfName(id.getSimple()) : -1;
+                named.add(index);
+                if (index < 0) {
+                    key = qualify(key);
+                    index = indexOf(text(key), c -> !pivoting(c));
                 }
                 if (index <= last) {
                     inOrder = false;
@@ -547,11 +716,24 @@ public final class SqlToDesign {
             }
             for (int k = 0; k < keys.size(); k++) {
                 int index = inOrder ? placed.get(k) : -1;
-                if (index < 0) {
+                if (index < 0 && named.get(k) >= 0) {
+                    GridColumn n = columns.get(named.get(k));
+                    columns.add(new GridColumn(n.table(), n.field(), n.expression(), null, n.total(), null, false, List.of()));
+                    values.add(values.get(named.get(k)));
+                    index = columns.size() - 1;
+                } else if (index < 0) {
                     index = addHidden(keys.get(k), hiddenTotal(keys.get(k), false));
                 }
                 columns.set(index, columns.get(index).sort(directions.get(k)));
             }
+        }
+
+        /**
+         * A crosstab's Column Heading or Value column: it makes the crosstab's columns, so a GROUP BY item, a sort or a
+         * criterion on the same expression belongs to a column of its own.
+         */
+        private static boolean pivoting(GridColumn c) {
+            return c.crosstab() == Crosstab.COLUMN_HEADING || c.crosstab() == Crosstab.VALUE;
         }
 
         private int indexOf(String value, java.util.function.Predicate<GridColumn> accept) {
@@ -563,10 +745,12 @@ public final class SqlToDesign {
             return -1;
         }
 
+        /** The output column with this name: its alias, or a shown field's own name. -1 for none. */
         private int indexOfName(String name) {
             for (int i = 0; i < columns.size(); i++) {
                 GridColumn c = columns.get(i);
-                if (name.equals(c.alias())) {
+                String output = c.alias() != null ? c.alias() : c.expression() == null && c.show() && !c.allFields() ? c.field() : null;
+                if (name.equals(output)) {
                     return i;
                 }
             }

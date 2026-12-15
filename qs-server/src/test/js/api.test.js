@@ -39,14 +39,22 @@ test('when the server cannot be reached, the call fails with status 0 and says s
   assert.equal(told, 1);
 });
 
+test('with no one to tell, a server that cannot be reached still fails the call with status 0', async () => {
+  const server = createServer(async () => { throw new TypeError('Failed to fetch'); });
+  assert.deepEqual(await server.connections(), {ok: false, status: 0, data: null});
+});
+
 test('each call goes to its endpoint, with the connection id encoded', async () => {
   const {fetch, calls} = fakeFetch();
   const server = createServer(fetch);
   const design = {sources: []};
   await server.catalog('a b');
+  await server.functions('a b');
   await server.compile('a b', design);
   await server.addSource('a b', design, {table: ['Orders']});
   await server.addSource('a b', null, {query: 'q1'});
+  await server.renameSource('a b', design, 'Customers', 'Buyers');
+  await server.columnHeadings('a b', design);
   await server.parse('a b', 'SELECT 1');
   await server.run('a b', {runId: 'r1', sql: 'SELECT 1'});
   await server.cancel('r1');
@@ -55,11 +63,15 @@ test('each call goes to its endpoint, with the connection id encoded', async () 
   await server.versions('q1');
   await server.createQuery({name: 'n'});
   await server.saveQuery('q1', {name: 'n'});
+  await server.deleteQuery('q1');
   assert.deepEqual(calls.map(c => `${c.method} ${c.path}`), [
     'GET api/connections/a%20b/catalog',
+    'GET api/connections/a%20b/functions',
     'POST api/connections/a%20b/design:compile',
     'POST api/connections/a%20b/design:add-source',
     'POST api/connections/a%20b/design:add-source',
+    'POST api/connections/a%20b/design:rename-source',
+    'POST api/connections/a%20b/design:column-headings',
     'POST api/connections/a%20b/sql:parse',
     'POST api/connections/a%20b/runs',
     'DELETE api/runs/r1',
@@ -67,9 +79,11 @@ test('each call goes to its endpoint, with the connection id encoded', async () 
     'GET api/queries/q1',
     'GET api/queries/q1/versions',
     'POST api/queries',
-    'PUT api/queries/q1']);
-  assert.deepEqual(JSON.parse(calls[2].body), {design, table: ['Orders']});
-  assert.deepEqual(JSON.parse(calls[3].body), {design: null, query: 'q1'});
+    'PUT api/queries/q1',
+    'DELETE api/queries/q1']);
+  assert.deepEqual(JSON.parse(calls[3].body), {design, table: ['Orders']});
+  assert.deepEqual(JSON.parse(calls[4].body), {design: null, query: 'q1'});
+  assert.deepEqual(JSON.parse(calls[5].body), {design, from: 'Customers', to: 'Buyers'});
 });
 
 test('messageOf gives the server\'s message, else its diagnostics, else the status', () => {

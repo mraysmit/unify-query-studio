@@ -36,4 +36,17 @@ class CatalogResourceTest {
     void anUnknownConnectionIsNotFound() {
         given().auth().oauth2(Users.token("alice")).when().get("/api/connections/nope/catalog").then().statusCode(404);
     }
+    /** Expression Builder's functions (G27): the standard ones the connection's database runs, in groups. */
+    @Test
+    void theFunctionsAreTheOnesTheDatabaseRuns_inGroups_withTheirTemplates() {
+        given().auth().oauth2(Users.token("alice")).when().get("/api/connections/northstar/functions").then()
+                .statusCode(200)
+                .body("name", contains("Text", "Numbers", "Dates and times", "Conversion and conditions", "Aggregates"))
+                .body("find { it.name == 'Text' }.functions.find { it.name == 'UPPER' }.template", equalTo("UPPER(«text»)"))
+                .body("find { it.name == 'Text' }.functions.name", not(org.hamcrest.Matchers.hasItem("OVERLAY")));
+        given().auth().oauth2(Users.token("alice", "pg")).when().get("/api/connections/northstar-pg/functions").then()
+                .statusCode(200)
+                .body("find { it.name == 'Text' }.functions.name", org.hamcrest.Matchers.hasItem("OVERLAY"));
+        given().auth().oauth2(Users.token("alice")).when().get("/api/connections/nope/functions").then().statusCode(404);
+    }
 }

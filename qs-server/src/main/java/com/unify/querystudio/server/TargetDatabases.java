@@ -78,8 +78,9 @@ public class TargetDatabases {
 
     /**
      * A connection from the target's pool; closing it returns it to the pool. Always read-only: the
-     * pool opens its connections with the dialect's read-only properties (for SQLite: no writes, and
-     * no file is ever created; for PostgreSQL: every transaction read-only).
+     * pool opens its connections with the dialect's read-only properties (for SQLite: no writes, no
+     * file is ever created, and LIKE minds case as standard SQL's does; for PostgreSQL: every
+     * transaction read-only).
      */
     public Connection open(Target target) throws SQLException {
         return pools.computeIfAbsent(target.id(), id -> pool(target)).getConnection();
