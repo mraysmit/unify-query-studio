@@ -1,7 +1,7 @@
 // Unit tests for the page's text helpers: escaping, SQL colouring and drift messages.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {esc, colorSql, driftMessage, formatKind, FORMATS, formatValue, overtypeEnd} from '../../main/resources/META-INF/resources/js/text.js';
+import {esc, colorSql, driftMessage, formatKind, FORMATS, formatValue, overtypeEnd, sqlOfFile, queryNameOfFile} from '../../main/resources/META-INF/resources/js/text.js';
 
 test('esc escapes the five HTML special characters', () => {
   assert.equal(esc(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');
@@ -92,4 +92,19 @@ test('overtype replaces as many characters after the cursor as are typed, never 
   assert.equal(overtypeEnd('SELECT 1\nFROM t', 8, 8, 1), 8);
   assert.equal(overtypeEnd('SELECT 1\nFROM t', 6, 6, 4), 8);
   assert.equal(overtypeEnd('>= 500', 0, 2, 1), 2);
+});
+
+test('a .sql file is read as one query, without the semicolons and blank lines that end it (S10)', () => {
+  assert.equal(sqlOfFile('SELECT 1;\n'), 'SELECT 1');
+  assert.equal(sqlOfFile('\uFEFF\n  SELECT "a"\nFROM "t" ;; \r\n\r\n'), 'SELECT "a"\nFROM "t"');
+  assert.equal(sqlOfFile("SELECT ';'"), "SELECT ';'");
+  assert.equal(sqlOfFile('SELECT 1; SELECT 2;'), 'SELECT 1; SELECT 2'); // the server says why it is not one query
+  assert.equal(sqlOfFile(' ;\n'), '');
+});
+
+test('a query imported from a file is named after the file, without .sql (S10)', () => {
+  assert.equal(queryNameOfFile('Big orders.sql'), 'Big orders');
+  assert.equal(queryNameOfFile('report.SQL'), 'report');
+  assert.equal(queryNameOfFile('notes.txt'), 'notes.txt');
+  assert.equal(queryNameOfFile('.sql'), 'Untitled query');
 });
