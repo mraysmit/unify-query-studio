@@ -84,3 +84,14 @@ export function overtypeEnd(value, start, end, length) {
   const line = value.indexOf('\n', start);
   return Math.min(start + length, line < 0 ? value.length : line);
 }
+
+// ---- Import SQL (S10)
+
+/** A .sql file's text as one query: without the semicolons and blank lines that end it, as a file's statement usually is. */
+export function sqlOfFile(text) {
+  return text.replace(/[\s;]+$/, '').trim();
+}
+/** The name of a query imported from a file: the file's, without .sql. */
+export function queryNameOfFile(fileName) {
+  return fileName.replace(/\.sql$/i, '').trim() || 'Untitled query';
+}
