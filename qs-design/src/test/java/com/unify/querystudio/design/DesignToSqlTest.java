@@ -221,6 +221,17 @@ class DesignToSqlTest {
     }
 
     @Test
+    void aGridWithNoSourcesIsASelectWithoutFrom() throws Exception {
+        // "mycol: test" typed with no tables on the canvas.
+        DesignView named = DesignView.of(List.of(), List.of(), List.of(GridColumn.expression("test").alias("mycol")));
+        assertThat(oneLine(DesignToSql.toSql(named))).isEqualTo("SELECT \"test\" AS \"mycol\"");
+        DesignView sum = DesignView.of(List.of(), List.of(), List.of(GridColumn.expression("1 + 1").alias("mycol"),
+                GridColumn.expression("'test'")));
+        assertThat(oneLine(DesignToSql.toSql(sum))).isEqualTo("SELECT 1 + 1 AS \"mycol\", 'test' AS \"Expr1\"");
+        assertThat(run(DesignToSql.toSql(sum))).containsExactly(List.of(2, "test"));
+    }
+
+    @Test
     void theAsteriskSelectsEveryFieldAndRefusesSortCriteriaAndTotals() throws Exception {
         DesignView all = DesignView.of(List.of(ORDERS), List.of(), List.of(GridColumn.allFields("Orders")));
         assertThat(oneLine(DesignToSql.toSql(all))).isEqualTo("SELECT \"Orders\".* FROM \"Orders\"");
