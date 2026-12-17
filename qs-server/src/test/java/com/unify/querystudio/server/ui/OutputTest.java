@@ -1,6 +1,7 @@
 package com.unify.querystudio.server.ui;
 
 import com.microsoft.playwright.Download;
+import com.microsoft.playwright.FileChooser;
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.options.AriaRole;
@@ -11,12 +12,13 @@ import io.quarkus.test.oidc.server.OidcWiremockTestResource;
 import org.junit.jupiter.api.Test;
 
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.regex.Pattern;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** UI concept specification, "Output panel" (checklist S1–S9, R1–R12). */
+/** UI concept specification, "Output panel" (checklist S1–S10, R1–R12). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
@@ -141,6 +143,77 @@ class OutputTest extends BrowserTest {
         Download download = page.waitForDownload(() -> page.locator("#exportSql").click());
         assertThat(download.suggestedFilename()).endsWith(".sql");
         assertThat(Files.readString(download.path())).contains("FROM " + table("Customers"));
+    }
+
+    /** Chooses a file for Import SQL, in a new folder of its own, with `text` in it. */
+    void importSql(String fileName, String text) throws Exception {
+        Path file = Files.createTempDirectory("import").resolve(fileName);
+        Files.writeString(file, text);
+        FileChooser chooser = page.waitForFileChooser(() -> page.locator("#importSql").click());
+        chooser.setFiles(file);
+    }
+
+    String bigOrders() {
+        return "SELECT \"Customers\".\"name\", \"Orders\".\"total\"\nFROM " + table("Customers") + "\n"
+                + "INNER JOIN " + table("Orders") + " ON \"Customers\".\"customer_id\" = \"Orders\".\"customer_id\"\n"
+                + "WHERE \"Orders\".\"total\" > 100;\n";
+    }
+
+    @Test
+    void s10_importSqlOpensASqlFileAsANewUnsavedQueryNamedAfterIt() throws Exception {
+        emptyDesign();
+        importSql("Big orders.sql", bigOrders());
+        assertThat(page.locator("#queryName")).hasText("Big orders");
+        assertThat(card("Customers")).isVisible();
+        assertThat(card("Orders")).isVisible();
+        assertThat(page.locator("#connections .join")).hasCount(1);
+        assertThat(cell(0, "field").locator("input")).hasValue("name");
+        assertThat(cell(1, "field").locator("input")).hasValue("total");
+        assertThat(page.locator(".grid-column:not(.blank) [data-row='c0'] input").last()).hasValue("> 100");
+        assertThat(sql()).containsText("> 100");
+        fromFile("newQuery");
+        assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes"); // it is not saved until Save
+    }
+
+    @Test
+    void s10_importingOverUnsavedChangesAsksFirst_andCancelKeepsTheQuery() throws Exception {
+        emptyDesign();
+        addTable("Products");
+        addField("Products", "name");
+        importSql("Big orders.sql", bigOrders());
+        assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes");
+        page.locator("#dialogFoot [data-close]").click();
+        assertThat(card("Products")).isVisible();
+        assertThat(page.locator("#queryName")).hasText("Untitled query");
+        importSql("Big orders.sql", bigOrders());
+        page.locator("#discardContinue").click();
+        assertThat(page.locator("#queryName")).hasText("Big orders");
+        assertThat(card("Orders")).isVisible();
+        assertThat(card("Products")).hasCount(0);
+    }
+
+    @Test
+    void s10_sqlTheDesignerCannotShowIsImportedAsSqlOnly() throws Exception {
+        emptyDesign();
+        String union = "SELECT \"name\" FROM " + table("Customers") + " UNION SELECT \"name\" FROM " + table("Products");
+        importSql("names.sql", union + ";");
+        assertThat(page.locator("#queryName")).hasText("names");
+        assertThat(page.locator("#sqlOnlyNotice")).isVisible();
+        assertThat(sql()).containsText("UNION");
+    }
+
+    @Test
+    void s10_aFileWithNoSqlOrSqlThatCannotBeReadSaysWhy_andTheQueryStaysAsItWas() throws Exception {
+        emptyDesign();
+        addTable("Products");
+        addField("Products", "name");
+        importSql("empty.sql", "  ;\n");
+        assertThat(toast()).hasText("empty.sql has no SQL.");
+        importSql("broken.sql", "SELECT FROM WHERE");
+        assertThat(toast()).containsText("broken.sql could not be read as a query:");
+        assertThat(page.locator("#queryName")).hasText("Untitled query");
+        assertThat(card("Products")).isVisible();
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(1);
     }
 
     @Test
@@ -375,7 +448,7 @@ class OutputTest extends BrowserTest {
         Locator editor = typeSql("SELECT \"name\" FROM " + table("Customers") + " WHERE");
         waitUntilHeld();
         // The finished SQL fills the design, which is then compiled (and the compile clears any problem shown).
-        page.waitForResponse("**/design:compile", () -> editor.pressSequentially(" \"city\" = 'Paris'"));
+        page.waitForResponse("**/design:compile?*", () -> editor.pressSequentially(" \"city\" = 'Paris'"));
         assertThat(card("Customers")).isAttached(); // in Design view, behind SQL view
         page.waitForResponse("**/sql:parse", this::release); // the reply to the unfinished SQL comes last
         settle();
