@@ -35,6 +35,7 @@ class SqlToDesignTest {
 
     static Stream<DesignView> designs() {
         return Stream.of(
+                DesignView.of(List.of(), List.of(), List.of(GridColumn.expression("1 + 1").alias("mycol"), GridColumn.expression("'test'"))),
                 DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(CUSTOMER_ORDERS), List.of(
                         field("Customers", "name").alias("customer"),
                         field("Customers", "city"),
@@ -203,6 +204,16 @@ class SqlToDesignTest {
                 .endsWith("ORDER BY COUNT(\"Customers\".\"customer_id\"), \"Customers\".\"city\"");
     }
 
+    @Test
+    void aSelectWithoutFromIsAGridWithNoSources() {
+        DesignView d = design("SELECT \"test\" AS \"mycol\", 1 + 1");
+        assertThat(d.sources()).isEmpty();
+        assertThat(d.joins()).isEmpty();
+        assertThat(d.columns()).extracting(GridColumn::expression).containsExactly("\"test\"", "1 + 1");
+        assertThat(d.columns()).extracting(GridColumn::alias).containsExactly("mycol", null);
+        assertThat(sqlOnly("SELECT *")).isEqualTo("SELECT * without a FROM clause can only be shown in SQL view.");
+    }
+
     @ParameterizedTest
     @MethodSource("designs")
     void designSqlRoundTripsThroughTheDesignView(DesignView original) {
@@ -286,7 +297,6 @@ class SqlToDesignTest {
                 .isEqualTo("Window functions can only be shown in SQL view.");
         assertThat(sqlOnly("SELECT \"name\" FROM \"Customers\" ORDER BY \"name\" NULLS FIRST"))
                 .isEqualTo("NULLS FIRST and NULLS LAST can only be shown in SQL view.");
-        assertThat(sqlOnly("SELECT 1")).isEqualTo("A query without a FROM clause can only be shown in SQL view.");
     }
 
     @Test
