@@ -9,9 +9,9 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * A crosstab's Column Headings read from the data (G35, decided 2026-12-12). Access reads a crosstab's columns from
- * the data each time it runs; Query Studio writes one SQL statement for other systems to run, so the designer reads
- * the headings once, fills Column Headings with them, and refreshes them when asked.
+ * A crosstab's Column Headings read from the data (G35). Access reads a crosstab's columns from the data each time it
+ * runs; Query Studio writes one SQL statement for other systems to run, so each compile of a crosstab without Column
+ * Headings reads them and writes the SQL with them. The property itself stays empty (decided 2026-12-17).
  */
 public final class ColumnHeadings {
 
