@@ -122,7 +122,7 @@ abstract class BrowserTest {
     }
 
     /**
-     * Holds the page's next call to a path ending like this on its way to the server, until {@link #release()}:
+     * Holds the page's next call to a path ending like this (its query aside) on its way to the server, until {@link #release()}:
      * a slow server. The page must be open. (A route cannot hold a call in Playwright for Java: one its
      * handler does not answer goes on at once.)
      */
@@ -132,7 +132,7 @@ abstract class BrowserTest {
                   const fetch = window.fetch;
                   window.heldCalls = [];
                   window.fetch = (path, options) => {
-                    if (!String(path).endsWith(ending) || window.fetch.held) return fetch(path, options);
+                    if (!String(path).split('?')[0].endsWith(ending) || window.fetch.held) return fetch(path, options);
                     window.fetch.held = true;
                     return new Promise(resolve => window.heldCalls.push(() => resolve(fetch(path, options))));
                   };
