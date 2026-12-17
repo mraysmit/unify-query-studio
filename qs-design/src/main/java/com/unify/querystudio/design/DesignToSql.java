@@ -138,7 +138,8 @@ public final class DesignToSql {
 
         SqlNodeList keywords = design.uniqueValues()
                 ? SqlNodeList.of(SqlSelectKeyword.DISTINCT.symbol(POS)) : SqlNodeList.EMPTY;
-        SqlNode from = JoinTree.from(design.sources(), design.joins());
+        // With no field lists the query has no FROM: SELECT 1 + 1 AS "mycol".
+        SqlNode from = design.sources().isEmpty() ? null : JoinTree.from(design.sources(), design.joins());
         SqlNode where = criteria.where();
         if (design.uniqueRecords() && design.sources().size() > 1) {
             String shown = shownSource(design);
