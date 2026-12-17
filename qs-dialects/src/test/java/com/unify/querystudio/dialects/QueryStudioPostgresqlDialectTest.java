@@ -40,6 +40,12 @@ class QueryStudioPostgresqlDialectTest {
     }
 
     @Test
+    void writesValuesWithoutAnAlias_soAQueryWithoutFromHasNone() {
+        assertThat(PostgresqlSqlDialect.DEFAULT.supportsAliasedValues()).isTrue();
+        assertThat(dialect.supportsAliasedValues()).isFalse();
+    }
+
+    @Test
     void nullsSortHighAsInPostgresql() {
         assertThat(dialect.getNullCollation()).isEqualTo(NullCollation.HIGH);
     }
