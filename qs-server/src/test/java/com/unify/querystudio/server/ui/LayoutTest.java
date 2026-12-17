@@ -107,7 +107,7 @@ class LayoutTest extends BrowserTest {
         assertThat(group("Query Type").getByRole(AriaRole.BUTTON)).hasText(new String[] {"Select", "Crosstab"});
         assertThat(group("Query Type").getByRole(AriaRole.BUTTON).first()).hasAttribute("aria-pressed", "true");
         assertThat(group("Query Setup").getByRole(AriaRole.BUTTON)).hasText(new String[] {
-                "Add Tables", "Join", "Insert Rows", "Delete Rows", "Builder", "Insert Columns", "Delete Columns", "Arrange"});
+                "Add Tables", "Join", "Insert Rows", "Delete Rows", "Builder", "Insert Columns", "Delete Columns", "Arrange", "Import SQL"});
         assertThat(group("Query Setup").getByLabel("Return")).isVisible();
         assertThat(group("Show/Hide").getByRole(AriaRole.BUTTON)).hasText(new String[] {"Totals", "Parameters", "Property Sheet", "Table Names"});
         assertThat(page.locator("#ribbon").getByText("Unique Values")).hasCount(0); // a property in Access, not a ribbon command
