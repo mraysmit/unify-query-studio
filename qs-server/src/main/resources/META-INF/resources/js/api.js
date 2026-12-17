@@ -26,12 +26,15 @@ export function createServer(fetch, {unreachable = () => {}} = {}) {
     connections: () => request('GET', 'api/connections'),
     catalog: connectionId => request('GET', connection(connectionId, 'catalog')),
     functions: connectionId => request('GET', connection(connectionId, 'functions')),
-    compile: (connectionId, design) => request('POST', connection(connectionId, 'design:compile'), design),
+    /**
+     * The design compiled; a crosstab without Column Headings has them read from the data in the same call. The answer
+     * carries `revision` back, to be matched with the design the page has when it comes.
+     */
+    compile: (connectionId, design, revision) =>
+      request('POST', connection(connectionId, 'design:compile') + (revision == null ? '' : `?revision=${revision}`), design),
     /** Adds a table ({table: qualified name}) or a saved query ({query: id}) to `design` (null for its fields alone). */
     addSource: (connectionId, design, source) => request('POST', connection(connectionId, 'design:add-source'), {design, ...source}),
     renameSource: (connectionId, design, from, to) => request('POST', connection(connectionId, 'design:rename-source'), {design, from, to}),
-    /** A crosstab's Column Headings read from the data, as literals. */
-    columnHeadings: (connectionId, design) => request('POST', connection(connectionId, 'design:column-headings'), design),
     parse: (connectionId, sql) => request('POST', connection(connectionId, 'sql:parse'), {sql}),
     run: (connectionId, run) => request('POST', connection(connectionId, 'runs'), run),
     cancel: runId => request('DELETE', `api/runs/${encodeURIComponent(runId)}`),
