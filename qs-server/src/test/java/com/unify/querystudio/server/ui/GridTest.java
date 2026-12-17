@@ -182,6 +182,26 @@ class GridTest extends BrowserTest {
     }
 
     @Test
+    void g9_anExpressionTypedWithNoTablesIsASelectWithoutFrom() {
+        emptyDesign();
+        Locator blank = page.locator(".grid-column.blank [data-row='field'] input");
+        blank.fill("mycol: test");
+        blank.press("Enter");
+        Locator field = cell(0, "field").locator("input");
+        assertThat(field).hasValue("mycol: test");
+        assertThat(sql()).hasText(java.util.regex.Pattern.compile("^SELECT\\s+\"test\" AS \"mycol\"$"));
+        assertThat(page.locator("#designNotice")).isHidden(); // not the server failing
+        assertThat(field).hasClass(java.util.regex.Pattern.compile("criteria-error")); // with no tables, no field is called test
+        // An expression naming no field runs as it is.
+        enter(field, "mycol: 1 + 1");
+        assertThat(sql()).hasText(java.util.regex.Pattern.compile("^SELECT\\s+1 \\+ 1 AS \"mycol\"$"));
+        page.locator("#runQuery").click();
+        Locator rows = page.locator("#resultsView .result-table tbody tr");
+        assertThat(rows).hasCount(1);
+        assertThat(rows.first().locator("td").nth(1)).hasText("2");
+    }
+
+    @Test
     void g10_theAllFieldsColumnHasNoSortTotalOrCriteria() {
         emptyDesign();
         addTable("Customers");
@@ -491,7 +511,7 @@ class GridTest extends BrowserTest {
         page.locator("#dialog input[value='LEFT']").check();
         page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("OK")).click();
         assertThat(card("Orders")).hasClass(Pattern.compile("error"));
-        page.waitForResponse("**/design:compile", () -> cell(0, "c0").locator("input").fill("'Ann'"));
+        page.waitForResponse("**/design:compile?*", () -> cell(0, "c0").locator("input").fill("'Ann'"));
         assertThat(card("Orders")).hasClass(Pattern.compile("error"));
         assertThat(card("Orders")).hasAttribute("title", Pattern.compile("ambiguous outer joins"));
         join.locator(".join-hit").dblclick(new Locator.DblclickOptions().setForce(true));
@@ -510,7 +530,7 @@ class GridTest extends BrowserTest {
         addField("Orders", "status");
         cell(0, "c0").locator("input").fill(">= 1 0");
         assertThat(cell(0, "c0").locator(".cell-fault")).hasText("0");
-        page.waitForResponse("**/design:compile", () -> cell(1, "c0").locator("input").fill("'open'"));
+        page.waitForResponse("**/design:compile?*", () -> cell(1, "c0").locator("input").fill("'open'"));
         assertThat(page.locator(".cell-fault-layer")).hasCount(1);
     }
 
@@ -801,28 +821,38 @@ class GridTest extends BrowserTest {
         cell(1, "crosstab").locator("select").selectOption("COLUMN_HEADING");
         cell(2, "total").locator("select").selectOption("SUM");
         cell(2, "crosstab").locator("select").selectOption("VALUE");
-        // Complete, it reads its Column Headings from the data.
+        // Complete, it reads its Column Headings from the data each time it is compiled, as Access reads them each time
+        // it runs: the property stays blank, and shows them greyed.
         page.locator("#propertiesButton").click();
         Locator headings = page.locator("#propColumnHeadings");
-        assertThat(headings).hasValue("'Cancelled', 'Completed', 'Processing', 'Shipped'");
+        assertThat(headings).hasAttribute("placeholder", "'Cancelled', 'Completed', 'Processing', 'Shipped'");
+        assertThat(headings).hasValue("");
         assertThat(sql()).containsText("AS \"Shipped\"");
         // Column Headings fixes which columns there are, and their order.
         enter(headings, "'Shipped', 'Completed'");
         page.locator("#closeSheet").click();
         page.locator("#runQuery").click();
         assertThat(page.locator("#resultsView thead th")).hasText(new String[]{"#", "country", "Shipped", "Completed"});
-        // Read headings again fills them from the data once more.
+        // Cleared, they are read from the data again; Fill from data puts those in the property, to be edited.
         page.locator("#propertiesButton").click();
-        page.locator("#readHeadings").click();
+        enter(headings, "");
+        assertThat(headings).hasAttribute("placeholder", "'Cancelled', 'Completed', 'Processing', 'Shipped'");
+        Locator fill = page.locator("#fillHeadings");
+        assertThat(fill).hasText("Fill from data");
+        enter(headings, "'Shipped'");
+        fill.click();
         assertThat(headings).hasValue("'Cancelled', 'Completed', 'Processing', 'Shipped'");
+        assertThat(sql()).containsText("AS \"Processing\"");
+        enter(headings, "");
         page.locator("#closeSheet").click();
         view("Design View");
         // Criteria with a parameter leave no headings to read, and the designer says so.
         enter(cell(1, "c0").locator("input"), "<> :Not");
-        page.locator("#propertiesButton").click();
-        page.locator("#readHeadings").click();
         assertThat(page.locator("#designNotice")).containsText(
                 "Column Headings can't be read from the data while the criteria have parameters; type the headings in Column Headings.");
+        page.locator("#propertiesButton").click();
+        assertThat(headings).hasAttribute("placeholder", "Read from the data");
+        fill.click();
         assertThat(headings).hasValue("");
         page.locator("#closeSheet").click();
         enter(cell(1, "c0").locator("input"), "");
@@ -834,6 +864,103 @@ class GridTest extends BrowserTest {
         assertThat(cell(0, "crosstab")).hasCount(0);
         assertThat(sql()).not().containsText("CASE");
         assertThat(sql()).containsText("GROUP BY");
+    }
+
+    /** A crosstab of the orders' totals by country and status. */
+    void crosstab() {
+        emptyDesign();
+        addTable("Customers");
+        addTable("Orders");
+        addField("Customers", "country");
+        addField("Orders", "status");
+        addField("Orders", "total");
+        page.locator("#toggleCrosstab").click();
+        cell(0, "crosstab").locator("select").selectOption("ROW_HEADING");
+        cell(1, "crosstab").locator("select").selectOption("COLUMN_HEADING");
+        cell(2, "total").locator("select").selectOption("SUM");
+    }
+
+    @Test
+    void g35_aCrosstabSavedWithHeadingsFromTheDataReadsThemAgainWhenOpened_andTypedOnesAreKept() {
+        crosstab();
+        cell(2, "crosstab").locator("select").selectOption("VALUE");
+        assertThat(sql()).containsText("AS \"Shipped\"");
+        String name = unique("Crosstab");
+        SavingTest.saveAs(page, name);
+        reload();
+        page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).click();
+        assertThat(sql()).containsText("AS \"Shipped\"");
+        page.locator("#propertiesButton").click();
+        Locator headings = page.locator("#propColumnHeadings");
+        assertThat(headings).hasValue("");
+        assertThat(headings).hasAttribute("placeholder", "'Cancelled', 'Completed', 'Processing', 'Shipped'");
+        enter(headings, "'Shipped', 'Completed'");
+        page.locator("#closeSheet").click();
+        page.locator("#saveQuery").click();
+        assertThat(toast()).containsText("Saved version 2.");
+        reload();
+        page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).click();
+        page.locator("#propertiesButton").click();
+        assertThat(headings).hasValue("'Shipped', 'Completed'");
+    }
+
+    /** Sends the held compile on to the server, and waits until the page has had its answer. */
+    void answerTheHeldCompile() {
+        page.waitForResponse(r -> r.url().contains("/design:compile"), () -> page.evaluate("() => window.heldCalls.shift()()"));
+        page.evaluate("() => fetch('api/connections').then(r => r.text())"); // the page has had the answer
+    }
+
+    @Test
+    void g35_anAnswerLeavesTextBeingTypedInColumnHeadingsAlone() {
+        crosstab();
+        hold("/design:compile");
+        cell(2, "crosstab").locator("select").selectOption("VALUE");
+        waitUntilHeld();
+        page.locator("#propertiesButton").click();
+        Locator headings = page.locator("#propColumnHeadings");
+        headings.fill("'Ship"); // not entered yet, so the design is the one the answer is for
+        answerTheHeldCompile();
+        assertThat(headings).hasAttribute("placeholder", "'Cancelled', 'Completed', 'Processing', 'Shipped'");
+        assertThat(headings).hasValue("'Ship");
+    }
+
+    @Test
+    void g35_fillFromDataGivesWayToHeadingsTypedWhileItReadsThem() {
+        crosstab();
+        cell(2, "crosstab").locator("select").selectOption("VALUE");
+        assertThat(sql()).containsText("AS \"Processing\"");
+        page.locator("#propertiesButton").click();
+        Locator headings = page.locator("#propColumnHeadings");
+        hold("/design:compile");
+        page.locator("#fillHeadings").click();
+        waitUntilHeld();
+        enter(headings, "'Shipped'");
+        assertThat(sql()).not().containsText("Processing");
+        answerTheHeldCompile();
+        assertThat(headings).hasValue("'Shipped'");
+        assertThat(sql()).not().containsText("Processing");
+    }
+
+    @Test
+    void g35_anAnswerForADesignSinceChangedIsNotShown_soHeadingsTypedMeanwhileStand() {
+        page.clock().install();
+        crosstab();
+        // Complete, the crosstab is compiled with its headings read from the data, and the server is slow to answer.
+        hold("/design:compile");
+        cell(2, "crosstab").locator("select").selectOption("VALUE");
+        waitUntilHeld();
+        // Meanwhile Column Headings are typed. The designer compiles them once typing stops, and before that the
+        // late answer comes.
+        page.clock().pauseAt(((Number) page.evaluate("Date.now()")).longValue() + 1_000);
+        page.locator("#propertiesButton").click();
+        Locator headings = page.locator("#propColumnHeadings");
+        enter(headings, "'Shipped', 'Completed'");
+        answerTheHeldCompile();
+        assertThat(sql()).not().containsText("Processing"); // it was for the design before the typing
+        page.clock().runFor(1_000);
+        assertThat(headings).hasValue("'Shipped', 'Completed'");
+        assertThat(sql()).containsText("AS \"Completed\"");
+        assertThat(sql()).not().containsText("Processing");
     }
 
     @Test
