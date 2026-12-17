@@ -114,14 +114,17 @@ class AuditLogTest {
     }
 
     @Test
-    void readingColumnHeadingsIsAuditedAsSuch_whetherRefusedOrDone() throws Exception {
+    void readingColumnHeadingsToCompileACrosstabIsAuditedAsSuch_whetherRefusedOrDone() throws Exception {
         String design = DesignResourceTest.CROSSTAB.formatted("status", "<> 'Cancelled'", "[]");
         String viewer = "viewer-" + UUID.randomUUID();
-        PermissionsTest.as(viewer, "viewer").body(design).post("/api/connections/northstar/design:column-headings")
-                .then().statusCode(403);
+        // One who may design but not run is told to type the headings: reading them runs a query.
+        PermissionsTest.as(viewer, "viewer").body(design).post("/api/connections/northstar/design:compile")
+                .then().statusCode(422)
+                .body("diagnostics[0].message", org.hamcrest.Matchers.equalTo("Column Headings can't be read from the data "
+                        + "without the right to run queries on this connection; type the headings in Column Headings."));
         assertThat(lastOf(viewer)).containsExactly("COLUMN_HEADINGS", "DENIED", null);
         String user = "user-" + UUID.randomUUID();
-        PermissionsTest.as(user, "user").body(design).post("/api/connections/northstar/design:column-headings")
+        PermissionsTest.as(user, "user").body(design).post("/api/connections/northstar/design:compile")
                 .then().statusCode(200);
         assertThat(lastOf(user)).containsExactly("COLUMN_HEADINGS", "OK", 3);
     }
