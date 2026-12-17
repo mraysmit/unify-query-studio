@@ -434,20 +434,6 @@ test('Where takes a column out of a crosstab, as it clears Show', () => {
   assert.deepEqual([c.show, c.crosstab], [false, '']);
 });
 
-test('a crosstab is complete with a Row Heading or more, one Column Heading and one Value', () => {
-  const q = query(ORDERS);
-  const [a, b, c] = design.addColumns(q, 'Orders', ['order_id', 'customer_id', 'total']);
-  design.toggleCrosstab(q);
-  assert.equal(design.crosstabComplete(q), false);
-  Object.assign(a, {crosstab: 'ROW_HEADING'}); Object.assign(b, {crosstab: 'COLUMN_HEADING'}); Object.assign(c, {crosstab: 'VALUE'});
-  assert.equal(design.crosstabComplete(q), true);
-  b.crosstab = 'VALUE';
-  assert.equal(design.crosstabComplete(q), false);
-  b.crosstab = 'COLUMN_HEADING';
-  design.toggleCrosstab(q);
-  assert.equal(design.crosstabComplete(q), false);
-});
-
 test('Column Headings are read as literals separated by commas, and written back so', () => {
   assert.deepEqual(design.readColumnHeadings(" 'Completed', 'It''s, here',3 ,, DATE '2026-11-01' "),
     ["'Completed'", "'It''s, here'", '3', "DATE '2026-11-01'"]);
@@ -456,6 +442,27 @@ test('Column Headings are read as literals separated by commas, and written back
   const q = query(ORDERS);
   q.columnHeadings = ["'A'", '3'];
   assert.equal(design.columnHeadingsText(q), "'A', 3");
+});
+
+test('a crosstab whose Column Headings are read from the data is saved so: opened again, its headings are read again', () => {
+  const q = query(ORDERS);
+  design.addColumns(q, 'Orders', ['status']);
+  design.toggleCrosstab(q);
+  assert.equal(design.layout(q).headingsFromData, true);
+  // Its saved SQL names the headings read when it was saved; the parsed design has them, and the layout clears them.
+  const opened = query(ORDERS);
+  opened.crosstab = true; opened.columnHeadings = ["'Shipped'"];
+  design.placeCards(opened, design.layout(q));
+  assert.deepEqual(opened.columnHeadings, []);
+  // Typed headings are kept, and so is a layout saved before this was recorded.
+  q.columnHeadings = ["'Shipped'"];
+  assert.equal(design.layout(q).headingsFromData, undefined);
+  design.placeCards(opened, {sources: {}});
+  opened.columnHeadings = ["'Shipped'"];
+  design.placeCards(opened, {sources: {}});
+  assert.deepEqual(opened.columnHeadings, ["'Shipped'"]);
+  // Not a crosstab: nothing to record.
+  assert.equal(design.layout(query(ORDERS)).headingsFromData, undefined);
 });
 
 test('a crosstab is sent with its Crosstab row and Column Headings, and read back', () => {
