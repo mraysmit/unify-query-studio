@@ -176,12 +176,10 @@ public final class SqlToDesign {
                 throw new NotRepresentable("Window functions can only be shown in SQL view.");
             }
             rejectWindows(select.getSelectList());
-            if (select.getFrom() == null) {
-                throw new NotRepresentable("A query without a FROM clause can only be shown in SQL view.");
-            }
-
             SqlSelect uniqueRecords = uniqueRecordsSubquery(select);
-            from(select.getFrom());
+            if (select.getFrom() != null) { // without FROM, a grid with no field lists
+                from(select.getFrom());
+            }
             totals = select.getGroup() != null || select.getHaving() != null
                     || select.getSelectList().stream().anyMatch(Builder::containsAggregate);
 
@@ -388,6 +386,9 @@ public final class SqlToDesign {
 
         private void selectItem(SqlNode item) {
             if (item instanceof SqlIdentifier star && star.isStar() && star.names.size() == 1) {
+                if (sources.isEmpty()) {
+                    throw new NotRepresentable("SELECT * without a FROM clause can only be shown in SQL view.");
+                }
                 // A bare * is every field of every source, in FROM order: a Table.* column for each.
                 for (Source source : sources) {
                     columns.add(GridColumn.allFields(source.alias()));
@@ -435,6 +436,9 @@ public final class SqlToDesign {
         }
 
         private SqlNode qualify(SqlNode node) {
+            if (sources.isEmpty()) {
+                return node; // without FROM there is no source to name: names stay as written
+            }
             if (node instanceof SqlIdentifier id && id.isStar() && id.names.size() == 1) {
                 return SqlIdentifier.star(List.of(onlySource(), ""), SqlParserPos.ZERO,
                         List.of(SqlParserPos.ZERO, SqlParserPos.ZERO));
