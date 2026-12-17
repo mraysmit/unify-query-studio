@@ -19,10 +19,10 @@ import org.apache.calcite.util.ImmutableBitSet;
 import org.apache.calcite.util.mapping.IntPair;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.ForbiddenException;
-import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.QueryParam;
 import jakarta.ws.rs.core.Response;
 
 import java.sql.SQLException;
@@ -43,12 +43,22 @@ public class DesignResource {
      * its values written in and its named parameters kept as {@code :name} (the designer's output), the
      * result columns, and the parameters with their types. On failure, the SQL produced
      * so far and the diagnostics.
+     *
+     * @param columnHeadings a crosstab's Column Headings read from the data to compile it, because the design has none
+     *                       typed; null when none were read. The page shows them, and never takes them as typed
+     * @param revision       the revision of the design the page asked about, as it was sent: the page uses an answer
+     *                       only for the design it has now
      */
     public record Compiled(String canonicalSql, String targetSql, List<ColumnInfo> columns,
-                           List<ColumnInfo> parameters, List<DiagnosticJson> diagnostics) {
+                           List<ColumnInfo> parameters, List<DiagnosticJson> diagnostics, List<String> columnHeadings,
+                           Long revision) {
 
         Compiled(String canonicalSql, String targetSql, List<ColumnInfo> columns, List<DiagnosticJson> diagnostics) {
-            this(canonicalSql, targetSql, columns, List.of(), diagnostics);
+            this(canonicalSql, targetSql, columns, List.of(), diagnostics, null, null);
+        }
+
+        Compiled answering(Long revision) {
+            return new Compiled(canonicalSql, targetSql, columns, parameters, diagnostics, columnHeadings, revision);
         }
     }
 
@@ -103,7 +113,14 @@ public class DesignResource {
     QueryStudioConfig config;
 
     /** A crosstab's Column Headings read from the data, each a SQL literal; or why they can't be read. */
-    public record Headings(List<String> headings, List<DiagnosticJson> diagnostics) {
+    private record Headings(List<String> headings, List<DiagnosticJson> problems) {
+        static Headings unreadable(List<DiagnosticJson> problems) {
+            return new Headings(null, problems);
+        }
+
+        static Headings unreadable(String message) {
+            return unreadable(List.of(DiagnosticJson.design(message)));
+        }
     }
 
     /** The most headings read from the data; a Column Heading with more has them typed. */
@@ -111,73 +128,75 @@ public class DesignResource {
 
     /**
      * Reads a crosstab's Column Headings from the data (G35): its Column Heading's values, sorted, that its WHERE
-     * criteria keep. It runs a query, so it needs the right to run one, and it is audited as a run.
+     * criteria keep. Access reads them each time a crosstab without Column Headings runs; the designer reads them
+     * each time it compiles one. It runs a query, so it needs the right to run one, and it is audited as a run.
      */
-    @POST
-    @Path("design:column-headings")
-    public Response columnHeadings(@PathParam("id") String id, DesignJson design) throws SQLException {
+    private Headings readHeadings(String id, DesignJson design, DesignView view, SchemaPlus schema) throws SQLException {
+        AuditLog.Attempt attempt = new AuditLog.Attempt(identity.getPrincipal().getName(), id, null, null, null, null);
         TargetDatabases.Target target;
         try {
             target = databases.runnable(id);
-        } catch (NotFoundException | ForbiddenException e) {
-            audit.columnHeadings(new AuditLog.Attempt(identity.getPrincipal().getName(), id, null, null, null, null),
-                    null, null, null, "DENIED", null);
-            throw e;
-        }
-        DesignView view;
-        try {
-            view = design.toDesignView();
-        } catch (IllegalArgumentException | NullPointerException e) {
-            throw new BadRequestException("Malformed design: " + e.getMessage());
+        } catch (ForbiddenException e) {
+            audit.columnHeadings(attempt, null, null, null, "DENIED", null);
+            return Headings.unreadable("Column Headings can't be read from the data without the right to run queries on "
+                    + "this connection; type the headings in Column Headings.");
         }
         String sql;
         com.unify.querystudio.compiler.CompiledQuery query;
         try {
             sql = com.unify.querystudio.design.ColumnHeadings.query(view);
-            query = new QueryCompiler(catalogs.withSavedQueries(target), target.dialect()).compile(sql);
+            query = new QueryCompiler(schema, target.dialect()).compile(sql);
         } catch (DesignException e) {
-            return Response.status(422).entity(new Headings(List.of(), List.of(diagnostic(design, e)))).build();
+            return Headings.unreadable(List.of(diagnostic(design, e)));
         } catch (CompilationException e) {
-            return Response.status(422).entity(new Headings(List.of(),
-                    e.diagnostics().stream().map(DiagnosticJson::sql).toList())).build();
+            return Headings.unreadable(e.diagnostics().stream().map(DiagnosticJson::sql).toList());
         }
         if (!query.queryParameters().isEmpty()) {
-            return Response.status(422).entity(new Headings(List.of(), List.of(DiagnosticJson.design(
-                    "Column Headings can't be read from the data while the criteria have parameters; type the headings in "
-                            + "Column Headings.")))).build();
+            return Headings.unreadable("Column Headings can't be read from the data while the criteria have parameters; "
+                    + "type the headings in Column Headings.");
         }
-        AuditLog.Attempt attempt = new AuditLog.Attempt(identity.getPrincipal().getName(), id, null, sql, null, null);
+        attempt = new AuditLog.Attempt(attempt.user(), id, null, sql, null, null);
         com.unify.querystudio.execution.RunResult result;
         try (java.sql.Connection connection = databases.open(target)) {
             result = new com.unify.querystudio.execution.QueryRunner(target.dialect())
                     .run(connection, query, MAX_HEADINGS, config.run().timeout());
         } catch (com.unify.querystudio.execution.QueryTimeoutException e) {
             audit.columnHeadings(attempt, query.targetSql(), null, null, "TIMEOUT", null);
-            return Response.status(504).entity(new Headings(List.of(), List.of(DiagnosticJson.design(
-                    "Reading the column headings took longer than " + config.run().timeout().toSeconds()
-                            + " seconds and was stopped; type the headings in Column Headings.")))).build();
+            return Headings.unreadable("Reading the column headings took longer than " + config.run().timeout().toSeconds()
+                    + " seconds and was stopped; type the headings in Column Headings.");
         } catch (RuntimeException e) {
             audit.columnHeadings(attempt, query.targetSql(), null, null, "FAILED", e.getMessage());
-            return Response.status(502).entity(new Headings(List.of(), List.of(DiagnosticJson.design(
-                    "The database could not read the column headings: " + e.getMessage())))).build();
+            return Headings.unreadable("The database could not read the column headings: " + e.getMessage());
         } catch (SQLException e) {
             audit.columnHeadings(attempt, query.targetSql(), null, null, "UNREACHABLE", null);
             throw e;
         }
         audit.columnHeadings(attempt, query.targetSql(), result.rows().size(), result.elapsed(), "OK", null);
         if (result.truncated()) {
-            return Response.status(422).entity(new Headings(List.of(), List.of(DiagnosticJson.design(
-                    "The Column Heading has more than " + MAX_HEADINGS + " values; type the headings in Column Headings."))))
-                    .build();
+            return Headings.unreadable("The Column Heading has more than " + MAX_HEADINGS
+                    + " values; type the headings in Column Headings.");
         }
         org.apache.calcite.sql.type.SqlTypeName type = result.columns().getFirst().type().getSqlTypeName();
-        return Response.ok(new Headings(result.rows().stream()
-                .map(row -> com.unify.querystudio.design.ColumnHeadings.literal(row.getFirst(), type)).toList(), List.of())).build();
+        return new Headings(result.rows().stream()
+                .map(row -> com.unify.querystudio.design.ColumnHeadings.literal(row.getFirst(), type)).toList(), List.of());
+    }
+
+    /** A crosstab with its parts and no Column Headings typed, as Access runs one: its headings come from the data. */
+    private static boolean readsHeadings(DesignView view) {
+        if (!view.crosstab() || !view.columnHeadings().isEmpty()) {
+            return false;
+        }
+        java.util.function.ToLongFunction<com.unify.querystudio.design.Crosstab> count = role ->
+                view.columns().stream().filter(c -> c.crosstab() == role).count();
+        return count.applyAsLong(com.unify.querystudio.design.Crosstab.ROW_HEADING) > 0
+                && count.applyAsLong(com.unify.querystudio.design.Crosstab.COLUMN_HEADING) == 1
+                && count.applyAsLong(com.unify.querystudio.design.Crosstab.VALUE) == 1;
     }
 
     @POST
     @Path("design:compile")
-    public Response compile(@PathParam("id") String id, DesignJson design) throws SQLException {
+    public Response compile(@PathParam("id") String id, @QueryParam("revision") Long revision, DesignJson design)
+            throws SQLException {
         TargetDatabases.Target target = databases.target(id);
         DesignView view;
         try {
@@ -188,22 +207,38 @@ public class DesignResource {
         long start = System.nanoTime();
         SchemaPlus schema = catalogs.withSavedQueries(target);
         long read = System.nanoTime();
-        Response.ResponseBuilder response;
-        try {
-            DesignCompiler.Result r = DesignCompiler.compile(view, new QueryCompiler(schema, target.dialect())
-                    .withParameterTypes(design.declaredTypes()));
-            List<ColumnInfo> columns = r.query().columns().stream()
-                    .map(c -> new ColumnInfo(c.name(), c.type().getSqlTypeName().getName())).toList();
-            List<ColumnInfo> parameters = r.query().queryParameters().stream()
-                    .map(p -> new ColumnInfo(p.name(), p.type().getSqlTypeName().getName())).toList();
-            response = Response.ok(new Compiled(r.canonicalSql(), r.query().sql(), columns, parameters, List.of()));
-        } catch (DesignException e) {
-            response = Response.status(422).entity(new Compiled(null, null, List.of(), List.of(diagnostic(design, e))));
-        } catch (CompilationException e) {
-            response = Response.status(422).entity(new Compiled(DesignToSql.toSql(view), null, List.of(),
-                    e.diagnostics().stream().map(DiagnosticJson::sql).toList()));
+        int status = 200;
+        Compiled compiled;
+        // In one answer, so that the SQL and the headings it was compiled with are of the same design.
+        List<String> fromData = null;
+        Headings headings = readsHeadings(view) ? readHeadings(id, design, view, schema) : null;
+        if (headings != null && !headings.problems().isEmpty()) {
+            status = 422;
+            compiled = new Compiled(null, null, List.of(), headings.problems());
+        } else {
+            if (headings != null) {
+                fromData = headings.headings();
+                view = view.withColumnHeadings(fromData);
+            }
+            try {
+                DesignCompiler.Result r = DesignCompiler.compile(view, new QueryCompiler(schema, target.dialect())
+                        .withParameterTypes(design.declaredTypes()));
+                List<ColumnInfo> columns = r.query().columns().stream()
+                        .map(c -> new ColumnInfo(c.name(), c.type().getSqlTypeName().getName())).toList();
+                List<ColumnInfo> parameters = r.query().queryParameters().stream()
+                        .map(p -> new ColumnInfo(p.name(), p.type().getSqlTypeName().getName())).toList();
+                compiled = new Compiled(r.canonicalSql(), r.query().sql(), columns, parameters, List.of(), fromData, null);
+            } catch (DesignException e) {
+                status = 422;
+                compiled = new Compiled(writtenSql(view), null, List.of(), List.of(diagnostic(design, e)));
+            } catch (CompilationException e) {
+                status = 422;
+                compiled = new Compiled(DesignToSql.toSql(view), null, List.of(),
+                        e.diagnostics().stream().map(DiagnosticJson::sql).toList());
+            }
         }
-        return response.header("Server-Timing", serverTiming(start, read, System.nanoTime())).build();
+        return Response.status(status).entity(compiled.answering(revision))
+                .header("Server-Timing", serverTiming(start, read, System.nanoTime())).build();
     }
 
     /**
@@ -212,6 +247,18 @@ public class DesignResource {
      */
     static String serverTiming(long start, long read, long end) {
         return String.format(Locale.ROOT, "catalog;dur=%.1f, compile;dur=%.1f", (read - start) / 1e6, (end - read) / 1e6);
+    }
+
+    /**
+     * The design's SQL, for SQL view to show above its problems when the validator rejected one element (a field no
+     * source has); null when the design itself breaks a rule and cannot be written.
+     */
+    private static String writtenSql(DesignView view) {
+        try {
+            return DesignToSql.toSql(view);
+        } catch (DesignException | com.unify.querystudio.design.AmbiguousJoinException e) {
+            return null;
+        }
     }
 
     /** The design element at fault, as the designer names it. */
