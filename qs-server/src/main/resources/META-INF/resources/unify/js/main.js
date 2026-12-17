@@ -1,6 +1,6 @@
 // Query Studio designer. The server owns the catalog, the design-to-SQL mapping, validation and
 // running; this page only edits a design and shows what the server answers. No framework, no build.
-import {esc, colorSql, driftMessage, formatKind, FORMATS, overtypeEnd} from './text.js';
+import {esc, colorSql, driftMessage, formatKind, FORMATS, overtypeEnd, sqlOfFile, queryNameOfFile} from './text.js';
 import * as Design from './design.js';
 import {createServer, messageOf} from './api.js';
 import {ico, connectionsHtml, catalogHtml, savedQueriesHtml, cardsHtml, gridHtml, gridTemplate, resultsHtml, picksHtml} from './view.js';
@@ -9,7 +9,7 @@ const $ = id => document.getElementById(id);
 const uuid = () => globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
 
 let connections = [], conn = null, catalog = {tables: []}, saved = [];
-let q = Design.blank(), dirty = false, compiled = null, diagnostics = [], compileSeq = 0, compileTimer = null, compiling = Promise.resolve();
+let q = Design.blank(), dirty = false, compiled = null, diagnostics = [], revision = 0, compileTimer = null, compiling = Promise.resolve();
 let result = null, running = null, selectedJoin = null, selectedColumn = null, selectedSource = null, picked = null, criteriaRow = 0, tableNames = true;
 const parameterValues = JSON.parse(sessionStorage.getItem('qs.parameters') || '{}');
 
@@ -94,7 +94,7 @@ function syncTools() {
   $('propDescription').value = q.description || '';
   $('propOutputAll').value = q.outputAllFields ? 'yes' : 'no'; $('propUnique').value = q.uniqueValues ? 'yes' : 'no';
   $('propUniqueRecords').value = q.uniqueRecords ? 'yes' : 'no';
-  $('propColumnHeadings').value = Design.columnHeadingsText(q); $('propColumnHeadings').disabled = $('readHeadings').disabled = !q.crosstab;
+  $('propColumnHeadings').value = Design.columnHeadingsText(q); $('propColumnHeadings').disabled = $('fillHeadings').disabled = !q.crosstab;
   $('toggleTableNames').setAttribute('aria-pressed', String(tableNames)); $('toggleTableNames').classList.toggle('on', tableNames); $('propTopValues').value = Design.topValuesText(q);
 }
 /** The design changed: results are stale, and the SQL is compiled again. `redraw` re-renders the canvas and grid. */
@@ -105,26 +105,35 @@ function changed(redraw = true) {
 }
 
 // ---- Compiling: the SQL tab and the marks on the design ----
-function scheduleCompile() { clearTimeout(compileTimer); compileTimer = setTimeout(compileNow, 120); }
+// The design's revision: one more at each change, and at each compile. A compile sends it and the server's answer
+// carries it back; an answer whose revision is not the design's now is for a design that has since changed, and is
+// dropped. A change counts at once, not when its compile starts 120 ms later, so an answer coming in between is dropped.
+function scheduleCompile() { revision++; clearTimeout(compileTimer); compileTimer = setTimeout(compileNow, 120); }
 function compileNow() { clearTimeout(compileTimer); compiling = compile(); return compiling; }
+/** Compiles the design as it is now. Settles with the server's answer, or null when there was none or it was dropped. */
 async function compile() {
-  const seq = ++compileSeq;
-  if (q.sqlOnly) { compiled = null; diagnostics = []; showSql(q.sqlOnly.sql); mark(); return; }
+  const asked = ++revision;
+  if (q.sqlOnly) { showCompiled(null, []); showSql(q.sqlOnly.sql); mark(); return null; }
   if (!Design.hasFields(q) && !q.outputAllFields) {
-    compiled = null; diagnostics = [];
+    showCompiled(null, []);
     showSql(q.sources.length ? '-- Add fields to the grid: double-click a field on a card.' : '-- Add a table to begin your query, or click here and type SQL.');
-    mark(); return;
+    mark(); return null;
   }
-  // A complete crosstab without Column Headings has them read from the data first; a reply that is no longer wanted is
-  // dropped with the compile's.
-  const h = q.crosstab && !q.columnHeadings.length && Design.crosstabComplete(q) ? await server.columnHeadings(conn.id, Design.designJson(q)) : null;
-  const r = h?.ok === false ? h : await server.compile(conn.id, {...Design.designJson(q), columnHeadings: h?.data.headings ?? q.columnHeadings});
-  if (seq !== compileSeq) return;
-  if (h?.ok) { q.columnHeadings = h.data.headings; syncTools(); }
-  compiled = r.ok ? r.data : null;
-  diagnostics = r.ok ? [] : (r.data?.diagnostics || [{element: 'design', message: messageOf(r)}]);
+  // A crosstab without Column Headings is compiled with those read from the data, in the same call.
+  const r = await server.compile(conn.id, Design.designJson(q), asked);
+  if ((r.data?.revision ?? asked) !== revision) return null; // an error that never reached the compiler has no revision
+  showCompiled(r.ok ? r.data : null, r.ok ? [] : (r.data?.diagnostics || [{element: 'design', message: messageOf(r)}]));
   showSql(r.ok ? r.data.targetSql : (r.data?.canonicalSql || '-- The design has a problem: see the marked elements.'));
   mark();
+  return r;
+}
+/**
+ * Keeps a compile's answer. The Column Headings it read from the data show greyed in the empty property, as what the
+ * crosstab will show; they are never put in the property, which holds only what the user typed or filled.
+ */
+function showCompiled(answer, problems) {
+  compiled = answer; diagnostics = problems;
+  $('propColumnHeadings').placeholder = compiled?.columnHeadings?.join(', ') || 'Read from the data';
 }
 function showSql(sql) {
   $('sqlCode').innerHTML = colorSql(sql);
@@ -399,6 +408,23 @@ async function exportSql() {
   const a = document.createElement('a'), url = URL.createObjectURL(new Blob([sql + '\n'], {type: 'application/sql'}));
   a.href = url; a.download = (q.name.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-|-$/g, '') || 'query') + '.sql'; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+/**
+ * Import SQL, the way back from Export: a .sql file opens as a new query named after the file, once unsaved
+ * changes are dealt with. Its SQL fills the canvas and grid, or the query is SQL only, as edited SQL is. A file
+ * with no SQL, or SQL that cannot be read, says why before anything is asked, and the open query stays.
+ */
+async function importSql(file) {
+  const sql = sqlOfFile(await file.text());
+  if (!sql) { toast(`${file.name} has no SQL.`); return; }
+  const r = await server.parse(conn.id, sql);
+  if (!r.ok && !r.data?.design) { toast(`${file.name} could not be read as a query: ${messageOf(r)}`); return; }
+  confirmUnsaved(async () => {
+    q = {...freshQuery(), name: queryNameOfFile(file.name)};
+    if (r.data.representable) await fromDesign(r.data.design); else q.sqlOnly = {sql, reason: r.data.reason};
+    load(q);
+    dirty = true; // not saved until Save
+  });
 }
 
 // ---- Running a preview ----
@@ -1449,7 +1475,12 @@ $('propTopValues').onchange = () => {
 $('propUnique').onchange = () => { Design.setUniqueValues(q, $('propUnique').value === 'yes'); changed(false); };
 $('propUniqueRecords').onchange = () => { Design.setUniqueRecords(q, $('propUniqueRecords').value === 'yes'); changed(false); };
 $('propColumnHeadings').onchange = () => { q.columnHeadings = Design.readColumnHeadings($('propColumnHeadings').value); changed(false); };
-$('readHeadings').onclick = () => { q.columnHeadings = []; changed(false); };
+// Fill from data puts the headings read from the data in the property, to be edited: they are read again first.
+$('fillHeadings').onclick = async () => {
+  q.columnHeadings = []; changed(false);
+  const r = await compileNow();
+  if (r?.ok && r.data.columnHeadings) { q.columnHeadings = r.data.columnHeadings; changed(false); }
+};
 $('propOutputAll').onchange = () => { q.outputAllFields = $('propOutputAll').value === 'yes'; changed(false); };
 // Double-clicking a value with a drop-down list moves it to the list's next value, as in Access's property sheet.
 for (const list of document.querySelectorAll('#propertySheet select')) {
@@ -1464,6 +1495,9 @@ $('propertiesButton').onclick = () => toggleSheet(); $('closeSheet').onclick = (
 $('parametersButton').onclick = async () => { await compileNow(); showParameters(); };
 $('addTable').onclick = showAddTables; $('addJoin').onclick = () => showNewJoin();
 $('resetLayout').onclick = () => { Design.arrange(q); dirty = true; renderCards(); };
+$('importSql').onclick = () => $('importSqlFile').click();
+// Emptied once read, so that choosing the same file again imports it again.
+$('importSqlFile').onchange = e => { const file = e.target.files[0]; e.target.value = ''; if (file) importSql(file); };
 $('runQuery').onclick = run;
 $('saveQuery').onclick = () => save();
 $('newQuery').onclick = () => confirmUnsaved(newQuery);
