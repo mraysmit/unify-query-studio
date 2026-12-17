@@ -171,6 +171,32 @@ export function installDemo(page) {
   async function view(name) {
     await click(`footer.statusbar [aria-label='${name}']`, name);
   }
+  const sql = () => $('#sqlCode').textContent;
+  /**
+   * Before a query the demo built runs, SQL view shows the SQL it will run: once the SQL has caught up with the
+   * design's last change (ready), it is checked against what the design asks for and held on screen, the caption
+   * saying what it does. Run is then pressed from SQL view.
+   */
+  async function showSql(ready, label, test, text) {
+    await say('Before it runs, SQL view shows the SQL the design is turned into.');
+    await view('SQL View');
+    await until(() => ready.test(sql()), 'the SQL');
+    check('SQL view shows ' + label, () => test(sql()));
+    await look(text);
+  }
+
+  /** Orders' totals by country and status. */
+  async function buildCrosstab() {
+    await addTables('Customers', 'Orders');
+    await addFields('Customers', 'country');
+    await addFields('Orders', 'status', 'total');
+    await say('A crosstab makes a row for each country, a column for each status, and sums the totals where they meet.');
+    await click('#toggleCrosstab', 'Crosstab');
+    await choose(cell(0, 'crosstab'), 'ROW_HEADING', 'Crosstab for country');
+    await choose(cell(1, 'crosstab'), 'COLUMN_HEADING', 'Crosstab for status');
+    await choose(cell(2, 'total'), 'SUM', 'Total for total');
+    await choose(cell(2, 'crosstab'), 'VALUE', 'Crosstab for total');
+  }
 
   // ---- Scenarios: each starts from a new, empty query on the Northstar sample.
   const SCENARIOS = [
@@ -212,6 +238,8 @@ export function installDemo(page) {
         await addFields('Orders', 'status', 'total');
         await say('Criteria keep the rows that meet them: here, completed orders.');
         await type(cell(1, 'c0'), '\'Completed\'', 'Criteria for status');
+        await showSql(/'Completed'/, 'the criteria as WHERE "status" = \'Completed\'',
+          s => /\bWHERE\b[^\n]*"status" = 'Completed'/.test(s), 'The criteria become a WHERE clause: only orders whose status is Completed.');
         await say('Run shows the rows in Datasheet view.');
         await runQuery();
         check('12 orders are completed', () => rows().length === 12);
@@ -227,6 +255,9 @@ export function installDemo(page) {
         await say('Sort the orders largest first, and keep the top five.');
         await choose(cell(1, 'sort'), 'DESC', 'Sort for total');
         await choose('#topValues', '5', 'Top Values');
+        await showSql(/\b(LIMIT 5|FETCH NEXT 5 ROWS ONLY)\b/, 'the sort as ORDER BY total DESC, keeping 5 rows',
+          s => /\bORDER BY "Orders"\."total" DESC\b/.test(s) && /\b(LIMIT 5|FETCH NEXT 5 ROWS ONLY)\s*$/.test(s),
+          'The sort becomes ORDER BY … DESC, and Top Values keeps only the first five rows.');
         await runQuery();
         check('Five rows', () => rows().length === 5);
         check('The largest order, 437, comes first, and each is no larger than the one before', () => {
@@ -245,6 +276,9 @@ export function installDemo(page) {
         await click('#toggleTotals', 'Totals');
         await choose(cell(1, 'total'), 'SUM', 'Total for total');
         await choose(cell(0, 'sort'), 'ASC', 'Sort for country');
+        await showSql(/\bORDER BY "Customers"\."country"/, 'the totals as SUM of total, grouped by country',
+          s => /\bSUM\("Orders"\."total"\)/.test(s) && /\bGROUP BY "Customers"\."country"/.test(s),
+          'Totals become GROUP BY country, with the SUM of each country\'s order totals.');
         await runQuery();
         check('One row for each of the 5 countries with orders', () => rows().length === 5);
         check('The USA\'s orders total 1806', () => rows().some(r => value(r, 0) === 'USA' && number(value(r, 1)) === 1806));
@@ -253,19 +287,38 @@ export function installDemo(page) {
     },
     {
       id: 'crosstab', title: 'Turn it into a crosstab', run: async () => {
-        await addTables('Customers', 'Orders');
-        await addFields('Customers', 'country');
-        await addFields('Orders', 'status', 'total');
-        await say('A crosstab makes a row for each country, a column for each status, and sums the totals where they meet.');
-        await click('#toggleCrosstab', 'Crosstab');
-        await choose(cell(0, 'crosstab'), 'ROW_HEADING', 'Crosstab for country');
-        await choose(cell(1, 'crosstab'), 'COLUMN_HEADING', 'Crosstab for status');
-        await choose(cell(2, 'total'), 'SUM', 'Total for total');
-        await choose(cell(2, 'crosstab'), 'VALUE', 'Crosstab for total');
+        await buildCrosstab();
+        await showSql(/\bCASE WHEN\b/, 'a SUM(CASE WHEN …) column for each status, grouped by country',
+          s => KNOWN_STATUSES.every(status => s.includes(`"Orders"."status" = '${status}' THEN "Orders"."total"`))
+            && /\bGROUP BY "Customers"\."country"/.test(s),
+          'Each status becomes a column, SUM(CASE WHEN status = … THEN total END), in a row for each country.');
         await runQuery();
         check('A column for each status', () => KNOWN_STATUSES.every(s => heads().includes(s)));
         check('A row for each of the 5 countries with orders', () => rows().length === 5);
         await look('A row for each country, a column for each status, and the totals where they meet.');
+      },
+    },
+    {
+      id: 'headings', title: 'Choose a crosstab\'s columns', run: async () => {
+        await buildCrosstab();
+        const property = () => $('#propColumnHeadings'), inData = KNOWN_STATUSES.map(s => `'${s}'`).join(', ');
+        await say('Which columns does it have? The Property Sheet\'s Column Headings says.');
+        await click('#propertiesButton', 'Property Sheet');
+        await until(() => property().placeholder === inData, 'the headings read from the data');
+        check('Column Headings is empty, and shows the statuses in the data greyed', () => property().value === '' && property().placeholder === inData);
+        await look('Column Headings is empty, so the columns are the statuses found in the data, shown greyed.');
+        await click('#fillHeadings', 'Fill from data');
+        await until(() => property().value, 'Column Headings to be filled');
+        check('Fill from data puts the statuses in Column Headings', () => property().value === inData);
+        await look('Fill from data puts them in the property, to be edited.');
+        await type('#propColumnHeadings', '\'Shipped\', \'Completed\'', 'Column Headings');
+        await click('#closeSheet', 'Close the Property Sheet');
+        await showSql(/^(?![^]*'Processing')[^]*'Completed'/, 'only the two headings typed, in the order typed',
+          s => /AS "Shipped"[^]*AS "Completed"/.test(s) && !/Processing|Cancelled/.test(s),
+          'Typed headings fix the columns and their order: Shipped, then Completed, and no others.');
+        await runQuery();
+        check('The columns are country, Shipped and Completed', () => heads().join() === 'country,Shipped,Completed');
+        await look('Only the two columns asked for, in that order.');
       },
     },
     {
@@ -274,6 +327,8 @@ export function installDemo(page) {
         await addFields('Orders', 'order_id', 'total');
         await say('A parameter in the criteria is asked for each time the query runs.');
         await type(cell(1, 'c0'), '>= :MinTotal', 'Criteria for total');
+        await showSql(/:MinTotal\b/, 'the parameter in the WHERE clause',
+          s => /\bWHERE\b[^\n]*"total" >= :MinTotal\b/.test(s), 'The criteria keep the parameter, :MinTotal, whose value is asked for when it runs.');
         await click('#runQuery', 'Run');
         await find('#dialog [data-param]', 'Enter Parameter Value');
         check('Run asks for MinTotal', () => $('#dialogTitle').textContent === 'Enter Parameter Value' && /MinTotal/.test($('#dialogBody').textContent));
@@ -291,6 +346,8 @@ export function installDemo(page) {
         await say('Typing Name: expression in the grid\'s empty column adds a calculated field.');
         await type('#designGrid .grid-column.blank [data-blank]', 'With tax: "Orders"."total" * 1.2', 'Field');
         await until(() => columns().length === 3, 'the calculated column');
+        await showSql(/"With tax"/, 'the calculated field as an expression named With tax',
+          s => /"total" \* 1\.2 AS "With tax"/.test(s), 'The calculated field is an expression in the SELECT list, named With tax.');
         await runQuery();
         check('The results have a With tax column', () => heads().includes('With tax'));
         check('Each With tax is its total times 1.2', () => rows().every(r => Math.abs(number(value(r, 2)) - 1.2 * number(value(r, 1))) < 0.01));
