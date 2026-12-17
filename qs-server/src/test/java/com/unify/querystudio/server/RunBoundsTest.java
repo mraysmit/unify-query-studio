@@ -41,6 +41,22 @@ class RunBoundsTest {
     }
 
     @Test
+    void readingACrosstabsHeadingsIsStoppedAtTheTimeoutToo_andTheReplyAsksForThemToBeTyped() {
+        String orders = java.util.stream.Stream.of("a", "b", "c", "d", "e", "f", "g")
+                .map(alias -> "{\"alias\": \"" + alias + "\", \"table\": [\"Orders\"]}").collect(java.util.stream.Collectors.joining(", "));
+        RunsResourceTest.as("alice").urlEncodingEnabled(false).contentType("application/json").body("""
+                {
+                  "sources": [%s],
+                  "columns": [{"id": "c1", "table": "a", "field": "customer_id", "crosstab": "ROW_HEADING"},
+                              {"id": "c2", "table": "b", "field": "status", "crosstab": "COLUMN_HEADING"},
+                              {"id": "c3", "table": "c", "field": "total", "total": "SUM", "crosstab": "VALUE"}],
+                  "totals": true, "crosstab": true, "columnHeadings": []
+                }""".formatted(orders)).when().post("/api/connections/northstar/design:compile").then().log().ifValidationFails()
+                .statusCode(422)
+                .body("diagnostics[0].message", containsString("was stopped; type the headings in Column Headings."));
+    }
+
+    @Test
     void anUnreachableDatabaseIsABadGateway_withoutItsLocation() {
         RunsResourceTest.as("alice").when().get("/api/connections/missing/catalog").then()
                 .statusCode(502)
