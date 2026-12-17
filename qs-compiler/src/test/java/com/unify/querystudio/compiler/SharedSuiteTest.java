@@ -203,7 +203,11 @@ class SharedSuiteTest {
                     WHERE "Orders"."total" >= :MinTotal AND "Orders"."order_date" >= :From AND "Orders"."status" = :Status
                     ORDER BY "Orders"."order_id\"""", """
                     SELECT order_id FROM {Orders} WHERE total >= 100 AND order_date >= '2026-10-15' AND status = 'Completed'
-                    ORDER BY order_id""", Map.of("MinTotal", 100, "From", "2026-10-15", "Status", "Completed")));
+                    ORDER BY order_id""", Map.of("MinTotal", 100, "From", "2026-10-15", "Status", "Completed")),
+            // A grid with no field lists: SELECT without FROM, as the user typed it, on every database.
+            new Case("without-from", """
+                    SELECT 1 + 1 AS "mycol", 'test' AS "Expr1\"""", """
+                    SELECT 2, 'test'"""));
 
     @TempDir
     static Path dir;
