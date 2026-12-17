@@ -19,7 +19,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * UI concept specification, "Automated demo" (D1–D7): as Unify's mockup has one, a panel that drives the designer
+ * UI concept specification, "Automated demo" (D1–D10): as Unify's mockup has one, a panel that drives the designer
  * with a visible pointer, narrates each step, checks what the designer shows, and afterwards puts back what was open.
  */
 @QuarkusTest
@@ -34,6 +34,7 @@ class DemoTest extends BrowserTest {
             "Sort, and keep the top values",
             "Group and total",
             "Turn it into a crosstab",
+            "Choose a crosstab's columns",
             "Ask for a value when it runs",
             "Write a calculated field",
             "Edit the SQL, and the design follows",
@@ -261,5 +262,40 @@ class DemoTest extends BrowserTest {
         assertThat(caption()).hasText("The 12 completed orders, in Datasheet view.");
         finished();
         assertThat(failures(results())).isEmpty();
+    }
+
+    /** The scenarios that build a query in the designer and run it. */
+    static final List<String> RUNNING = List.of("criteria", "top", "totals", "crosstab", "headings", "parameters", "calculated");
+
+    @Test
+    void d9_everyQueryTheDemoBuildsIsShownInSqlViewBeforeItRuns_checkedAndPressedRunFromThere() {
+        emptyDesign();
+        // What the query window shows each time Run is pressed, and each run the server is asked for.
+        page.evaluate("""
+                () => { window.runPressed = []; document.addEventListener('click', e => {
+                  if (!e.target.closest('#runQuery')) return;
+                  const view = ['designView', 'sqlView', 'datasheetView'].find(id => !document.getElementById(id).hidden);
+                  window.runPressed.push({view, sql: document.getElementById('sqlCode').textContent});
+                }, true); }""");
+        List<String> runs = new ArrayList<>();
+        page.onRequest(r -> { if (r.method().equals("POST") && r.url().endsWith("/runs")) runs.add(r.url()); });
+        page.evaluate("ids => QueryStudioDemo.run({speed: 0.03, ids})", RUNNING);
+
+        JsonArray results = results();
+        assertThat(results.size()).isEqualTo(RUNNING.size());
+        assertThat(failures(results)).isEmpty();
+        for (JsonElement r : results) { // each checked the SQL it showed
+            assertThat(r.getAsJsonObject().getAsJsonArray("checks"))
+                    .as(r.getAsJsonObject().get("title").getAsString())
+                    .anyMatch(c -> c.getAsJsonObject().get("label").getAsString().startsWith("SQL view shows "));
+        }
+        @SuppressWarnings("unchecked")
+        List<java.util.Map<String, String>> pressed = (List<java.util.Map<String, String>>) page.evaluate("() => window.runPressed");
+        assertThat(pressed).hasSize(RUNNING.size());
+        assertThat(pressed).allSatisfy(p -> {
+            assertThat(p.get("view")).isEqualTo("sqlView");
+            assertThat(p.get("sql")).startsWith("SELECT"); // the query's SQL, not SQL view's hint for an empty design
+        });
+        assertThat(runs).hasSize(RUNNING.size()); // one run each, and none but those pressed in SQL view
     }
 }
