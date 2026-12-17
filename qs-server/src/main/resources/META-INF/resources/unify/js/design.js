@@ -120,12 +120,6 @@ export function toggleCrosstab(q) {
   if (!q.totals) toggleTotals(q);
   q.crosstab = !q.crosstab;
 }
-/** A crosstab with its parts: a Row Heading or more, one Column Heading and one Value. */
-export function crosstabComplete(q) {
-  const roles = q.columns.filter(c => !isEmpty(c)).map(c => c.crosstab);
-  const count = role => roles.filter(r => r === role).length;
-  return q.crosstab && count('ROW_HEADING') > 0 && count('COLUMN_HEADING') === 1 && count('VALUE') === 1;
-}
 /** Column Headings as typed: SQL literals separated by commas, a comma inside quotes being part of its literal. */
 export function readColumnHeadings(text) {
   return text.match(/(?:'(?:[^']|'')*'|[^,'])+/g)?.map(h => h.trim()).filter(Boolean) ?? [];
@@ -221,9 +215,14 @@ export function layout(q, view) {
   if (Object.keys(q.parameterTypes).length) saved.parameters = {...q.parameterTypes};
   if (columns.some(c => c.props)) saved.columnProps = columns.map(c => c.props ?? null);
   if (view === 'sql') saved.view = view; // saved in SQL view, it opens in SQL view, as in Access
+  // Its SQL names the headings read when it was saved; opened, the crosstab reads them from the data again.
+  if (q.crosstab && !q.columnHeadings.length) saved.headingsFromData = true;
   return saved;
 }
-/** Puts cards back where a saved layout has them, at their saved size, and the grid's columns at their widths. */
+/**
+ * Puts cards back where a saved layout has them, at their saved size, and the grid's columns at their widths. A crosstab
+ * saved with its headings read from the data has them read again: the ones its SQL names are cleared.
+ */
 export function placeCards(q, saved) {
   // A layout is data the page did not make: only finite numbers are taken, as they go into the markup.
   const number = v => v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined;
@@ -236,6 +235,7 @@ export function placeCards(q, saved) {
   }
   q.columns.forEach((c, i) => { const w = number(saved?.columns?.[i]); if (w) c.width = w; const p = saved?.columnProps?.[i]; if (p) c.props = {...p}; });
   if (saved?.parameters) q.parameterTypes = {...saved.parameters};
+  if (saved?.headingsFromData === true && q.crosstab) q.columnHeadings = [];
 }
 /** The Parameters dialog declared a type for a parameter, as Access's Query Parameters does; '' is as used. */
 export function declareParameter(q, name, type) {
