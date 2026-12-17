@@ -76,6 +76,19 @@ class DesignCompilerTest {
     }
 
     @Test
+    void aGridWithNoSourcesCompilesWithoutFrom_andAFieldItNamesIsReportedOnItsColumn() {
+        // "mycol: test" typed with no tables on the canvas: SELECT "test" AS "mycol", where no table has a field test.
+        DesignException e = error(DesignView.of(List.of(), List.of(), List.of(GridColumn.expression("test").alias("mycol"))));
+        assertThat(e).isNotNull();
+        assertThat(e.column()).isEqualTo(0);
+        assertThat(e.getMessage()).contains("test");
+        DesignCompiler.Result r = DesignCompiler.compile(
+                DesignView.of(List.of(), List.of(), List.of(GridColumn.expression("1 + 1").alias("mycol"))), compiler);
+        assertThat(r.canonicalSql()).isEqualTo("SELECT 1 + 1 AS \"mycol\"");
+        assertThat(r.query().columns()).extracting(c -> c.name()).containsExactly("mycol");
+    }
+
+    @Test
     void aBadCriteriaCellIsReportedOnThatCell() {
         DesignException e = error(design(GridColumn.field("Customers", "name"),
                 GridColumn.field("Orders", "status").criteria("'Completed'", "= \"Orders\".\"nope\"")));
