@@ -155,6 +155,24 @@ class DesignResourceTest {
     }
 
     @Test
+    void aGridWithNoSourcesIsASelectWithoutFrom_andAProblemOnAColumnStillGivesItsSql() {
+        // "mycol: test" typed with no tables: no table has a field test, so the column is marked, and SQL view shows the SQL.
+        alice().body("""
+                {"sources": [], "joins": [], "columns": [{"id": "k1", "expression": "test", "alias": "mycol", "show": true}]}""")
+                .when().post("/api/connections/northstar/design:compile").then().log().ifValidationFails()
+                .statusCode(422)
+                .body("canonicalSql", equalTo("SELECT \"test\" AS \"mycol\""))
+                .body("diagnostics[0].element", equalTo("column"))
+                .body("diagnostics[0].column", equalTo("k1"));
+        alice().body("""
+                {"sources": [], "joins": [], "columns": [{"id": "k1", "expression": "1 + 1", "alias": "mycol", "show": true}]}""")
+                .when().post("/api/connections/northstar/design:compile").then().log().ifValidationFails()
+                .statusCode(200)
+                .body("canonicalSql", equalTo("SELECT 1 + 1 AS \"mycol\""))
+                .body("columns.name", contains("mycol"));
+    }
+
+    @Test
     void renamingASourceRewritesTheDesign_andAnAliasInUseIsRefused() {
         String design = """
                 {"sources": [{"alias": "Customers", "table": ["Customers"]}, {"alias": "Orders", "table": ["Orders"]}],
@@ -279,19 +297,26 @@ class DesignResourceTest {
             }""";
 
     @Test
-    void aCrosstabReadsItsHeadingsFromTheData_compilesToAColumnPerHeading_andComesBackFromSql() {
+    void aCrosstabWithoutColumnHeadingsIsCompiledWithThoseReadFromTheData_andTheReplySaysWhichTheyWere() {
         alice().body(CROSSTAB.formatted("status", "<> 'Cancelled'", "[]"))
-                .when().post("/api/connections/northstar/design:column-headings").then().log().ifValidationFails()
+                .when().post("/api/connections/northstar/design:compile").then().log().ifValidationFails()
                 .statusCode(200)
-                .body("headings", contains("'Completed'", "'Processing'", "'Shipped'"));
+                .body("columnHeadings", contains("'Completed'", "'Processing'", "'Shipped'"))
+                .body("columns.name", contains("country", "Completed", "Processing", "Shipped"));
         alice().body(CROSSTAB.formatted("customer_id", "< 3", "[]"))
-                .when().post("/api/connections/northstar/design:column-headings").then().log().ifValidationFails()
+                .when().post("/api/connections/northstar/design:compile").then().log().ifValidationFails()
                 .statusCode(200)
-                .body("headings", contains("1", "2"));
+                .body("columnHeadings", contains("1", "2"))
+                .body("columns.name", contains("country", "1", "2"));
+    }
+
+    @Test
+    void aCrosstabCompilesToAColumnPerTypedHeading_noneAreRead_andItComesBackFromSql() {
         String sql = alice().body(CROSSTAB.formatted("status", "", "[\"'Completed'\", \"'Shipped'\"]"))
                 .when().post("/api/connections/northstar/design:compile").then().log().ifValidationFails()
                 .statusCode(200)
                 .body("columns.name", contains("country", "Completed", "Shipped"))
+                .body("columnHeadings", nullValue())
                 .extract().path("canonicalSql");
         alice().body(java.util.Map.of("sql", sql))
                 .when().post("/api/connections/northstar/sql:parse").then().log().ifValidationFails()
@@ -302,19 +327,83 @@ class DesignResourceTest {
     }
 
     @Test
-    void aCrosstabSaysWhatItLacks_whetherCompiledOrReadingItsHeadings() {
+    void aCrosstabSaysWhatItLacks_andWhyItsHeadingsCantBeRead() {
         String noHeading = CROSSTAB.formatted("status", "", "[]").replace("\"COLUMN_HEADING\"", "\"ROW_HEADING\"");
-        for (String action : java.util.List.of("design:column-headings", "design:compile")) {
-            alice().body(noHeading).when().post("/api/connections/northstar/" + action).then().log().ifValidationFails()
-                    .statusCode(422)
-                    .body("diagnostics[0].message", equalTo("A crosstab needs at least one Row Heading, one Column Heading and one Value."));
-        }
+        alice().body(noHeading).when().post("/api/connections/northstar/design:compile").then().log().ifValidationFails()
+                .statusCode(422)
+                .body("diagnostics[0].message", equalTo("A crosstab needs at least one Row Heading, one Column Heading and one Value."));
         // Headings are read without asking for values: criteria with parameters can't be read.
         alice().body(CROSSTAB.formatted("status", "<> :Not", "[]"))
-                .when().post("/api/connections/northstar/design:column-headings").then().log().ifValidationFails()
+                .when().post("/api/connections/northstar/design:compile").then().log().ifValidationFails()
                 .statusCode(422)
+                .body("columnHeadings", nullValue())
                 .body("diagnostics[0].message", equalTo("Column Headings can't be read from the data while the criteria have "
                         + "parameters; type the headings in Column Headings."));
+        // Typed, they need no reading.
+        alice().body(CROSSTAB.formatted("status", "<> :Not", "[\"'Shipped'\"]"))
+                .when().post("/api/connections/northstar/design:compile").then().log().ifValidationFails()
+                .statusCode(200)
+                .body("columns.name", contains("country", "Shipped"));
+    }
+
+    /** A crosstab of two unjoined tables, whose Column Heading has a value for each pair of their rows. */
+    static String pairs(String table, String key) {
+        return """
+                {
+                  "sources": [{"alias": "Orders", "table": ["Orders"]}, {"alias": "%1$s", "table": ["%1$s"]}],
+                  "columns": [{"id": "c1", "table": "Orders", "field": "status", "crosstab": "ROW_HEADING"},
+                              {"id": "c2", "expression": "\\"Orders\\".\\"order_id\\" * 1000 + \\"%1$s\\".\\"%2$s\\"", "crosstab": "COLUMN_HEADING"},
+                              {"id": "c3", "table": "Orders", "field": "total", "total": "SUM", "crosstab": "VALUE"}],
+                  "totals": true, "crosstab": true, "columnHeadings": []
+                }""".formatted(table, key);
+    }
+
+    @Test
+    void upTo200HeadingsAreReadFromTheData_andWithMoreTheReplyAsksForThemToBeTyped() {
+        alice().body(pairs("Products", "product_id")) // 20 orders × 10 products
+                .when().post("/api/connections/northstar/design:compile").then().log().ifValidationFails()
+                .statusCode(200)
+                .body("columnHeadings.size()", equalTo(200));
+        alice().body(pairs("OrderItems", "item_id")) // 20 orders × 30 items
+                .when().post("/api/connections/northstar/design:compile").then().log().ifValidationFails()
+                .statusCode(422)
+                .body("diagnostics[0].message", equalTo("The Column Heading has more than 200 values; type the headings in Column Headings."));
+    }
+
+    @Test
+    void headingsTheDatabaseFailsToReadSayWhatItSaid() {
+        alice().body("""
+                {
+                  "sources": [{"alias": "Orders", "table": ["Orders"]}],
+                  "columns": [{"id": "c1", "table": "Orders", "field": "status", "crosstab": "ROW_HEADING"},
+                              {"id": "c2", "expression": "ABS(CAST('-9223372036854775808' AS BIGINT))", "crosstab": "COLUMN_HEADING"},
+                              {"id": "c3", "table": "Orders", "field": "total", "total": "SUM", "crosstab": "VALUE"}],
+                  "totals": true, "crosstab": true, "columnHeadings": []
+                }""").when().post("/api/connections/northstar/design:compile").then().log().ifValidationFails()
+                .statusCode(422)
+                .body("diagnostics[0].message", containsString("The database could not read the column headings: "))
+                .body("diagnostics[0].message", containsString("overflow"));
+    }
+
+    @Test
+    void aCompileAnswersWithTheRevisionItWasAskedFor_soThePageCanTellAnAnswerForADesignSinceChanged() {
+        alice().body(CROSSTAB.formatted("status", "", "[\"'Shipped'\"]"))
+                .when().post("/api/connections/northstar/design:compile?revision=41").then().log().ifValidationFails()
+                .statusCode(200)
+                .body("revision", equalTo(41));
+        alice().body(CROSSTAB.formatted("status", "<> :Not", "[]"))
+                .when().post("/api/connections/northstar/design:compile?revision=42").then().log().ifValidationFails()
+                .statusCode(422)
+                .body("revision", equalTo(42));
+        alice().body("""
+                {"sources": [{"alias": "Orders", "table": ["Orders"]}], "columns": [{"id": "c1", "table": "Orders", "field": "nope"}]}""")
+                .when().post("/api/connections/northstar/design:compile?revision=43").then().log().ifValidationFails()
+                .statusCode(422)
+                .body("revision", equalTo(43));
+        alice().body(CROSSTAB.formatted("status", "", "[\"'Shipped'\"]"))
+                .when().post("/api/connections/northstar/design:compile").then().log().ifValidationFails()
+                .statusCode(200)
+                .body("revision", nullValue());
     }
 
     @Test
