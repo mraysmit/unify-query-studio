@@ -23,6 +23,12 @@ test('the start card lists each connection with its name and database, escaped',
   assert.match(view.connectionsHtml([]), /You may not use any connection yet/);
 });
 
+test('File › Open marks the database that is open (C11)', () => {
+  const html = view.connectionsHtml([{id: 'n', name: 'North', dialect: 'sqlite'}, {id: 'c', name: 'Copy', dialect: 'postgresql'}], 'n');
+  assert.match(html, /data-connection="n" aria-current="true">.*<small>sqlite · open now<\/small>/);
+  assert.match(html, /data-connection="c">.*<small>postgresql<\/small>/);
+});
+
 test('the table list shows each table by its icon and name alone, whether or not it has a card, as Access\'s does', () => {
   const tables = [{name: 'Orders', qualifiedName: ['Orders'], type: 'TABLE'}, {name: 'Customers', qualifiedName: ['Customers'], type: 'TABLE'}];
   const html = view.catalogHtml(tables, query(ORDERS), '');
