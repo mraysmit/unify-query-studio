@@ -10,7 +10,7 @@ import org.junit.jupiter.api.Test;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
-/** UI concept specification, "Connecting and the table list" (checklist C1–C6, C9–C10). */
+/** UI concept specification, "Connecting and the table list" (checklist C1–C6, C9–C10; C11–C12 in ChoosingADatabaseTest). */
 @QuarkusTest
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
