@@ -1572,6 +1572,7 @@ function closeBackstage() { $('backstage').hidden = true; $('fileTab').setAttrib
 function backstagePage(id) {
   for (const b of document.querySelectorAll('.bs-item[data-page]')) { const on = b.dataset.page === id; b.setAttribute('aria-current', on ? 'page' : 'false'); $(b.dataset.page).hidden = !on; }
   $('infoName').textContent = q.name; $('infoConnection').textContent = `${conn.name} · ${conn.dialect}`; $('infoDescription').textContent = q.description || '';
+  $('openDatabases').innerHTML = connectionsHtml(connections, conn?.id);
   $('openList').innerHTML = savedQueriesHtml(saved, q.id);
 }
 $('fileTab').onclick = () => backstage(true);
@@ -1581,6 +1582,15 @@ for (const b of document.querySelectorAll('.bs-item[data-page]')) b.onclick = ()
 // New, Save, Close and Options leave Backstage as they act; History's versions open a query, which leaves it too.
 $('backstage').addEventListener('click', e => { if (e.target.closest('#newQuery, #backstageSave, #changeConnection, #optionsButton')) closeBackstage(); }, true);
 $('backstageSave').onclick = () => save();
+// Open lists the databases first, as Access's Open does: another opens as the start screen opens one, once unsaved
+// changes are dealt with; the one open stays as it is.
+$('openDatabases').addEventListener('click', e => {
+  const b = e.target.closest('[data-connection]'); if (!b) return;
+  closeBackstage();
+  if (b.dataset.connection !== conn?.id) confirmUnsaved(() => useConnection(b.dataset.connection));
+});
+// The database's name in the title bar leads to the same list.
+$('databaseName').onclick = () => { if (!conn) return; backstage(true); backstagePage('openPage'); $('openItem').focus(); };
 $('openList').addEventListener('click', e => { const row = e.target.closest('[data-query]'); if (row) { closeBackstage(); confirmUnsaved(() => open(row.dataset.query)); } });
 // The status bar's view buttons and the View button's list switch views, as Access's do.
 for (const b of document.querySelectorAll('[data-view]')) b.onclick = VIEWS[b.dataset.view];
