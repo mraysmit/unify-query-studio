@@ -7,8 +7,9 @@ export const ico = name => `<svg class="icon" aria-hidden="true"><use href="#i-$
 
 // ---- Start card and sidebar
 
-export function connectionsHtml(connections) {
-  return connections.map(c => `<button class="connection" data-connection="${esc(c.id)}">${ico('database')}<span><strong>${esc(c.name)}</strong><small>${esc(c.dialect)}</small></span></button>`).join('')
+/** The databases the user may use, each with its type; in File › Open, the one open (`current`) is marked. */
+export function connectionsHtml(connections, current) {
+  return connections.map(c => `<button class="connection" data-connection="${esc(c.id)}"${c.id === current ? ' aria-current="true"' : ''}>${ico('database')}<span><strong>${esc(c.name)}</strong><small>${esc(c.dialect)}${c.id === current ? ' · open now' : ''}</small></span></button>`).join('')
     || '<p>You may not use any connection yet. Ask an administrator for access.</p>';
 }
 /** The schema as a muted prefix, then the name; the list is searched on the same text. */
