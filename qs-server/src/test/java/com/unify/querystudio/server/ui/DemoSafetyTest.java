@@ -163,14 +163,40 @@ class DemoSafetyTest extends BrowserTest {
     @Test
     void d15_theChooserUsesOnlySampleConnectionsAndRestoresTheOriginal() {
         start("copy");
+        addTable("Orders");
         List<String> opened = new ArrayList<>();
         page.onRequest(r -> { if (r.url().endsWith("/catalog")) opened.add(r.url()); });
-        runDemo("databases", "draft");
+        runDemo("databases");
         passed();
-        assertThat(opened).anyMatch(path -> path.endsWith("/northstar-secondary/catalog"));
+        assertThat(opened).extracting(path -> path.substring(path.indexOf("/connections/")))
+                .containsExactly("/connections/northstar/catalog", "/connections/northstar-secondary/catalog",
+                        "/connections/northstar/catalog");
+        assertThat(page.locator("#demo-results")).containsText("Cancel keeps both fields and the search");
+        assertThat(page.locator("#demo-results")).containsText("The saved query includes the new city field");
+        assertThat(card("Orders")).isVisible();
+        runDemo("draft");
+        passed();
         assertThat(opened).noneMatch(path -> path.endsWith("/copy/catalog"));
         assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
         assertThat(page.evaluate("localStorage.getItem('qs.connection')")).isEqualTo("copy");
+    }
+
+    @Test
+    void d15_stoppingDuringTheSwitchCleansUpTheSavedEditAndIgnoresLateTables() {
+        start("copy");
+        addTable("Orders");
+        hold("northstar-secondary/catalog");
+        page.evaluate("() => { window.reviewRun = QueryStudioDemo.run({speed:0.03, ids:['databases']}); }");
+        waitUntilHeld();
+        String id = page.locator("#savedQueries .active").getAttribute("data-query");
+        assertThat(page.locator("#openingName")).hasText("Second Northstar sample");
+        page.locator("[data-demo=stop]").click();
+        page.evaluate("() => window.reviewRun");
+        assertThat(page.locator("#demo-results")).containsText("Stopped by you");
+        page.waitForResponse("**/northstar-secondary/catalog", this::release);
+        assertThat(page.evaluate("id => fetch('api/queries/' + id).then(r => r.status)", id)).isEqualTo(404);
+        assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
+        assertThat(card("Orders")).isVisible();
     }
 
     @Test

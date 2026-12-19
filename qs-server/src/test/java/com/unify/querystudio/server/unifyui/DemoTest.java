@@ -19,7 +19,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * UI concept specification, "Automated demo" (D1–D10, D18): as Unify's mockup has one, a panel that drives the designer
+ * UI concept specification, "Automated demo" (D1–D10, D15, D18): as Unify's mockup has one, a panel that drives the designer
  * with a visible pointer, narrates each step, checks what the designer shows, and afterwards puts back what was open.
  */
 @QuarkusTest
@@ -30,6 +30,7 @@ class DemoTest extends BrowserTest {
     static final List<String> SCENARIOS = List.of(
             "Add tables and see their relationships",
             "Choose fields and read the SQL",
+            "Switch databases and keep your edits",
             "Filter with criteria and run",
             "Sort, and keep the top values",
             "Group and total",
@@ -40,7 +41,6 @@ class DemoTest extends BrowserTest {
             "Edit the SQL, and the design follows",
             "Save, rename and delete a query",
             "Open a table read-only",
-            "Open a database and switch samples",
             "Protect an unfinished SQL draft",
             "Import a SQL file and explore results",
             "Calculate without a table",
@@ -158,6 +158,21 @@ class DemoTest extends BrowserTest {
             assertThat(scenario.getAsJsonArray("checks").size()).as(ids.get(i)).isGreaterThanOrEqualTo(2);
         }
         assertThat(savedNames()).containsExactlyInAnyOrderElementsOf(before);
+    }
+
+    @Test
+    void d15_oneSampleClosesAndReopensWithoutForgettingTheUsersDatabase() {
+        emptyDesign();
+        List<String> opened = new ArrayList<>();
+        page.onRequest(r -> { if (r.url().endsWith("/catalog")) opened.add(r.url()); });
+        page.evaluate("() => QueryStudioDemo.run({speed:0.03, ids:['databases']})");
+        assertThat(failures(results())).isEmpty();
+        assertThat(opened).hasSize(2).allMatch(url -> url.endsWith("/northstar/catalog"));
+        assertThat(page.locator("#demo-results")).containsText("The saved query includes the new city field");
+        assertThat(page.evaluate("localStorage.getItem('qs.connection')")).isEqualTo("northstar");
+        fromFile("changeConnection");
+        assertThat(page.locator("#startCard")).isVisible();
+        assertThat(page.evaluate("localStorage.getItem('qs.connection')")).isNull();
     }
 
     @Test
