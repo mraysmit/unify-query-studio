@@ -1,0 +1,175 @@
+package com.unify.querystudio.server.unifyui;
+
+import com.microsoft.playwright.Page;
+import com.unify.querystudio.server.NorthstarConnection;
+import io.quarkus.test.common.QuarkusTestResource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.QuarkusTestProfile;
+import io.quarkus.test.junit.TestProfile;
+import io.quarkus.test.oidc.server.OidcWiremockTestResource;
+import org.junit.jupiter.api.Test;
+
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThat;
+
+/** The demo may use the two named samples. A third authorised connection is deliberately outside the tour. */
+@QuarkusTest
+@TestProfile(DemoSafetyTest.Samples.class)
+@QuarkusTestResource(NorthstarConnection.class)
+@QuarkusTestResource(OidcWiremockTestResource.class)
+class DemoSafetyTest extends BrowserTest {
+    public static class Samples implements QuarkusTestProfile {
+        @Override
+        public Map<String, String> getConfigOverrides() {
+            Map<String, String> config = new HashMap<>(new ChoosingADatabaseTest.TwoDatabases().getConfigOverrides());
+            config.put("qs.connections.northstar-secondary.name", "Second Northstar sample");
+            config.put("qs.connections.northstar-secondary.dialect", "postgresql");
+            config.put("qs.connections.northstar-secondary.jdbc-url", "${qs.connections.northstar-pg.jdbc-url}");
+            config.put("qs.connections.northstar-secondary.use-roles", "user");
+            config.put("qs.connections.northstar-secondary.run-roles", "user");
+            return config;
+        }
+    }
+
+    void start(String id) {
+        signIn();
+        page.locator("#connectionList [data-connection='" + id + "']").click();
+        assertThat(page.locator("#addTables")).isVisible();
+        page.keyboard().press("Escape");
+    }
+
+    void runDemo(String... ids) {
+        page.evaluate("ids => QueryStudioDemo.run({speed: 0.03, ids})", List.of(ids));
+    }
+
+    void passed() {
+        assertThat(page.locator("#demo-results .sc")).not().hasCount(0);
+        assertThat(page.locator("#demo-results .fail")).hasCount(0);
+    }
+
+    String save(String name) {
+        addTable("Customers");
+        addField("Customers", "name");
+        SavingTest.saveAs(page, name);
+        return page.locator("#savedQueries .active").getAttribute("data-query");
+    }
+
+    @Test
+    void d11_duplicateNamesCannotSelectTheUsersQueryForRenameOrDelete() {
+        start("northstar");
+        String id = save("City list (demo)");
+        fromFile("newQuery");
+        runDemo("saving");
+        assertThat(page.locator("#savedQueries [data-query='" + id + "']")).hasText("City list (demo)");
+        assertThat(page.evaluate("id => fetch('api/queries/' + id).then(r=>r.json()).then(q=>q.version)", id)).isEqualTo(1);
+        passed();
+    }
+
+    @Test
+    void d11_anIndependentSaveDuringAPausedDemoSurvivesStop() {
+        start("northstar");
+        page.locator("#demoButton").click();
+        page.locator("[data-demo=run]").click();
+        page.locator("[data-demo=pause]").click();
+        Page original = page;
+        page = context.newPage();
+        page.navigate(root.toString());
+        assertThat(page.locator("#catalog [data-table=Customers]")).isVisible();
+        String id = save(unique("Other tab") + " (demo)");
+        page.close();
+        page = original;
+        page.locator("[data-demo=stop]").click();
+        assertThat(page.locator("#demo-results .sum")).isVisible();
+        assertThat(page.evaluate("id => fetch('api/queries/' + id).then(r=>r.status)", id)).isEqualTo(200);
+    }
+
+    @Test
+    void d12_theDraftSearchTableAndViewSurviveEvenIfTheOriginalCatalogIsUnavailable() {
+        start("copy");
+        page.locator("#catalog [data-table=Products]").dblclick();
+        assertThat(page.locator("#tableTabs .doc-name")).isVisible();
+        page.locator("#queryTab").click();
+        page.locator("#tableSearch").fill("Cust");
+        editSql();
+        String draft = "SELECT name FROM Customers WHERE";
+        page.locator("#sqlEditor").fill(draft);
+        assertThat(page.locator("#sqlNotice")).isVisible();
+        answer("**/copy/catalog", 502, "{\"message\":\"Unavailable\"}");
+        runDemo("table");
+        assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
+        assertThat(page.locator("#sqlEditor")).isVisible();
+        assertThat(page.locator("#sqlEditor")).hasValue(draft);
+        assertThat(page.locator("#sqlNotice")).isVisible();
+        assertThat(page.locator("#tableSearch")).hasValue("Cust");
+        assertThat(page.locator("#tableTabs .doc-name")).hasText("Products");
+        assertThat(page.evaluate("localStorage.getItem('qs.connection')")).isEqualTo("copy");
+        passed();
+    }
+
+    @Test
+    void d12_aDemoCannotReplaceTheUsersPreviewOrActiveTable() {
+        start("copy");
+        addTable("Customers");
+        addField("Customers", "name");
+        page.locator("#runQuery").click();
+        assertThat(page.locator("#resultsView tbody tr")).hasCount(12);
+        page.locator("#catalog [data-table=Orders]").dblclick();
+        assertThat(page.locator("#tableTabs .doc-name")).isVisible();
+        String preview = page.locator("#tableRows").innerText();
+        runDemo("criteria");
+        assertThat(page.locator("#tableView")).isVisible();
+        assertThat(page.locator("#tableRows").innerText()).isEqualTo(preview);
+        passed();
+        page.locator("[data-demo=close]").click();
+        page.locator("#queryTab").click();
+        assertThat(page.locator("#datasheetView")).isVisible();
+        assertThat(page.locator("#resultsView tbody tr")).hasCount(12);
+    }
+
+    @Test
+    void d13_aFailedSampleOpenStopsBeforeAnyRunOnTheOriginalConnection() {
+        start("copy");
+        addTable("Orders");
+        List<String> runs = new ArrayList<>();
+        page.onRequest(r -> { if (r.url().endsWith("/runs")) runs.add(r.url()); });
+        answer("**/northstar/catalog", 502, "{\"message\":\"Unavailable\"}");
+        runDemo("table", "criteria");
+        assertThat(runs).isEmpty();
+        assertThat(page.locator("#demo-results .fail").filter(new com.microsoft.playwright.Locator.FilterOptions().setHasText("Northstar"))).containsText("Northstar");
+        assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
+        assertThat(card("Orders")).isVisible();
+        assertThat(page.locator("[data-demo=run]")).isEnabled();
+    }
+
+    @Test
+    void d14_aHiddenOldPreviewCannotSatisfyTheProductsCheck() {
+        start("northstar");
+        page.locator("#catalog [data-table=Orders]").dblclick();
+        assertThat(page.locator("#tableTabs .doc-name")).isVisible();
+        hold("/runs");
+        page.evaluate("() => { window.reviewRun = QueryStudioDemo.run({speed:0.03, ids:['table']}); }");
+        waitUntilHeld();
+        assertThat(page.locator("#demo-results .pass, #demo-results .fail")).hasCount(0);
+        release();
+        page.evaluate("() => window.reviewRun");
+        passed();
+    }
+
+    @Test
+    void d15_theChooserUsesOnlySampleConnectionsAndRestoresTheOriginal() {
+        start("copy");
+        List<String> opened = new ArrayList<>();
+        page.onRequest(r -> { if (r.url().endsWith("/catalog")) opened.add(r.url()); });
+        runDemo("databases");
+        passed();
+        assertThat(opened).anyMatch(path -> path.endsWith("/northstar-secondary/catalog"));
+        assertThat(opened).noneMatch(path -> path.endsWith("/copy/catalog"));
+        assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
+        assertThat(page.evaluate("localStorage.getItem('qs.connection')")).isEqualTo("copy");
+    }
+}
