@@ -167,7 +167,7 @@ abstract class BrowserTest {
     }
 
     void openSample(String id) {
-        page.locator("#startCard [data-new-connection]").click();
+        page.locator("[data-new-connection]:visible").click();
         page.locator("#connectionType").selectOption(id);
         page.locator("#connectDatabase").click();
     }

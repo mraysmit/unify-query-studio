@@ -143,7 +143,8 @@ class NewConnectionTest extends BrowserTest {
         assertThat(page.locator("#databaseName")).hasText("First");
         page.locator("#databaseName").click();
         assertThat(page.locator("#openPage [data-forget]")).hasCount(0);
-        page.locator("#openDatabases [data-connection=northstar]").click();
+        assertThat(page.locator("#openDatabases [data-connection=northstar]")).hasCount(0);
+        openSample("northstar");
         assertThat(page.locator("#databaseName")).hasText("Northstar sample");
         page.locator("#databaseName").click();
         answer("**/api/personal/*", 503, "{}");
@@ -162,7 +163,19 @@ class NewConnectionTest extends BrowserTest {
         page.onRequest(request -> {
             if (request.method().equals("POST") && request.url().contains("/api/personal/")) registrations.add(request.url());
         });
-        page.evaluate("() => QueryStudioDemo.run({speed:0.03,ids:['databases']})");
+        // An implicit form submission must also be harmless while the tour shows PostgreSQL.
+        page.evaluate("""
+                () => {
+                  const type = document.querySelector('#connectionType');
+                  type.addEventListener('change', () => {
+                    if (type.value !== 'postgresql') return;
+                    document.querySelector('#connectionName').value = 'Example';
+                    document.querySelector('#connectionDatabase').value = 'example';
+                    document.querySelector('#connectionUser').value = 'reader';
+                    type.form.requestSubmit();
+                  });
+                  return QueryStudioDemo.run({speed:0.03,ids:['databases']});
+                }""");
         assertThat(page.locator("#demo-results")).containsText("Open database offers SQLite and PostgreSQL");
         assertThat(page.locator("#demo-results .fail")).hasCount(0);
         org.assertj.core.api.Assertions.assertThat(registrations).isEmpty();

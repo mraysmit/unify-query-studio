@@ -45,6 +45,19 @@ class ConnectingTest extends BrowserTest {
     }
 
     @Test
+    void c1_openingTheCurrentSampleAgainKeepsTheDesign() {
+        emptyDesign();
+        addTable("Customers");
+        fromFile("openItem");
+        page.locator("#openPage [data-new-connection]").click();
+        page.locator("#connectionType").selectOption("northstar");
+        page.locator("#connectDatabase").click();
+        assertThat(page.locator("#dialog")).isHidden();
+        assertThat(page.locator("#backstage")).isHidden();
+        assertThat(card("Customers")).isVisible();
+    }
+
+    @Test
     void c2_pickingAConnectionFillsTheSidebarAndOpensAddTables() {
         openNorthstar();
         assertThat(page.locator("#databaseName")).hasText("Northstar sample");

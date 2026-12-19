@@ -48,13 +48,12 @@ class ChoosingADatabaseTest extends BrowserTest {
         emptyDesign();
         fromFile("openItem");
         assertThat(page.locator("#openPage h2")).hasText(new String[]{"Databases", "Queries"});
-        assertThat(databases()).hasCount(2);
-        assertThat(database("Northstar sample")).hasAttribute("aria-current", "true"); // the one open
-        assertThat(database("Northstar sample")).containsText("open now");
+        assertThat(databases()).hasCount(1);
+        assertThat(page.locator("#openPage")).not().containsText("Northstar sample");
         assertThat(database("Northstar PostgreSQL")).not().hasAttribute("aria-current", "true");
         assertThat(database("Northstar PostgreSQL")).not().containsText("open now");
         // The open one: nothing changes.
-        database("Northstar sample").click();
+        openSample("northstar");
         assertThat(page.locator("#backstage")).isHidden();
         assertThat(page.locator("#addTables")).isHidden();
         // Over unsaved changes it asks first; Cancel keeps the query and the database.
@@ -75,6 +74,11 @@ class ChoosingADatabaseTest extends BrowserTest {
         assertThat(page.locator("#catalog [data-table='Customers']")).isVisible();
         reload();
         assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
+        fromFile("openItem");
+        assertThat(database("Northstar PostgreSQL")).hasAttribute("aria-current", "true");
+        assertThat(database("Northstar PostgreSQL")).containsText("open now");
+        database("Northstar PostgreSQL").click();
+        assertThat(page.locator("#backstage")).isHidden();
     }
 
     @Test
@@ -86,7 +90,8 @@ class ChoosingADatabaseTest extends BrowserTest {
         assertThat(page.locator("#backstage")).isVisible();
         assertThat(page.locator("#openItem")).hasAttribute("aria-current", "page");
         assertThat(page.locator("#openItem")).isFocused();
-        assertThat(databases()).hasCount(2);
+        assertThat(databases()).hasCount(1);
+        assertThat(page.locator("#openDatabases [data-connection=northstar]")).hasCount(0);
         page.keyboard().press("Escape");
         assertThat(page.locator("#backstage")).isHidden();
     }
@@ -243,7 +248,8 @@ class ChoosingADatabaseTest extends BrowserTest {
         assertThat(databases().last()).isFocused();
         page.keyboard().press("Escape");
         assertThat(page.locator("#databaseName")).isFocused();
-        choose("Northstar sample");
+        page.locator("#databaseName").click();
+        openSample("northstar");
         assertThat(page.locator("#databaseName")).isFocused();
     }
 
@@ -257,7 +263,8 @@ class ChoosingADatabaseTest extends BrowserTest {
         page.locator("#saveName").fill(unique("Customers"));
         page.locator("#confirmSave").click();
         assertThat(page.locator("#catalog [data-schema='public']")).not().hasCount(0);
-        choose("Northstar sample");
+        page.locator("#databaseName").click();
+        openSample("northstar");
         assertThat(page.locator("#catalog [data-table='Customers']:not([data-schema])")).isVisible();
         fromFile("openItem");
         Locator query = page.locator("#openList .open-query").first();

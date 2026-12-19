@@ -23,6 +23,16 @@ test('the start card lists each connection with its name and database, escaped',
   assert.match(view.connectionsHtml([]), /You may not use any connection yet/);
 });
 
+test('neither shortcut list includes the demo databases, even when one is active', () => {
+  const samples = [{id: 'northstar', name: 'First'}, {id: 'northstar-secondary', name: 'Second'}];
+  for (const current of [null, 'northstar', 'northstar-secondary']) {
+    assert.equal(view.connectionsHtml(samples, current, true), '');
+    const html = view.connectionsHtml([...samples, {id: 'work', name: 'Work', dialect: 'sqlite'}], current, true);
+    assert.doesNotMatch(html, /northstar|First|Second/);
+    assert.match(html, /data-connection="work"/);
+  }
+});
+
 test('File › Open marks the database that is open (C11)', () => {
   const html = view.connectionsHtml([{id: 'n', name: 'North', dialect: 'sqlite'}, {id: 'c', name: 'Copy', dialect: 'postgresql'}], 'n');
   assert.match(html, /data-connection="n" aria-current="true">.*<small>sqlite · open now<\/small>/);

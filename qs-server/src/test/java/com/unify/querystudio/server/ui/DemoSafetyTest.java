@@ -169,10 +169,17 @@ class DemoSafetyTest extends BrowserTest {
         openSample("northstar-secondary");
         assertThat(page.locator("#databaseName")).hasText("Second Northstar sample");
         assertThat(page.locator("#catalog [data-schema=public]").first()).isVisible();
+        fromFile("openItem");
+        assertThat(page.locator("#openDatabases [data-connection]")).hasCount(1);
+        assertThat(page.locator("#openDatabases [data-connection=copy]")).isVisible();
+        assertThat(page.locator("#openPage")).not().containsText("Northstar sample");
         fromFile("changeConnection");
         openSample("northstar");
         assertThat(page.locator("#databaseName")).hasText("Northstar sample");
         assertThat(page.locator("#catalog [data-table=Orders]:not([data-schema])")).isVisible();
+        page.locator("#databaseName").click();
+        assertThat(page.locator("#openDatabases [data-connection]")).hasCount(1);
+        assertThat(page.locator("#openPage")).not().containsText("Northstar sample");
     }
 
     @Test
