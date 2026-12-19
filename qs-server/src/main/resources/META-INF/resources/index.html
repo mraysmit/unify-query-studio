@@ -170,6 +170,16 @@
 .open-list .sidebar-empty{color:#596579}
 .open-list .open-query:focus-visible{outline-offset:-2px}
 .connection span,.open-list .open-query span{min-width:0;overflow-wrap:anywhere;white-space:normal}
+#dialogFoot{flex-wrap:wrap}
+#saveError{color:#a51c25;font-size:14px}
+#saveError:not(:empty){margin-top:10px}
+.backstage-nav button{white-space:normal;overflow-wrap:anywhere}
+.backstage-nav .bs-action-start{border-top:1px solid #ffffff52;margin-top:10px;padding-top:16px}
+.bs-status{max-width:520px;line-height:1.5;font-size:14px;margin:0 0 20px}
+.backstage-page h2,.bs-description,.bs-path{overflow-wrap:anywhere}
+.bs-card{flex-wrap:wrap}
+.bs-card button{white-space:normal}
+.bs-card div{flex:1 1 180px}
 .loader,.backstage-nav{overflow:auto}
 .new-connection{margin:0 0 12px;display:inline-flex;align-items:center;gap:8px;white-space:normal;text-align:left}
 .new-connection[hidden],#connectionForm [hidden]{display:none}
@@ -182,6 +192,7 @@
 #connectionForm fieldset,#sqliteSettings{border:0;padding:0;margin:0;min-width:0;display:grid;gap:9px}
 #connectionForm label{display:grid;gap:5px;min-width:0;font-weight:600}
 #connectionForm input,#connectionForm select{min-width:0;width:100%;padding:8px;border:1px solid #667085;border-radius:5px;color:#172337;background:white;font-weight:400}
+#connectionForm select{appearance:auto;cursor:pointer}
 #connectionForm input::placeholder{color:#546177}
 #connectionForm p{font-size:13px;line-height:1.45;color:#475569;margin:0}
 #connectionForm .dialog-foot .btn{white-space:normal}
@@ -336,8 +347,26 @@
   </div>
 </div>
 <section class="backstage" id="backstage" hidden aria-label="File">
-  <nav class="backstage-nav" aria-label="File"><button id="backstageBack" aria-label="Back" title="Back (Esc)"><svg class="icon"><use href="#i-back"/></svg></button><button class="bs-item" data-page="infoPage" id="infoItem">Info</button><button class="bs-item" id="newQuery">New</button><button class="bs-item" data-page="openPage" id="openItem">Open</button><button class="bs-item" id="backstageSave">Save</button><button class="bs-item" id="changeConnection">Close</button><button class="bs-item bs-last" id="optionsButton">Options</button></nav>
-  <div class="backstage-page" id="infoPage"><h1>Info</h1><h2 id="infoName"></h2><p class="bs-path" id="infoConnection"></p><p class="bs-description" id="infoDescription"></p><div class="bs-card"><button class="btn" id="historyButton" disabled>Version History</button><div><strong>Versions</strong><p>Every save keeps a version of the query; open or restore one.</p></div></div></div>
+  <nav class="backstage-nav" aria-label="File">
+    <button id="backstageBack" aria-label="Back" title="Back (Esc)"><svg class="icon"><use href="#i-back"/></svg></button>
+    <button class="bs-item" data-page="infoPage" aria-controls="infoPage" id="infoItem">Query info</button>
+    <button class="bs-item" data-page="openPage" aria-controls="openPage" id="openItem">Open</button>
+    <button class="bs-item bs-action-start" id="newQuery">New query</button>
+    <button class="bs-item" id="backstageSave" aria-describedby="fileSaveStatus">Save query</button>
+    <button class="bs-item" id="changeConnection">Close database</button>
+    <button class="bs-item bs-last" id="optionsButton">Options</button>
+  </nav>
+  <div class="backstage-page" id="infoPage">
+    <h1>Query info</h1>
+    <h2 id="infoName"></h2>
+    <p class="bs-path" id="infoConnection"></p>
+    <p class="bs-description" id="infoDescription"></p>
+    <p class="bs-status" id="fileSaveStatus" role="status"></p>
+    <div class="bs-card" id="historyCard" hidden>
+      <button class="btn" id="historyButton" disabled>Version History</button>
+      <div><strong>Saved versions</strong><p>Open a previous version and save it to restore it.</p></div>
+    </div>
+  </div>
   <div class="backstage-page" id="openPage" hidden><h1>Open</h1><h2 class="bs-section">Databases</h2><button type="button" class="btn primary new-connection" data-new-connection hidden>Open database</button><div class="connection-list open-databases" id="openDatabases"></div><h2 class="bs-section">Queries</h2><div class="open-list" id="openList"></div></div>
 </section>
 <div class="loader" id="startCard" hidden><div class="load-card"><div class="brand"><span class="brand-mark"><svg class="icon"><use href="#i-table"/></svg></span>Query Studio</div><h2>Choose a database.</h2><p>Open a database to see its tables, views and saved queries.</p><button type="button" class="btn primary new-connection" data-new-connection hidden>Open database</button><div class="connection-list" id="connectionList"></div><div class="loader-error" id="startError" role="alert"></div></div></div>

@@ -38,7 +38,7 @@ Both pages run every scenario against SQLite and PostgreSQL. The two-sample test
 | `browser` | G2, G5, G7, G14, G17, G19, G20, G21, G23, G24, G25, G28, G29, G32, G33, G36 | GridTest covers editing variants, resizing, ordering, keyboard input and persisted options |
 | `browser` | S4, S5, S9 | OutputTest covers clipboard, downloads and naming |
 | `browser` | R2, R4, R5, R6, R8, R9, R12, R14 | OutputTest covers limits, invalid, empty and null results, cancellation, reruns and typed output |
-| `browser` | Q4, Q5, Q8, Q9, Q10, Q11, Q12, Q13, Q14, Q15 | SavingTest covers conflicts, schema drift, rejected saves, unloading and SQL view persistence |
+| `browser` | Q4, Q5, Q8, Q9, Q10, Q11, Q12, Q13, Q14, Q15 | SavingTest covers conflicts, schema drift, rejected saves, slow and unavailable versions, unloading and SQL view persistence |
 | `browser` | K2, K3, K4, K6, K7, K8, K9, K10, K11, K12, K13 | KeyboardTest covers contrast, focus, reflow, shortcuts and overtype |
 | `browser` | L1, L2, L3, L13 | LayoutTest covers panel resizing, positioning and extra grid rows |
 | `browser` | U10, U11 | UnifyStyleTest checks the two layouts, branding and icons |

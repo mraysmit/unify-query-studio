@@ -519,7 +519,8 @@ export function installDemo(page) {
         await view('Design View');
         check('The corrected field appears in the grid', () => shown(cell(0, 'field')()) && fields()[0] === 'name');
         await click('#fileTab', 'File');
-        await click('#newQuery', 'New');
+        await click('#newQuery', 'New query');
+        await click('#startDesign', 'Design view');
         await click('#discardContinue', 'Discard this demonstration query');
         check('Discard starts an empty query', () => !columns().length && shown($('#addTables')));
       },
@@ -688,7 +689,8 @@ export function installDemo(page) {
         await click('#saveQuery', 'Save version two');
         await until(() => /Saved version 2/.test($('#toast').textContent), 'the second version');
         await click('#fileTab', 'File');
-        await click('#newQuery', 'New');
+        await click('#newQuery', 'New query');
+        await click('#startDesign', 'Design view');
         await click('#addTables [data-close-pane]', 'Close Add Tables');
         await click('#fileTab', 'File');
         await click('#openItem', 'Open');
@@ -717,7 +719,8 @@ export function installDemo(page) {
         await addFields('Customers', 'name', 'city');
         const id = await saveAs('City source (demo)');
         await click('#fileTab', 'File');
-        await click('#newQuery', 'New');
+        await click('#newQuery', 'New query');
+        await click('#startDesign', 'Design view');
         await click('[data-pick-tab=queries]', 'Queries');
         await say('A saved design can supply fields to another query.');
         await dblclick(() => $(`#pickList input[data-pick-query="${id}"]`)?.closest('.pick'), 'City source');
@@ -833,7 +836,7 @@ export function installDemo(page) {
   }
   /** The panel stays while a demo runs: the run reports into it. */
   function closePanel() {
-    if (demo.running) return;
+    if (demo.running || !panel) return;
     panel.remove();
     panel = null;
   }

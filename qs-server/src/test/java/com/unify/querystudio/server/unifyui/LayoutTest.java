@@ -663,7 +663,7 @@ class LayoutTest extends BrowserTest {
         fileAction("Open").click();
         page.locator("#openList .open-query").filter(new Locator.FilterOptions().setHasText(name)).click();
         assertThat(page.locator("#queryName")).hasText(name);
-        assertThat(page.locator("#sqlEditor")).hasValue(java.util.regex.Pattern.compile("(?s).*73.*"));
+        assertThat(page.locator("#sqlEditor")).hasValue(java.util.regex.Pattern.compile("SELECT.*73", java.util.regex.Pattern.DOTALL));
         page.locator("#runQuery").click();
         assertThat(page.locator("#resultsView td").last()).hasText("73");
         fromFile("historyButton");

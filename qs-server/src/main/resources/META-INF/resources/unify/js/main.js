@@ -742,11 +742,12 @@ async function saveQuery(then) {
 /** Saved in SQL view, the query stays in it, as in Access: the editor opens again on the SQL as saved. */
 function stayIn(view) { if (view === 'sql') openSqlEditor(); }
 function askName(sql, then, view) {
-  dialog('Save As', '<label class="prop">Query name<input id="saveName" autocomplete="off"></label>', '<button class="btn" data-close>Cancel</button><button class="btn primary" id="confirmSave">Save</button>');
+  dialog('Save As', '<label class="prop">Query name<input id="saveName" autocomplete="off" aria-describedby="saveError"></label><div id="saveError" role="alert"></div>', '<button class="btn" data-close>Cancel</button><button class="btn primary" id="confirmSave">Save</button>');
   $('saveName').value = q.name === 'Untitled query' ? '' : q.name; $('saveName').focus();
   $('saveName').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('confirmSave').click(); } };
   $('confirmSave').onclick = async () => {
-    const name = $('saveName').value.trim(); if (!name) { $('saveName').focus(); return; }
+    const name = $('saveName').value.trim();
+    if (!name) { $('saveError').textContent = 'Enter a query name.'; $('saveName').focus(); return; }
     closeDialog(); q.name = name; await track(create(sql, name, then, view));
   };
   return false;
@@ -772,7 +773,10 @@ async function open(id, version) {
   let view = r.data;
   if (version != null && version !== view.version) {
     const all = await server.versions(id);
-    view = {...all.data.find(v => v.version === version), version: r.data.version, drift: r.data.drift};
+    if (!all.ok) { toast(messageOf(all)); return; }
+    const previous = all.data.find(v => v.version === version);
+    if (!previous) { toast(`Version ${version} is no longer available.`); return; }
+    view = {...previous, version: r.data.version, drift: r.data.drift};
   }
   const query = {...Design.blank(), id: view.id, version: view.version, name: view.name, description: view.description || '', drift: view.drift};
   const parsed = await server.parse(database.id, view.sql);
@@ -784,14 +788,30 @@ async function open(id, version) {
   if (view.layout?.view === 'sql') { await compiling; openSqlEditor(); } // it opens in the view it was saved in
   if (version != null) { dirty = true; toast(`Version ${version} is open. Save to restore it as the newest version.`); }
 }
-/** The open query's versions; History is disabled until the query is saved. */
+// Leaving Query info invalidates any pending history request, including a return to the same query.
+let historyRequest = 0;
+function resetHistory() {
+  historyRequest++;
+  $('historyButton').disabled = !q.id;
+  $('historyButton').textContent = 'Version History';
+}
 async function history() {
+  const request = ++historyRequest;
+  $('infoItem').focus();
+  $('historyButton').disabled = true;
+  $('historyButton').textContent = 'Loading versions…';
   const r = await server.versions(q.id);
+  if (request !== historyRequest) return;
+  resetHistory();
+  $('historyButton').focus();
   if (!r.ok) { toast(messageOf(r)); return; }
   dialog('History', `<div class="add-list">${r.data.map(v => `<button class="version" data-version="${v.version}"><span><strong>Version ${v.version}</strong><small>${esc(v.author)} · ${esc(new Date(v.savedAt).toLocaleString())}</small></span></button>`).join('')}</div>`, '<button class="btn" data-close>Close</button>');
   $('dialogBody').onclick = e => { const b = e.target.closest('[data-version]'); if (b) { closeDialog(); confirmUnsaved(() => track(open(q.id, Number(b.dataset.version)))); } };
 }
 function sqlDraft() { return editingSql && $('sqlEditor').value !== $('sqlEditor').dataset.original; }
+function hasQueryContent() {
+  return !!q.sqlOnly || Design.hasFields(q) || (q.outputAllFields && q.sources.length > 0);
+}
 /** Run the action once the user has dealt with unsaved changes. */
 async function confirmUnsaved(action) {
   // Leaving SQL view starts a parse. Until it finishes even a valid edit may not have marked the design dirty.
@@ -800,9 +820,11 @@ async function confirmUnsaved(action) {
   if (!dirty && !draft) return action();
   dialog('Unsaved changes', draft
     ? '<p>The SQL has unfinished edits. Cancel to fix them before saving, or discard them to continue.</p>'
+    : !hasQueryContent()
+    ? '<p>Add a field before saving this query. Cancel to keep editing, or discard the changes to continue.</p>'
     : '<p>This query has unsaved changes. Save them first, or discard them?</p>',
     '<button class="btn" data-close>Cancel</button><button class="btn" id="discardContinue">Discard &amp; continue</button><button class="btn primary" id="saveContinue">Save &amp; continue</button>');
-  $('saveContinue').disabled = draft;
+  $('saveContinue').disabled = draft || !hasQueryContent();
   // Only replacing or closing the query should clear its dirty flag. Opening another database can fail.
   $('discardContinue').onclick = () => { closeDialog(); action(); };
   $('saveContinue').onclick = () => { closeDialog(); save(action); };
@@ -877,6 +899,7 @@ $('changeConnection').onclick = () => confirmUnsaved(() => {
   dirty = false; closeSqlEditor(); conn = null;
   if (!demoSession) localStorage.removeItem('qs.connection');
   showStart();
+  $('startCard').querySelector('button:not([hidden])').focus();
 });
 $('refreshCatalog').onclick = async () => { if (await loadCatalog()) toast('Catalog read again.'); };
 $('tableSearch').addEventListener('input', renderSidebar);
@@ -1701,7 +1724,23 @@ $('importSql').onclick = () => {
 $('importSqlFile').onchange = e => { const file = e.target.files[0]; e.target.value = ''; if (file) importSql(file); };
 $('runQuery').onclick = run;
 $('saveQuery').onclick = () => save();
-$('newQuery').onclick = () => confirmUnsaved(newQuery);
+$('newQuery').onclick = () => {
+  dialog('New query', `<p>Start a query in <strong>${esc(conn.name)}</strong>.</p>
+    <div class="add-list">
+      <button id="startDesign">${ico('table')}<span><strong>Design view</strong><small>Choose tables and add fields to the grid.</small></span></button>
+      <button id="startSql">${ico('query')}<span><strong>SQL view</strong><small>Write a SELECT statement.</small></span></button>
+    </div>`, '<button class="btn" data-close>Cancel</button>');
+  $('startDesign').onclick = () => { closeDialog(); confirmUnsaved(newQuery); };
+  $('startSql').onclick = () => {
+    closeDialog();
+    confirmUnsaved(() => { load(freshQuery()); editQuerySql(); });
+  };
+  $('startDesign').focus();
+};
+function editQuerySql() {
+  $('addTables').hidden = true;
+  openSqlEditor();
+}
 $('optionsButton').onclick = showOptions;
 // A column's properties change how the results show it, not the SQL: the results are drawn again at once.
 for (const [id, key, read] of [['propCaption', 'caption', v => v], ['propColumnDescription', 'description', v => v], ['propFormat', 'format', v => v],
@@ -1767,6 +1806,7 @@ shutNavPane(localStorage.getItem('qs.navShut') === 'true');
 // ---- Backstage view, as Access's File tab: a page over the workspace that opens on Info; Back or Esc returns.
 let backstageOpener;
 function backstage(from, item) {
+  window.QueryStudioDemo.close();
   backstageOpener = from;
   $('backstage').hidden = false;
   document.querySelector('.app').inert = true;
@@ -1776,16 +1816,29 @@ function backstage(from, item) {
 }
 function closeBackstage() {
   if ($('backstage').hidden) return;
+  resetHistory();
   $('backstage').hidden = true;
   document.querySelector('.app').inert = false;
   $('fileTab').setAttribute('aria-expanded', 'false');
   backstageOpener.focus();
 }
 function backstagePage(id) {
+  resetHistory();
   for (const b of document.querySelectorAll('.bs-item[data-page]')) { const on = b.dataset.page === id; b.setAttribute('aria-current', on ? 'page' : 'false'); $(b.dataset.page).hidden = !on; }
   $('infoName').textContent = q.name; $('infoConnection').textContent = `${conn.name} · ${conn.dialect}`; $('infoDescription').textContent = q.description || '';
+  $('historyCard').hidden = !q.id;
+  updateFileSave();
+  // Moving focus out of the SQL editor can start an asynchronous parse.
+  applyingSql?.then(updateFileSave);
   $('openDatabases').innerHTML = databaseList(conn.id);
   $('openList').innerHTML = savedQueriesHtml(saved, q.id);
+}
+function updateFileSave() {
+  const draft = sqlDraft(), empty = !hasQueryContent();
+  $('fileSaveStatus').textContent = draft ? 'Finish your SQL edits before saving.'
+    : empty ? 'Add a field or enter SQL before saving this query.'
+    : dirty ? 'Unsaved changes. Choose Save query to keep your edits.'
+    : `Version ${q.version} saved.`;
 }
 $('fileTab').onclick = () => backstage($('fileTab'), $('infoItem'));
 $('backstageBack').onclick = closeBackstage;
@@ -1801,7 +1854,29 @@ $('backstage').addEventListener('keydown', e => {
 for (const b of document.querySelectorAll('.bs-item[data-page]')) b.onclick = () => backstagePage(b.dataset.page);
 // New, Save, Close and Options leave Backstage as they act; History's versions open a query, which leaves it too.
 $('backstage').addEventListener('click', e => { if (e.target.closest('#newQuery, #backstageSave, #changeConnection, #optionsButton')) closeBackstage(); }, true);
-$('backstageSave').onclick = () => save();
+$('backstageSave').onclick = async () => {
+  // File can take focus from an edited SQL statement before the server finishes parsing it.
+  if (applyingSql) await applyingSql;
+  if (sqlDraft()) {
+    dialog('Save query', '<p>Fix the SQL before saving. Your edits are still in the editor.</p>',
+      '<button class="btn" data-close>Cancel</button><button class="btn primary" id="fixSql">Edit SQL</button>');
+    $('fixSql').onclick = () => { closeDialog(); setView('sql'); $('sqlEditor').focus(); };
+  } else if (hasQueryContent()) {
+    save();
+  } else if (q.sources.length) {
+    dialog('Save query', '<p>Double-click a field on a table to add it to the query, then save again.</p>',
+      '<button class="btn" data-close>Cancel</button><button class="btn primary" id="chooseFields">Choose fields</button>');
+    $('chooseFields').onclick = () => {
+      closeDialog(); setView('design');
+      $('cards').querySelector('.table-field')?.focus();
+    };
+  } else {
+    dialog('Save query', '<p>This query is empty. Add tables and fields or write SQL, then save the query.</p>',
+      '<button class="btn" data-close>Cancel</button><button class="btn" id="writeSqlToSave">Write SQL</button><button class="btn primary" id="addTablesToSave">Add tables</button>');
+    $('addTablesToSave').onclick = () => { closeDialog(); setView('design'); showAddTables(); };
+    $('writeSqlToSave').onclick = () => { closeDialog(); editQuerySql(); };
+  }
+};
 // Open lists the databases first, as Access's Open does: another opens as the start screen opens one, once unsaved
 // changes are dealt with; the one open stays as it is.
 $('openDatabases').addEventListener('click', e => {

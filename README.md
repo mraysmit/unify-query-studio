@@ -123,6 +123,10 @@ In dev mode every request is signed in as the user `dev` with the role `user`, s
 
 ### Opening your own database
 
+Choose **File › New query** and select **Design view** to choose tables or **SQL view** to write SQL in the current database. **File › Save query** asks for a name the first time and saves a new version on later saves. If the query is empty, Save offers **Add tables** and **Write SQL**. Open a saved query from **File › Open › Queries**.
+
+**Query info** shows the save status and version history. **Close database** returns to the start screen. **Options** sets defaults for new queries.
+
 Select **Open database** on the start card or choose **File › Open › Open database**. Clicking the database name in the title bar also opens that list. You can add a connection even if there are no sample databases.
 
 **Recent files** on the start card and in **File › Open** lists up to ten files and databases you opened successfully in this browser, newest first. Select one to reopen it. **Clear list** removes the history for your account in this browser and keeps your connections and saved queries. Demo databases stay out of the list. Personal files remain available while their server-side copies exist.
