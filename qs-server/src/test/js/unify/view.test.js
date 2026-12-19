@@ -33,6 +33,16 @@ test('neither shortcut list includes the demo databases, even when one is active
   }
 });
 
+test('Recent files resolves IDs against available databases and lists each one only once', () => {
+  const choices = ['one', 'two', 'three'].map(id => ({id, name: id.toUpperCase(), dialect: 'sqlite'}));
+  const html = view.connectionsHtml(choices, 'two', true, ['two', 'gone', 'one', 'two']);
+  assert.match(html, /Recent files/);
+  assert.doesNotMatch(html, /gone/);
+  assert.equal(count(html, 'data-connection='), 3);
+  assert.match(html, /TWO.*open now.*ONE.*Other databases.*THREE/s);
+  assert.match(view.connectionsHtml([], null, true, []), /No recent files/);
+});
+
 test('File › Open marks the database that is open (C11)', () => {
   const html = view.connectionsHtml([{id: 'n', name: 'North', dialect: 'sqlite'}, {id: 'c', name: 'Copy', dialect: 'postgresql'}], 'n');
   assert.match(html, /data-connection="n" aria-current="true">.*<small>sqlite · open now<\/small>/);

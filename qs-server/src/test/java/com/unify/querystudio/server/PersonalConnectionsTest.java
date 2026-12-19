@@ -34,6 +34,14 @@ class PersonalConnectionsTest {
     }
 
     @Test
+    void recentFileHistoryHasAStableScopePerAccount() {
+        String scope = user("owner").get(PERSONAL).then().statusCode(200)
+                .body("historyScope", not(emptyOrNullString())).extract().path("historyScope");
+        user("owner").get(PERSONAL).then().body("historyScope", equalTo(scope));
+        user("other").get(PERSONAL).then().body("historyScope", not(equalTo(scope)));
+    }
+
+    @Test
     void postgresRejectsUnapprovedDestinationsAndDriverOptionsBeforeConnecting() {
         for (String host : new String[]{"not-approved.invalid", "localhost:5432/other", "jdbc:postgresql://localhost"}) {
             user("owner").body(Map.of("host", host, "port", 5432, "database", "test", "username", "reader",

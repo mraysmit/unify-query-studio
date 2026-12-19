@@ -60,6 +60,55 @@ class NewConnectionTest extends BrowserTest {
     }
 
     @Test
+    void c26_recentFilesFollowSuccessfulOpensAcrossCloseAndReload(@TempDir Path dir) throws Exception {
+        signIn();
+        var start = page.locator("#connectionList .recent-files");
+        var recent = page.locator("#openDatabases .recent-files");
+        assertThat(start).containsText("No recent files");
+        for (String name : new String[]{"Alpha", "Beta"}) {
+            Path file = dir.resolve(name + ".db");
+            try (var db = DriverManager.getConnection("jdbc:sqlite:" + file); var sql = db.createStatement()) {
+                sql.execute("CREATE TABLE " + name + " (title TEXT)");
+            }
+            addConnection("#startCard");
+            page.locator("#connectionFile").setInputFiles(file);
+            page.locator("#connectDatabase").click();
+            assertThat(page.locator("#catalog [data-table=" + name + "]")).isVisible();
+            fromFile("changeConnection");
+        }
+        reload();
+        assertThat(start.locator("strong")).hasText(new String[]{"Beta", "Alpha"});
+        start.locator(".connection").last().click();
+        assertThat(page.locator("#catalog [data-table=Alpha]")).isVisible();
+        page.keyboard().press("Escape");
+        addTable("Alpha");
+        fromFile("openItem");
+        assertThat(recent.locator("strong")).hasText(new String[]{"Alpha", "Beta"});
+        assertThat(recent.locator("[aria-current=true]")).containsText("Alpha");
+        recent.locator(".connection").last().click();
+        page.locator("#dialogFoot [data-close]").click();
+        assertThat(card("Alpha")).isVisible();
+        fromFile("openItem");
+        assertThat(recent.locator("strong")).hasText(new String[]{"Alpha", "Beta"});
+        answer("**/catalog", 502, "{\"message\":\"Unavailable\"}");
+        recent.locator(".connection").last().click();
+        page.locator("#discardContinue").click();
+        assertThat(toast()).containsText("Unavailable");
+        fromFile("openItem");
+        assertThat(recent.locator("strong")).hasText(new String[]{"Alpha", "Beta"});
+        recent.locator("[data-forget]").click();
+        page.locator("#confirmForget").click();
+        assertThat(recent.locator("strong")).hasText(new String[]{"Alpha"});
+        recent.locator("[data-clear-recent]").click();
+        assertThat(recent).containsText("No recent files");
+        assertThat(page.locator("#openDatabases .connection")).containsText("Alpha");
+        reload();
+        assertThat(page.locator("#databaseName")).hasText("Alpha");
+        forget("Alpha");
+        assertThat(start).containsText("No recent files");
+    }
+
+    @Test
     void c21_connectToPostgresqlFromFileWithoutLosingThePreviousDesign() {
         emptyDesign();
         addTable("Customers");

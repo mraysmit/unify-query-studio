@@ -208,6 +208,8 @@ class DemoSafetyTest extends BrowserTest {
         assertThat(opened).noneMatch(path -> path.endsWith("/copy/catalog"));
         assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
         assertThat(page.evaluate("localStorage.getItem('qs.connection')")).isEqualTo("copy");
+        fromFile("openItem");
+        assertThat(page.locator("#openDatabases .recent-files strong")).hasText(new String[]{"Northstar PostgreSQL"});
     }
 
     @Test
