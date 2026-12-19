@@ -147,7 +147,15 @@ export function installDemo(page) {
   /** The text in a result row's column (0-based, the row number aside). */
   const value = (row, i) => row.children[i + 1].textContent;
   const number = text => Number(text.replace(/[^\d.-]/g, ''));
-  const savedRow = name => () => $$('#savedQueries .saved-query').find(r => r.textContent.trim() === name);
+  // The designer exposes only this run's own rows. Keep the same ID through the rename.
+  const savedRow = id => () => $(`#savedQueries [data-query="${CSS.escape(id)}"]`);
+  async function saveAs(name) {
+    await click('#saveQuery', 'Save');
+    await type('#saveName', name, 'Query name');
+    await click('#confirmSave', 'Save');
+    await until(() => $('#savedQueries .active[data-query]'), 'the saved query');
+    return $('#savedQueries .active').dataset.query;
+  }
 
   async function addTables(...names) {
     await click('#addTable', 'Add Tables');
@@ -374,38 +382,84 @@ export function installDemo(page) {
         await addTables('Customers');
         await addFields('Customers', 'name', 'city');
         await say('Save keeps the query on the server, with each version.');
-        await click('#saveQuery', 'Save');
-        await type('#saveName', 'Customer cities (demo)', 'Query name');
-        await click('#confirmSave', 'Save');
-        await until(savedRow('Customer cities (demo)'), 'the saved query');
-        check('The query is listed under Queries in the Navigation Pane', savedRow('Customer cities (demo)'));
+        const row = savedRow(await saveAs('Customer cities (demo)'));
+        check('The query is listed under Queries in the Navigation Pane', () => row().textContent.trim() === 'Customer cities (demo)');
         await say('A new query closes it; then its menu in the Navigation Pane renames it and deletes it.');
         await click('#createTab', 'Create');
         await click('#createRibbon [data-command=new]', 'Query Design');
         await click('#addTables [data-close-pane]', 'Close Add Tables');
-        await rightClick(savedRow('Customer cities (demo)'), 'Customer cities (demo)');
+        await rightClick(row, 'Customer cities (demo)');
         await click('#contextMenu [aria-label=Rename]', 'Rename');
         await type(() => $('#savedQueries [contenteditable]'), 'City list (demo)', 'Name');
         await press(() => $('#savedQueries [contenteditable]'), 'Enter', 'Name');
-        await until(() => savedRow('City list (demo)')() && !$('#savedQueries [contenteditable]'), 'the new name to be saved');
-        check('It is renamed', savedRow('City list (demo)'));
-        await rightClick(savedRow('City list (demo)'), 'City list (demo)');
+        await until(() => row().textContent.trim() === 'City list (demo)' && !$('#savedQueries [contenteditable]'), 'the new name to be saved');
+        check('It is renamed', () => row().textContent.trim() === 'City list (demo)');
+        await rightClick(row, 'City list (demo)');
         await click('#contextMenu [aria-label=Delete]', 'Delete');
         await click('#confirmDelete', 'Yes');
-        await until(() => !savedRow('City list (demo)')(), 'the query to go');
-        check('It is deleted', () => !savedRow('City list (demo)')());
+        await until(() => !row(), 'the query to go');
+        check('It is deleted', () => !row());
       },
     },
     {
       id: 'table', title: 'Open a table read-only', run: async () => {
         await say('A double-click on a table in the Navigation Pane opens it: its rows, read-only, under its own tab.');
         await dblclick('#catalog [data-table=Products]', 'Products');
-        await until(() => $$('#tableRows tbody tr').length, 'the table');
+        await until(() => !$('#tableView').hidden && $('#tableTabs .active .doc-name')?.textContent.trim() === 'Products'
+          && $$('#tableRows tbody tr').length, 'the new Products preview');
         check('Products opens under its own tab', () => /Products/.test($('#tableTabs').textContent) && !$('#tableView').hidden);
         check('All 10 products show', () => $$('#tableRows tbody tr').length === 10);
         await look('The 10 products, read-only.');
         await click('#tableTabs .doc-close', 'Close Products');
         check('Closing it returns to the query', () => $('#tableView').hidden && !$('#designView').hidden);
+      },
+    },
+    {
+      id: 'databases', title: 'Open a database and switch samples', run: async () => {
+        await say('File → Open lists sample databases above your saved queries. The current one is marked.');
+        await type('#tableSearch', 'Cust', 'Search tables');
+        await click('#fileTab', 'File');
+        await click('#openItem', 'Open');
+        check('Open identifies Northstar above Queries', () => $('#openDatabases [aria-current=true]')?.dataset.connection === 'northstar'
+          && ($('#openDatabases').compareDocumentPosition($('#openList')) & Node.DOCUMENT_POSITION_FOLLOWING));
+        await press('#openItem', 'Escape', 'Return to File');
+        check('Escape returns focus to File', () => document.activeElement === $('#fileTab'));
+        await click('#databaseName', 'Open from the database name');
+        check('The title opens the same database list', () => document.activeElement === $('#openItem'));
+        const other = $('#openDatabases [data-connection="northstar-secondary"]');
+        if (!other) {
+          await say('Only one demo database is available. Choosing it keeps your search and query.');
+          await click('#openDatabases [aria-current=true]', 'Keep Northstar');
+          check('The current database keeps its search', () => $('#backstage').hidden && $('#tableSearch').value === 'Cust');
+          return;
+        }
+        const name = other.querySelector('strong').textContent;
+        await say('Switching samples opens a new query and clears the previous search.');
+        await click('#openDatabases [data-connection="northstar-secondary"]', name);
+        await until(() => !$('#openingDatabase').open, 'the second sample to finish opening');
+        check('The named sample opened', () => $('#openingName').textContent === name && $('#databaseName').textContent === name);
+        check('A fresh catalog includes Orders again', () => !$('#tableSearch').value && $('#catalog [data-table=Orders]'));
+        await look('The second sample is open. Add Tables is ready for a new design.');
+      },
+    },
+    {
+      id: 'sources', title: 'Use a saved query as a source', run: async () => {
+        await addTables('Customers');
+        await addFields('Customers', 'name', 'city');
+        const id = await saveAs('City source (demo)');
+        await click('#fileTab', 'File');
+        await click('#newQuery', 'New');
+        await click('[data-pick-tab=queries]', 'Queries');
+        await say('A saved design can supply fields to another query.');
+        await dblclick(() => $(`#pickList input[data-pick-query="${id}"]`)?.closest('.pick'), 'City source');
+        await click('#addTables [data-close-pane]', 'Close Add Tables');
+        const source = await find('#cards .table-card', 'the saved source');
+        check('The saved source supplies both fields', () => source.querySelector('[data-field=name]') && source.querySelector('[data-field=city]'));
+        await addFields(source.dataset.alias, 'city');
+        await showSql(/SELECT[^]*"city"/, 'the city from the saved design', s => /FROM/.test(s), 'The new query takes just the city from the saved source.');
+        await runQuery();
+        check('Each customer supplies a city', () => heads().join() === 'city' && rows().length === 12);
+        await look('Twelve cities from the saved query.');
       },
     },
   ];
@@ -498,7 +552,10 @@ export function installDemo(page) {
         demo.results.push({id: scenario.id, title: scenario.title, checks: [], error: ''});
         renderResults();
         try {
-          await page.fresh(northstar.id);
+          if (!await page.fresh(northstar.id)) {
+            demo.results.at(-1).error = 'Northstar could not be opened. Check the sample connection and press Run to retry.';
+            break;
+          }
           caption(scenario.title);
           await wait(400);
           await scenario.run(helpers);
@@ -508,11 +565,12 @@ export function installDemo(page) {
         }
       }
     } finally {
+      const failures = await page.restore(kept);
+      for (const error of failures) demo.results.push({id: 'cleanup', title: 'Cleanup', checks: [], error});
       demo.running = false;
       shield.remove();
       pointer.remove();
       pointer.style.left = '-100px';
-      await page.restore(kept);
     }
     panel.querySelector('[data-demo=run]').disabled = false;
     panel.querySelectorAll('[data-demo=pause], [data-demo=stop]').forEach(b => {

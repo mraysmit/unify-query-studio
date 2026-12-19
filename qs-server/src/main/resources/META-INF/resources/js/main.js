@@ -8,6 +8,7 @@ import {installDemo} from './demo.js';
 const $ = id => document.getElementById(id);
 const uuid = () => globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
 
+let demoSession = null;
 let connections = [], conn = null, catalog = {tables: []}, saved = [];
 let q = Design.blank(), dirty = false, compiled = null, diagnostics = [], revision = 0, compileTimer = null, compiling = Promise.resolve();
 let result = null, running = null, selectedJoin = null, selectedColumn = null, selectedSource = null, picked = null, criteriaRow = 0, tableNames = true;
@@ -48,13 +49,13 @@ async function useConnection(id, addTables = true) {
   progress.close();
   const failure = !tables.ok ? tables : !queries.ok ? queries : null;
   if (failure) {
-    if (!conn) localStorage.removeItem('qs.connection');
+    if (!conn && !demoSession) localStorage.removeItem('qs.connection');
     if (failure.status) toast(messageOf(failure));
     return;
   }
   // Commit only after both reads succeeded. Give each visit its own identity, even on returning to the same database.
   conn = {...next};
-  localStorage.setItem('qs.connection', id);
+  if (!demoSession) localStorage.setItem('qs.connection', id);
   $('startCard').hidden = true;
   document.querySelector('.app').inert = false;
   $('databaseName').textContent = conn.name;
@@ -65,9 +66,13 @@ async function useConnection(id, addTables = true) {
   running = null;
   $('runLabel').textContent = 'Run';
   setCatalog(tables.data);
-  saved = queries.data.filter(s => s.connectionId === id);
+  saved = visibleQueries(queries.data);
   load(freshQuery());
   if (addTables) showAddTables();
+  return true;
+}
+function visibleQueries(list) {
+  return list.filter(s => s.connectionId === conn.id && (!demoSession || demoSession.owned.has(s.id)));
 }
 function setCatalog(data) {
   catalog = data;
@@ -85,7 +90,7 @@ async function loadCatalog() {
 }
 async function loadSaved() {
   const r = await server.queries();
-  saved = r.ok ? r.data.filter(s => s.connectionId === conn.id) : [];
+  saved = r.ok ? visibleQueries(r.data) : [];
   renderSidebar();
 }
 function catalogTable(source) { return catalog.tables.find(t => Design.sameName(t.qualifiedName, source.table)) || null; }
@@ -450,14 +455,13 @@ async function importSql(file) {
   if (!sql) { toast(`${file.name} has no SQL.`); return; }
   const r = await server.parse(conn.id, sql);
   if (!r.ok && !r.data?.design) { toast(`${file.name} could not be read as a query: ${messageOf(r)}`); return; }
-  confirmUnsaved(async () => {
+  await confirmUnsaved(async () => {
     q = {...freshQuery(), name: queryNameOfFile(file.name)};
     if (r.data.representable) await fromDesign(r.data.design); else q.sqlOnly = {sql, reason: r.data.reason};
     load(q);
     dirty = true; // not saved until Save
   });
 }
-
 // ---- Running a preview ----
 /** Design view, SQL view or Datasheet view, which replace one another in the query window, as in Access. */
 let shownView = 'design';
@@ -512,7 +516,7 @@ function askParameter(p, problem = null) {
     $('dialog').addEventListener('close', () => resolve(value), {once: true});
     const input = document.querySelector('#dialog [data-param]');
     const ok = () => {
-      parameterValues[p.name] = input.value; sessionStorage.setItem('qs.parameters', JSON.stringify(parameterValues));
+      parameterValues[p.name] = input.value; if (!demoSession) sessionStorage.setItem('qs.parameters', JSON.stringify(parameterValues));
       value = input.value === '' ? null : input.value; closeDialog();
     };
     $('confirmParameter').onclick = ok;
@@ -544,7 +548,7 @@ async function execute(sql, values) {
  * step). The first resize fixes every column at its current width, so the others stay where they are.
  * Widths are kept by column name until the page is reloaded, so running again keeps them.
  */
-const resultWidths = new Map();
+let resultWidths = new Map();
 function resultTable() { return $('resultsView').querySelector('.result-table'); }
 function fixColumns(table) {
   if (table.classList.contains('sized')) return;
@@ -605,13 +609,14 @@ function askName(sql, then, view) {
   $('saveName').onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('confirmSave').click(); } };
   $('confirmSave').onclick = async () => {
     const name = $('saveName').value.trim(); if (!name) { $('saveName').focus(); return; }
-    closeDialog(); q.name = name; await create(sql, name, then, view);
+    closeDialog(); q.name = name; await track(create(sql, name, then, view));
   };
   return false;
 }
 async function create(sql, name, then, view) {
   const r = await server.createQuery({name, connectionId: conn.id, sql, layout: Design.layout(q, view), description: q.description});
   if (!r.ok) { toast(messageOf(r)); return; }
+  demoSession?.owned.add(r.data.id);
   q.id = r.data.id; q.version = r.data.version; q.name = name; dirty = false;
   await loadSaved(); render(); toast(`Saved ${name}.`); stayIn(view); then?.();
 }
@@ -645,7 +650,7 @@ async function history() {
   const r = await server.versions(q.id);
   if (!r.ok) { toast(messageOf(r)); return; }
   dialog('History', `<div class="add-list">${r.data.map(v => `<button class="version" data-version="${v.version}"><span><strong>Version ${v.version}</strong><small>${esc(v.author)} · ${esc(new Date(v.savedAt).toLocaleString())}</small></span></button>`).join('')}</div>`, '<button class="btn" data-close>Close</button>');
-  $('dialogBody').onclick = e => { const b = e.target.closest('[data-version]'); if (b) { closeDialog(); confirmUnsaved(() => open(q.id, Number(b.dataset.version))); } };
+  $('dialogBody').onclick = e => { const b = e.target.closest('[data-version]'); if (b) { closeDialog(); confirmUnsaved(() => track(open(q.id, Number(b.dataset.version)))); } };
 }
 function sqlDraft() { return editingSql && $('sqlEditor').value !== $('sqlEditor').dataset.original; }
 /** Run the action once the user has dealt with unsaved changes. */
@@ -653,7 +658,7 @@ async function confirmUnsaved(action) {
   // Leaving SQL view starts a parse. Until it finishes even a valid edit may not have marked the design dirty.
   if (applyingSql) await applyingSql;
   const draft = sqlDraft();
-  if (!dirty && !draft) { action(); return; }
+  if (!dirty && !draft) return action();
   dialog('Unsaved changes', draft
     ? '<p>The SQL has unfinished edits. Cancel to fix them before saving, or discard them to continue.</p>'
     : '<p>This query has unsaved changes. Save them first, or discard them?</p>',
@@ -1068,7 +1073,7 @@ function textWidth(cell) {
   return range.getBoundingClientRect().width + parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
 }
 /** Columns hidden from the preview, by name, kept for the next run as widths are; Access's Unhide Columns shows them again. */
-const hiddenColumns = new Set();
+let hiddenColumns = new Set();
 function showHiddenColumns() {
   const table = resultTable();
   for (const th of table?.querySelectorAll('thead th[data-name]') ?? []) {
@@ -1100,7 +1105,7 @@ function renameSaved(id) {
   const label = $('savedQueries').querySelector(`[data-query="${CSS.escape(id)}"] .open-query span`);
   label.contentEditable = 'plaintext-only'; label.focus(); getSelection().selectAllChildren(label);
   let done = false;
-  const finish = keep => { if (done) return; done = true; if (keep) keepName(id, label.textContent.trim()); else renderSidebar(); };
+  const finish = keep => { if (done) return; done = true; if (keep) track(keepName(id, label.textContent.trim())); else renderSidebar(); };
   label.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); finish(e.key === 'Enter'); } });
   label.addEventListener('blur', () => finish(true));
 }
@@ -1120,12 +1125,14 @@ function deleteSaved(id) {
   if (q.id === id) { toast(`You can't delete the query ${s.name} while it's open. Close it, and then delete it.`); return; }
   dialog('Delete Query', `<p>Do you want to permanently delete the query ${esc(s.name)}? Its versions go with it, and queries that use it as a source will report it missing.</p>`,
     '<button class="btn" data-close>No</button><button class="btn primary" id="confirmDelete">Yes</button>');
-  $('confirmDelete').onclick = async () => {
+  $('confirmDelete').onclick = () => track(remove());
+  async function remove() {
     closeDialog();
     const r = await server.deleteQuery(id);
     if (!r.ok) { toast(messageOf(r)); return; }
+    demoSession?.owned.delete(id);
     await loadSaved(); toast(`Deleted ${s.name}.`);
-  };
+  }
 }
 const SORT_BY = () => [['Sort Ascending', () => { paneSort = 'asc'; renderSidebar(); }], ['Sort Descending', () => { paneSort = 'desc'; renderSidebar(); }]];
 function groupMenu(head) {
@@ -1540,11 +1547,14 @@ $('propertiesButton').onclick = () => toggleSheet(); $('closeSheet').onclick = (
 $('parametersButton').onclick = async () => { await compileNow(); showParameters(); };
 $('addTable').onclick = showAddTables; $('addJoin').onclick = () => showNewJoin();
 $('resetLayout').onclick = () => { Design.arrange(q); dirty = true; renderCards(); };
-$('importSql').onclick = () => $('importSqlFile').click();
+$('importSql').onclick = () => {
+  if (demoSession) return track(importSql(new File(['SELECT * FROM "Products";'], 'Product list.sql')));
+  $('importSqlFile').click();
+};
 // Emptied once read, so that choosing the same file again imports it again.
 $('importSqlFile').onchange = e => { const file = e.target.files[0]; e.target.value = ''; if (file) importSql(file); };
 $('runQuery').onclick = run;
-$('saveQuery').onclick = () => save();
+$('saveQuery').onclick = () => track(save());
 $('newQuery').onclick = () => confirmUnsaved(newQuery);
 $('optionsButton').onclick = showOptions;
 // A column's properties change how the results show it, not the SQL: the results are drawn again at once.
@@ -1563,7 +1573,7 @@ $('propSourceAlias').onchange = async () => {
   Design.renameSource(q, from, to, r.data.design);
   selectedSource = to; picked = null; changed();
 };
-$('historyButton').onclick = history;
+$('historyButton').onclick = () => track(history());
 // ---- The ribbon's tabs, as Access's: a click, or Left and Right on a tab, chooses one; Query Design while a query is open.
 const RIBBON_TABS = [...document.querySelectorAll('#ribbon [role=tab]')];
 function chooseTab(tab) {
@@ -1604,7 +1614,7 @@ function shutNavPane(shut) {
   document.querySelector('.nav-pane').classList.toggle('shut', shut);
   const label = shut ? 'Open the Navigation Pane' : 'Shut the Navigation Pane';
   Object.assign($('shutter'), {textContent: shut ? '»' : '«', title: label}); $('shutter').setAttribute('aria-label', label); $('shutter').setAttribute('aria-expanded', String(!shut));
-  localStorage.setItem('qs.navShut', String(shut));
+  if (!demoSession) localStorage.setItem('qs.navShut', String(shut));
 }
 $('shutter').onclick = () => shutNavPane($('shutter').getAttribute('aria-expanded') === 'true');
 shutNavPane(localStorage.getItem('qs.navShut') === 'true');
@@ -1657,7 +1667,7 @@ $('openDatabases').addEventListener('click', e => {
 });
 // The database's name in the title bar leads to the same list.
 $('databaseName').onclick = () => backstage($('databaseName'), $('openItem'));
-$('openList').addEventListener('click', e => { const row = e.target.closest('[data-query]'); if (row) { closeBackstage(); confirmUnsaved(() => open(row.dataset.query)); } });
+$('openList').addEventListener('click', e => { const row = e.target.closest('[data-query]'); if (row) { closeBackstage(); confirmUnsaved(() => track(open(row.dataset.query))); } });
 // The status bar's view buttons and the View button's list switch views, as Access's do.
 for (const b of document.querySelectorAll('[data-view]')) b.onclick = VIEWS[b.dataset.view];
 // The View button is split, as Access's: a click switches between Design view and Datasheet view, its arrow lists the views.
@@ -1708,30 +1718,84 @@ document.addEventListener('keydown', e => {
     else if (selectedSource) removeSource(selectedSource);
   }
 });
-// ---- The automated demo (demo.js) drives the page through its own controls. The page only keeps what is open, gives each
-// scenario a new query on the sample with the default options, and afterwards puts back what it kept.
+// The tour owns only IDs returned by its own POSTs. Never infer ownership from names or list differences.
 const paneGroups = () => [...document.querySelectorAll('.pane-group-head')];
-function tidy() { closeDialog(); closeMenu(false); closeFieldList(); toggleSheet(false); $('addTables').hidden = true; $('tableSearch').value = ''; }
+function tidy() {
+  opening++; $('openingDatabase').close(); closeBackstage(); closeDialog(); closeMenu(false); closeFieldList();
+  toggleSheet(false); $('addTables').hidden = true; $('toast').classList.remove('visible');
+  clearTimeout(liveTimer); liveSeq++; closeSqlEditor();
+  clearTimeout(compileTimer); revision++; running = null;
+}
+function resetParameters(values) {
+  for (const name of Object.keys(parameterValues)) delete parameterValues[name];
+  Object.assign(parameterValues, values);
+}
+async function keepWorkspace() {
+  await applyingSql;
+  await queue;
+  // Keep the original model and rendered preview locally. Restoring must work even if the server is down.
+  const editor = $('sqlEditor');
+  const kept = {connections, conn, catalog, saved, q, dirty, tableNames, compiled, diagnostics, result,
+    selectedJoin, selectedColumn, selectedSource, picked, criteriaRow, paneSort, sheetTab, movingInGrid,
+    shownView, openTables, shownTable, pickTab, editingSql, draft: editor.value, original: editor.dataset.original,
+    search: $('tableSearch').value, pickSearch: $('pickSearch').value, addHidden: $('addTables').hidden,
+    sheetHidden: $('propertySheet').hidden, ribbon: RIBBON_TABS.find(t => t.getAttribute('aria-selected') === 'true'),
+    shut: $('shutter').getAttribute('aria-expanded') === 'false', folded: paneGroups().map(h => h.getAttribute('aria-expanded') === 'false'),
+    options: {...options}, parameters: {...parameterValues}, widths: resultWidths, hidden: hiddenColumns,
+    contents: ['queryStatus', 'resultsView', 'resultCount', 'resultLimit', 'sqlCode', 'sqlLines', 'tableRows']
+      .map(id => [id, [...$(id).childNodes]])};
+  demoSession = {owned: new Set(), pending: new Set(), unsaved: dirty || sqlDraft()};
+  connections = connections.filter(c => c.id === 'northstar' || c.id === 'northstar-secondary');
+  return kept;
+}
+// A Stop can arrive between sending a save and receiving its ID. Finish these actions before switching workspaces.
+function track(action) {
+  const pending = demoSession?.pending;
+  if (pending) { pending.add(action); action.finally(() => pending.delete(action)); }
+  return action;
+}
+async function restoreWorkspace(kept) {
+  await Promise.all(demoSession.pending);
+  await applyingSql;
+  tidy();
+  const failures = [];
+  for (const id of demoSession.owned) {
+    const r = await server.deleteQuery(id);
+    if (!r.ok) failures.push('Could not remove demo query ' + id + '.');
+  }
+  demoSession = null;
+  ({connections, conn, saved, q, dirty, tableNames, result, selectedJoin, selectedColumn, selectedSource, picked,
+    criteriaRow, paneSort, sheetTab, movingInGrid, openTables, pickTab, widths: resultWidths, hidden: hiddenColumns} = kept);
+  Object.assign(options, kept.options); resetParameters(kept.parameters);
+  shutNavPane(kept.shut); paneGroups().forEach((h, i) => foldGroup(h, !kept.folded[i]));
+  if (!conn) { showStart(); return failures; }
+  $('startCard').hidden = true; document.querySelector('.app').inert = false;
+  $('databaseName').textContent = conn.name; $('dialectLabel').textContent = conn.dialect;
+  $('tableSearch').value = kept.search; $('pickSearch').value = kept.pickSearch; $('runLabel').textContent = 'Run';
+  setCatalog(kept.catalog); chooseTab(kept.ribbon); setView(kept.shownView);
+  $('propertySheet').hidden = kept.sheetHidden; $('addTables').hidden = kept.addHidden;
+  render(); renderPicks(); showCompiled(kept.compiled, kept.diagnostics); mark();
+  for (const [id, children] of kept.contents) $(id).replaceChildren(...children);
+  if (kept.editingSql) {
+    openSqlEditor(); $('sqlEditor').value = kept.draft; $('sqlEditor').dataset.original = kept.original;
+  }
+  if (kept.shownTable) showTable(kept.shownTable);
+  return failures;
+}
 installDemo({
   connections: () => connections,
   busy: () => !!running,
-  keep: async () => ({connection: conn?.id, query: structuredClone(q), dirty, tableNames, options: {...options}, parameters: {...parameterValues},
-    shut: $('shutter').getAttribute('aria-expanded') === 'false', folded: paneGroups().map(h => h.getAttribute('aria-expanded') === 'false'),
-    saved: (await server.queries()).data.map(s => s.id)}),
+  keep: keepWorkspace,
   fresh: async id => {
-    tidy(); Object.assign(options, DEFAULT_OPTIONS); shutNavPane(false); paneGroups().forEach(h => foldGroup(h, true));
-    await useConnection(id, false);
+    await Promise.all(demoSession.pending);
+    await applyingSql;
+    tidy(); Object.assign(options, DEFAULT_OPTIONS); resetParameters({});
+    paneSort = null; movingInGrid = false; resultWidths = new Map(); hiddenColumns = new Set();
+    shutNavPane(false); paneGroups().forEach(h => foldGroup(h, true));
+    return useConnection(id, false);
   },
-  /** Puts back what was kept; a query the demo saved (named "… (demo)", and saved since) is deleted, even if it was stopped first. */
-  restore: async kept => {
-    for (const s of (await server.queries()).data) if (!kept.saved.includes(s.id) && s.name.endsWith('(demo)')) await server.deleteQuery(s.id);
-    tidy(); Object.assign(options, kept.options); shutNavPane(kept.shut); paneGroups().forEach((h, i) => foldGroup(h, !kept.folded[i]));
-    for (const name of Object.keys(parameterValues)) delete parameterValues[name];
-    sessionStorage.setItem('qs.parameters', JSON.stringify(Object.assign(parameterValues, kept.parameters)));
-    if (!kept.connection) { conn = null; localStorage.removeItem('qs.connection'); showStart(); return; }
-    await useConnection(kept.connection, false); tableNames = kept.tableNames; load(kept.query); dirty = kept.dirty;
-  },
+  restore: restoreWorkspace,
 });
-window.addEventListener('beforeunload', e => { if (dirty || sqlDraft()) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (dirty || sqlDraft() || demoSession?.unsaved) { e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('resize', () => { if (conn) { updateCanvasSize(); drawJoins(); mark(); } });
 bootstrap();
