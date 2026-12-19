@@ -27,30 +27,59 @@ async function bootstrap() {
   const r = await server.connections();
   connections = r.ok ? r.data : [];
   const last = localStorage.getItem('qs.connection');
-  if (last && connections.some(c => c.id === last)) await useConnection(last, false); else showStart();
+  if (last && connections.some(c => c.id === last)) {
+    if (await useConnection(last, false)) return;
+    localStorage.removeItem('qs.connection');
+  }
+  showStart();
 }
 function showStart() {
   $('connectionList').innerHTML = connectionsHtml(connections);
   $('startCard').hidden = false;
 }
+// The dialog keeps the current design untouched while opening. Cancel closes it immediately, and a retry
+// has its own number so a late answer cannot close the new dialog or replace the workspace.
+let opening = 0;
 async function useConnection(id, addTables = true) {
-  conn = connections.find(c => c.id === id);
+  const attempt = ++opening, next = connections.find(c => c.id === id), progress = $('openingDatabase');
+  $('openingName').textContent = next.name;
+  progress.showModal();
+  const [tables, queries] = await Promise.all([server.catalog(id), server.queries()]);
+  if (attempt !== opening || !progress.open) return false;
+  progress.close();
+  const failure = !tables.ok ? tables : !queries.ok ? queries : null;
+  if (failure) {
+    if (failure.status) toast(messageOf(failure));
+    return false;
+  }
+  // Commit only after both reads succeeded. Give each visit its own identity, even on returning to the same database.
+  conn = {...next};
   localStorage.setItem('qs.connection', id);
   $('startCard').hidden = true;
   $('databaseName').textContent = conn.name;
   $('dialectLabel').textContent = conn.dialect;
-  catalog = {tables: []}; // none of another connection's tables, should this one's not be read
-  openTables = []; // nor its open tables
-  await Promise.all([loadCatalog(), loadSaved()]);
+  $('tableSearch').value = '';
+  openTables = [];
+  pickTab = 'tables';
+  running = null;
+  $('runLabel').textContent = 'Run';
+  setCatalog(tables.data);
+  saved = queries.data.filter(s => s.connectionId === id);
   load(freshQuery());
   if (addTables) showAddTables();
+  return true;
 }
-/** Reads the connection's tables; if they cannot be read, says why and keeps the list as it was. */
-async function loadCatalog() {
-  const r = await server.catalog(conn.id);
-  if (!r.ok) { if (r.status) toast(messageOf(r)); return false; } // one out of reach has said so already
-  catalog = r.data;
+function setCatalog(data) {
+  catalog = data;
   $('catalogNotices').innerHTML = (catalog.notices || []).map(n => `<p>${esc(n)}</p>`).join('');
+}
+/** Refreshing the catalog never replaces another database's tables. */
+async function loadCatalog() {
+  const source = conn;
+  const r = await server.catalog(source.id);
+  if (source !== conn) return false;
+  if (!r.ok) { if (r.status) toast(messageOf(r)); return false; }
+  setCatalog(r.data);
   renderSidebar();
   return true;
 }
@@ -497,6 +526,7 @@ async function execute(sql, values) {
   setView('datasheet');
   running = runId; $('runLabel').textContent = 'Cancel'; $('queryStatus').innerHTML = ico('info') + ' Running…';
   const r = await server.run(conn.id, {runId, sql, maxRows: 100, parameterValues: values, parameterTypes: q.parameterTypes});
+  if (running !== runId) return null; // a different database is now open
   running = null; $('runLabel').textContent = 'Run';
   if (!r.ok) { showRunError(messageOf(r)); return messageOf(r); }
   result = r.data;
@@ -550,6 +580,7 @@ $('resultsView').addEventListener('keydown', e => {
 // ---- Saving and opening ----
 async function savableSql() {
   if (editingSql) await applySql();
+  if (sqlDraft()) { toast('Fix the SQL before saving.'); return null; }
   await compileNow();
   if (q.sqlOnly) return q.sqlOnly.sql;
   if (diagnostics.length || !compiled) { toast(diagnostics.length ? 'Fix the marked problems before saving.' : 'Add fields to the grid before saving.'); return null; }
@@ -613,11 +644,19 @@ async function history() {
   $('dialogBody').onclick = e => { const b = e.target.closest('[data-version]'); if (b) { closeDialog(); confirmUnsaved(() => open(q.id, Number(b.dataset.version))); } };
 }
 /** Runs `action` once unsaved changes are dealt with: the prototype's three choices. */
-function confirmUnsaved(action) {
-  if (!dirty) { action(); return; }
-  dialog('Unsaved changes', '<p>This query has unsaved changes. Save them first, or discard them?</p>',
+function sqlDraft() { return editingSql && $('sqlEditor').value !== $('sqlEditor').dataset.original; }
+async function confirmUnsaved(action) {
+  // Leaving SQL view starts a parse. Until it finishes even a valid edit may not have marked the design dirty.
+  if (applyingSql) await applyingSql;
+  const draft = sqlDraft();
+  if (!dirty && !draft) { action(); return; }
+  dialog('Unsaved changes', draft
+    ? '<p>The SQL has unfinished edits. Cancel to fix them before saving, or discard them to continue.</p>'
+    : '<p>This query has unsaved changes. Save them first, or discard them?</p>',
     '<button class="btn" data-close>Cancel</button><button class="btn" id="discardContinue">Discard &amp; continue</button><button class="btn primary" id="saveContinue">Save &amp; continue</button>');
-  $('discardContinue').onclick = () => { closeDialog(); dirty = false; action(); };
+  $('saveContinue').disabled = draft;
+  // Only replacing or closing the query should clear its dirty flag. Opening another database can fail.
+  $('discardContinue').onclick = () => { closeDialog(); action(); };
   $('saveContinue').onclick = () => { closeDialog(); save(action); };
 }
 function newQuery() { load(freshQuery()); showAddTables(); }
@@ -686,7 +725,7 @@ function help() {
 
 // ---- Events ----
 $('connectionList').addEventListener('click', e => { const b = e.target.closest('[data-connection]'); if (b) useConnection(b.dataset.connection); });
-$('changeConnection').onclick = () => confirmUnsaved(() => { conn = null; localStorage.removeItem('qs.connection'); showStart(); });
+$('changeConnection').onclick = () => confirmUnsaved(() => { dirty = false; closeSqlEditor(); conn = null; localStorage.removeItem('qs.connection'); showStart(); });
 $('refreshCatalog').onclick = async () => { if (await loadCatalog()) toast('Catalog read again.'); };
 $('tableSearch').addEventListener('input', renderSidebar);
 // As in Access's Navigation Pane: a click selects a table, a double-click or Enter opens it; dragging adds it to the query.
@@ -712,7 +751,9 @@ function showTable(t) {
 async function openTable(table) {
   const key = table.join('.'), opened = openTables.find(t => t.key === key);
   if (opened) { showTable(opened); return; }
-  const r = await server.run(conn.id, {runId: uuid(), sql: 'SELECT * FROM ' + table.map(p => `"${p.replaceAll('"', '""')}"`).join('.'), maxRows: 100, parameterValues: {}});
+  const source = conn;
+  const r = await server.run(source.id, {runId: uuid(), sql: 'SELECT * FROM ' + table.map(p => `"${p.replaceAll('"', '""')}"`).join('.'), maxRows: 100, parameterValues: {}});
+  if (source !== conn) return;
   if (!r.ok) { toast(messageOf(r)); return; }
   const t = {key, name: table.at(-1), html: resultsHtml(r.data)};
   openTables.push(t); showTable(t);
@@ -1564,20 +1605,39 @@ function shutNavPane(shut) {
 $('shutter').onclick = () => shutNavPane($('shutter').getAttribute('aria-expanded') === 'true');
 shutNavPane(localStorage.getItem('qs.navShut') === 'true');
 // ---- Backstage view, as Access's File tab: a page over the workspace that opens on Info; Back or Esc returns.
-function backstage(open) {
-  $('backstage').hidden = !open; $('fileTab').setAttribute('aria-expanded', String(open));
-  if (open) { backstagePage('infoPage'); $('infoItem').focus(); } else $('fileTab').focus();
+let backstageOpener;
+function backstage(from, item) {
+  backstageOpener = from;
+  $('backstage').hidden = false;
+  document.querySelector('.app').inert = true;
+  $('fileTab').setAttribute('aria-expanded', 'true');
+  backstagePage(item.dataset.page);
+  item.focus();
 }
-function closeBackstage() { $('backstage').hidden = true; $('fileTab').setAttribute('aria-expanded', 'false'); }
+function closeBackstage() {
+  if ($('backstage').hidden) return;
+  $('backstage').hidden = true;
+  document.querySelector('.app').inert = false;
+  $('fileTab').setAttribute('aria-expanded', 'false');
+  backstageOpener.focus();
+}
 function backstagePage(id) {
   for (const b of document.querySelectorAll('.bs-item[data-page]')) { const on = b.dataset.page === id; b.setAttribute('aria-current', on ? 'page' : 'false'); $(b.dataset.page).hidden = !on; }
   $('infoName').textContent = q.name; $('infoConnection').textContent = `${conn.name} · ${conn.dialect}`; $('infoDescription').textContent = q.description || '';
   $('openDatabases').innerHTML = connectionsHtml(connections, conn?.id);
   $('openList').innerHTML = savedQueriesHtml(saved, q.id);
 }
-$('fileTab').onclick = () => backstage(true);
-$('backstageBack').onclick = () => backstage(false);
-$('backstage').addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); backstage(false); } });
+$('fileTab').onclick = () => backstage($('fileTab'), $('infoItem'));
+$('backstageBack').onclick = closeBackstage;
+$('backstage').addEventListener('keydown', e => {
+  e.stopPropagation(); // the designer's shortcuts must not act behind File
+  if (e.key === 'Escape') { e.preventDefault(); closeBackstage(); }
+  if (e.key === 'Tab') {
+    const buttons = [...$('backstage').querySelectorAll('button:enabled')].filter(b => b.getClientRects().length);
+    const first = buttons[0], last = buttons.at(-1);
+    if (e.target === (e.shiftKey ? first : last)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
+  }
+});
 for (const b of document.querySelectorAll('.bs-item[data-page]')) b.onclick = () => backstagePage(b.dataset.page);
 // New, Save, Close and Options leave Backstage as they act; History's versions open a query, which leaves it too.
 $('backstage').addEventListener('click', e => { if (e.target.closest('#newQuery, #backstageSave, #changeConnection, #optionsButton')) closeBackstage(); }, true);
@@ -1590,7 +1650,7 @@ $('openDatabases').addEventListener('click', e => {
   if (b.dataset.connection !== conn?.id) confirmUnsaved(() => useConnection(b.dataset.connection));
 });
 // The database's name in the title bar leads to the same list.
-$('databaseName').onclick = () => { if (!conn) return; backstage(true); backstagePage('openPage'); $('openItem').focus(); };
+$('databaseName').onclick = () => { if (!conn) return; backstage($('databaseName'), $('openItem')); };
 $('openList').addEventListener('click', e => { const row = e.target.closest('[data-query]'); if (row) { closeBackstage(); confirmUnsaved(() => open(row.dataset.query)); } });
 // The status bar's view buttons and the View button's list switch views, as Access's do.
 for (const b of document.querySelectorAll('[data-view]')) b.onclick = VIEWS[b.dataset.view];
@@ -1627,6 +1687,7 @@ $('cards').addEventListener('scroll', drawJoins, true);
 document.addEventListener('keydown', e => {
   if (!conn) return;
   const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
+  if ($('openingDatabase').open) return;
   const modal = $('dialog').open;
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !modal) { e.preventDefault(); run(); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !modal) { e.preventDefault(); save(); }
@@ -1665,6 +1726,6 @@ installDemo({
     await useConnection(kept.connection, false); tableNames = kept.tableNames; load(kept.query); dirty = kept.dirty;
   },
 });
-window.addEventListener('beforeunload', e => { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (dirty || sqlDraft()) { e.preventDefault(); e.returnValue = ''; } });
 window.addEventListener('resize', () => { if (conn) { updateCanvasSize(); drawJoins(); mark(); } });
 bootstrap();

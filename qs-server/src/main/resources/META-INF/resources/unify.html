@@ -152,9 +152,27 @@
 .open-databases{max-width:520px}
 .open-databases .connection[aria-current=true]{border-color:currentColor}
 .open-databases .connection[aria-current=true] small{font-weight:600}
-.title-bar .title-connection{display:inline;padding:2px 6px;font-size:inherit;color:inherit;border-radius:4px}
+.title-bar .title-connection{display:inline-flex;align-items:center;gap:7px;padding:3px 8px;font-size:inherit;color:inherit;border:1px solid #ffffff66;border-radius:4px;vertical-align:middle}
+.title-bar .title-connection::after{content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:translateY(-2px) rotate(45deg)}
 .title-bar .title-connection:hover{background:rgba(255,255,255,.14)}
-.title-bar .title-connection:focus-visible{outline:2px solid #fff;outline-offset:1px}.open-list .saved-query{border-bottom:1px solid #e4e7ee}
+.title-bar .title-connection:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.open-list .saved-query{border-bottom:1px solid #e4e7ee;color:var(--ink)}
+.open-list .saved-query:hover,.open-list .saved-query.active{background:#edf2fa;color:var(--ink)}
+.open-list .saved-query .icon{color:var(--accent)}
+.open-list .sidebar-empty{color:#596579}
+.open-list .open-query:focus-visible{outline-offset:-2px}
+.connection span,.open-list .open-query span{min-width:0;overflow-wrap:anywhere;white-space:normal}
+.loader,.backstage-nav{overflow:auto}
+#openingDatabase{width:min(390px,calc(100% - 32px))}
+#openingDatabase form{display:flex;align-items:center;gap:18px;padding:22px}
+#openingDatabase p{flex:1;margin:0;overflow-wrap:anywhere}
+@media(max-width:600px){
+  .backstage-nav{width:108px}.backstage-nav button{padding:10px 14px}#backstageBack{padding-left:12px}
+  .backstage-page{padding:18px 12px;min-width:0}.backstage-page h1{font-size:26px}
+  .connection{padding:10px;gap:8px}.load-card{padding:20px}
+  .title-bar{flex-wrap:wrap;gap:6px}.title-text{flex-basis:100%;order:1;padding-bottom:5px}
+  .title-text .app-name,.title-text .title-sep{display:none}.title-bar .title-connection{max-width:96%;white-space:normal;overflow-wrap:anywhere}
+}
 .title-help{margin-left:auto;width:28px;height:28px;border-radius:4px;color:#e7eaf3;font-size:15px;font-weight:600}.title-help:hover{background:#303951}
 @media(max-width:700px){.task-panes{grid-row:auto;grid-column:1/-1}.task-pane{width:100%}.app{height:auto;overflow:visible;grid-template-columns:minmax(0,1fr);grid-template-rows:none}.nav-pane,.query-window{grid-row:auto}.nav-pane{max-height:260px;border-right:0;border-bottom:1px solid #b9bfcc}.ribbon-body,.group-items{flex-wrap:wrap}.title-text{padding-right:0}.query-window>.content{overflow:visible}}
 /* The automated demo (demo.js): the title bar's button, the panel, the pointer and the layer that takes clicks. The three are
@@ -276,7 +294,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
   <header class="title-bar">
     <div class="brand"><span class="brand-mark"><svg viewBox="0 0 30 32" fill="none" aria-hidden="true"><path d="M3 5v13c0 7 5 11 12 11s12-4 12-11V5" stroke="currentColor" stroke-width="5"/><path d="M10 2v15c0 3 2 5 5 5s5-2 5-5V2" stroke="#fff" stroke-width="3"/></svg></span><span>unify</span></div>
     <div class="qat" role="toolbar" aria-label="Quick Access Toolbar"><button class="qat-button" id="saveQuery" title="Save (Ctrl+S)" aria-label="Save"><svg class="icon"><use href="#i-save"/></svg></button></div>
-    <div class="title-text"><span class="app-name">Query Studio</span><span class="title-sep" aria-hidden="true">·</span><button class="title-connection" id="databaseName" title="Choose a database (File › Open)">No connection</button></div>
+    <div class="title-text"><span class="app-name">Query Studio</span><span class="title-sep" aria-hidden="true">·</span><button class="title-connection" id="databaseName" aria-controls="backstage" title="Choose a database (File › Open)">No connection</button></div>
     <button class="title-demo" id="demoButton" data-open-demo title="Watch an automated demo of the designer"><svg class="icon"><use href="#i-play"/></svg>Run demo</button><button class="title-help" id="helpButton" aria-label="Quick guide" title="Quick guide">?</button>
   </header>
   <nav class="ribbon" id="ribbon" aria-label="Ribbon">
@@ -348,6 +366,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 </section>
 <div class="loader" id="startCard" hidden><div class="load-card"><div class="brand"><div class="brand-logo"><span class="brand-mark"><svg viewBox="0 0 30 32" fill="none" aria-hidden="true"><path d="M3 5v13c0 7 5 11 12 11s12-4 12-11V5" stroke="currentColor" stroke-width="5"/><path d="M10 2v15c0 3 2 5 5 5s5-2 5-5V2" stroke="#fff" stroke-width="3"/></svg></span><span>unify</span></div><span class="brand-product">Query Studio</span></div><h2>Choose a database.</h2><p>Pick the database to design queries for. Its tables, views and your saved queries fill the sidebar.</p><div class="connection-list" id="connectionList"></div><div class="loader-error" id="startError" role="alert"></div><button class="btn demo-start" data-open-demo title="Watch an automated demo of the designer"><svg class="icon"><use href="#i-play"/></svg>Watch a demo</button></div></div>
 
+<dialog id="openingDatabase" aria-labelledby="openingMessage"><form method="dialog"><p id="openingMessage" role="status">Opening <strong id="openingName"></strong>…</p><button class="btn" autofocus>Cancel</button></form></dialog>
 <dialog id="dialog"><div class="dialog-head"><h2 id="dialogTitle"></h2><button class="icon-button" data-close aria-label="Close dialog"><svg class="icon"><use href="#i-close"/></svg></button></div><div class="dialog-body" id="dialogBody"></div><div class="dialog-foot" id="dialogFoot"></div></dialog>
 <div class="field-list" id="fieldList" role="listbox" aria-label="Fields" hidden></div>
 <div class="context-menu" id="contextMenu" role="menu" aria-label="Shortcut menu" hidden></div>
