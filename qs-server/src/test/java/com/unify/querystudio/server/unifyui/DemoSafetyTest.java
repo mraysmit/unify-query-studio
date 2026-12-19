@@ -38,7 +38,8 @@ class DemoSafetyTest extends BrowserTest {
 
     void start(String id) {
         signIn();
-        page.locator("#connectionList [data-connection='" + id + "']").click();
+        if (id.equals("northstar")) openSample(id);
+        else page.locator("#connectionList [data-connection='" + id + "']").click();
         assertThat(page.locator("#addTables")).isVisible();
         page.keyboard().press("Escape");
     }
@@ -161,13 +162,34 @@ class DemoSafetyTest extends BrowserTest {
     }
 
     @Test
+    void d15_bothDemoDatabasesOpenFromTheDialogAndOnlyOtherConnectionsHaveShortcuts() {
+        signIn();
+        assertThat(page.locator("#connectionList [data-connection]")).hasCount(1);
+        assertThat(page.locator("#connectionList [data-connection=copy]")).isVisible();
+        openSample("northstar-secondary");
+        assertThat(page.locator("#databaseName")).hasText("Second Northstar sample");
+        assertThat(page.locator("#catalog [data-schema=public]").first()).isVisible();
+        fromFile("changeConnection");
+        openSample("northstar");
+        assertThat(page.locator("#databaseName")).hasText("Northstar sample");
+        assertThat(page.locator("#catalog [data-table=Orders]:not([data-schema])")).isVisible();
+    }
+
+    @Test
     void d15_theChooserUsesOnlySampleConnectionsAndRestoresTheOriginal() {
         start("copy");
         addTable("Orders");
         List<String> opened = new ArrayList<>();
+        page.evaluate("""
+                () => {
+                  window.choices = [];
+                  document.querySelector('#connectionForm').addEventListener('submit',
+                    () => window.choices.push(document.querySelector('#connectionType').value), true);
+                }""");
         page.onRequest(r -> { if (r.url().endsWith("/catalog")) opened.add(r.url()); });
         runDemo("databases");
         passed();
+        assertThat(page.evaluate("() => window.choices")).isEqualTo(List.of("northstar-secondary", "northstar-secondary", "northstar"));
         assertThat(opened).extracting(path -> path.substring(path.indexOf("/connections/")))
                 .containsExactly("/connections/northstar/catalog", "/connections/northstar-secondary/catalog",
                         "/connections/northstar/catalog");

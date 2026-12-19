@@ -17,12 +17,31 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 class ConnectingTest extends BrowserTest {
 
     @Test
-    void c1_theStartCardListsTheConnectionsTheUserMayUse() {
+    void c1_openDatabaseOffersAuthorisedSamplesWithoutStartPageShortcuts() {
         signIn();
-        assertThat(page.locator("#startCard .connection")).hasCount(1);
-        assertThat(page.locator("#startCard")).containsText("Northstar sample");
-        assertThat(page.locator("#startCard")).containsText(dialect());
-        assertThat(page.locator("#startCard")).not().containsText("Finance");
+        assertThat(page.locator("#startCard .connection, #startCard [data-open-demo]")).hasCount(0);
+        assertThat(page.locator("#startCard")).not().containsText("Northstar");
+        assertThat(page.locator("#startCard [data-new-connection]")).hasText("Open database");
+        page.locator("#startCard [data-new-connection]").click();
+        assertThat(page.locator("#connectionType optgroup option")).hasCount(1);
+        assertThat(page.locator("#connectionType option[value=northstar]")).containsText("Northstar sample");
+        assertThat(page.locator("#connectionType")).not().containsText("Finance");
+        page.locator("#connectionType").selectOption("northstar");
+        assertThat(page.locator("#connectionFile")).isDisabled();
+        assertThat(page.locator("#connectionName")).isHidden();
+        page.locator("#cancelConnection").click();
+        assertThat(page.locator("#startCard")).isVisible();
+    }
+
+    @Test
+    void c1_sampleAccessDoesNotRequirePermissionToUpload() {
+        answer("**/api/personal", 200, "{\"enabled\":false}");
+        signIn();
+        page.locator("#startCard [data-new-connection]").click();
+        assertThat(page.locator("#connectionType option")).hasCount(1);
+        assertThat(page.locator("#connectionType")).hasValue("northstar");
+        page.locator("#connectDatabase").click();
+        assertThat(page.locator("#catalog [data-table=Customers]")).isVisible();
     }
 
     @Test
@@ -46,6 +65,7 @@ class ConnectingTest extends BrowserTest {
         emptyDesign();
         fromFile("changeConnection"); // File's Close, as Access closes a database
         assertThat(page.locator("#startCard")).isVisible();
+        assertThat(page.locator("#startCard [data-connection=northstar]")).hasCount(0);
     }
 
     @Test

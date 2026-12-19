@@ -7,7 +7,6 @@ import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
 import com.microsoft.playwright.Playwright;
 import com.microsoft.playwright.Route;
-import com.microsoft.playwright.options.AriaRole;
 import io.quarkus.test.common.http.TestHTTPResource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
@@ -165,8 +164,14 @@ abstract class BrowserTest {
     /** Signs in and picks the Northstar connection; a new query opens with the Add Tables pane. */
     void openNorthstar() {
         signIn();
-        page.getByRole(AriaRole.BUTTON, new Page.GetByRoleOptions().setName("Northstar sample")).click();
+        openSample("northstar");
         assertThat(page.locator("#addTables")).isVisible();
+    }
+
+    void openSample(String id) {
+        page.locator("#startCard [data-new-connection]").click();
+        page.locator("#connectionType").selectOption(id);
+        page.locator("#connectDatabase").click();
     }
 
     /** Opens Northstar and closes the Add Tables pane, leaving an empty design. */

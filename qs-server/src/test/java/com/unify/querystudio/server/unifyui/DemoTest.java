@@ -231,13 +231,10 @@ class DemoTest extends BrowserTest {
     }
 
     @Test
-    void d4_startedFromTheStartScreen_theStartScreenComesBack() {
+    void d4_theStartScreenHasNoDemoLinkAndIsRestoredAfterAProgrammaticRun() {
         signIn();
-        page.locator("#startCard [data-open-demo]").click(); // the start screen covers the title bar
-        demoButton("none").click();
-        panel().locator(".demo-list label", new Locator.LocatorOptions().setHasText("Open a table read-only")).locator("input").check();
-        page.locator("#demo-speed").selectOption(INSTANT);
-        demoButton("run").click();
+        assertThat(page.locator("#startCard [data-open-demo]")).hasCount(0);
+        page.evaluate("() => QueryStudioDemo.run({speed:0.03, ids:['table']})");
         finished();
         assertThat(failures(results())).isEmpty();
         assertThat(page.locator("#startCard")).isVisible();
@@ -248,7 +245,7 @@ class DemoTest extends BrowserTest {
     void d5_withoutTheNorthstarSample_theDemoSaysSoAndDoesNotStart() {
         answer("**/api/connections", 200, "[]");
         signIn();
-        page.locator("#startCard [data-open-demo]").click(); // the start screen covers the title bar
+        page.evaluate("() => QueryStudioDemo.open()");
         demoButton("run").click();
         assertThat(caption()).hasText("The demo runs on the Northstar sample database, and this server has no connection to it for you.");
         assertThat(page.locator(".demo-shield")).hasCount(0);

@@ -122,7 +122,7 @@ class NewConnectionTest extends BrowserTest {
     void c23_startWithNoConfiguredDatabaseThenForgetFromFile(@TempDir Path dir) throws Exception {
         answer("**/api/connections", 200, "[]");
         signIn();
-        assertThat(page.locator("#connectionList")).containsText("New connection");
+        assertThat(page.locator("#startCard [data-new-connection]")).hasText("Open database");
         addConnection("#startCard");
         page.keyboard().press("Escape");
         assertThat(page.locator("#newConnection")).isHidden();
@@ -163,7 +163,7 @@ class NewConnectionTest extends BrowserTest {
             if (request.method().equals("POST") && request.url().contains("/api/personal/")) registrations.add(request.url());
         });
         page.evaluate("() => QueryStudioDemo.run({speed:0.03,ids:['databases']})");
-        assertThat(page.locator("#demo-results")).containsText("New connection offers SQLite and PostgreSQL");
+        assertThat(page.locator("#demo-results")).containsText("Open database offers SQLite and PostgreSQL");
         assertThat(page.locator("#demo-results .fail")).hasCount(0);
         org.assertj.core.api.Assertions.assertThat(registrations).isEmpty();
         assertThat(page.locator("#newConnection")).isHidden();
