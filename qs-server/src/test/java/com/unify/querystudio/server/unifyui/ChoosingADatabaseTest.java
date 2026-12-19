@@ -14,7 +14,7 @@ import java.util.Map;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
 /**
- * UI concept specification, "Choosing a connection" (C11–C12): File › Open lists the databases as Access's does, and
+ * UI concept specification, "Choosing a connection" (C11–C18): File › Open lists the databases as Access's does, and
  * the title bar's database name opens that list. On a server with a second database the user may use.
  */
 @QuarkusTest
@@ -27,9 +27,9 @@ class ChoosingADatabaseTest extends BrowserTest {
         @Override
         public Map<String, String> getConfigOverrides() {
             return Map.of(
-                    "qs.connections.copy.name", "Northstar copy",
-                    "qs.connections.copy.dialect", "sqlite",
-                    "qs.connections.copy.jdbc-url", "${qs.connections.northstar.jdbc-url}",
+                    "qs.connections.copy.name", "Northstar PostgreSQL",
+                    "qs.connections.copy.dialect", "postgresql",
+                    "qs.connections.copy.jdbc-url", "${qs.connections.northstar-pg.jdbc-url}",
                     "qs.connections.copy.use-roles", "user",
                     "qs.connections.copy.run-roles", "user");
         }
@@ -51,8 +51,8 @@ class ChoosingADatabaseTest extends BrowserTest {
         assertThat(databases()).hasCount(2);
         assertThat(database("Northstar sample")).hasAttribute("aria-current", "true"); // the one open
         assertThat(database("Northstar sample")).containsText("open now");
-        assertThat(database("Northstar copy")).not().hasAttribute("aria-current", "true");
-        assertThat(database("Northstar copy")).not().containsText("open now");
+        assertThat(database("Northstar PostgreSQL")).not().hasAttribute("aria-current", "true");
+        assertThat(database("Northstar PostgreSQL")).not().containsText("open now");
         // The open one: nothing changes.
         database("Northstar sample").click();
         assertThat(page.locator("#backstage")).isHidden();
@@ -60,21 +60,21 @@ class ChoosingADatabaseTest extends BrowserTest {
         // Over unsaved changes it asks first; Cancel keeps the query and the database.
         addTable("Customers");
         fromFile("openItem");
-        database("Northstar copy").click();
+        database("Northstar PostgreSQL").click();
         assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes");
         page.locator("#dialogFoot [data-close]").click();
         assertThat(page.locator("#databaseName")).hasText("Northstar sample");
         assertThat(card("Customers")).isVisible();
         // Discarded, the other database opens as the start screen opens one, and is the one opened next visit.
         fromFile("openItem");
-        database("Northstar copy").click();
+        database("Northstar PostgreSQL").click();
         page.locator("#discardContinue").click();
-        assertThat(page.locator("#databaseName")).hasText("Northstar copy");
+        assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
         assertThat(page.locator("#addTables")).isVisible();
         assertThat(page.locator("#cards .table-card")).hasCount(0);
         assertThat(page.locator("#catalog [data-table='Customers']")).isVisible();
         reload();
-        assertThat(page.locator("#databaseName")).hasText("Northstar copy");
+        assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
     }
 
     @Test
@@ -89,5 +89,216 @@ class ChoosingADatabaseTest extends BrowserTest {
         assertThat(databases()).hasCount(2);
         page.keyboard().press("Escape");
         assertThat(page.locator("#backstage")).isHidden();
+    }
+
+    private void choose(String name) {
+        page.locator("#databaseName").click();
+        database(name).click();
+    }
+
+    @Test
+    void c13_unfinishedSqlNeedsAnExplicitDiscard_evenWhileItIsBeingParsed() {
+        emptyDesign();
+        editSql();
+        String draft = "SELECT name FROM Customers WHERE";
+        hold("sql:parse");
+        page.locator("#sqlEditor").fill(draft);
+        page.locator("#databaseName").click();
+        waitUntilHeld();
+        database("Northstar PostgreSQL").click();
+        release();
+        assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes");
+        assertThat(page.locator("#saveContinue")).isDisabled();
+        assertThat(page.locator("#dialogBody")).containsText("SQL");
+        page.locator("#dialogFoot [data-close]").click();
+        assertThat(page.locator("#sqlEditor")).hasValue(draft);
+        assertThat(page.locator("#databaseName")).hasText("Northstar sample");
+        choose("Northstar PostgreSQL");
+        page.locator("#discardContinue").click();
+        assertThat(page.locator("#catalog [data-schema='public']")).not().hasCount(0);
+    }
+
+    @Test
+    void c14_cancellingAnOpeningKeepsTheOldDatabaseAndIgnoresLateTables() {
+        emptyDesign();
+        hold("/copy/catalog");
+        choose("Northstar PostgreSQL");
+        waitUntilHeld();
+        assertThat(page.locator("#databaseName")).hasText("Northstar sample");
+        assertThat(page.locator("#openingDatabase")).containsText("Northstar PostgreSQL");
+        page.keyboard().press("Escape");
+        addTable("Customers");
+        page.waitForResponse("**/copy/catalog", this::release).finished();
+        assertThat(page.locator("#catalog [data-table='Customers']")).isVisible();
+        assertThat(page.locator("#catalog [data-schema]")).hasCount(0);
+        assertThat(card("Customers")).isVisible();
+        choose("Northstar PostgreSQL");
+        assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes");
+    }
+
+    @Test
+    void c14_cancelAndRetryBeforeTheFirstAnswerArrives() {
+        emptyDesign();
+        hold("/copy/catalog");
+        choose("Northstar PostgreSQL");
+        waitUntilHeld();
+        assertThat(page.locator("#openingDatabase")).isVisible();
+        page.locator("#openingDatabase button").click();
+        // Hold the second attempt too. The first must not dismiss the second's progress dialog.
+        page.evaluate("() => { window.firstCall = window.heldCalls.shift(); }");
+        hold("/copy/catalog");
+        choose("Northstar PostgreSQL");
+        waitUntilHeld();
+        page.waitForResponse("**/copy/catalog", () -> page.evaluate("() => window.firstCall()")).finished();
+        assertThat(page.locator("#openingDatabase")).isVisible();
+        release();
+        assertThat(page.locator("#catalog [data-schema='public']")).not().hasCount(0);
+    }
+
+    @Test
+    void c15_aFailedSwitchKeepsTheQueryDirtyAndRemembersTheWorkingDatabase() {
+        emptyDesign();
+        addTable("Customers");
+        answer("**/copy/catalog", 502, "{\"message\":\"Database unavailable.\"}");
+        choose("Northstar PostgreSQL");
+        page.locator("#discardContinue").click();
+        assertThat(toast()).containsText("Database unavailable.");
+        assertThat(page.locator("#databaseName")).hasText("Northstar sample");
+        assertThat(card("Customers")).isVisible();
+        choose("Northstar PostgreSQL");
+        assertThat(page.locator("#dialog")).isVisible();
+        cut("**/copy/catalog");
+        page.locator("#discardContinue").click();
+        assertThat(toast()).containsText("server could not be reached");
+        assertThat(page.locator("#openingDatabase")).isHidden();
+        assertThat(card("Customers")).isVisible();
+        reload();
+        assertThat(page.locator("#databaseName")).hasText("Northstar sample");
+    }
+
+    @Test
+    void c15_anUnavailableRememberedDatabaseReturnsToTheChooser() {
+        emptyDesign();
+        answer("**/northstar/catalog", 502, "{\"message\":\"Database unavailable.\"}");
+        reload();
+        assertThat(page.locator("#startCard")).isVisible();
+        assertThat(toast()).containsText("Database unavailable.");
+        reload();
+        assertThat(page.locator("#startCard")).isVisible();
+        page.locator("#connectionList [data-connection='copy']").click();
+        assertThat(page.locator("#catalog [data-schema='public']")).not().hasCount(0);
+    }
+
+    @Test
+    void c16_switchingClearsThePreviousSearchAndLateRefreshCannotReplaceTheNewTables() {
+        emptyDesign();
+        page.locator("#tableSearch").fill("cust");
+        hold("/northstar/catalog");
+        page.locator("#refreshCatalog").click();
+        waitUntilHeld();
+        choose("Northstar PostgreSQL");
+        assertThat(page.locator("#catalog [data-schema='public']")).not().hasCount(0);
+        assertThat(page.locator("#tableSearch")).hasValue("");
+        page.waitForResponse("**/northstar/catalog", this::release).finished();
+        assertThat(page.locator("#catalog [data-schema='public'][data-table='Orders']")).isVisible();
+    }
+
+    @Test
+    void c17_tabStaysInFileAndEscapeReturnsToTheTitleButton() {
+        emptyDesign();
+        page.locator("#databaseName").click();
+        databases().last().focus();
+        page.keyboard().press("Tab");
+        assertThat(page.locator("#backstageBack")).isFocused();
+        page.keyboard().press("Shift+Tab");
+        assertThat(databases().last()).isFocused();
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#databaseName")).isFocused();
+        choose("Northstar sample");
+        assertThat(page.locator("#databaseName")).isFocused();
+    }
+
+    @Test
+    void c18_savedQueriesAreLegible() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        choose("Northstar PostgreSQL");
+        page.locator("#saveContinue").click();
+        page.locator("#saveName").fill(unique("Customers"));
+        page.locator("#confirmSave").click();
+        assertThat(page.locator("#catalog [data-schema='public']")).not().hasCount(0);
+        choose("Northstar sample");
+        assertThat(page.locator("#catalog [data-table='Customers']:not([data-schema])")).isVisible();
+        fromFile("openItem");
+        Locator query = page.locator("#openList .open-query").first();
+        assertThat(query).isVisible();
+        org.assertj.core.api.Assertions.assertThat(page.evaluate(KeyboardTest.TEXT_CONTRAST)).isEqualTo(java.util.List.of());
+    }
+
+    @Test
+    void c18_theDatabaseListFitsAt320Pixels() {
+        emptyDesign();
+        fromFile("openItem");
+        page.setViewportSize(320, 640);
+        for (String selector : new String[]{"#openPage", "#openDatabases"}) {
+            org.assertj.core.api.Assertions.assertThat(page.locator(selector).evaluate("e => e.scrollWidth <= e.clientWidth")).isEqualTo(true);
+        }
+        assertThat(database("Northstar PostgreSQL")).isInViewport();
+    }
+
+    @Test
+    void c19_aLateTablePreviewCannotOpenInTheNewDatabase() {
+        emptyDesign();
+        hold("/runs");
+        page.locator("#catalog [data-table='Customers']").dblclick();
+        waitUntilHeld();
+        choose("Northstar PostgreSQL");
+        assertThat(page.locator("#catalog [data-schema='public']")).not().hasCount(0);
+        page.waitForResponse("**/runs", this::release).finished();
+        assertThat(page.locator("#tableView")).isHidden();
+        assertThat(page.locator("#tableTabs")).isEmpty();
+    }
+
+    @Test
+    void c19_aLateRunCannotReplaceTheNewQueryResults() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        hold("/runs");
+        page.locator("#runQuery").click();
+        waitUntilHeld();
+        choose("Northstar PostgreSQL");
+        page.locator("#discardContinue").click();
+        assertThat(page.locator("#catalog [data-schema='public']")).not().hasCount(0);
+        page.waitForResponse("**/runs", this::release).finished();
+        assertThat(page.locator("#queryStatus")).hasText("Ready to run");
+        assertThat(page.locator("#resultsView table")).hasCount(0);
+        assertThat(page.locator("#runLabel")).hasText("Run");
+    }
+
+    @Test
+    void c15_aFailedSavedQueryListAlsoKeepsTheWorkingDatabase() {
+        emptyDesign();
+        answer("**/api/queries", 503, "{\"message\":\"Saved queries unavailable.\"}");
+        choose("Northstar PostgreSQL");
+        assertThat(toast()).containsText("Saved queries unavailable.");
+        assertThat(page.locator("#databaseName")).hasText("Northstar sample");
+        assertThat(page.locator("#catalog [data-table='Customers']")).isVisible();
+    }
+
+    @Test
+    void c13_saveCannotSilentlySubstituteThePreviousDesignForAnInvalidDraft() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        assertThat(sql()).containsText("name");
+        editSql();
+        String draft = "SELECT name FROM Customers WHERE";
+        page.locator("#sqlEditor").fill(draft);
+        page.locator("#saveQuery").click();
+        assertThat(toast()).containsText("SQL");
+        assertThat(page.locator("#dialog")).isHidden();
+        assertThat(page.locator("#sqlEditor")).hasValue(draft);
     }
 }
