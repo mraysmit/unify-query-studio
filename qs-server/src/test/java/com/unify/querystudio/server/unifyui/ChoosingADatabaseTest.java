@@ -14,7 +14,7 @@ import java.util.Map;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
 /**
- * UI concept specification, "Choosing a connection" (C11–C18): File › Open lists the databases as Access's does, and
+ * UI concept specification, "Choosing a connection" (C11–C19): File › Open lists the databases as Access's does, and
  * the title bar's database name opens that list. On a server with a second database the user may use.
  */
 @QuarkusTest
@@ -300,5 +300,65 @@ class ChoosingADatabaseTest extends BrowserTest {
         assertThat(toast()).containsText("SQL");
         assertThat(page.locator("#dialog")).isHidden();
         assertThat(page.locator("#sqlEditor")).hasValue(draft);
+    }
+
+    @Test
+    void c14_cancelDuringAutomaticReopenReturnsToTheChooserImmediately() {
+        emptyDesign();
+        page.addInitScript("""
+                const send = window.fetch;
+                window.fetch = (path, options) => String(path).endsWith('/northstar/catalog')
+                  ? new Promise(resolve => { window.resumeCatalog = () => resolve(send(path, options)); })
+                  : send(path, options);
+                """);
+        reload();
+        assertThat(page.locator("#openingDatabase")).isVisible();
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#startCard")).isVisible();
+        page.locator("#connectionList [data-connection='copy']").click();
+        assertThat(page.locator("#catalog [data-schema='public']")).not().hasCount(0);
+        page.waitForResponse("**/northstar/catalog", () -> page.evaluate("() => window.resumeCatalog()")).finished();
+        reload();
+        assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
+    }
+
+    @Test
+    void c17_theStartCardKeepsFocusOutOfTheDesigner() {
+        signIn();
+        page.locator("#databaseName").focus();
+        assertThat(page.locator("#databaseName")).not().isFocused();
+    }
+
+    @Test
+    void c19_aLateSourceCannotAddItselfToTheNewQuery() {
+        emptyDesign();
+        hold("design:add-source");
+        addSourceFromPane("Customers");
+        waitUntilHeld();
+        choose("Northstar PostgreSQL");
+        assertThat(page.locator("#catalog [data-schema='public']")).not().hasCount(0);
+        page.waitForResponse("**/design:add-source", this::release).finished();
+        assertThat(card("Customers")).isHidden();
+    }
+
+    @Test
+    void c19_aSavedQueryStillLoadingCannotReplaceTheNewDesign() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        String name = unique("Late query");
+        SavingTest.saveAs(page, name);
+        fromFile("newQuery");
+        hold("sql:parse");
+        page.locator("#savedQueries .open-query").filter(new Locator.FilterOptions().setHasText(name)).click();
+        waitUntilHeld();
+        choose("Northstar PostgreSQL");
+        assertThat(page.locator("#catalog [data-schema='public']")).not().hasCount(0);
+        addTable("Orders");
+        page.waitForResponse("**/sql:parse", this::release).finished();
+        // A new edit must still be applied to the new database's query.
+        addTable("Products");
+        assertThat(card("Orders")).isVisible();
+        assertThat(card("Customers")).isHidden();
     }
 }
