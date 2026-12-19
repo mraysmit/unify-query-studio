@@ -109,6 +109,14 @@ cd qs-server && npm run browser-coverage
 
 In dev mode every request is signed in as the user `dev` with the role `user`, so no login page appears. To use the real sign-in through the Dev Services Keycloak, set `-Dqs.dev.sign-in.enabled=false`. Its users are `alice`/`alice` and `bob`/`bob`. Saved queries are kept in the Dev Services database, so they are lost when dev mode stops.
 
+### Running the automated demo
+
+Choose **Run demo** in the designer or **Watch a demo** on the start screen. Select a walkthrough or run all 26. **Instant** is intended for testing.
+
+Reserve `northstar` for the disposable Northstar sample. For a real switch in **Open a database and switch samples**, configure another sample under `qs.connections.northstar-secondary` with its own name, dialect, JDBC URL and roles. With only one sample the demo opens the chooser and keeps the current database. Other authorised connections stay outside the tour.
+
+The tour makes temporary server saves under the signed-in account. It removes only its own saved IDs on completion or Stop. Audit records remain. Check the results panel for any cleanup failure. The [coverage map](docs/demo-coverage.md) distinguishes the walkthroughs from behaviours verified separately in Chromium.
+
 ## Configuration
 
 Target databases and limits are set under the `qs.*` prefix ([QueryStudioConfig](qs-server/src/main/java/com/unify/querystudio/server/QueryStudioConfig.java)):

@@ -295,6 +295,14 @@ The page reads the target catalog and the user's saved queries in parallel. A mo
 
 Cancelling dismisses the dialog immediately. The reads may finish in the background. The page checks the opening attempt and dialog state before accepting either result. Each successful visit has a distinct connection object, including a return to the same database. Catalog refreshes, table previews and saved query loads check that identity. A late source addition belongs to its original query and a preview result to its run ID.
 
+## Automated demo isolation
+
+Both pages run the same [walkthroughs](demo-coverage.md). The tour starts each scenario with a new query on the configured `northstar` sample. A successful catalog and saved-query load must precede every scenario. File › Open also offers `northstar-secondary` when explicitly configured and authorised. A failed setup stops the run. Stop invalidates the pending connection attempt.
+
+The page keeps the user's connection object, catalog, design, raw SQL and diagnostics, table documents, rendered results and pane settings in memory. The demo uses separate preview preferences and parameter values. Its connection changes do not replace the last database in browser storage. Restoring the retained workspace requires no database read.
+
+The tour records the ID from each successful query creation. During the tour the designer filters saved queries to that set. Rename and Delete follow the same ID across name changes. The tour waits for in-flight saves and removes surviving IDs on completion, error or Stop. A failed deletion identifies the ID in the results panel. Server authorisation and auditing apply as usual. Closing the browser process or losing a create response can interrupt cleanup. No name-based cleanup is attempted.
+
 ## API contract sketch
 
 The API exchanges two things: the design view (UI-shaped, derived) and canonical SQL (the query itself). Every endpoint that runs or saves a query takes canonical SQL and re-validates it; none assumes an earlier compile happened.

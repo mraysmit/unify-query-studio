@@ -163,6 +163,7 @@
 .connection span,.open-list .open-query span{min-width:0;overflow-wrap:anywhere;white-space:normal}
 .loader,.backstage-nav{overflow:auto}
 #openingDatabase{width:min(390px,calc(100% - 32px))}
+#openingDatabase[open]:not(:modal){position:fixed;inset:0;margin:auto;z-index:1000;box-shadow:0 0 0 100vmax #1b254957}
 #openingDatabase form{display:flex;align-items:center;gap:18px;padding:22px}
 #openingDatabase p{flex:1;margin:0;overflow-wrap:anywhere}
 @media(max-width:600px){

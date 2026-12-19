@@ -15,7 +15,7 @@ test('each active behaviour has a walkthrough or an explicit browser-only assign
   const scenarios = rows.map(m => m[1]).filter(id => id !== 'browser');
   for (const prefix of ['', 'unify/']) {
     const demo = read('../../main/resources/META-INF/resources/' + prefix + 'js/demo.js');
-    const registered = [...demo.matchAll(/id: '(\w+)', title:/g)].map(m => m[1]);
+    const registered = [...demo.matchAll(/^\s*id: '(\w+)', title: .*run: async/gm)].map(m => m[1]);
     assert.deepEqual(registered.sort(), [...scenarios].sort(), prefix + 'demo scenarios match the map');
   }
 });

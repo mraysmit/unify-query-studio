@@ -43,7 +43,8 @@ let opening = 0;
 async function useConnection(id, addTables = true) {
   const attempt = ++opening, next = connections.find(c => c.id === id), progress = $('openingDatabase');
   $('openingName').textContent = next.name;
-  progress.showModal();
+  // During the tour the shield blocks the designer, while the panel must still receive Stop.
+  if (demoSession) progress.show(); else progress.showModal();
   const [tables, queries] = await Promise.all([server.catalog(id), server.queries()]);
   if (attempt !== opening || !progress.open) return;
   progress.close();
@@ -67,7 +68,7 @@ async function useConnection(id, addTables = true) {
   $('runLabel').textContent = 'Run';
   setCatalog(tables.data);
   saved = visibleQueries(queries.data);
-  load(freshQuery());
+  load(freshQuery()); markSelection();
   if (addTables) showAddTables();
   return true;
 }
@@ -143,7 +144,7 @@ function changed(redraw = true) {
 // carries it back; an answer whose revision is not the design's now is for a design that has since changed, and is
 // dropped. A change counts at once, not when its compile starts 120 ms later, so an answer coming in between is dropped.
 function scheduleCompile() { revision++; clearTimeout(compileTimer); compileTimer = setTimeout(compileNow, 120); }
-function compileNow() { clearTimeout(compileTimer); compiling = compile(); return compiling; }
+function compileNow() { clearTimeout(compileTimer); compileTimer = null; compiling = compile(); return compiling; }
 /** Compiles the design as it is now. Settles with the server's answer, or null when there was none or it was dropped. */
 async function compile() {
   const asked = ++revision;
@@ -592,7 +593,8 @@ async function savableSql() {
   if (diagnostics.length || !compiled) { toast(diagnostics.length ? 'Fix the marked problems before saving.' : 'Add fields to the grid before saving.'); return null; }
   return compiled.canonicalSql;
 }
-async function save(then) {
+function save(then) { return track(saveQuery(then)); }
+async function saveQuery(then) {
   const view = shownView === 'sql' ? 'sql' : null; // the view it is saved in, as Access keeps it
   const sql = await savableSql(); if (sql == null) return false;
   if (!q.id) return askName(sql, then, view);
@@ -614,9 +616,10 @@ function askName(sql, then, view) {
   return false;
 }
 async function create(sql, name, then, view) {
+  const owner = demoSession;
   const r = await server.createQuery({name, connectionId: conn.id, sql, layout: Design.layout(q, view), description: q.description});
   if (!r.ok) { toast(messageOf(r)); return; }
-  demoSession?.owned.add(r.data.id);
+  owner?.owned.add(r.data.id);
   q.id = r.data.id; q.version = r.data.version; q.name = name; dirty = false;
   await loadSaved(); render(); toast(`Saved ${name}.`); stayIn(view); then?.();
 }
@@ -624,7 +627,7 @@ function conflict(sql, current, then, view) {
   dialog('Someone saved first', `<p>${esc(current.author)} saved a newer version (version ${current.version}) since you opened this query. Nothing has been overwritten.</p>`,
     '<button class="btn" data-close>Cancel</button><button class="btn" id="openNewer">Open newer version</button><button class="btn primary" id="saveCopy">Save as a copy</button>');
   $('openNewer').onclick = () => { closeDialog(); open(current.id); };
-  $('saveCopy').onclick = async () => { closeDialog(); q.id = null; await create(sql, q.name + ' (copy)', then, view); };
+  $('saveCopy').onclick = async () => { closeDialog(); q.id = null; await track(create(sql, q.name + ' (copy)', then, view)); };
 }
 async function open(id, version) {
   const database = conn;
@@ -1544,17 +1547,20 @@ for (const list of document.querySelectorAll('#propertySheet select')) {
 $('toggleTableNames').onclick = () => { tableNames = !tableNames; syncTools(); renderGrid(); };
 $('propDescription').oninput = () => { q.description = $('propDescription').value; dirty = true; };
 $('propertiesButton').onclick = () => toggleSheet(); $('closeSheet').onclick = () => toggleSheet(false);
-$('parametersButton').onclick = async () => { await compileNow(); showParameters(); };
+$('parametersButton').onclick = () => track(compileNow().then(showParameters));
 $('addTable').onclick = showAddTables; $('addJoin').onclick = () => showNewJoin();
 $('resetLayout').onclick = () => { Design.arrange(q); dirty = true; renderCards(); };
 $('importSql').onclick = () => {
-  if (demoSession) return track(importSql(new File(['SELECT * FROM "Products";'], 'Product list.sql')));
+  if (demoSession) {
+    const products = catalog.tables.find(t => t.name === 'Products').qualifiedName.map(p => '"' + p.replaceAll('"', '""') + '"').join('.');
+    return track(importSql(new File(['SELECT * FROM ' + products + ';'], 'Product list.sql')));
+  }
   $('importSqlFile').click();
 };
 // Emptied once read, so that choosing the same file again imports it again.
 $('importSqlFile').onchange = e => { const file = e.target.files[0]; e.target.value = ''; if (file) importSql(file); };
 $('runQuery').onclick = run;
-$('saveQuery').onclick = () => track(save());
+$('saveQuery').onclick = () => save();
 $('newQuery').onclick = () => confirmUnsaved(newQuery);
 $('optionsButton').onclick = showOptions;
 // A column's properties change how the results show it, not the SQL: the results are drawn again at once.
@@ -1564,7 +1570,7 @@ for (const [id, key, read] of [['propCaption', 'caption', v => v], ['propColumnD
 }
 // The toolbar's Builder works on the grid cell last used, if it is still there, or else the empty column.
 $('designGrid').addEventListener('focusin', e => { if (zoomable(e.target)) lastGridInput = e.target; });
-$('builderButton').onclick = () => openBuilder(lastGridInput?.isConnected ? lastGridInput : document.querySelector('.grid-column.blank input'));
+$('builderButton').onclick = () => track(openBuilder(lastGridInput?.isConnected ? lastGridInput : document.querySelector('.grid-column.blank input')));
 // A selected card's Alias property renames the source; the server rewrites the cells that name it.
 $('propSourceAlias').onchange = async () => {
   const from = selectedSource, to = $('propSourceAlias').value;
@@ -1724,7 +1730,7 @@ function tidy() {
   opening++; $('openingDatabase').close(); closeBackstage(); closeDialog(); closeMenu(false); closeFieldList();
   toggleSheet(false); $('addTables').hidden = true; $('toast').classList.remove('visible');
   clearTimeout(liveTimer); liveSeq++; closeSqlEditor();
-  clearTimeout(compileTimer); revision++; running = null;
+  clearTimeout(compileTimer); compileTimer = null; revision++; running = null;
 }
 function resetParameters(values) {
   for (const name of Object.keys(parameterValues)) delete parameterValues[name];
@@ -1733,9 +1739,10 @@ function resetParameters(values) {
 async function keepWorkspace() {
   await applyingSql;
   await queue;
+  await compiling;
   // Keep the original model and rendered preview locally. Restoring must work even if the server is down.
   const editor = $('sqlEditor');
-  const kept = {connections, conn, catalog, saved, q, dirty, tableNames, compiled, diagnostics, result,
+  const kept = {needsCompile: !!compileTimer, connections, conn, catalog, saved, q, dirty, tableNames, compiled, diagnostics, result,
     selectedJoin, selectedColumn, selectedSource, picked, criteriaRow, paneSort, sheetTab, movingInGrid,
     shownView, openTables, shownTable, pickTab, editingSql, draft: editor.value, original: editor.dataset.original,
     search: $('tableSearch').value, pickSearch: $('pickSearch').value, addHidden: $('addTables').hidden,
@@ -1744,19 +1751,19 @@ async function keepWorkspace() {
     options: {...options}, parameters: {...parameterValues}, widths: resultWidths, hidden: hiddenColumns,
     contents: ['queryStatus', 'resultsView', 'resultCount', 'resultLimit', 'sqlCode', 'sqlLines', 'tableRows']
       .map(id => [id, [...$(id).childNodes]])};
-  demoSession = {owned: new Set(), pending: new Set(), unsaved: dirty || sqlDraft()};
+  demoSession = {owned: new Set(), unsaved: dirty || sqlDraft()};
   connections = connections.filter(c => c.id === 'northstar' || c.id === 'northstar-secondary');
   return kept;
 }
 // A Stop can arrive between sending a save and receiving its ID. Finish these actions before switching workspaces.
+const pending = new Set();
 function track(action) {
-  const pending = demoSession?.pending;
-  if (pending) { pending.add(action); action.finally(() => pending.delete(action)); }
+  pending.add(action);
+  action.finally(() => pending.delete(action));
   return action;
 }
 async function restoreWorkspace(kept) {
-  await Promise.all(demoSession.pending);
-  await applyingSql;
+  await Promise.all([...pending, applyingSql, compiling]);
   tidy();
   const failures = [];
   for (const id of demoSession.owned) {
@@ -1774,23 +1781,23 @@ async function restoreWorkspace(kept) {
   $('tableSearch').value = kept.search; $('pickSearch').value = kept.pickSearch; $('runLabel').textContent = 'Run';
   setCatalog(kept.catalog); chooseTab(kept.ribbon); setView(kept.shownView);
   $('propertySheet').hidden = kept.sheetHidden; $('addTables').hidden = kept.addHidden;
-  render(); renderPicks(); showCompiled(kept.compiled, kept.diagnostics); mark();
+  render(); markSelection(); renderPicks(); showCompiled(kept.compiled, kept.diagnostics); mark();
   for (const [id, children] of kept.contents) $(id).replaceChildren(...children);
   if (kept.editingSql) {
     openSqlEditor(); $('sqlEditor').value = kept.draft; $('sqlEditor').dataset.original = kept.original;
   }
   if (kept.shownTable) showTable(kept.shownTable);
+  if (kept.needsCompile) scheduleCompile();
   return failures;
 }
 installDemo({
   connections: () => connections,
-  busy: () => !!running,
+  busy: () => !!running || pending.size > 0,
   keep: keepWorkspace,
   fresh: async id => {
-    await Promise.all(demoSession.pending);
-    await applyingSql;
+    await Promise.all([...pending, applyingSql, compiling]);
     tidy(); Object.assign(options, DEFAULT_OPTIONS); resetParameters({});
-    paneSort = null; movingInGrid = false; resultWidths = new Map(); hiddenColumns = new Set();
+    paneSort = null; sheetTab = 'general'; movingInGrid = false; resultWidths = new Map(); hiddenColumns = new Set();
     shutNavPane(false); paneGroups().forEach(h => foldGroup(h, true));
     return useConnection(id, false);
   },

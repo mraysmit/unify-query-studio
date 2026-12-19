@@ -350,12 +350,26 @@ As Unify's mockup has one (its *Run demo*), both pages have an automated demo. *
 | Edit the SQL, and the design follows | Editing the SQL, and the grid rebuilt from it |
 | Save, rename and delete a query | Save As, then Rename and Delete from the Navigation Pane's menu |
 | Open a table read-only | A table opened from the Navigation Pane under its own tab |
+| Open a database and switch samples | File › Open, the title shortcut, focus, the active database and search after a sample switch |
+| Protect an unfinished SQL draft | An invalid SQL draft, disabled Save, Cancel, correction, live design and Discard |
+| Import a SQL file and explore results | A supplied .sql file, wildcard fields, column sizing, Hide and Unhide |
+| Calculate without a table | One result from an expression without a table |
+| Build a manual outer join | Remove, recreate and change a relationship to a left join |
+| Fix criteria and combine filters | A marked error corrected with Zoom, AND, OR and a hidden filter |
+| Choose distinct values and a percentage | Unique Records, Unique Values and a percentage limit |
+| Build and format an expression | Expression Builder, Lookup and General, a caption and decimal formatting |
+| Declare and supply parameters | Two declared types, sequential prompts and range checks |
+| Run a SQL-only query | A SQL-only UNION and the combined results |
+| Reopen and restore a saved version | A description, reopening from File, History and restoring version one as version three |
+| Use a saved query as a source | A saved design in Add Tables and a query that reads from it |
+| Navigate the grid and shortcut menus | F2, arrows, F6, moving a column and the Sort By submenu |
+| Explore the workspace and options | Help, Options, pane controls, Arrange, Table Names and the split View menu |
 
-Each scenario starts from a new, empty query on the Northstar sample (the connection with the id `northstar`), with the default options. The demo needs that connection, and does not start while a query of yours is running.
+Each scenario starts on `northstar` with a new design and default options. The panel waits for any active user run or save. To show an actual switch, configure a second disposable sample as `northstar-secondary` and grant the viewer access. With one sample the demo shows how to open the chooser and retain the current query. Other connections are excluded from the tour. If setup fails the tour stops and the panel offers a retry.
 
-- **Before the demo:** the designer keeps what you have open, unsaved changes included, with your options, the Navigation Pane's state and your parameter values.
-- **After the demo:** it puts all of that back, or the start screen if no database was chosen. A query the demo saved is deleted, even if the demo was stopped first; the server's audit log still records it. The demo publishes its results as JSON on the results element (`data-results`), and the browser tests run every scenario at Instant speed on SQLite and PostgreSQL and require every check to pass.
-
+- The designer keeps the original connection, query, SQL editor, search, table tabs, result preview, options, pane state and parameters locally. Restoration also works when the original server is unavailable.
+- The demo uses only the IDs returned by its own saves. Cleanup waits for pending saves and names any ID the server refuses to delete. The audit log retains the actions. Import uses a bundled example without opening a file picker.
+- The panel publishes JSON in `data-results`. See the [coverage map](demo-coverage.md) for walkthroughs and browser tests, including timing, accessibility and failure paths.
 ## Where the prototype and Access differ
 
 Where the two differ, Access's behaviour wins, unless the prototype adds something Access lacks without contradicting it; then both are kept.
@@ -605,7 +619,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - M6. A saved query is renamed in place and deleted from its menu, as in Access; the grid's menu marks Totals and Table Names when they are on, and a document tab's menu has Access's groups.
 
 
-**Automated demo** (`DemoTest`, on both pages and both databases)
+**Automated demo** (`DemoTest` on each database and `DemoSafetyTest` with multiple connections, on both pages)
 
 - D1. Every scenario passes its checks, and afterwards the designer is as it was: the open query with its unsaved changes, the options, the Navigation Pane and the parameter values. No query the demo saved remains. (Asked for 2026-12-14.)
 - D2. *Run demo* in the title bar (and *Watch a demo* on the start screen) opens the panel with every scenario ticked; All and None change the ticks, Run with none ticked asks for one, and the panel minimises and closes.
@@ -617,5 +631,17 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - D8. Query results stay on screen long enough to read, with the caption saying what they are. (Asked for 2026-12-14.)
 - D9. Every query a scenario builds in the designer is shown in SQL view before it runs: the SQL of the finished design, checked against what the design asks for and held on screen with the caption saying what it does. Run is pressed from SQL view. (Asked for 2026-12-17.)
 - D10. *Choose a crosstab's columns* shows G35's Column Headings: empty with the headings in the data greyed, filled from the data, then typed, with the SQL and the results having only the typed columns, in their order. (Asked for 2026-12-17.)
+- D11. Rename, Delete and cleanup act only on IDs returned by the current tour's own successful creates. A same-name query and an independent save during Pause survive.
+- D12. The raw SQL draft, validation message, search, active view, table tabs and query preview survive the demo even if the original database can no longer be opened.
+- D13. If Northstar cannot open, the tour stops before sending a preview to another connection. The results explain how to retry.
+- D14. The Products check waits for its new active table tab and visible rows.
+- D15. Both Open shortcuts identify the current sample. Only a configured second sample is eligible for a switch. With a single sample, choosing the current database retains the search.
+- D16. Stop during a demo save waits for the create response before cleanup.
+- D17. A rejected cleanup reports the affected query ID, marks the summary as failed and releases the designer.
+- D18. The new walkthroughs have observable checks and leave the saved query list intact.
+- D19. A pending user save keeps the demo from starting.
+- D20. Stop during sample setup releases the designer immediately and a late catalog response cannot replace it.
+- D21. Pause and Stop remain accessible during a parameter prompt. Stopping restores the selected field's property sheet.
+- D22. A clean demo query cannot suppress the leave-page warning for the user's unsaved design.
 
 **Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.

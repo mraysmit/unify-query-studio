@@ -104,9 +104,9 @@ export function installDemo(page) {
     e.dispatchEvent(new Event('change', {bubbles: true}));
     await wait(250);
   }
-  async function press(target, key, what) {
-    const e = await point(target, what, 'Press ' + key);
-    e.dispatchEvent(new KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}));
+  async function press(target, key, what, shiftKey = false) {
+    const e = await point(target, what, 'Press ' + (shiftKey ? 'Shift+' : '') + key);
+    e.dispatchEvent(new KeyboardEvent('keydown', {key, shiftKey, bubbles: true, cancelable: true}));
     await wait(380);
   }
   async function choose(target, value, what) {
@@ -138,6 +138,8 @@ export function installDemo(page) {
   }
 
   // ---- What the designer shows.
+  const tableName = name => [$(`#catalog [data-table="${name}"]`).dataset.schema, name]
+    .filter(Boolean).map(part => '"' + part.replaceAll('"', '""') + '"').join('.');
   const card = alias => `#cards .table-card[data-alias='${alias}']`;
   const columns = () => $$('#designGrid .grid-column:not(.blank)');
   const cell = (i, row) => () => columns()[i]?.querySelector(`[data-row='${row}'] input, [data-row='${row}'] select`);
@@ -422,7 +424,12 @@ export function installDemo(page) {
         await click('#openItem', 'Open');
         check('Open identifies Northstar above Queries', () => $('#openDatabases [aria-current=true]')?.dataset.connection === 'northstar'
           && ($('#openDatabases').compareDocumentPosition($('#openList')) & Node.DOCUMENT_POSITION_FOLLOWING));
-        await press('#openItem', 'Escape', 'Return to File');
+        const last = () => $$('#backstage button:enabled').filter(shown).at(-1);
+        await press('#backstageBack', 'Tab', 'Last action', true);
+        check('Shift+Tab stays inside File', () => document.activeElement === last());
+        await press(last, 'Tab', 'Back');
+        check('Tab wraps to Back', () => document.activeElement === $('#backstageBack'));
+        await press('#backstageBack', 'Escape', 'Return to File');
         check('Escape returns focus to File', () => document.activeElement === $('#fileTab'));
         await click('#databaseName', 'Open from the database name');
         check('The title opens the same database list', () => document.activeElement === $('#openItem'));
@@ -437,9 +444,222 @@ export function installDemo(page) {
         await say('Switching samples opens a new query and clears the previous search.');
         await click('#openDatabases [data-connection="northstar-secondary"]', name);
         await until(() => !$('#openingDatabase').open, 'the second sample to finish opening');
-        check('The named sample opened', () => $('#openingName').textContent === name && $('#databaseName').textContent === name);
+        check('The named sample opened', () => $('#openingName').textContent === name && shown($('#addTables')) && $('#databaseName').textContent === name);
         check('A fresh catalog includes Orders again', () => !$('#tableSearch').value && $('#catalog [data-table=Orders]'));
         await look('The second sample is open. Add Tables is ready for a new design.');
+      },
+    },
+    {
+      id: 'draft', title: 'Protect an unfinished SQL draft', run: async () => {
+        await view('SQL View');
+        await click('#sqlCode', 'Edit SQL');
+        const draft = 'SELECT name FROM Customers WHERE';
+        await type('#sqlEditor', draft, 'Unfinished SQL');
+        await until(() => shown($('#sqlNotice')), 'the SQL diagnostic');
+        await say('Leaving with incomplete SQL offers a way back to the editor.');
+        await click('#databaseName', 'Open databases');
+        const other = $('#openDatabases [data-connection="northstar-secondary"]');
+        await click(other ? '#openDatabases [data-connection="northstar-secondary"]' : '#changeConnection', other ? 'Second sample' : 'Close');
+        await find('#discardContinue', 'Unsaved changes');
+        check('An unfinished query cannot be saved', () => $('#saveContinue').disabled);
+        await click('#dialogFoot [data-close]', 'Cancel');
+        check('Cancel keeps the entire draft', () => shown($('#sqlEditor')) && $('#sqlEditor').value === draft);
+        await say('Fix the SQL in place. The grid follows as you type.');
+        await type('#sqlEditor', 'SELECT "name" FROM ' + tableName('Customers'), 'Corrected SQL');
+        await until(() => fields().join() === 'name' && $('#sqlNotice').hidden, 'the repaired query');
+        await view('Design View');
+        check('The corrected field appears in the grid', () => shown(cell(0, 'field')()) && fields()[0] === 'name');
+        await click('#fileTab', 'File');
+        await click('#newQuery', 'New');
+        await click('#discardContinue', 'Discard this demonstration query');
+        check('Discard starts an empty query', () => !columns().length && shown($('#addTables')));
+      },
+    },
+    {
+      id: 'import', title: 'Import a SQL file and explore results', run: async () => {
+        await say('Import SQL reads a local file. The demo supplies Product list.sql with SELECT * FROM "Products".');
+        await click('#importSql', 'Import SQL');
+        await until(() => columns().length === 1, 'the imported design');
+        check('The file supplies the query name and all product fields', () => $('#queryName').textContent === 'Product list' && fields()[0].includes('*'));
+        await showSql(/FROM[^]*"Products"/, 'all product fields', s => s.includes('*'), 'The asterisk selects every product field.');
+        await runQuery();
+        check('The import returns ten products', () => rows().length === 10 && heads().length > 1);
+        await press('#resultsView th[data-name] .col-resize', 'ArrowRight', 'Widen a column');
+        await rightClick('#resultsView th[data-name]', 'Result heading');
+        await click('#contextMenu [aria-label="Hide Fields"]', 'Hide Fields');
+        check('The first field is hidden', () => $('#resultsView th[data-name]').hidden);
+        await rightClick('#resultsView th[data-name]:not([hidden])', 'Another heading');
+        await click('#contextMenu [aria-label="Unhide Fields"]', 'Unhide Fields');
+        await click('#dialog [data-unhide]:not(:checked)', 'Show the first field');
+        await click('#dialogFoot [data-close]', 'Close');
+        check('The result columns are visible again', () => !$('#resultsView th[hidden]'));
+        await look('These changes affect only the preview.');
+      },
+    },
+    {
+      id: 'expression', title: 'Calculate without a table', run: async () => {
+        await say('Start in the empty Field cell. A calculation can run without a table.');
+        await type('#designGrid [data-blank]', 'Answer: 6 * 7', 'Field');
+        await showSql(/"Answer"/, 'a calculation without FROM', s => /6 \* 7/.test(s) && !/FROM/.test(s), 'Six times seven gives a single value named Answer.');
+        await runQuery();
+        check('One row contains the answer 42', () => rows().length === 1 && heads()[0] === 'Answer' && number(value(rows()[0], 0)) === 42);
+        await look('One expression, one row.');
+      },
+    },
+    {
+      id: 'joins', title: 'Build a manual outer join', run: async () => {
+        await addTables('Customers', 'Orders');
+        await say('Replace the automatic relationship by choosing both fields yourself.');
+        await dblclick('#connections .join-label', 'Join Properties');
+        await click('#removeJoin', 'Remove join');
+        await click('#addJoin', 'Join');
+        await choose('#joinLeftField', 'customer_id', 'Customer key');
+        await choose('#joinRightField', 'customer_id', 'Order customer');
+        await click('#createJoin', 'Create join');
+        await dblclick('#connections .join-label', 'Join Properties');
+        await click('#dialog [name=joinType][value=LEFT]', 'Keep every customer');
+        await click('#applyJoin', 'Apply');
+        check('An arrow marks the outer join', () => $('#connections .join-arrow'));
+        await addFields('Customers', 'name');
+        await addFields('Orders', 'order_id');
+        await showSql(/"order_id"[^]*LEFT JOIN/, 'an outer join on customer IDs',
+          s => /LEFT JOIN[^]*"customer_id" = [^]*"customer_id"/.test(s), 'A left join keeps customers even if they have no orders.');
+        await runQuery();
+        check('The preview includes all twenty orders', () => rows().filter(r => number(value(r, 1)) > 0).length === 20);
+        await look('Each order is shown beside its customer.');
+      },
+    },
+    {
+      id: 'grid', title: 'Fix criteria and combine filters', run: async () => {
+        await addTables('Orders');
+        await addFields('Orders', 'order_id', 'status', 'total');
+        await type(cell(2, 'c0'), '>= (', 'Incomplete criterion');
+        await until(() => cell(2, 'c0')().getAttribute('aria-invalid') === 'true', 'the marked criterion');
+        await say('Zoom gives a longer expression more room. Correct the marked value here.');
+        await rightClick(cell(2, 'c0'), 'Criteria');
+        await click('#contextMenu [aria-label="Zoom…"]', 'Zoom');
+        await type('#zoomText', '>= 100', 'Minimum');
+        await click('#zoomOk', 'OK');
+        await type(cell(1, 'c0'), "'Completed'", 'Status on the same row');
+        await type(cell(1, 'c1'), "'Shipped'", 'Alternative status');
+        await click(cell(2, 'show'), 'Hide the filter column');
+        await showSql(/Shipped/, 'AND on one row and OR between rows', s => /AND/.test(s) && /OR/.test(s) && /100/.test(s), 'Completed orders must reach 100. Shipped orders qualify at any total.');
+        await runQuery();
+        check('Only the two visible fields and matching statuses remain', () => heads().join() === 'order_id,status' && rows().length > 0
+          && rows().every(r => ['Completed', 'Shipped'].includes(value(r, 1))));
+        await look('The total filters rows without appearing in the results.');
+      },
+    },
+    {
+      id: 'properties', title: 'Choose distinct values and a percentage', run: async () => {
+        await addTables('Orders');
+        await addFields('Orders', 'order_id', 'total');
+        await choose(cell(1, 'sort'), 'DESC', 'Largest first');
+        await click('#canvasViewport', 'Query background');
+        await click('#propertiesButton', 'Query Properties');
+        await choose('#propUniqueRecords', 'yes', 'Unique Records');
+        await choose('#propUnique', 'yes', 'Unique Values');
+        check('Unique Values turns off Unique Records', () => $('#propUniqueRecords').value === 'no');
+        await click('#closeSheet', 'Close properties');
+        await choose('#topValues', '25%', 'Return');
+        await showSql(/QualifyExpression/, 'distinct rows with a percentage limit', s => /DENSE_RANK/i.test(s) && /25/.test(s) && /DESC/.test(s), 'After sorting by total, return the highest quarter of the distinct orders.');
+        await runQuery();
+        check('A quarter of twenty orders gives five rows', () => rows().length === 5);
+        await look('The five highest totals.');
+      },
+    },
+    {
+      id: 'builder', title: 'Build and format an expression', run: async () => {
+        await addTables('Orders');
+        await say('Use Builder to write a formula, then format its results in Field Properties.');
+        await click('#designGrid [data-blank]', 'Empty Field');
+        await click('#builderButton', 'Expression Builder');
+        await type('#builderText', 'Gross: "Orders"."total" * 1.2', 'Expression');
+        await click('#builderOk', 'OK');
+        await click('#designGrid .grid-column[data-column] .column-name', 'Select Gross');
+        await click('#propertiesButton', 'Field Properties');
+        await click('#lookupTab', 'Lookup');
+        await click('#generalTab', 'General');
+        await type('#propCaption', 'Including tax', 'Caption');
+        await choose('#propFormat', 'Fixed', 'Format');
+        await choose('#propDecimals', '2', 'Decimal places');
+        await click('#closeSheet', 'Close properties');
+        await showSql(/"Gross"/, 'the calculated field under its SQL name', s => /\* 1\.2 AS "Gross"/.test(s), 'The caption changes the heading in the preview. SQL keeps the name Gross.');
+        await runQuery();
+        check('The heading displays the caption', () => $('#resultsView th[data-name=Gross]').textContent === 'Including tax');
+        check('Twenty amounts have two decimal places', () => rows().length === 20 && rows().every(r => /[.,]\d{2}$/.test(value(r, 0))));
+        await look('The datasheet uses the chosen caption and number format.');
+      },
+    },
+    {
+      id: 'typed', title: 'Declare and supply parameters', run: async () => {
+        await addTables('Orders');
+        await addFields('Orders', 'order_id', 'total');
+        await type(cell(1, 'c0'), '>= :Low AND <= :High', 'Range');
+        await click('#parametersButton', 'Query Parameters');
+        await choose('[data-param-type=Low]', 'DECIMAL', 'Minimum amount');
+        await choose('[data-param-type=High]', 'DECIMAL', 'Maximum amount');
+        check('Both parameter types are declared', () => $$('#dialog [data-param-type]').filter(e => e.value === 'DECIMAL').length === 2);
+        await click('#dialogFoot [data-close]', 'OK');
+        await showSql(/:High/, 'both bounds', s => /:Low[^]*:High/.test(s), 'Enter the lower bound first, then the upper bound.');
+        await click('#runQuery', 'Run');
+        await type('#dialog [data-param=Low]', '100', 'Low');
+        await click('#confirmParameter', 'OK');
+        await type('#dialog [data-param=High]', '300', 'High');
+        await click('#confirmParameter', 'OK');
+        await until(() => rows().length, 'the matching orders');
+        check('All shown totals are between 100 and 300', () => rows().every(r => number(value(r, 1)) >= 100 && number(value(r, 1)) <= 300));
+        await look('Only orders in the requested range appear.');
+      },
+    },
+    {
+      id: 'union', title: 'Run a SQL-only query', run: async () => {
+        await view('SQL View');
+        await click('#sqlCode', 'Edit SQL');
+        await type('#sqlEditor', 'SELECT "name" FROM ' + tableName('Customers') + ' UNION SELECT "name" FROM ' + tableName('Products'), 'Union');
+        await view('Design View');
+        await until(() => shown($('#sqlOnlyNotice')), 'the SQL-only notice');
+        check('The design explains why the grid is unavailable', () => $('#gridSection').hidden && /SQL only/i.test($('#sqlOnlyNotice').textContent));
+        await showSql(/UNION/, 'the complete union', s => /Customers[^]*UNION[^]*Products/.test(s), 'A UNION combines the two name lists. Edit this query directly in SQL view.');
+        await runQuery();
+        check('Customer and product names share one column', () => heads().join() === 'name' && rows().length === 22);
+        await look('One list contains all twelve customers and ten products.');
+      },
+    },
+    {
+      id: 'history', title: 'Reopen and restore a saved version', run: async () => {
+        await addTables('Customers');
+        await addFields('Customers', 'name');
+        await click('#canvasViewport', 'Query background');
+        await click('#propertiesButton', 'Query Properties');
+        await type('#propDescription', 'Original list of names', 'Description');
+        await click('#closeSheet', 'Close properties');
+        const id = await saveAs('Version example (demo)');
+        await addFields('Customers', 'country');
+        await click('#saveQuery', 'Save version two');
+        await until(() => /Saved version 2/.test($('#toast').textContent), 'the second version');
+        await click('#fileTab', 'File');
+        await click('#newQuery', 'New');
+        await click('#addTables [data-close-pane]', 'Close Add Tables');
+        await click('#fileTab', 'File');
+        await click('#openItem', 'Open');
+        await click(`#openList [data-query="${id}"] button`, 'Reopen the saved design');
+        await until(() => columns().length === 2, 'the saved fields');
+        check('Reopening shows the latest design and description', () => fields().join() === 'name,country' && $('#propDescription').value === 'Original list of names');
+        await click('#fileTab', 'File');
+        await click('#historyButton', 'History');
+        await say('Opening a version lets you inspect it before deciding whether to restore it.');
+        await click('#dialog [data-version="1"]', 'Version 1');
+        await until(() => columns().length === 1, 'the original field list');
+        check('The first version has only the name', () => fields().join() === 'name');
+        await click('#saveQuery', 'Restore as a new version');
+        await until(() => /Saved version 3/.test($('#toast').textContent), 'the restored version');
+        await click('#fileTab', 'File');
+        await click('#historyButton', 'History');
+        await find('#dialog [data-version="3"]', 'Version 3');
+        check('All three versions are available', () => $$('#dialog [data-version]').length === 3);
+        await look('Saving the old design created version three and kept both earlier versions.');
+        await click('#dialogFoot [data-close]', 'Close History');
       },
     },
     {
@@ -460,6 +680,56 @@ export function installDemo(page) {
         await runQuery();
         check('Each customer supplies a city', () => heads().join() === 'city' && rows().length === 12);
         await look('Twelve cities from the saved query.');
+      },
+    },
+    {
+      id: 'keyboard', title: 'Navigate the grid and shortcut menus', run: async () => {
+        await addTables('Customers');
+        await addFields('Customers', 'name', 'city');
+        await say('F2 switches between editing and moving. Arrow keys then change cells.');
+        await click(cell(0, 'field'), 'First Field');
+        await press(cell(0, 'field'), 'F2', 'Move between cells');
+        await press(cell(0, 'field'), 'ArrowRight', 'Next field');
+        check('The second Field has focus', () => document.activeElement === cell(1, 'field')());
+        await press(cell(1, 'field'), 'F6', 'Other pane');
+        check('F6 moves to the canvas', () => $('#canvasSection').contains(document.activeElement));
+        await press(() => document.activeElement, 'F6', 'Return to the grid');
+        await rightClick(cell(1, 'field'), 'Column menu');
+        await click('#contextMenu [aria-label="Move Column Left"]', 'Move Column Left');
+        check('City comes first', () => fields().join() === 'city,name');
+        await rightClick('.pane-group-head', 'Navigation Pane group');
+        await press('#contextMenu [aria-label="Sort By"]', 'ArrowRight', 'Open the sort submenu');
+        await click('#contextSubmenu [aria-label="Sort Ascending"]', 'Sort Ascending');
+        check('The table list is in alphabetical order', () => {
+          const names = $$('#catalog [data-table]').map(t => t.dataset.table);
+          return names.length > 1 && names.every((n, i) => !i || names[i - 1].localeCompare(n) <= 0);
+        });
+      },
+    },
+    {
+      id: 'workspace', title: 'Explore the workspace and options', run: async () => {
+        await click('#helpButton', 'Quick guide');
+        await say('The guide summarises the steps from adding a source to saving a query.');
+        await click('#dialogFoot [data-close]', 'OK');
+        await click('#fileTab', 'File');
+        await click('#optionsButton', 'Options');
+        check('Options show the defaults for new queries', () => $('#optAutoJoin').checked && $('#optShowTableNames').checked && !$('#optOutputAll').checked);
+        await click('#dialogFoot [data-close]', 'Cancel');
+        await click('.pane-group-head', 'Fold Tables');
+        check('The table group folds', () => $('.pane-group-head').getAttribute('aria-expanded') === 'false');
+        await click('.pane-group-head', 'Expand Tables');
+        await click('#shutter', 'Shut the Navigation Pane');
+        await click('#shutter', 'Reopen the Navigation Pane');
+        await addTables('Customers');
+        await click('#resetLayout', 'Arrange field lists');
+        await addFields('Customers', 'name');
+        await click('#toggleTableNames', 'Hide the Table row');
+        check('The Table row is hidden', () => !$('#designGrid [data-row=table]'));
+        await click('#toggleTableNames', 'Show the Table row');
+        await click('#viewMenu', 'View options');
+        await click('#contextMenu [aria-label="SQL View"]', 'SQL View');
+        check('The split View button opens SQL', () => shown($('#sqlView')));
+        await look('The View menu switches between design, SQL and results.');
       },
     },
   ];
@@ -499,7 +769,10 @@ export function installDemo(page) {
           demo.paused = !demo.paused;
           event.target.textContent = demo.paused ? 'Resume' : 'Pause';
         }
-        if (action === 'stop') Object.assign(demo, {stop: true, paused: false});
+        if (action === 'stop') {
+          Object.assign(demo, {stop: true, paused: false});
+          demo.interrupt(false);
+        }
         if (action === 'min') panel.classList.toggle('min');
         if ((action === 'all' || action === 'none') && !demo.running) panel.querySelectorAll('.demo-list input').forEach(i => { i.checked = action === 'all'; });
         if (action === 'close') closePanel();
@@ -537,7 +810,7 @@ export function installDemo(page) {
       return [];
     }
     Object.assign(demo, {running: true, paused: false, stop: false, results: [], speed: Number(panel.querySelector('#demo-speed').value)});
-    const kept = await page.keep();
+    const stopped = new Promise(resolve => { demo.interrupt = resolve; });
     shield = document.createElement('div');
     shield.className = 'demo-shield';
     shield.popover = 'manual';
@@ -547,12 +820,14 @@ export function installDemo(page) {
     panel.querySelectorAll('[data-demo=pause], [data-demo=stop]').forEach(b => { b.disabled = false; });
     panel.querySelector('[data-demo=run]').disabled = true;
     const helpers = {check, click, dblclick, rightClick, type, press, choose, say, until, wait};
+    const kept = await page.keep();
     try {
       for (const scenario of chosen) {
         demo.results.push({id: scenario.id, title: scenario.title, checks: [], error: ''});
         renderResults();
         try {
-          if (!await page.fresh(northstar.id)) {
+          if (!await Promise.race([page.fresh(northstar.id), stopped])) {
+            if (demo.stop) throw STOP;
             demo.results.at(-1).error = 'Northstar could not be opened. Check the sample connection and press Run to retry.';
             break;
           }

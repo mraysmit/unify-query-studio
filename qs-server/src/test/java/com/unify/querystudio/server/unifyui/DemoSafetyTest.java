@@ -140,7 +140,7 @@ class DemoSafetyTest extends BrowserTest {
         answer("**/northstar/catalog", 502, "{\"message\":\"Unavailable\"}");
         runDemo("table", "criteria");
         assertThat(runs).isEmpty();
-        assertThat(page.locator("#demo-results .fail").filter(new com.microsoft.playwright.Locator.FilterOptions().setHasText("Northstar"))).containsText("Northstar");
+        assertThat(page.locator("#demo-results")).containsText("Northstar could not be opened");
         assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
         assertThat(card("Orders")).isVisible();
         assertThat(page.locator("[data-demo=run]")).isEnabled();
@@ -165,7 +165,7 @@ class DemoSafetyTest extends BrowserTest {
         start("copy");
         List<String> opened = new ArrayList<>();
         page.onRequest(r -> { if (r.url().endsWith("/catalog")) opened.add(r.url()); });
-        runDemo("databases");
+        runDemo("databases", "draft");
         passed();
         assertThat(opened).anyMatch(path -> path.endsWith("/northstar-secondary/catalog"));
         assertThat(opened).noneMatch(path -> path.endsWith("/copy/catalog"));
@@ -227,8 +227,16 @@ class DemoSafetyTest extends BrowserTest {
         release();
         assertThat(page.locator("#savedQueries .active")).hasText(name);
         String id = page.locator("#savedQueries .active").getAttribute("data-query");
-        runDemo("table");
+        // Start in the debounce interval. The pending edit still has to compile on return.
+        page.evaluate("""
+                () => {
+                  const input = document.querySelector('#designGrid [data-criteria="0"]');
+                  input.value = "'London'";
+                  input.dispatchEvent(new Event('input', {bubbles:true}));
+                  return QueryStudioDemo.run({speed:0.03, ids:['table']});
+                }""");
         passed();
+        assertThat(page.locator("#sqlCode")).containsText("London");
         assertThat(page.evaluate("id => fetch('api/queries/' + id).then(r=>r.status)", id)).isEqualTo(200);
     }
 
@@ -265,5 +273,26 @@ class DemoSafetyTest extends BrowserTest {
         assertThat(page.locator("#dialog")).isHidden();
         assertThat(page.locator("#lookupProps")).isVisible();
         assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
+    }
+
+    boolean warnsBeforeLeaving() {
+        return (boolean) page.evaluate("() => !window.dispatchEvent(new Event('beforeunload', {cancelable:true}))");
+    }
+
+    @Test
+    void d22_theUsersUnsavedDesignStillWarnsBeforeLeavingDuringACleanTableDemo() {
+        start("copy");
+        assertThat(warnsBeforeLeaving()).isFalse();
+        addTable("Customers");
+        hold("/runs");
+        page.evaluate("() => { window.reviewRun = QueryStudioDemo.run({speed:0.03, ids:['table']}); }");
+        waitUntilHeld();
+        assertThat(page.locator("#cards .table-card")).hasCount(0);
+        assertThat(warnsBeforeLeaving()).isTrue();
+        release();
+        page.evaluate("() => window.reviewRun");
+        passed();
+        assertThat(card("Customers")).isVisible();
+        assertThat(warnsBeforeLeaving()).isTrue();
     }
 }
