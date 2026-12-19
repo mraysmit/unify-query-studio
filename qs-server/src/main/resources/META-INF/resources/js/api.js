@@ -9,8 +9,10 @@ export function createServer(fetch, {unreachable = () => {}} = {}) {
   async function request(method, path, body) {
     let response;
     try {
-      response = await fetch(path, {method, credentials: 'same-origin', headers: body === undefined ? {} : {'Content-Type': 'application/json'},
-        body: body === undefined ? undefined : JSON.stringify(body)});
+      const binary = body instanceof Blob;
+      response = await fetch(path, {method, credentials: 'same-origin',
+        headers: body === undefined ? {} : {'Content-Type': binary ? 'application/octet-stream' : 'application/json'},
+        body: binary ? body : JSON.stringify(body)});
     } catch {
       unreachable();
       return {ok: false, status: 0, data: null};
@@ -24,6 +26,11 @@ export function createServer(fetch, {unreachable = () => {}} = {}) {
   const savedQuery = (id, path = '') => `api/queries/${encodeURIComponent(id)}${path}`;
   return {
     connections: () => request('GET', 'api/connections'),
+    personal: () => request('GET', 'api/personal'),
+    postgres: details => request('POST', 'api/personal/postgresql', details),
+    sqlite: (name, upload, offset, total, part) => request('POST',
+      'api/personal/sqlite?' + new URLSearchParams({name, upload, offset, total}), part),
+    forget: id => request('DELETE', 'api/personal/' + encodeURIComponent(id)),
     catalog: connectionId => request('GET', connection(connectionId, 'catalog')),
     functions: connectionId => request('GET', connection(connectionId, 'functions')),
     /**

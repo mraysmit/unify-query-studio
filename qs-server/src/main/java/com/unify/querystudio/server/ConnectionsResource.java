@@ -10,12 +10,11 @@ import java.util.List;
 public class ConnectionsResource {
 
     /** What a client may know about a connection: never its JDBC URL or credentials. */
-    public record ConnectionInfo(String id, String name, String dialect) {
+    public record ConnectionInfo(String id, String name, String dialect, boolean personal) {
+        static ConnectionInfo of(String id, QueryStudioConfig.Connection connection) {
+            return new ConnectionInfo(id, connection.name(), connection.dialect(), connection instanceof PersonalConnections.Entry);
+        }
     }
-
-    @Inject
-    QueryStudioConfig config;
-
     @Inject
     TargetDatabases databases;
 
@@ -23,7 +22,7 @@ public class ConnectionsResource {
     @GET
     public List<ConnectionInfo> list() {
         return databases.usable().stream()
-                .map(id -> new ConnectionInfo(id, config.connections().get(id).name(), config.connections().get(id).dialect()))
+                .map(id -> ConnectionInfo.of(id, databases.target(id).config()))
                 .toList();
     }
 }

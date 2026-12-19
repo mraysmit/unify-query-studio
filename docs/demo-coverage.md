@@ -18,7 +18,7 @@ Both pages run every scenario against SQLite and PostgreSQL. The two-sample test
 | `sql` | S2 | SQL to design |
 | `saving` | Q1, M6 | Create, rename and delete |
 | `table` | L14 | Read-only table tab |
-| `databases` | C5, C11, C12, C14, C16, C17, L10 | File › Open, the title shortcut, focus, the active database and search after a sample switch |
+| `databases` | C5, C11, C12, C14, C16, C17, C24, L10 | File › Open, New connection for SQLite and PostgreSQL, the title shortcut, focus, the active database and search after a sample switch |
 | `draft` | C13, S6, S8, Q3 | An invalid SQL draft, disabled Save, Cancel, correction, live design and Discard |
 | `import` | S7, S10, G10, R7, M4 | A supplied .sql file, wildcard fields, column sizing, Hide and Unhide |
 | `expression` | R10 | One result from an expression without a table |
@@ -33,6 +33,7 @@ Both pages run every scenario against SQLite and PostgreSQL. The two-sample test
 | `keyboard` | G3, K1, K5, M1, M5 | F2, arrows, F6, moving a column and the Sort By submenu |
 | `workspace` | V18, V21, G26, L7, L8, L9, L11 | Help, Options, pane controls, Arrange, Table Names and the split View menu |
 | `browser` | C1, C2, C3, C4, C7, C8, C9, C10, C15, C18, C19 | ConnectingTest and ChoosingADatabaseTest cover startup, permissions, schemas, retries, narrow screens and late responses |
+| `browser` | C20, C21, C22, C23, C25 | NewConnectionTest opens a new file and a PostgreSQL target, checks failed setup, unsaved work, Forget and small screens |
 | `browser` | V2, V4, V5, V7, V8, V9, V13, V14, V15, V17, V19, V20, V22, V23, V24, V25, V26, V27, V29 | CanvasTest covers additional gestures, aliases, view labels, errors and compound joins |
 | `browser` | G2, G5, G7, G14, G17, G19, G20, G21, G23, G24, G25, G28, G29, G32, G33, G36 | GridTest covers editing variants, resizing, ordering, keyboard input and persisted options |
 | `browser` | S4, S5, S9 | OutputTest covers clipboard, downloads and naming |

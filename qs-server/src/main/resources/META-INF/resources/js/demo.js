@@ -424,6 +424,16 @@ export function installDemo(page) {
         await click('#openItem', 'Open');
         check('Open identifies Northstar above Queries', () => $('#openDatabases [aria-current=true]')?.dataset.connection === 'northstar'
           && ($('#openDatabases').compareDocumentPosition($('#openList')) & Node.DOCUMENT_POSITION_FOLLOWING));
+        if (shown($('#openPage [data-new-connection]'))) {
+          await say('For a database outside this list, choose New connection.');
+          await click('#openPage [data-new-connection]', 'New connection');
+          await look('Choose a SQLite file to open a read-only copy. The demo leaves your files untouched.');
+          await choose('#connectionType', 'postgresql', 'Database type');
+          check('New connection offers SQLite and PostgreSQL', () => $('#connectionFile').disabled
+            && shown($('#connectionHost')) && $('#connectionPort').value === '5432' && $('#connectDatabase').disabled);
+          await look('For PostgreSQL, enter the host, port, database and login. We will continue with the samples.');
+          await click('#cancelConnection', 'Return to Open');
+        }
         const last = () => $$('#backstage button:enabled').filter(shown).at(-1);
         await press('#backstageBack', 'Tab', 'Last action', true);
         check('Shift+Tab stays inside File', () => document.activeElement === last());

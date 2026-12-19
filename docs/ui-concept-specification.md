@@ -43,7 +43,8 @@ The user picks a database first; its tables, views and saved queries then fill t
 
 **Choosing a connection**
 
-- On first visit a start card lists the connections the user may use, each with its name and database type. Users never type connection details.
+- The start card and *File › Open* list available connections. **New connection** lets authorised users choose a SQLite file or enter PostgreSQL connection details. The server validates the database before switching. Passwords are cleared after submission.
+- SQLite opens a read-only snapshot. PostgreSQL uses a live connection. Personal entries are available to the signed-in account until the server restarts or the user chooses *Forget* on an inactive connection. Reconnecting the same target makes its saved queries available again.
 - The last database opened successfully opens automatically on the next visit. If that fails, the start card offers the available databases again.
 - *Close* in Backstage view returns to the list, as Access's Close closes a database. Unsaved changes trigger the unsaved-changes prompt first.
 - *Open* in Backstage view lists the databases the user may use, above the saved queries, as Access's Open is where another database is opened (asked for 2026-12-18). The one open is marked *open now*; choosing another opens it as the start card does, once unsaved changes are dealt with. The database's name in the title bar opens the same list.
@@ -350,7 +351,7 @@ As Unify's mockup has one (its *Run demo*), both pages have an automated demo. *
 | Edit the SQL, and the design follows | Editing the SQL, and the grid rebuilt from it |
 | Save, rename and delete a query | Save As, then Rename and Delete from the Navigation Pane's menu |
 | Open a table read-only | A table opened from the Navigation Pane under its own tab |
-| Open a database and switch samples | File › Open, the title shortcut, focus, the active database and search after a sample switch |
+| Open a database and switch samples | File › Open, New connection for SQLite and PostgreSQL, the title shortcut, focus, the active database and search after a sample switch |
 | Protect an unfinished SQL draft | An invalid SQL draft, disabled Save, Cancel, correction, live design and Discard |
 | Import a SQL file and explore results | A supplied .sql file, wildcard fields, column sizing, Hide and Unhide |
 | Calculate without a table | One result from an expression without a table |
@@ -424,7 +425,7 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 
 Each behaviour below has an end-to-end test that drives the page in a real browser (Chromium, through Playwright), signed in as a user would. The checklist is phase 4's gate; with PostgreSQL added, it is part of the definition of done. Test names start with the item's code, in the classes named in each heading (`qs-server/src/test/java/com/unify/querystudio/server/ui/`). Every item runs twice: on SQLite, and on PostgreSQL in the class of the same name ending `OnPostgresqlTest` (the `OnPostgresql` test profile points the same connection at PostgreSQL). Where the two databases write different SQL or report different types, the test states what each writes; the exact SQL is the shared suite's golden files' concern.
 
-**Connecting and the table list** (`ConnectingTest` and, for C11–C19, `ChoosingADatabaseTest` with SQLite and PostgreSQL available together)
+**Connecting and the table list** (`ConnectingTest` and, for C11–C19, `ChoosingADatabaseTest` with SQLite and PostgreSQL available together, plus `NewConnectionTest` for C20–C25)
 
 - C1. The start card lists only the connections the user may use, with name and database type.
 - C2. Picking a connection fills the sidebar and opens a new query with the Add Tables pane.
@@ -445,6 +446,12 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - C17. The start card and File keep focus out of the designer. Tab and Shift+Tab cycle within File. Esc returns focus to the control that opened it.
 - C18. Saved queries meet text contrast requirements on the Open page. At 320 px the database list and all three unsaved-changes actions fit without horizontal scrolling.
 - C19. Results, table previews, source additions and saved queries requested before a switch cannot replace the new database's work.
+- C20. New connection opens a user-selected SQLite file from the start card. A preview, saved query and reload use the new database.
+- C21. File › Open › New connection opens a PostgreSQL database after successful validation. Cancel on the unsaved-changes prompt preserves the original design.
+- C22. Invalid files and rejected servers show an error in the form, clear the password and leave the current workspace intact.
+- C23. An authorised user without configured databases can add one. Forget removes a personal connection after confirmation and leaves the original file and saved queries intact.
+- C24. The demo opens the form and shows both database types without submitting a connection.
+- C25. Connect and Cancel remain visible when the PostgreSQL fields need scrolling.
 
 **Relationships canvas** (`CanvasTest`)
 

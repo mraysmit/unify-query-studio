@@ -109,6 +109,17 @@ cd qs-server && npm run browser-coverage
 
 In dev mode every request is signed in as the user `dev` with the role `user`, so no login page appears. To use the real sign-in through the Dev Services Keycloak, set `-Dqs.dev.sign-in.enabled=false`. Its users are `alice`/`alice` and `bob`/`bob`. Saved queries are kept in the Dev Services database, so they are lost when dev mode stops.
 
+### Opening your own database
+
+Select **New connection** on the start card or choose **File › Open › New connection**. Clicking the database name in the title bar also opens that list. You can add a connection even if there are no sample databases.
+
+- **SQLite file** opens a read-only copy of a file you browse to on your computer. Use a closed database or a consistent backup up to 64 MiB. A separate WAL file is not included.
+- **PostgreSQL** connects directly from the Query Studio server. Enter the host, port, database, username and password of a read-only account, then give the connection a display name. Local development accepts `localhost` and `127.0.0.1`, including Docker ports. Remote endpoints require an administrator to allow the host and port and a certificate trusted by the server.
+
+**Connect and open** checks the catalog and prompts about unsaved work before changing the active design. Each account can keep eight personal connections. They survive a page reload and expire on server restart. Select **Forget** on an inactive personal connection to release it earlier. Reconnecting the same PostgreSQL target and username or the identical SQLite file restores access to its saved queries. A changed SQLite file is a separate snapshot.
+
+For deployments, serve the application over HTTPS, grant `qs.personal.roles` only to trusted users and restrict outbound database access. The default development identity is shared by everyone who can reach the dev server. Keep it bound to loopback.
+
 ### Running the automated demo
 
 Choose **Run demo** in the designer or **Watch a demo** on the start screen. Select a walkthrough or run all 26. **Instant** is intended for testing.
@@ -128,6 +139,9 @@ Target databases and limits are set under the `qs.*` prefix ([QueryStudioConfig]
 | `qs.connections.<id>.jdbc-url` | JDBC URL of the target database | — |
 | `qs.connections.<id>.use-roles` | Groups that may see and design against the connection | nobody |
 | `qs.connections.<id>.run-roles` | Groups that may also run queries on it | nobody |
+| `qs.personal.roles` | Groups allowed to add and run personal databases | none in production, `user` in dev and test |
+| `qs.personal.postgresql-servers` | Comma-separated approved endpoints such as `reports.example.org:5432` | none |
+| `qs.personal.loopback` | Allow PostgreSQL on any loopback port | false in production, true in dev and test |
 | `qs.run.max-rows` | Most rows a preview returns | `1000` |
 | `qs.run.timeout` | Statement timeout | `PT30S` |
 | `qs.pool.max-size` | Most open connections per target database | `8` |

@@ -97,6 +97,8 @@ class NewConnectionTest extends BrowserTest {
         addTable("Orders");
         page.locator("#databaseName").click();
         addConnection("#openPage");
+        page.keyboard().press("F4");
+        assertThat(page.locator("#propertySheet")).isHidden();
         page.setViewportSize(320, 640);
         org.assertj.core.api.Assertions.assertThat(page.locator("#newConnection").evaluate("e => e.scrollWidth <= e.clientWidth")).isEqualTo(true);
         page.locator("#connectionFile").setInputFiles(new FilePayload("broken.db", "application/octet-stream", new byte[108]));

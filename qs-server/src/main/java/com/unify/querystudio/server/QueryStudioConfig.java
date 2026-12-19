@@ -10,14 +10,26 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * Server configuration. Connections exist only here: clients name a connection by its ID and never
- * see or send a JDBC URL (technical design, security model).
+ * Configured targets and the policy for personal connections. The server constructs all JDBC URLs.
  */
 @ConfigMapping(prefix = "qs")
 public interface QueryStudioConfig {
 
     /** Configured target databases, by ID. */
     Map<String, Connection> connections();
+
+    /** Who may bring a database, and which PostgreSQL destinations are available to them. */
+    Personal personal();
+
+    interface Personal {
+        Optional<Set<String>> roles();
+
+        /** Exact host:port pairs. */
+        Optional<Set<String>> postgresqlServers();
+
+        @WithDefault("false")
+        boolean loopback();
+    }
 
     /** Bounds on every run. */
     Run run();

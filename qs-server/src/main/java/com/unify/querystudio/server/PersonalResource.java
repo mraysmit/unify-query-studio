@@ -1,0 +1,57 @@
+package com.unify.querystudio.server;
+
+import jakarta.inject.Inject;
+import jakarta.ws.rs.Consumes;
+import jakarta.ws.rs.DELETE;
+import jakarta.ws.rs.GET;
+import jakarta.ws.rs.POST;
+import jakarta.ws.rs.Path;
+import jakarta.ws.rs.PathParam;
+import jakarta.ws.rs.Produces;
+import jakarta.ws.rs.QueryParam;
+import jakarta.ws.rs.core.MediaType;
+import jakarta.ws.rs.core.Response;
+
+import java.io.IOException;
+import java.util.Map;
+import java.util.UUID;
+
+@Path("/api/personal")
+@Produces(MediaType.APPLICATION_JSON)
+public class PersonalResource {
+    @Inject PersonalConnections personal;
+
+    public record Postgres(String name, String host, int port, String database, String username, String password) {
+        @Override
+        public String toString() {
+            return "PostgreSQL connection request";
+        }
+    }
+
+    @GET
+    public Map<String, Boolean> capabilities() {
+        return Map.of("enabled", personal.enabled());
+    }
+
+    @POST
+    @Path("/postgresql")
+    @Consumes(MediaType.APPLICATION_JSON)
+    public ConnectionsResource.ConnectionInfo postgres(Postgres request) {
+        return personal.postgres(request);
+    }
+
+    @POST
+    @Path("/sqlite")
+    @Consumes(MediaType.APPLICATION_OCTET_STREAM)
+    public Response sqlite(@QueryParam("name") String name, @QueryParam("upload") UUID upload,
+                           @QueryParam("offset") long offset, @QueryParam("total") long total, byte[] body) throws IOException {
+        var result = personal.sqlite(name, upload, offset, total, body);
+        return result == null ? Response.accepted().build() : Response.ok(result).build();
+    }
+
+    @DELETE
+    @Path("/{id}")
+    public void forget(@PathParam("id") String id) {
+        personal.forget(id);
+    }
+}

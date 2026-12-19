@@ -163,6 +163,26 @@
 .open-list .open-query:focus-visible{outline-offset:-2px}
 .connection span,.open-list .open-query span{min-width:0;overflow-wrap:anywhere;white-space:normal}
 .loader,.backstage-nav{overflow:auto}
+.new-connection{margin:0 0 12px;display:inline-flex;align-items:center;gap:8px;white-space:normal;text-align:left}
+.new-connection[hidden],#connectionForm [hidden]{display:none}
+.personal-row{display:flex;align-items:center;gap:8px}.personal-row .connection{flex:1;min-width:0}
+.personal-row .forget{color:var(--ink);text-decoration:underline;padding:8px}
+#newConnection{max-height:calc(100dvh - 24px);overflow:hidden}
+#connectionForm{display:flex;flex-direction:column;max-height:calc(100dvh - 26px)}
+#connectionForm .dialog-head,#connectionForm .dialog-foot{flex:none;padding:14px 20px}
+#connectionForm .dialog-body{display:grid;overflow:auto;min-height:0;gap:10px;padding:6px 20px 16px;line-height:1.4}
+#connectionForm fieldset,#sqliteSettings{border:0;padding:0;margin:0;min-width:0;display:grid;gap:9px}
+#connectionForm label{display:grid;gap:5px;min-width:0;font-weight:600}
+#connectionForm input,#connectionForm select{min-width:0;width:100%;padding:8px;border:1px solid #667085;border-radius:5px;color:#172337;background:white;font-weight:400}
+#connectionForm input::placeholder{color:#546177}
+#connectionForm p{font-size:13px;line-height:1.45;color:#475569;margin:0}
+#connectionForm .dialog-foot .btn{white-space:normal}
+#connectionForm .dialog-foot{flex-wrap:wrap}
+.connection-address{display:grid;grid-template-columns:minmax(0,1fr) 90px;gap:10px}
+#connectionProgress,#connectionError{flex:none;padding:8px 20px;font-size:13px}
+#connectionError{color:#a51c25;overflow-wrap:anywhere}
+#connectionError:empty,#connectionProgress:empty{display:none}
+@media(max-width:400px){.personal-row{align-items:stretch;flex-direction:column;gap:0}.personal-row .forget{align-self:flex-end}}
 #openingDatabase{width:min(390px,calc(100% - 32px))}
 #openingDatabase[open]:not(:modal){position:fixed;inset:0;margin:auto;z-index:1000;box-shadow:0 0 0 100vmax #1b254957}
 #openingDatabase form{display:flex;align-items:center;gap:18px;padding:22px}
@@ -364,10 +384,36 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 <section class="backstage" id="backstage" hidden aria-label="File">
   <nav class="backstage-nav" aria-label="File"><button id="backstageBack" aria-label="Back" title="Back (Esc)"><svg class="icon"><use href="#i-back"/></svg></button><button class="bs-item" data-page="infoPage" id="infoItem">Info</button><button class="bs-item" id="newQuery">New</button><button class="bs-item" data-page="openPage" id="openItem">Open</button><button class="bs-item" id="backstageSave">Save</button><button class="bs-item" id="changeConnection">Close</button><button class="bs-item bs-last" id="optionsButton">Options</button></nav>
   <div class="backstage-page" id="infoPage"><h1>Info</h1><h2 id="infoName"></h2><p class="bs-path" id="infoConnection"></p><p class="bs-description" id="infoDescription"></p><div class="bs-card"><button class="btn" id="historyButton" disabled>Version History</button><div><strong>Versions</strong><p>Every save keeps a version of the query; open or restore one.</p></div></div></div>
-  <div class="backstage-page" id="openPage" hidden><h1>Open</h1><h2 class="bs-section">Databases</h2><div class="connection-list open-databases" id="openDatabases"></div><h2 class="bs-section">Queries</h2><div class="open-list" id="openList"></div></div>
+  <div class="backstage-page" id="openPage" hidden><h1>Open</h1><h2 class="bs-section">Databases</h2><button type="button" class="btn primary new-connection" data-new-connection hidden><span aria-hidden="true">+</span> New connection</button><div class="connection-list open-databases" id="openDatabases"></div><h2 class="bs-section">Queries</h2><div class="open-list" id="openList"></div></div>
 </section>
-<div class="loader" id="startCard" hidden><div class="load-card"><div class="brand"><div class="brand-logo"><span class="brand-mark"><svg viewBox="0 0 30 32" fill="none" aria-hidden="true"><path d="M3 5v13c0 7 5 11 12 11s12-4 12-11V5" stroke="currentColor" stroke-width="5"/><path d="M10 2v15c0 3 2 5 5 5s5-2 5-5V2" stroke="#fff" stroke-width="3"/></svg></span><span>unify</span></div><span class="brand-product">Query Studio</span></div><h2>Choose a database.</h2><p>Pick the database to design queries for. Its tables, views and your saved queries fill the sidebar.</p><div class="connection-list" id="connectionList"></div><div class="loader-error" id="startError" role="alert"></div><button class="btn demo-start" data-open-demo title="Watch an automated demo of the designer"><svg class="icon"><use href="#i-play"/></svg>Watch a demo</button></div></div>
+<div class="loader" id="startCard" hidden><div class="load-card"><div class="brand"><div class="brand-logo"><span class="brand-mark"><svg viewBox="0 0 30 32" fill="none" aria-hidden="true"><path d="M3 5v13c0 7 5 11 12 11s12-4 12-11V5" stroke="currentColor" stroke-width="5"/><path d="M10 2v15c0 3 2 5 5 5s5-2 5-5V2" stroke="#fff" stroke-width="3"/></svg></span><span>unify</span></div><span class="brand-product">Query Studio</span></div><h2>Choose a database.</h2><p>Pick the database to design queries for. Its tables, views and your saved queries fill the sidebar.</p><button type="button" class="btn primary new-connection" data-new-connection hidden><span aria-hidden="true">+</span> New connection</button><div class="connection-list" id="connectionList"></div><div class="loader-error" id="startError" role="alert"></div><button class="btn demo-start" data-open-demo title="Watch an automated demo of the designer"><svg class="icon"><use href="#i-play"/></svg>Watch a demo</button></div></div>
 
+<dialog id="newConnection" aria-labelledby="newConnectionTitle">
+  <form id="connectionForm" autocomplete="off">
+    <div class="dialog-head"><h2 id="newConnectionTitle">New connection</h2></div>
+    <div class="dialog-body">
+      <fieldset id="connectionFields">
+        <label>Database type<select id="connectionType" autofocus><option value="sqlite">SQLite file</option><option value="postgresql">PostgreSQL</option></select></label>
+        <div id="sqliteSettings">
+          <label>Database file<input id="connectionFile" type="file" accept=".sqlite,.sqlite3,.db,.db3,application/vnd.sqlite3" required></label>
+          <p>Choose a closed SQLite database or a backup, up to 64 MiB. Query Studio uploads a read-only copy to this server. Changes to the original file won’t appear in the copy.</p>
+        </div>
+        <fieldset id="postgresSettings" hidden disabled>
+          <div class="connection-address"><label>Host<input id="connectionHost" value="localhost" required maxlength="253" spellcheck="false"></label><label>Port<input id="connectionPort" type="number" value="5432" min="1" max="65535" required></label></div>
+          <label>Database<input id="connectionDatabase" required maxlength="63" spellcheck="false"></label>
+          <label>Username<input id="connectionUser" required maxlength="128" spellcheck="false"></label>
+          <label>Password<input type="password" id="connectionPassword" autocomplete="off"></label>
+          <p>Use a read-only account on a server reachable from Query Studio. Remote servers require administrator approval and a trusted TLS certificate.</p>
+        </fieldset>
+        <label>Connection name<input id="connectionName" maxlength="100" required placeholder="Name shown in Open"></label>
+      </fieldset>
+      <p>This connection belongs to your Query Studio account until you forget it or the server restarts.</p>
+    </div>
+    <div id="connectionError" role="alert"></div>
+    <div id="connectionProgress" role="status"></div>
+    <div class="dialog-foot"><button class="btn" type="button" id="cancelConnection">Cancel</button><button class="btn primary" type="submit" id="connectDatabase">Connect and open</button></div>
+  </form>
+</dialog>
 <dialog id="openingDatabase" aria-labelledby="openingMessage"><form method="dialog"><p id="openingMessage" role="status">Opening <strong id="openingName"></strong>…</p><button class="btn" autofocus>Cancel</button></form></dialog>
 <dialog id="dialog"><div class="dialog-head"><h2 id="dialogTitle"></h2><button class="icon-button" data-close aria-label="Close dialog"><svg class="icon"><use href="#i-close"/></svg></button></div><div class="dialog-body" id="dialogBody"></div><div class="dialog-foot" id="dialogFoot"></div></dialog>
 <div class="field-list" id="fieldList" role="listbox" aria-label="Fields" hidden></div>

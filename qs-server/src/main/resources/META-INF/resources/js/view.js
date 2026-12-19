@@ -8,9 +8,13 @@ export const ico = name => `<svg class="icon" aria-hidden="true"><use href="#i-$
 // ---- Start card and sidebar
 
 /** The databases the user may use, each with its type; in File › Open, the one open (`current`) is marked. */
-export function connectionsHtml(connections, current) {
-  return connections.map(c => `<button class="connection" data-connection="${esc(c.id)}"${c.id === current ? ' aria-current="true"' : ''}>${ico('database')}<span><strong>${esc(c.name)}</strong><small>${esc(c.dialect)}${c.id === current ? ' · open now' : ''}</small></span></button>`).join('')
-    || '<p>You may not use any connection yet. Ask an administrator for access.</p>';
+export function connectionsHtml(connections, current, canAdd = false) {
+  return connections.map(c => {
+    const button = `<button class="connection" data-connection="${esc(c.id)}"${c.id === current ? ' aria-current="true"' : ''}>${ico('database')}<span><strong>${esc(c.name)}</strong><small>${esc(c.dialect)}${c.id === current ? ' · open now' : ''}</small></span></button>`;
+    if (!c.personal || c.id === current) return button;
+    return `<div class="personal-row">${button}<button class="forget" data-forget="${esc(c.id)}" aria-label="Forget ${esc(c.name)}">Forget</button></div>`;
+  }).join('')
+    || (canAdd ? '<p>Choose New connection to open a database.</p>' : '<p>You may not use any connection yet. Ask an administrator for access.</p>');
 }
 /** The schema as a muted prefix, then the name; the list is searched on the same text. */
 function tableLabel(t) { return (t.qualifiedName.length > 1 ? `<span class="schema">${esc(t.qualifiedName.slice(0, -1).join('.'))}.</span>` : '') + esc(t.name); }

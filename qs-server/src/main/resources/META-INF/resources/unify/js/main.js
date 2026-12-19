@@ -24,8 +24,11 @@ const server = createServer((path, options) => fetch(path, options),
   {unreachable: () => toast('The server could not be reached, or your session has ended. Reload the page to sign in again.')});
 
 // ---- Connections ----
+let canAdd = false;
 async function bootstrap() {
-  const r = await server.connections();
+  const [r, policy] = await Promise.all([server.connections(), server.personal()]);
+  canAdd = policy.ok && policy.data.enabled;
+  for (const button of document.querySelectorAll('[data-new-connection]')) button.hidden = !canAdd;
   connections = r.ok ? r.data : [];
   // A cancelled automatic reopen should immediately reveal the chooser, even if the server is still busy.
   showStart();
@@ -34,9 +37,90 @@ async function bootstrap() {
 }
 function showStart() {
   document.querySelector('.app').inert = true;
-  $('connectionList').innerHTML = connectionsHtml(connections);
+  $('connectionList').innerHTML = connectionsHtml(connections, null, canAdd);
   $('startCard').hidden = false;
 }
+// Personal targets use the same catalog, design, run and save paths as configured databases.
+const connectionForm = $('connectionForm');
+const connectionDialog = $('newConnection');
+function connectionType() {
+  const sqlite = $('connectionType').value === 'sqlite';
+  $('sqliteSettings').hidden = $('connectionFile').disabled = !sqlite;
+  $('postgresSettings').hidden = $('postgresSettings').disabled = sqlite;
+  $('connectionPassword').value = '';
+  $('connectionError').textContent = '';
+}
+$('connectionType').onchange = connectionType;
+$('connectionFile').onchange = () => {
+  $('connectionName').value = $('connectionFile').files[0].name.replace(/\.[^.]+$/, '').slice(0, 100);
+};
+for (const button of document.querySelectorAll('[data-new-connection]')) {
+  button.onclick = () => {
+    connectionForm.reset();
+    connectionType();
+    // The tour can show the form but cannot add a target or ask for a password.
+    $('connectDatabase').disabled = !!demoSession;
+    connectionDialog.showModal();
+  };
+}
+$('cancelConnection').onclick = () => connectionDialog.close();
+connectionDialog.onclose = () => connectionForm.reset();
+connectionDialog.oncancel = event => { if ($('connectionFields').disabled) event.preventDefault(); };
+
+// Keep each request below the server's normal 256 KiB limit. Only the selected file's bytes leave the browser.
+async function sendFile(name, file) {
+  if (!file.size || file.size > 64 * 1024 * 1024) return {ok: false, data: {message: 'Choose a SQLite database up to 64 MiB.'}};
+  const upload = uuid(), chunk = 192 * 1024;
+  for (let offset = 0; offset < file.size; offset += chunk) {
+    $('connectionProgress').textContent = 'Uploading SQLite file… ' + Math.floor(100 * offset / file.size) + '%';
+    const response = await server.sqlite(name, upload, offset, file.size, file.slice(offset, offset + chunk));
+    if (response.status !== 202) return response;
+  }
+}
+connectionForm.onsubmit = async event => {
+  event.preventDefault();
+  $('connectionFields').disabled = $('connectDatabase').disabled = $('cancelConnection').disabled = true;
+  $('connectionProgress').textContent = 'Checking the connection…';
+  $('connectionError').textContent = '';
+  const name = $('connectionName').value.trim();
+  const request = $('connectionType').value === 'sqlite' ? sendFile(name, $('connectionFile').files[0])
+    : server.postgres({name, host: $('connectionHost').value.trim(), port: Number($('connectionPort').value),
+      database: $('connectionDatabase').value.trim(), username: $('connectionUser').value.trim(), password: $('connectionPassword').value});
+  $('connectionPassword').value = '';
+  const response = await request;
+  $('connectionFields').disabled = $('connectDatabase').disabled = $('cancelConnection').disabled = false;
+  $('connectionProgress').textContent = '';
+  if (!response.ok) {
+    $('connectionError').textContent = messageOf(response);
+    return;
+  }
+  const added = response.data;
+  connections = connections.filter(c => c.id !== added.id).concat(added);
+  connectionDialog.close();
+  closeBackstage();
+  $('connectionList').innerHTML = connectionsHtml(connections);
+  confirmUnsaved(() => useConnection(added.id));
+};
+
+function askForget(id) {
+  const name = connections.find(c => c.id === id).name;
+  dialog('Forget connection', `<p>Forget ${esc(name)}? The connection and any uploaded copy will be removed. Your original database and saved queries stay intact.</p>`,
+    '<button class="btn" data-close>Cancel</button><button class="btn primary" id="confirmForget">Forget</button>');
+  $('confirmForget').onclick = async () => {
+    const response = await server.forget(id);
+    closeDialog();
+    if (!response.ok) { toast('Could not forget the connection. Please try again.'); return; }
+    connections = connections.filter(c => c.id !== id);
+    if (conn) backstagePage('openPage'); else showStart();
+  };
+}
+for (const list of [$('connectionList'), $('openDatabases')]) {
+  list.addEventListener('click', e => {
+    const remove = e.target.closest('[data-forget]');
+    if (remove) askForget(remove.dataset.forget);
+  });
+}
+
 // The dialog keeps the current design untouched while opening. Cancel closes it immediately, and a retry
 // has its own number so a late answer cannot close the new dialog or replace the workspace.
 let opening = 0;
@@ -1710,6 +1794,7 @@ document.addEventListener('keydown', e => {
   if (!conn) return;
   const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
   if ($('openingDatabase').open) return;
+  if (connectionDialog.open) return;
   const modal = $('dialog').open;
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !modal) { e.preventDefault(); run(); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !modal) { e.preventDefault(); save(); }
@@ -1727,7 +1812,7 @@ document.addEventListener('keydown', e => {
 // The tour owns only IDs returned by its own POSTs. Never infer ownership from names or list differences.
 const paneGroups = () => [...document.querySelectorAll('.pane-group-head')];
 function tidy() {
-  opening++; $('openingDatabase').close(); closeBackstage(); closeDialog(); closeMenu(false); closeFieldList();
+  opening++; $('openingDatabase').close(); connectionDialog.close(); closeBackstage(); closeDialog(); closeMenu(false); closeFieldList();
   toggleSheet(false); $('addTables').hidden = true; $('toast').classList.remove('visible');
   clearTimeout(liveTimer); liveSeq++; closeSqlEditor();
   clearTimeout(compileTimer); compileTimer = null; revision++; running = null;
