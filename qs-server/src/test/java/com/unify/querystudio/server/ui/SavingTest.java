@@ -385,6 +385,50 @@ class SavingTest extends BrowserTest {
     }
 
     @Test
+    void q12_fileHistoryKeepsTheCurrentQueryWhenAChosenVersionIsUnavailable() {
+        ordersDesign();
+        String name = unique("History retry");
+        saveAs(page, name);
+        addField("Customers", "city");
+        fromFile("backstageSave");
+        assertThat(toast()).containsText("version 2");
+        fromFile("historyButton");
+        Locator first = page.locator("#dialog .version[data-version='1']");
+        assertThat(first).isVisible();
+        answer("**/api/queries/*/versions", 503, "{\"message\":\"Please retry history.\"}");
+        first.click();
+        assertThat(toast()).hasText("Please retry history.");
+        assertThat(page.locator("#infoPage")).isVisible();
+        assertThat(page.locator("#historyButton")).isFocused();
+        page.locator("#historyButton").click();
+        assertThat(first).isVisible();
+        answer("**/api/queries/*/versions", 200, "[]");
+        first.click();
+        assertThat(toast()).containsText("Version 1 is no longer available");
+        page.locator("#backstageBack").click();
+        assertThat(page.locator("#queryName")).hasText(name);
+        assertThat(page.locator(".grid-column:not(.blank)")).hasCount(3);
+    }
+
+    @Test
+    void q12_fileHistoryCannotCoverAnotherFilePageAfterNavigatingAway() {
+        ordersDesign();
+        saveAs(page, unique("History navigation"));
+        hold("/versions");
+        fromFile("historyButton");
+        waitUntilHeld();
+        assertThat(page.locator("#historyButton")).isDisabled();
+        page.locator("#openItem").click();
+        page.waitForResponse("**/api/queries/*/versions", this::release).finished();
+        assertThat(page.locator("#historyButton")).isEnabled();
+        assertThat(dialog()).isHidden();
+        assertThat(page.locator("#openPage")).isVisible();
+        page.locator("#infoItem").click();
+        page.locator("#historyButton").click();
+        assertThat(page.locator("#dialog .version")).hasCount(1);
+    }
+
+    @Test
     void q12_aQueryOrHistoryThatCannotBeReadIsReported() {
         ordersDesign();
         String name = unique("Unreadable");

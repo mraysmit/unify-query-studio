@@ -592,6 +592,38 @@ class LayoutTest extends BrowserTest {
     }
 
     @Test
+    void l10_fileSaveFollowsAllFieldsAndSqlEdits() {
+        emptyDesign();
+        fromFile("optionsButton");
+        page.locator("#optOutputAll").check();
+        page.locator("#saveOptions").click();
+        fromFile("newQuery");
+        page.keyboard().press("Escape");
+        page.locator("#fileTab").click();
+        assertThat(fileAction("Save query")).isDisabled();
+        fileAction("Back").click();
+        addTable("Customers");
+        fromFile("backstageSave");
+        assertThat(page.locator("#saveName")).isVisible();
+        page.keyboard().press("Escape");
+        editSql();
+        page.locator("#sqlEditor").fill("SELECT * FROM");
+        page.locator("#fileTab").click();
+        assertThat(fileAction("Save query")).isDisabled();
+        assertThat(page.locator("#infoPage")).containsText("Finish your SQL edits");
+        fileAction("Back").click();
+        hold("sql:parse");
+        page.locator("#sqlEditor").fill("SELECT 1");
+        page.locator("#fileTab").click();
+        waitUntilHeld();
+        assertThat(fileAction("Save query")).isDisabled();
+        release();
+        assertThat(fileAction("Save query")).isEnabled();
+        fileAction("Save query").click();
+        assertThat(page.locator("#saveName")).isVisible();
+    }
+
+    @Test
     void l10_idleDemoCannotCoverFileCommandsOrTheStartScreen() {
         emptyDesign();
         page.setViewportSize(800, 600);
