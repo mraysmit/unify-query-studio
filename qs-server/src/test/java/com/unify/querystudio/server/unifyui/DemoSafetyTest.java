@@ -172,4 +172,41 @@ class DemoSafetyTest extends BrowserTest {
         assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
         assertThat(page.evaluate("localStorage.getItem('qs.connection')")).isEqualTo("copy");
     }
+
+    @Test
+    void d16_stopWaitsForTheCreateResponseAndCleansUpItsExactId() {
+        start("northstar");
+        page.evaluate("() => { window.reviewRun = QueryStudioDemo.run({speed:0.03, ids:['saving']}); }");
+        assertThat(card("Customers")).isVisible();
+        hold("api/queries");
+        waitUntilHeld();
+        page.locator("[data-demo=stop]").click();
+        release();
+        page.evaluate("() => window.reviewRun");
+        assertThat(page.locator("#demo-results")).containsText("Stopped by you");
+        assertThat(page.evaluate("() => fetch('api/queries').then(r=>r.json()).then(list=>list.some(q=>q.name==='Customer cities (demo)'))"))
+                .isEqualTo(false);
+        assertThat(page.locator("#queryName")).hasText("Untitled query");
+    }
+
+    @Test
+    void d17_aRefusedCleanupIsReportedWithTheIdAndDoesNotStrandTheDesigner() {
+        start("copy");
+        List<String> rejected = new ArrayList<>();
+        page.route("**/api/queries/*", route -> {
+            if (route.request().method().equals("DELETE")) {
+                rejected.add(route.request().url());
+                route.fulfill(new com.microsoft.playwright.Route.FulfillOptions().setStatus(503).setBody("{}"));
+            } else route.resume();
+        });
+        runDemo("sources");
+        assertThat(rejected).hasSize(1);
+        String url = rejected.getFirst();
+        String id = url.substring(url.lastIndexOf('/') + 1);
+        assertThat(page.locator("#demo-results")).containsText("Could not remove demo query " + id);
+        assertThat(page.locator("#demo-results .sum")).hasClass(java.util.regex.Pattern.compile("\\bfail\\b"));
+        assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
+        page.unroute("**/api/queries/*");
+        assertThat(page.evaluate("url => fetch(url, {method:'DELETE'}).then(r=>r.ok)", url)).isEqualTo(true);
+    }
 }

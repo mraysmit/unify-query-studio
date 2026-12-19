@@ -19,7 +19,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
 import static org.assertj.core.api.Assertions.assertThat;
 
 /**
- * UI concept specification, "Automated demo" (D1–D10): as Unify's mockup has one, a panel that drives the designer
+ * UI concept specification, "Automated demo" (D1–D10, D18): as Unify's mockup has one, a panel that drives the designer
  * with a visible pointer, narrates each step, checks what the designer shows, and afterwards puts back what was open.
  */
 @QuarkusTest
@@ -39,7 +39,21 @@ class DemoTest extends BrowserTest {
             "Write a calculated field",
             "Edit the SQL, and the design follows",
             "Save, rename and delete a query",
-            "Open a table read-only");
+            "Open a table read-only",
+            "Open a database and switch samples",
+            "Protect an unfinished SQL draft",
+            "Import a SQL file and explore results",
+            "Calculate without a table",
+            "Build a manual outer join",
+            "Fix criteria and combine filters",
+            "Choose distinct values and a percentage",
+            "Build and format an expression",
+            "Declare and supply parameters",
+            "Run a SQL-only query",
+            "Reopen and restore a saved version",
+            "Use a saved query as a source",
+            "Navigate the grid and shortcut menus",
+            "Explore the workspace and options");
 
     static final String INSTANT = "0.03";
     static final LocatorAssertions.HasTextOptions A_RUN = new LocatorAssertions.HasTextOptions().setTimeout(240_000);
@@ -125,6 +139,25 @@ class DemoTest extends BrowserTest {
         page.locator("#shutter").click();
         com.microsoft.playwright.Request added = page.waitForRequest("**/design:add-source", () -> addSourceFromPane("Orders"));
         assertThat(added.postData()).contains("\"autoJoin\":false"); // AutoJoin is still off
+    }
+
+    @Test
+    void d18_eachNewWalkthroughChecksTheOutcomeAndReleasesItsSavedQueries() {
+        emptyDesign();
+        List<String> before = savedNames();
+        List<String> ids = List.of("databases", "draft", "import", "expression", "joins", "grid", "properties",
+                "builder", "typed", "union", "history", "sources", "keyboard", "workspace");
+        page.evaluate("ids => QueryStudioDemo.run({speed: 0.03, ids})", ids);
+        assertThat(page.locator("#demo-results .sc")).hasCount(ids.size());
+        JsonArray runs = results();
+        assertThat(failures(runs)).isEmpty();
+        assertThat(runs.size()).isEqualTo(ids.size());
+        for (int i = 0; i < runs.size(); i++) {
+            JsonObject scenario = runs.get(i).getAsJsonObject();
+            assertThat(scenario.get("id").getAsString()).isEqualTo(ids.get(i));
+            assertThat(scenario.getAsJsonArray("checks").size()).as(ids.get(i)).isGreaterThanOrEqualTo(2);
+        }
+        assertThat(savedNames()).containsExactlyInAnyOrderElementsOf(before);
     }
 
     @Test
@@ -265,7 +298,8 @@ class DemoTest extends BrowserTest {
     }
 
     /** The scenarios that build a query in the designer and run it. */
-    static final List<String> RUNNING = List.of("criteria", "top", "totals", "crosstab", "headings", "parameters", "calculated");
+    static final List<String> RUNNING = List.of("criteria", "top", "totals", "crosstab", "headings", "parameters", "calculated",
+            "import", "expression", "joins", "grid", "properties", "builder", "typed", "union", "sources");
 
     @Test
     void d9_everyQueryTheDemoBuildsIsShownInSqlViewBeforeItRuns_checkedAndPressedRunFromThere() {
