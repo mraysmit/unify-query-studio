@@ -429,7 +429,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - C15. A failed catalog or saved query read reports the error and preserves the previous database and edits. A failed automatic reopen returns to the chooser and clears the failed preference.
 - C16. Switching clears the table search. A late refresh from the previous database cannot replace the new table list.
 - C17. The start card and File keep focus out of the designer. Tab and Shift+Tab cycle within File. Esc returns focus to the control that opened it.
-- C18. Saved queries meet text contrast requirements on the Open page. At 320 px the database list fits without horizontal scrolling.
+- C18. Saved queries meet text contrast requirements on the Open page. At 320 px the database list and all three unsaved-changes actions fit without horizontal scrolling.
 - C19. Results, table previews, source additions and saved queries requested before a switch cannot replace the new database's work.
 
 **Relationships canvas** (`CanvasTest`)
