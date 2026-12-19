@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -36,6 +37,26 @@ class NorthstarDatabaseTest {
             }
             return rows;
         }
+    }
+
+    @Test
+    void generatesTwoDistinctUploadableSamplesAndKeepsExistingFiles(@TempDir Path root) throws Exception {
+        Path samples = root.resolve("samples");
+        NorthstarDatabase.main(new String[]{samples.toString()});
+        Path primary = samples.resolve("northstar.db");
+        Path archive = samples.resolve("northstar-secondary.db");
+        assertThat(Files.mismatch(primary, archive)).isNotEqualTo(-1);
+        for (Path file : List.of(primary, archive)) {
+            try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + file);
+                 ResultSet rows = c.createStatement().executeQuery("SELECT count(*) FROM Customers")) {
+                assertThat(rows.next()).isTrue();
+                assertThat(rows.getInt(1)).isEqualTo(12);
+            }
+            Files.writeString(file, "existing file");
+        }
+        NorthstarDatabase.main(new String[]{samples.toString()});
+        assertThat(primary).hasContent("existing file");
+        assertThat(archive).hasContent("existing file");
     }
 
     @Test
