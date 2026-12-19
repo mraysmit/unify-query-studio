@@ -287,7 +287,7 @@ Saved queries live in the server's own database as canonical Calcite SQL plus la
 
 ## Opening and switching databases
 
-Both pages use the same workflow (F1, C1–C25). The start card and *File › Open* list the connections returned by `GET /api/connections`. The title bar's database button goes directly to *Open*. The browser remembers the last successfully opened connection ID in `qs.connection` and checks it against the authorised list on each visit.
+Both pages use the same workflow (F1, C1–C25). The start card and *File › Open* build their shortcuts from `GET /api/connections` and omit both reserved Northstar IDs, including the active sample. **Open database** groups authorised Northstar entries under **Demo databases**. Selecting one uses its existing connection ID and the usual unsaved-changes prompt without creating a personal target. The title bar's database button goes directly to *Open*. The browser remembers the last successfully opened connection ID in `qs.connection` and checks it against the authorised list on each visit.
 
 Before switching, the page waits for any SQL edit being applied. An unparsed draft counts as an edit even when the grid has not changed. The user can return to the draft or discard it. Save stays unavailable for unfinished SQL so an earlier design cannot be saved in its place.
 
@@ -297,7 +297,7 @@ Cancelling dismisses the dialog immediately. The reads may finish in the backgro
 
 ### Personal connections
 
-The start card and File › Open expose **New connection** to members of `qs.personal.roles`. The default is disabled in production. The server checks the role and owner on lookup, listing and removal. Each principal can register eight targets per server process. The application validates the catalog before publishing the connection. The original design remains open if validation fails. The existing unsaved-changes prompt precedes switching, so Cancel leaves the validated entry available in Open.
+The **Open database** dialog offers personal SQLite and PostgreSQL connections to members of `qs.personal.roles`. The default is disabled in production. The server checks the role and owner on lookup, listing and removal. Each principal can register eight targets per server process. The application validates the catalog before publishing the connection. The original design remains open if validation fails. The existing unsaved-changes prompt precedes switching, so Cancel leaves the validated entry available in Open.
 
 SQLite uses a server-generated temporary file. Sequential 192 KiB binary requests keep the ordinary 256 KiB request limit intact. The server checks the header, transfer ID, byte offsets and 64 MiB total limit. Each owner has at most one partial upload, replaced when another starts. Forget or orderly shutdown closes the pool and removes its copy. A crash can leave temporary files for the host to clean up.
 
@@ -307,7 +307,7 @@ The personal ID includes the principal, dialect and either the SQLite content di
 
 ## Automated demo isolation
 
-Both pages run the same [walkthroughs](demo-coverage.md). The tour starts each scenario with a new query on the configured `northstar` sample. A successful catalog and saved-query load must precede every scenario. File › Open also offers `northstar-secondary` when explicitly configured and authorised. A failed setup stops the run. Stop invalidates the pending connection attempt.
+Both pages run the same [walkthroughs](demo-coverage.md). The tour starts each scenario with a new query on the configured `northstar` sample. A successful catalog and saved-query load must precede every scenario. The switching walkthrough selects `northstar-secondary` in the Open database dialog when configured and authorised. A failed setup stops the run. Stop invalidates the pending connection attempt.
 
 The page keeps the user's connection object, catalog, design, raw SQL and diagnostics, table documents, rendered results and pane settings in memory. The demo uses separate preview preferences and parameter values. Its connection changes do not replace the last database in browser storage. Restoring the retained workspace requires no database read.
 

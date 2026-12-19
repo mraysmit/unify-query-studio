@@ -169,6 +169,9 @@ class DemoTest extends BrowserTest {
         assertThat(failures(results())).isEmpty();
         assertThat(opened).hasSize(2).allMatch(url -> url.endsWith("/northstar/catalog"));
         assertThat(page.locator("#demo-results")).containsText("The saved query includes the new city field");
+        page.evaluate("() => QueryStudioDemo.run({speed:0.03, ids:['draft']})");
+        assertThat(failures(results())).isEmpty();
+        assertThat(page.locator("#demo-results")).containsText("Cancel keeps the entire draft");
         assertThat(page.evaluate("localStorage.getItem('qs.connection')")).isEqualTo("northstar");
         fromFile("changeConnection");
         assertThat(page.locator("#startCard")).isVisible();

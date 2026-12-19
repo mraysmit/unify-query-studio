@@ -43,11 +43,11 @@ The user picks a database first; its tables, views and saved queries then fill t
 
 **Choosing a connection**
 
-- The start card and *File › Open* list available connections. **New connection** lets authorised users choose a SQLite file or enter PostgreSQL connection details. The server validates the database before switching. Passwords are cleared after submission.
+- On the start card or in *File › Open*, **Open database** offers authorised Northstar samples under **Demo databases**. Users with personal connection access can also choose a SQLite file or enter PostgreSQL connection details. The server validates the database before switching. Passwords are cleared after submission.
 - SQLite opens a read-only snapshot. PostgreSQL uses a live connection. Personal entries are available to the signed-in account until the server restarts or the user chooses *Forget* on an inactive connection. Reconnecting the same target makes its saved queries available again.
 - The last database opened successfully opens automatically on the next visit. If that fails, the start card offers the available databases again.
 - *Close* in Backstage view returns to the list, as Access's Close closes a database. Unsaved changes trigger the unsaved-changes prompt first.
-- *Open* in Backstage view lists the databases the user may use, above the saved queries, as Access's Open is where another database is opened (asked for 2026-12-18). The one open is marked *open now*; choosing another opens it as the start card does, once unsaved changes are dealt with. The database's name in the title bar opens the same list.
+- *Open* in Backstage view lists personal and non-demo configured databases above saved queries. The current entry is marked *open now* when listed. Samples are available only through **Open database**. The database's name in the title bar opens the same list.
 - While the database opens, a dialog names it. *Cancel* or Esc keeps the current workspace. A failed switch explains the problem and keeps the current query, even if the user had chosen to discard edits. A successful switch clears the previous table search and opens Add Tables.
 - The title bar shows the database name with a drop-down arrow. The status bar shows the database type. The refresh button in the Navigation Pane reads the catalog again.
 
@@ -328,7 +328,7 @@ Everything the mouse can do has a keyboard route, using Access's keys where Acce
 
 ## Automated demo
 
-As Unify's mockup has one (its *Run demo*), both pages have an automated demo. **Run demo** in the title bar, beside *?*, opens a panel at the bottom left; on the start screen, which covers the title bar, **Watch a demo** opens it. Tick scenarios, choose a speed (Slow, Normal, Fast, or Instant for a test run) and press **Run**.
+After opening a database, choose **Run demo** in the designer’s title bar beside *?* to open a panel at the bottom left. Tick scenarios, choose a speed (Slow, Normal, Fast, or Instant for a test run) and press **Run**.
 
 - A pointer moves to each control and clicks, double-clicks, right-clicks, types or chooses, as a user would, through the designer's own controls; its bubble names each action, for example "Double-click: Customers", and the panel's caption narrates the scenario.
 - Every query a scenario builds is shown in SQL view before it runs, once the SQL has caught up with the design's last change, and checked against what the design asks for (the criteria's WHERE, the sort and row limit, GROUP BY and SUM, a crosstab's CASE WHEN columns, a parameter, a calculated field). Run is pressed from SQL view.
@@ -341,7 +341,7 @@ As Unify's mockup has one (its *Run demo*), both pages have an automated demo. *
 | --- | --- |
 | Add tables and see their relationships | Add Tables, the join line AutoJoin draws from the foreign key, and Database Tools' Relationships |
 | Choose fields and read the SQL | Double-clicking fields into the grid, and the SQL view |
-| Switch databases and keep your edits | File › Open, New connection for SQLite and PostgreSQL, the title shortcut, Cancel, Save & continue, a fresh design and reopening the saved edit after switching back |
+| Switch databases and keep your edits | File › Open, Open database for samples, SQLite and PostgreSQL, the title shortcut, Cancel, Save & continue, a fresh design and reopening the saved edit after switching back |
 | Filter with criteria and run | A criterion, Run, and the rows in Datasheet view |
 | Sort, and keep the top values | A descending sort and Top Values 5 |
 | Group and total | Totals, Group By and Sum |
@@ -427,7 +427,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 
 **Connecting and the table list** (`ConnectingTest` and, for C11–C19, `ChoosingADatabaseTest` with SQLite and PostgreSQL available together, plus `NewConnectionTest` for C20–C25)
 
-- C1. The start card lists only the connections the user may use, with name and database type.
+- C1. The start card lists authorised non-demo connections. Northstar samples appear in the Open database dialog, including for users without personal connection privileges.
 - C2. Picking a connection fills the sidebar and opens a new query with the Add Tables pane.
 - C3. The last connection used opens automatically on the next visit.
 - C4. *Close* in Backstage view returns to the start card.
@@ -437,7 +437,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - C8. A database schema named `queries` is left out of the table list, and the sidebar says why: in SQL that name means the user's saved queries (`ConnectingOnPostgresqlTest` only).
 - C9. A user who may use no connection is told to ask an administrator for access.
 - C10. A table list that cannot be read again is reported (a server out of reach, or the server's message), and the list is kept; a message stays until the next key or click (K11).
-- C11. *File › Open* lists the databases the user may use under *Databases*, above the saved queries under *Queries*; the one open is marked. Choosing the open one changes nothing; choosing another asks first over unsaved changes (Cancel keeps the query), then opens it as the start card does, and it is the one opened on the next visit. (Asked for 2026-12-18.)
+- C11. *File › Open* lists authorised non-demo databases above saved queries. The active shortcut is marked when present. Choosing the current database changes nothing. Choosing another asks first over unsaved changes (Cancel keeps the query), then opens it as the start card does, and it is the one opened on the next visit.
 - C12. The database's name in the title bar opens *File › Open*, focused on *Open*.
 - C13. An incomplete SQL draft prompts before switching, even during parsing. Cancel preserves the text. Save cannot substitute the previous design.
 - C14. The opening dialog names the database. Esc or Cancel returns immediately to the workspace or start card. A cancelled request cannot complete a later attempt.
@@ -446,11 +446,11 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - C17. The start card and File keep focus out of the designer. Tab and Shift+Tab cycle within File. Esc returns focus to the control that opened it.
 - C18. Saved queries meet text contrast requirements on the Open page. At 320 px the database list and all three unsaved-changes actions fit without horizontal scrolling.
 - C19. Results, table previews, source additions and saved queries requested before a switch cannot replace the new database's work.
-- C20. New connection opens a user-selected SQLite file from the start card. A preview, saved query and reload use the new database.
-- C21. File › Open › New connection opens a PostgreSQL database after successful validation. Cancel on the unsaved-changes prompt preserves the original design.
+- C20. Open database opens a user-selected SQLite file from the start card. A preview, saved query and reload use the new database.
+- C21. File › Open › Open database opens a PostgreSQL database after successful validation. Cancel on the unsaved-changes prompt preserves the original design.
 - C22. Invalid files and rejected servers show an error in the form, clear the password and leave the current workspace intact.
 - C23. An authorised user without configured databases can add one. Forget removes a personal connection after confirmation and leaves the original file and saved queries intact.
-- C24. The demo opens the form and shows both database types without submitting a connection.
+- C24. The demo shows both personal database types and uses the dialog to open only authorised samples. It never submits personal connection details.
 - C25. Connect and Cancel remain visible when the PostgreSQL fields need scrolling.
 
 **Relationships canvas** (`CanvasTest`)
@@ -629,9 +629,9 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 **Automated demo** (`DemoTest` on each database and `DemoSafetyTest` with multiple connections, on both pages)
 
 - D1. Every scenario passes its checks, and afterwards the designer is as it was: the open query with its unsaved changes, the options, the Navigation Pane and the parameter values. No query the demo saved remains. (Asked for 2026-12-14.)
-- D2. *Run demo* in the title bar (and *Watch a demo* on the start screen) opens the panel with every scenario ticked; All and None change the ticks, Run with none ticked asks for one, and the panel minimises and closes.
+- D2. *Run demo* in the title bar opens the panel with every scenario ticked. All and None change the ticks, Run with none ticked asks for one, and the panel minimises and closes.
 - D3. Pause holds the demo and Resume continues it; keys outside the panel do nothing while it runs, and keys in it work; Stop ends it, marking the scenario stopped; Run and Close do nothing while it runs.
-- D4. Started from the start screen, the demo ends on the start screen.
+- D4. The start screen has no demo link. A programmatic demo run from that screen returns there.
 - D5. Without the Northstar sample, the demo says so and does not start.
 - D6. While a query of the user's runs, the demo asks them to wait for it and does not start.
 - D7. A step that fails ends its scenario with the reason, a check that fails or throws shows ✗ with its reason, and a query the scenario saved is deleted.
@@ -642,7 +642,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - D12. The raw SQL draft, validation message, search, active view, table tabs and query preview survive the demo even if the original database can no longer be opened.
 - D13. If Northstar cannot open, the tour stops before sending a preview to another connection. The results explain how to retry.
 - D14. The Products check waits for its new active table tab and visible rows.
-- D15. Both Open shortcuts identify the current sample. Cancel retains the edit and search. Save & continue switches to the second sample with an empty grid and a cleared search. With a single sample, choosing it retains the search, then the demo closes and reopens it. In both cases the tour reopens the saved query on Northstar and verifies the edit without changing the user's remembered database.
+- D15. Neither the start card nor File › Open lists sample shortcuts. The walkthrough selects samples through the Open database dialog. Cancel retains the edit and search. Save & continue switches to the second sample with an empty grid and a cleared search. With a single sample, choosing it retains the search, then the demo closes and reopens it. In both cases the tour reopens the saved query on Northstar and verifies the edit without changing the user's remembered database.
 - D16. Stop during a demo save waits for the create response before cleanup.
 - D17. A rejected cleanup reports the affected query ID, marks the summary as failed and releases the designer.
 - D18. The new walkthroughs have observable checks and leave the saved query list intact.

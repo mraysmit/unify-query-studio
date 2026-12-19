@@ -8,7 +8,7 @@ Both pages run every scenario against SQLite and PostgreSQL. The two-sample test
 | --- | --- | --- |
 | `tables` | V1, V3, L6 | Tables, automatic joins and Relationships |
 | `fields` | G1, S1, L5 | Fields and generated SQL |
-| `databases` | C5, C11, C12, C14, C16, C17, C24, L10 | File › Open, New connection for SQLite and PostgreSQL, focus, the title shortcut, Cancel, Save & continue, cleared search and reopening the saved edit after switching back |
+| `databases` | C5, C11, C12, C14, C16, C17, C24, L10 | File › Open, the Open database dialog for samples, SQLite and PostgreSQL, focus, the title shortcut, Cancel, Save & continue, cleared search and reopening the saved edit after switching back |
 | `criteria` | G6, R1, L4 | Filter and preview |
 | `top` | G11 | Sorting and row limits |
 | `totals` | G4 | Grouped aggregates |

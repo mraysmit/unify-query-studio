@@ -159,6 +159,12 @@ export function installDemo(page) {
     return $('#savedQueries .active').dataset.query;
   }
 
+  async function openSample(id, from = '#openPage') {
+    await click(from + ' [data-new-connection]', 'Open database');
+    await choose('#connectionType', id, 'Demo database');
+    await click('#connectDatabase', 'Open');
+  }
+
   async function addTables(...names) {
     await click('#addTable', 'Add Tables');
     for (const name of names) {
@@ -250,17 +256,17 @@ export function installDemo(page) {
         const directory = savedRow(await saveAs('Customer directory (demo)'));
         await addFields('Customers', 'city');
         await type('#tableSearch', 'Cust', 'Search tables');
-        await say('File → Open lists databases above saved queries. Look for “open now”.');
+        await say('In File → Open, choose Open database to find the demo databases.');
         await click('#fileTab', 'File');
         await click('#openItem', 'Open');
-        check('Open identifies Northstar above Queries', () => $('#openDatabases [aria-current=true]')?.dataset.connection === 'northstar'
-          && ($('#openDatabases').compareDocumentPosition($('#openList')) & Node.DOCUMENT_POSITION_FOLLOWING));
-        if (shown($('#openPage [data-new-connection]'))) {
-          await say('For a database outside this list, choose New connection.');
-          await click('#openPage [data-new-connection]', 'New connection');
+        check('Open database appears above Queries without sample shortcuts', () => shown($('#openPage [data-new-connection]'))
+          && !$('#openDatabases [data-connection]') && ($('#openDatabases').compareDocumentPosition($('#openList')) & Node.DOCUMENT_POSITION_FOLLOWING));
+        if ($('#connectionType option[value=sqlite]')) {
+          await say('Open database offers your own files and the available demo databases.');
+          await click('#openPage [data-new-connection]', 'Open database');
           await look('Choose a SQLite file to open a read-only copy. The demo leaves your files untouched.');
           await choose('#connectionType', 'postgresql', 'Database type');
-          check('New connection offers SQLite and PostgreSQL', () => $('#connectionFile').disabled
+          check('Open database offers SQLite and PostgreSQL', () => $('#connectionFile').disabled
             && shown($('#connectionHost')) && $('#connectionPort').value === '5432' && $('#connectDatabase').disabled);
           await look('For PostgreSQL, enter the host, port, database and login. We will continue with the samples.');
           await click('#cancelConnection', 'Return to Open');
@@ -275,14 +281,14 @@ export function installDemo(page) {
         await say('You can also click the database name in the title bar.');
         await click('#databaseName', 'Open from the database name');
         check('The title opens the same database list', () => document.activeElement === $('#openItem'));
-        const other = $('#openDatabases [data-connection="northstar-secondary"] strong')?.textContent;
+        const other = page.connections().find(c => c.id === 'northstar-secondary')?.name;
         if (!other) {
           await look('Only one sample is available. Selecting it keeps the design. We’ll close and reopen it to show how to keep edits.');
-          await click('#openDatabases [aria-current=true]', 'Keep Northstar');
+          await openSample('northstar');
           check('The current database keeps its search', () => $('#backstage').hidden && $('#tableSearch').value === 'Cust');
           await click('#fileTab', 'File');
         }
-        const leave = () => other ? click('#openDatabases [data-connection="northstar-secondary"]', other)
+        const leave = () => other ? openSample('northstar-secondary')
           : click('#changeConnection', 'Close');
         await leave();
         await find('#saveContinue', 'Unsaved changes');
@@ -302,10 +308,10 @@ export function installDemo(page) {
           check('A fresh catalog includes Orders again', () => !$('#tableSearch').value && $('#catalog [data-table=Orders]'));
           await look(other + ' has its own tables and saved queries. Add Tables is ready for a new design.');
           await click('#databaseName', 'Switch back to ' + home);
-          check('The second sample is marked “open now”', () => $('#openDatabases [aria-current=true]').dataset.connection === 'northstar-secondary');
-          await click('#openDatabases [data-connection="northstar"]', home);
+          check('The samples stay out of the shortcut list after switching', () => !$('#openDatabases [data-connection]'));
+          await openSample('northstar');
         } else {
-          await click('#connectionList [data-connection="northstar"]', 'Reopen ' + home);
+          await openSample('northstar', '#startCard');
         }
         await until(() => shown($('#addTables')) && directory(), 'the original sample and its saved query');
         await click('#addTables [data-close-pane]', 'Close Add Tables');
@@ -500,8 +506,9 @@ export function installDemo(page) {
         await until(() => shown($('#sqlNotice')), 'the SQL diagnostic');
         await say('Leaving with incomplete SQL offers a way back to the editor.');
         await click('#databaseName', 'Open databases');
-        const other = $('#openDatabases [data-connection="northstar-secondary"]');
-        await click(other ? '#openDatabases [data-connection="northstar-secondary"]' : '#changeConnection', other ? 'Second sample' : 'Close');
+        const other = page.connections().some(c => c.id === 'northstar-secondary');
+        if (other) await openSample('northstar-secondary');
+        else await click('#changeConnection', 'Close');
         await find('#discardContinue', 'Unsaved changes');
         check('An unfinished query cannot be saved', () => $('#saveContinue').disabled);
         await click('#dialogFoot [data-close]', 'Cancel');
@@ -898,8 +905,7 @@ export function installDemo(page) {
     renderResults();
     return demo.results;
   }
-  // The title bar's Run demo, and the start screen's, which covers the title bar.
-  document.addEventListener('click', event => { if (event.target.closest('[data-open-demo]')) openPanel(); });
+  $('#demoButton').onclick = openPanel;
   // While the demo drives the page, the keyboard belongs to the panel: keys elsewhere do nothing (the shield takes clicks).
   // The demo's own keys are not the user's, so they pass.
   for (const type of ['keydown', 'keypress', 'keyup', 'beforeinput', 'paste', 'drop']) {

@@ -116,7 +116,7 @@ In dev mode every request is signed in as the user `dev` with the role `user`, s
 
 ### Opening your own database
 
-Select **New connection** on the start card or choose **File › Open › New connection**. Clicking the database name in the title bar also opens that list. You can add a connection even if there are no sample databases.
+Select **Open database** on the start card or choose **File › Open › Open database**. Clicking the database name in the title bar also opens that list. You can add a connection even if there are no sample databases.
 
 - **SQLite file** opens a read-only copy of a file you browse to on your computer. Use a closed database or a consistent backup up to 64 MiB. A separate WAL file is not included.
 - **PostgreSQL** connects directly from the Query Studio server. Enter the host, port, database, username and password of a read-only account, then give the connection a display name. Local development accepts `localhost` and `127.0.0.1`, including Docker ports. Remote endpoints require an administrator to allow the host and port and a certificate trusted by the server.
@@ -127,7 +127,9 @@ For deployments, serve the application over HTTPS, grant `qs.personal.roles` onl
 
 ### Running the automated demo
 
-Choose **Run demo** in the designer or **Watch a demo** on the start screen. Select a walkthrough or run all 26. **Instant** is intended for testing.
+Choose **Open database** on the start screen or in **File › Open**. Expand **Database**, choose a Northstar sample under **Demo databases**, then select **Open**. The sample opens directly on the server without an upload or login details. Samples stay out of both shortcut lists.
+
+Choose **Run demo** in the designer’s title bar. Select a walkthrough or run all 26. **Instant** is intended for testing.
 
 Choose **Switch databases and keep your edits** to see **File › Open** and the title bar shortcut. The demo adds City to a saved customer query, cancels the first switch, then uses **Save & continue**. It shows the second sample’s blank design and cleared search, switches back and reopens the query to check that City was saved.
 

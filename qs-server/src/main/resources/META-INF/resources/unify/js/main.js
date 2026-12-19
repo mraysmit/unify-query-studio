@@ -3,7 +3,7 @@
 import {esc, colorSql, driftMessage, formatKind, FORMATS, overtypeEnd, sqlOfFile, queryNameOfFile} from './text.js';
 import * as Design from './design.js';
 import {createServer, messageOf} from './api.js';
-import {ico, connectionsHtml, catalogHtml, savedQueriesHtml, cardsHtml, gridHtml, gridTemplate, resultsHtml, picksHtml} from './view.js';
+import {ico, isSample, connectionsHtml, catalogHtml, savedQueriesHtml, cardsHtml, gridHtml, gridTemplate, resultsHtml, picksHtml} from './view.js';
 import {installDemo} from './demo.js';
 const $ = id => document.getElementById(id);
 const uuid = () => globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
@@ -24,12 +24,21 @@ const server = createServer((path, options) => fetch(path, options),
   {unreachable: () => toast('The server could not be reached, or your session has ended. Reload the page to sign in again.')});
 
 // ---- Connections ----
+const databaseChoice = $('connectionType');
 let canAdd = false;
 async function bootstrap() {
   const [r, policy] = await Promise.all([server.connections(), server.personal()]);
   canAdd = policy.ok && policy.data.enabled;
-  for (const button of document.querySelectorAll('[data-new-connection]')) button.hidden = !canAdd;
   connections = r.ok ? r.data : [];
+  if (!canAdd) databaseChoice.replaceChildren();
+  const samples = connections.filter(isSample);
+  if (samples.length) {
+    const group = document.createElement('optgroup');
+    group.label = 'Demo databases';
+    for (const c of samples) group.append(new Option(c.name + ' (' + c.dialect + ')', c.id));
+    databaseChoice.append(group);
+  }
+  for (const button of document.querySelectorAll('[data-new-connection]')) button.hidden = !databaseChoice.length;
   // A cancelled automatic reopen should immediately reveal the chooser, even if the server is still busy.
   showStart();
   const last = localStorage.getItem('qs.connection');
@@ -37,20 +46,26 @@ async function bootstrap() {
 }
 function showStart() {
   document.querySelector('.app').inert = true;
-  $('connectionList').innerHTML = connectionsHtml(connections, null, canAdd);
+  $('connectionList').innerHTML = connectionsHtml(connections, null, databaseChoice.length > 0);
   $('startCard').hidden = false;
 }
 // Personal targets use the same catalog, design, run and save paths as configured databases.
 const connectionForm = $('connectionForm');
 const connectionDialog = $('newConnection');
+function selectedSample() {
+  return connections.find(c => isSample(c) && c.id === databaseChoice.value);
+}
 function connectionType() {
-  const sqlite = $('connectionType').value === 'sqlite';
-  $('sqliteSettings').hidden = $('connectionFile').disabled = !sqlite;
-  $('postgresSettings').hidden = $('postgresSettings').disabled = sqlite;
+  const sample = !!selectedSample();
+  $('sqliteSettings').hidden = $('connectionFile').disabled = databaseChoice.value !== 'sqlite';
+  $('postgresSettings').hidden = $('postgresSettings').disabled = databaseChoice.value !== 'postgresql';
+  $('connectionName').parentElement.hidden = $('connectionName').disabled = $('personalNote').hidden = sample;
+  $('connectDatabase').textContent = sample ? 'Open' : 'Connect and open';
+  $('connectDatabase').disabled = !sample && !!demoSession;
   $('connectionPassword').value = '';
   $('connectionError').textContent = '';
 }
-$('connectionType').onchange = connectionType;
+databaseChoice.onchange = connectionType;
 $('connectionFile').onchange = () => {
   $('connectionName').value = $('connectionFile').files[0].name.replace(/\.[^.]+$/, '').slice(0, 100);
 };
@@ -58,8 +73,6 @@ for (const button of document.querySelectorAll('[data-new-connection]')) {
   button.onclick = () => {
     connectionForm.reset();
     connectionType();
-    // The tour can show the form but cannot add a target or ask for a password.
-    $('connectDatabase').disabled = !!demoSession;
     connectionDialog.showModal();
   };
 }
@@ -79,6 +92,16 @@ async function sendFile(name, file) {
 }
 connectionForm.onsubmit = async event => {
   event.preventDefault();
+  const sample = selectedSample();
+  if (sample) {
+    connectionDialog.close();
+    closeBackstage();
+    if (!conn) return useConnection(sample.id);
+    if (sample.id !== conn.id) confirmUnsaved(() => useConnection(sample.id));
+    return;
+  }
+  // The walkthrough can only open the authorised samples, never submit personal data.
+  if (!canAdd || demoSession) return;
   $('connectionFields').disabled = $('connectDatabase').disabled = $('cancelConnection').disabled = true;
   $('connectionProgress').textContent = 'Checking the connection…';
   $('connectionError').textContent = '';
@@ -98,7 +121,6 @@ connectionForm.onsubmit = async event => {
   connections = connections.filter(c => c.id !== added.id).concat(added);
   connectionDialog.close();
   closeBackstage();
-  $('connectionList').innerHTML = connectionsHtml(connections);
   confirmUnsaved(() => useConnection(added.id));
 };
 
@@ -1732,7 +1754,7 @@ function closeBackstage() {
 function backstagePage(id) {
   for (const b of document.querySelectorAll('.bs-item[data-page]')) { const on = b.dataset.page === id; b.setAttribute('aria-current', on ? 'page' : 'false'); $(b.dataset.page).hidden = !on; }
   $('infoName').textContent = q.name; $('infoConnection').textContent = `${conn.name} · ${conn.dialect}`; $('infoDescription').textContent = q.description || '';
-  $('openDatabases').innerHTML = connectionsHtml(connections, conn?.id);
+  $('openDatabases').innerHTML = connectionsHtml(connections, conn.id, databaseChoice.length > 0);
   $('openList').innerHTML = savedQueriesHtml(saved, q.id);
 }
 $('fileTab').onclick = () => backstage($('fileTab'), $('infoItem'));
@@ -1841,7 +1863,7 @@ async function keepWorkspace() {
     contents: ['queryStatus', 'resultsView', 'resultCount', 'resultLimit', 'sqlCode', 'sqlLines', 'tableRows']
       .map(id => [id, [...$(id).childNodes]])};
   demoSession = {owned: new Set(), unsaved: dirty || sqlDraft()};
-  connections = connections.filter(c => c.id === 'northstar' || c.id === 'northstar-secondary');
+  connections = connections.filter(isSample);
   return kept;
 }
 // A Stop can arrive between sending a save and receiving its ID. Finish these actions before switching workspaces.

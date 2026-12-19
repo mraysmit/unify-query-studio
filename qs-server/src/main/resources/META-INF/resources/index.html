@@ -198,7 +198,7 @@
 @media(max-width:700px){.task-panes{grid-row:auto;grid-column:1/-1}.task-pane{width:100%}.app{height:auto;overflow:visible;grid-template-columns:minmax(0,1fr);grid-template-rows:none}.nav-pane,.query-window{grid-row:auto}.nav-pane{max-height:260px;border-right:0;border-bottom:1px solid #b9bfcc}.ribbon-body,.group-items{flex-wrap:wrap}.title-text{padding-right:0}.query-window>.content{overflow:visible}}
 /* The automated demo (demo.js): the title bar's button, the panel, the pointer and the layer that takes clicks. The three are
    popovers, in the top layer, so they can be raised above the designer's dialogs. */
-.title-demo{margin-left:auto;display:flex;align-items:center;gap:5px;height:26px;padding:0 10px 0 7px;border-radius:4px;color:#e7eaf3;font-size:12px;font-weight:600}.title-demo:hover{background:#ffffff1f}.title-demo .icon{width:13px;height:13px}.title-demo+.title-help{margin-left:0}.demo-start{margin-top:16px;display:inline-flex;align-items:center;gap:6px}.demo-start .icon{width:14px;height:14px}
+.title-demo{margin-left:auto;display:flex;align-items:center;gap:5px;height:26px;padding:0 10px 0 7px;border-radius:4px;color:#e7eaf3;font-size:12px;font-weight:600}.title-demo:hover{background:#ffffff1f}.title-demo .icon{width:13px;height:13px}.title-demo+.title-help{margin-left:0}
 .demo-panel{position:fixed;inset:auto auto 16px 16px;margin:0;padding:0;overflow:visible;width:min(380px,calc(100vw - 32px));max-height:calc(100vh - 32px);display:flex;flex-direction:column;background:#fff;color:var(--ink);border:1px solid var(--line);border-radius:10px;box-shadow:0 10px 30px #0000002e;font-size:13px}
 .demo-panel:not(:popover-open){display:none}.demo-panel.min .demo-body{display:none}
 .demo-head{display:flex;align-items:center;gap:6px;padding:10px 12px;border-bottom:1px solid var(--line)}.demo-head strong{flex:1}
@@ -329,16 +329,16 @@
 <section class="backstage" id="backstage" hidden aria-label="File">
   <nav class="backstage-nav" aria-label="File"><button id="backstageBack" aria-label="Back" title="Back (Esc)"><svg class="icon"><use href="#i-back"/></svg></button><button class="bs-item" data-page="infoPage" id="infoItem">Info</button><button class="bs-item" id="newQuery">New</button><button class="bs-item" data-page="openPage" id="openItem">Open</button><button class="bs-item" id="backstageSave">Save</button><button class="bs-item" id="changeConnection">Close</button><button class="bs-item bs-last" id="optionsButton">Options</button></nav>
   <div class="backstage-page" id="infoPage"><h1>Info</h1><h2 id="infoName"></h2><p class="bs-path" id="infoConnection"></p><p class="bs-description" id="infoDescription"></p><div class="bs-card"><button class="btn" id="historyButton" disabled>Version History</button><div><strong>Versions</strong><p>Every save keeps a version of the query; open or restore one.</p></div></div></div>
-  <div class="backstage-page" id="openPage" hidden><h1>Open</h1><h2 class="bs-section">Databases</h2><button type="button" class="btn primary new-connection" data-new-connection hidden><span aria-hidden="true">+</span> New connection</button><div class="connection-list open-databases" id="openDatabases"></div><h2 class="bs-section">Queries</h2><div class="open-list" id="openList"></div></div>
+  <div class="backstage-page" id="openPage" hidden><h1>Open</h1><h2 class="bs-section">Databases</h2><button type="button" class="btn primary new-connection" data-new-connection hidden>Open database</button><div class="connection-list open-databases" id="openDatabases"></div><h2 class="bs-section">Queries</h2><div class="open-list" id="openList"></div></div>
 </section>
-<div class="loader" id="startCard" hidden><div class="load-card"><div class="brand"><span class="brand-mark"><svg class="icon"><use href="#i-table"/></svg></span>Query Studio</div><h2>Choose a database.</h2><p>Pick the database to design queries for. Its tables, views and your saved queries fill the sidebar.</p><button type="button" class="btn primary new-connection" data-new-connection hidden><span aria-hidden="true">+</span> New connection</button><div class="connection-list" id="connectionList"></div><div class="loader-error" id="startError" role="alert"></div><button class="btn demo-start" data-open-demo title="Watch an automated demo of the designer"><svg class="icon"><use href="#i-play"/></svg>Watch a demo</button></div></div>
+<div class="loader" id="startCard" hidden><div class="load-card"><div class="brand"><span class="brand-mark"><svg class="icon"><use href="#i-table"/></svg></span>Query Studio</div><h2>Choose a database.</h2><p>Open a database to see its tables, views and saved queries.</p><button type="button" class="btn primary new-connection" data-new-connection hidden>Open database</button><div class="connection-list" id="connectionList"></div><div class="loader-error" id="startError" role="alert"></div></div></div>
 
 <dialog id="newConnection" aria-labelledby="newConnectionTitle">
   <form id="connectionForm" autocomplete="off">
-    <div class="dialog-head"><h2 id="newConnectionTitle">New connection</h2></div>
+    <div class="dialog-head"><h2 id="newConnectionTitle">Open database</h2></div>
     <div class="dialog-body">
       <fieldset id="connectionFields">
-        <label>Database type<select id="connectionType" autofocus><option value="sqlite">SQLite file</option><option value="postgresql">PostgreSQL</option></select></label>
+        <label>Database<select id="connectionType" autofocus><option value="sqlite">SQLite file</option><option value="postgresql">PostgreSQL</option></select></label>
         <div id="sqliteSettings">
           <label>Database file<input id="connectionFile" type="file" accept=".sqlite,.sqlite3,.db,.db3,application/vnd.sqlite3" required></label>
           <p>Choose a closed SQLite database or a backup, up to 64 MiB. Query Studio uploads a read-only copy to this server. Changes to the original file won’t appear in the copy.</p>
@@ -352,7 +352,7 @@
         </fieldset>
         <label>Connection name<input id="connectionName" maxlength="100" required placeholder="Name shown in Open"></label>
       </fieldset>
-      <p>This connection belongs to your Query Studio account until you forget it or the server restarts.</p>
+      <p id="personalNote">This connection belongs to your Query Studio account until you forget it or the server restarts.</p>
     </div>
     <div id="connectionError" role="alert"></div>
     <div id="connectionProgress" role="status"></div>
