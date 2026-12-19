@@ -287,7 +287,9 @@ Saved queries live in the server's own database as canonical Calcite SQL plus la
 
 ## Opening and switching databases
 
-Both pages use the same workflow (F1, C1–C25). The start card and *File › Open* build their shortcuts from `GET /api/connections` and omit both reserved Northstar IDs, including the active sample. **Open database** groups authorised Northstar entries under **Demo databases**. Selecting one uses its existing connection ID and the usual unsaved-changes prompt without creating a personal target. The title bar's database button goes directly to *Open*. The browser remembers the last successfully opened connection ID in `qs.connection` and checks it against the authorised list on each visit.
+Both pages use the same workflow (F1, C1–C26). The start card and *File › Open* build their shortcuts from `GET /api/connections` and omit both reserved Northstar IDs, including the active sample. **Open database** groups authorised Northstar entries under **Demo databases**. Selecting one uses its existing connection ID and the usual unsaved-changes prompt without creating a personal target. The title bar's database button goes directly to *Open*. The browser remembers the last successfully opened connection ID in `qs.connection` and checks it against the authorised list on each visit.
+
+**Recent files** stores up to ten connection IDs in local storage under `qs.recent.<historyScope>`. The scope comes from the signed-in principal via `GET /api/personal`. Both designers resolve names and dialects from the authorised connection list. History changes only after a successful manual open, Forget or Clear list. Closing a database leaves history intact. Automatic reopens and walkthroughs leave history alone.
 
 Before switching, the page waits for any SQL edit being applied. An unparsed draft counts as an edit even when the grid has not changed. The user can return to the draft or discard it. Save stays unavailable for unfinished SQL so an earlier design cannot be saved in its place.
 

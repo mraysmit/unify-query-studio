@@ -60,6 +60,37 @@ class NewConnectionTest extends BrowserTest {
     }
 
     @Test
+    void c26_recentFilesAreBoundedAndResolvedForThisAccountOnly() {
+        String choices = java.util.stream.IntStream.rangeClosed(1, 11)
+                .mapToObj(i -> "{\"id\":\"db" + i + "\",\"name\":\"File " + i + "\",\"dialect\":\"sqlite\"}")
+                .collect(java.util.stream.Collectors.joining(",", "[", "]"));
+        answer("**/api/connections", 200, choices);
+        answer("**/api/personal", 200, "{\"enabled\":false,\"historyScope\":\"first\"}");
+        page.addInitScript("""
+                localStorage.setItem('qs.recent.first', JSON.stringify(['missing', 'db1',
+                  ...Array.from({length:11}, (_, i) => 'db' + (i+1))]));
+                localStorage.setItem('qs.recent.second', JSON.stringify(['db11']));
+                localStorage.setItem('qs.recent.broken', '{');
+                """);
+        signIn();
+        var recent = page.locator("#connectionList .recent-files strong");
+        assertThat(recent).hasCount(10);
+        assertThat(recent.last()).hasText("File 10");
+        assertThat(page.locator("#connectionList .connection")).hasCount(11);
+        page.setViewportSize(320, 640);
+        org.assertj.core.api.Assertions.assertThat(page.locator("#startCard").evaluate("e => e.scrollWidth <= e.clientWidth")).isEqualTo(true);
+        answer("**/api/connections", 200, choices);
+        answer("**/api/personal", 200, "{\"enabled\":false,\"historyScope\":\"second\"}");
+        reload();
+        assertThat(recent).hasText(new String[]{"File 11"});
+        answer("**/api/connections", 200, choices);
+        answer("**/api/personal", 200, "{\"enabled\":false,\"historyScope\":\"broken\"}");
+        reload();
+        assertThat(page.locator("#connectionList .recent-files")).containsText("No recent files");
+        assertThat(page.locator("#connectionList .connection")).hasCount(11);
+    }
+
+    @Test
     void c26_recentFilesFollowSuccessfulOpensAcrossCloseAndReload(@TempDir Path dir) throws Exception {
         signIn();
         var start = page.locator("#connectionList .recent-files");

@@ -10,13 +10,22 @@ export const ico = name => `<svg class="icon" aria-hidden="true"><use href="#i-$
 export const isSample = c => c.id === 'northstar' || c.id === 'northstar-secondary';
 
 /** Both shortcut lists leave the reserved samples to the Open database dialog. */
-export function connectionsHtml(connections, current, canOpen = false) {
-  return connections.filter(c => !isSample(c)).map(c => {
+export function connectionsHtml(connections, current, canOpen = false, recentIds = null) {
+  const available = connections.filter(c => !isSample(c));
+  if (!available.length && !canOpen) return '<p>You may not use any connection yet. Ask an administrator for access.</p>';
+  const buttons = list => list.map(c => {
     const button = `<button class="connection" data-connection="${esc(c.id)}"${c.id === current ? ' aria-current="true"' : ''}>${ico('database')}<span><strong>${esc(c.name)}</strong><small>${esc(c.dialect)}${c.id === current ? ' · open now' : ''}</small></span></button>`;
     if (!c.personal || c.id === current) return button;
     return `<div class="personal-row">${button}<button class="forget" data-forget="${esc(c.id)}" aria-label="Forget ${esc(c.name)}">Forget</button></div>`;
-  }).join('')
-    || (canOpen ? '' : '<p>You may not use any connection yet. Ask an administrator for access.</p>');
+  }).join('');
+  if (!recentIds) return buttons(available);
+  const ids = new Set(recentIds);
+  const recent = [...ids].map(id => available.find(c => c.id === id)).filter(Boolean);
+  const others = available.filter(c => !ids.has(c.id));
+  const clear = recent.length ? '<button type="button" data-clear-recent title="Clear history and keep all connections">Clear list</button>' : '';
+  return `<section class="recent-files" aria-label="Recent files"><div class="recent-head"><h3>Recent files</h3>${clear}</div>
+    ${buttons(recent) || '<p>No recent files</p>'}</section>`
+    + (others.length ? '<h3 class="other-databases">Other databases</h3>' + buttons(others) : '');
 }
 /** The schema as a muted prefix, then the name; the list is searched on the same text. */
 function tableLabel(t) { return (t.qualifiedName.length > 1 ? `<span class="schema">${esc(t.qualifiedName.slice(0, -1).join('.'))}.</span>` : '') + esc(t.name); }

@@ -72,6 +72,11 @@ public class PersonalConnections {
         return identity.getPrincipal().getName();
     }
 
+    /** Stable browser storage namespace, including for users with only configured databases. */
+    String historyScope() {
+        return HexFormat.of().formatHex(digest().digest(owner().getBytes(StandardCharsets.UTF_8)));
+    }
+
     private Workspace workspace() {
         if (!enabled()) throw new ForbiddenException();
         return workspaces.computeIfAbsent(owner(), key -> new Workspace());

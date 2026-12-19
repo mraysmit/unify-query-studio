@@ -46,6 +46,7 @@ The user picks a database first; its tables, views and saved queries then fill t
 - On the start card or in *File › Open*, **Open database** offers authorised Northstar samples under **Demo databases**. Users with personal connection access can also choose a SQLite file or enter PostgreSQL connection details. The server validates the database before switching. Passwords are cleared after submission.
 - SQLite opens a read-only snapshot. PostgreSQL uses a live connection. Personal entries are available to the signed-in account until the server restarts or the user chooses *Forget* on an inactive connection. Reconnecting the same target makes its saved queries available again.
 - The last database opened successfully opens automatically on the next visit. If that fails, the start card offers the available databases again.
+- **Recent files** shows up to ten successfully opened databases on the start card and in *File › Open*. The most recent appears first. Other available databases appear below the list. Reopening an entry uses the same unsaved-changes prompt as any switch. **Clear list** leaves the connections available.
 - *Close* in Backstage view returns to the list, as Access's Close closes a database. Unsaved changes trigger the unsaved-changes prompt first.
 - *Open* in Backstage view lists personal and non-demo configured databases above saved queries. The current entry is marked *open now* when listed. Samples are available only through **Open database**. The database's name in the title bar opens the same list.
 - While the database opens, a dialog names it. *Cancel* or Esc keeps the current workspace. A failed switch explains the problem and keeps the current query, even if the user had chosen to discard edits. A successful switch clears the previous table search and opens Add Tables.
@@ -425,7 +426,7 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 
 Each behaviour below has an end-to-end test that drives the page in a real browser (Chromium, through Playwright), signed in as a user would. The checklist is phase 4's gate; with PostgreSQL added, it is part of the definition of done. Test names start with the item's code, in the classes named in each heading (`qs-server/src/test/java/com/unify/querystudio/server/ui/`). Every item runs twice: on SQLite, and on PostgreSQL in the class of the same name ending `OnPostgresqlTest` (the `OnPostgresql` test profile points the same connection at PostgreSQL). Where the two databases write different SQL or report different types, the test states what each writes; the exact SQL is the shared suite's golden files' concern.
 
-**Connecting and the table list** (`ConnectingTest` and, for C11–C19, `ChoosingADatabaseTest` with SQLite and PostgreSQL available together, plus `NewConnectionTest` for C20–C25)
+**Connecting and the table list** (`ConnectingTest` and, for C11–C19, `ChoosingADatabaseTest` with SQLite and PostgreSQL available together, plus `NewConnectionTest` for C20–C26)
 
 - C1. The start card lists authorised non-demo connections. Northstar samples appear in the Open database dialog, including for users without personal connection privileges.
 - C2. Picking a connection fills the sidebar and opens a new query with the Add Tables pane.
@@ -452,6 +453,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - C23. An authorised user without configured databases can add one. Forget removes a personal connection after confirmation and leaves the original file and saved queries intact.
 - C24. The demo shows both personal database types and uses the dialog to open only authorised samples. It never submits personal connection details.
 - C25. Connect and Cancel remain visible when the PostgreSQL fields need scrolling.
+- C26. Recent files survives Close and reload for the same account in this browser. A successful manual open moves the entry to the top without duplication. Failed or cancelled opens, automatic reopens and demo activity leave the order unchanged. Samples and unavailable connections are excluded. Forget removes the entry and Clear list clears only history.
 
 **Relationships canvas** (`CanvasTest`)
 

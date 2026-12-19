@@ -150,6 +150,15 @@
 .bs-card{display:flex;gap:16px;align-items:flex-start;max-width:520px}.bs-card p{margin:4px 0 0;font-size:13px;color:#596579}.open-list{max-width:520px}
 .backstage-page .bs-section{font-size:15px;font-weight:600;color:#596579;margin:22px 0 10px}
 .open-databases{max-width:520px}
+.recent-files{display:grid;gap:9px;min-width:0}
+.recent-head{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.recent-head h3,.other-databases{margin:0;font-size:15px;font-weight:600;color:var(--ink)}
+.other-databases{margin-top:12px}
+.recent-files p{font-size:14px;color:#596579;margin:0;line-height:1.6}
+[data-clear-recent]{font-size:13px;color:var(--ink);text-decoration:underline;padding:6px 0}
+.recent-files>.connection{width:100%;min-width:0}
+.recent-files .connection small{display:block;margin-top:2px}
+.recent-files .connection[aria-current=true] small{color:var(--ink)}
 .open-databases .connection[aria-current=true]{border-color:currentColor}
 .open-databases .connection[aria-current=true] small{font-weight:600}
 .title-bar .title-connection{display:inline-flex;align-items:center;gap:7px;padding:3px 8px;font-size:inherit;color:inherit;border:1px solid #ffffff66;border-radius:4px;vertical-align:middle}

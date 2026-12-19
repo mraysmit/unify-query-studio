@@ -13,7 +13,6 @@ import jakarta.ws.rs.core.MediaType;
 import jakarta.ws.rs.core.Response;
 
 import java.io.IOException;
-import java.util.Map;
 import java.util.UUID;
 
 @Path("/api/personal")
@@ -28,9 +27,11 @@ public class PersonalResource {
         }
     }
 
+    public record Capabilities(boolean enabled, String historyScope) {}
+
     @GET
-    public Map<String, Boolean> capabilities() {
-        return Map.of("enabled", personal.enabled());
+    public Capabilities capabilities() {
+        return new Capabilities(personal.enabled(), personal.historyScope());
     }
 
     @POST

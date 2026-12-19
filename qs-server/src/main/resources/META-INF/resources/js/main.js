@@ -26,9 +26,29 @@ const server = createServer((path, options) => fetch(path, options),
 // ---- Connections ----
 const databaseChoice = $('connectionType');
 let canAdd = false;
+let recentKey = null;
+const RECENT_LIMIT = 10;
+
+// Store only IDs. Read on each visit so both designers see updates from other tabs.
+function recentFiles() {
+  if (!recentKey || demoSession) return null;
+  let ids;
+  try { ids = JSON.parse(localStorage.getItem(recentKey)); } catch { return []; }
+  if (!Array.isArray(ids)) return [];
+  const visible = new Set(connections.filter(c => !isSample(c)).map(c => c.id));
+  return [...new Set(ids)].filter(id => visible.has(id)).slice(0, RECENT_LIMIT);
+}
+function rememberFile(id) {
+  const recent = recentFiles();
+  if (recent) localStorage.setItem(recentKey, JSON.stringify([id, ...recent.filter(old => old !== id)].slice(0, RECENT_LIMIT)));
+}
+function databaseList(current) {
+  return connectionsHtml(connections, current, databaseChoice.length > 0, recentFiles());
+}
 async function bootstrap() {
   const [r, policy] = await Promise.all([server.connections(), server.personal()]);
   canAdd = policy.ok && policy.data.enabled;
+  if (policy.ok && policy.data.historyScope) recentKey = 'qs.recent.' + policy.data.historyScope;
   connections = r.ok ? r.data : [];
   if (!canAdd) databaseChoice.replaceChildren();
   const samples = connections.filter(isSample);
@@ -42,11 +62,11 @@ async function bootstrap() {
   // A cancelled automatic reopen should immediately reveal the chooser, even if the server is still busy.
   showStart();
   const last = localStorage.getItem('qs.connection');
-  if (last && connections.some(c => c.id === last)) await useConnection(last, false);
+  if (last && connections.some(c => c.id === last)) await useConnection(last, {automatic: true});
 }
 function showStart() {
   document.querySelector('.app').inert = true;
-  $('connectionList').innerHTML = connectionsHtml(connections, null, databaseChoice.length > 0);
+  $('connectionList').innerHTML = databaseList(null);
   $('startCard').hidden = false;
 }
 // Personal targets use the same catalog, design, run and save paths as configured databases.
@@ -133,11 +153,18 @@ function askForget(id) {
     closeDialog();
     if (!response.ok) { toast('Could not forget the connection. Please try again.'); return; }
     connections = connections.filter(c => c.id !== id);
+    if (recentKey) localStorage.setItem(recentKey, JSON.stringify(recentFiles()));
     if (conn) backstagePage('openPage'); else showStart();
   };
 }
 for (const list of [$('connectionList'), $('openDatabases')]) {
   list.addEventListener('click', e => {
+    if (e.target.closest('[data-clear-recent]')) {
+      localStorage.removeItem(recentKey);
+      list.innerHTML = databaseList(conn?.id);
+      list.querySelector('button')?.focus();
+      return;
+    }
     const remove = e.target.closest('[data-forget]');
     if (remove) askForget(remove.dataset.forget);
   });
@@ -146,7 +173,7 @@ for (const list of [$('connectionList'), $('openDatabases')]) {
 // The dialog keeps the current design untouched while opening. Cancel closes it immediately, and a retry
 // has its own number so a late answer cannot close the new dialog or replace the workspace.
 let opening = 0;
-async function useConnection(id, addTables = true) {
+async function useConnection(id, {automatic = false} = {}) {
   const attempt = ++opening, next = connections.find(c => c.id === id), progress = $('openingDatabase');
   $('openingName').textContent = next.name;
   // During the tour the shield blocks the designer, while the panel must still receive Stop.
@@ -162,7 +189,10 @@ async function useConnection(id, addTables = true) {
   }
   // Commit only after both reads succeeded. Give each visit its own identity, even on returning to the same database.
   conn = {...next};
-  if (!demoSession) localStorage.setItem('qs.connection', id);
+  if (!demoSession) {
+    localStorage.setItem('qs.connection', id);
+    if (!automatic && !isSample(conn)) rememberFile(id);
+  }
   $('startCard').hidden = true;
   document.querySelector('.app').inert = false;
   $('databaseName').textContent = conn.name;
@@ -175,7 +205,7 @@ async function useConnection(id, addTables = true) {
   setCatalog(tables.data);
   saved = visibleQueries(queries.data);
   load(freshQuery()); markSelection();
-  if (addTables) showAddTables();
+  if (!automatic) showAddTables();
   return true;
 }
 function visibleQueries(list) {
@@ -1754,7 +1784,7 @@ function closeBackstage() {
 function backstagePage(id) {
   for (const b of document.querySelectorAll('.bs-item[data-page]')) { const on = b.dataset.page === id; b.setAttribute('aria-current', on ? 'page' : 'false'); $(b.dataset.page).hidden = !on; }
   $('infoName').textContent = q.name; $('infoConnection').textContent = `${conn.name} · ${conn.dialect}`; $('infoDescription').textContent = q.description || '';
-  $('openDatabases').innerHTML = connectionsHtml(connections, conn.id, databaseChoice.length > 0);
+  $('openDatabases').innerHTML = databaseList(conn.id);
   $('openList').innerHTML = savedQueriesHtml(saved, q.id);
 }
 $('fileTab').onclick = () => backstage($('fileTab'), $('infoItem'));
@@ -1910,7 +1940,7 @@ installDemo({
     tidy(); Object.assign(options, DEFAULT_OPTIONS); resetParameters({});
     paneSort = null; sheetTab = 'general'; movingInGrid = false; resultWidths = new Map(); hiddenColumns = new Set();
     shutNavPane(false); paneGroups().forEach(h => foldGroup(h, true));
-    return useConnection(id, false);
+    return useConnection(id, {automatic: true});
   },
   restore: restoreWorkspace,
 });
