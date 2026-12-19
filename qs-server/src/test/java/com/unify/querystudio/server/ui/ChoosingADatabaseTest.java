@@ -91,6 +91,35 @@ class ChoosingADatabaseTest extends BrowserTest {
         assertThat(page.locator("#backstage")).isHidden();
     }
 
+    @Test
+    void c18_allUnsavedChangesActionsFitAt320Pixels() {
+        emptyDesign();
+        addTable("Customers");
+        page.setViewportSize(320, 640);
+        choose("Northstar PostgreSQL");
+        assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes");
+        for (Locator button : page.locator("#dialogFoot button").all()) {
+            assertThat(button).isInViewport(new com.microsoft.playwright.assertions.LocatorAssertions.IsInViewportOptions().setRatio(1));
+        }
+        page.locator("#dialogFoot [data-close]").click();
+        assertThat(card("Customers")).isVisible();
+    }
+
+    @Test
+    void c13_leavingThePageAlsoProtectsAnUnfinishedDraft() {
+        emptyDesign();
+        editSql();
+        String draft = "SELECT name FROM Customers WHERE";
+        page.locator("#sqlEditor").fill(draft);
+        assertThat(page.locator("#sqlNotice")).isVisible();
+        var asked = new java.util.concurrent.atomic.AtomicReference<String>();
+        page.onDialog(d -> { asked.set(d.type()); d.dismiss(); });
+        page.close(new com.microsoft.playwright.Page.CloseOptions().setRunBeforeUnload(true));
+        page.waitForCondition(() -> asked.get() != null);
+        org.assertj.core.api.Assertions.assertThat(asked.get()).isEqualTo("beforeunload");
+        assertThat(page.locator("#sqlEditor")).hasValue(draft);
+    }
+
     private void choose(String name) {
         page.locator("#databaseName").click();
         database(name).click();
@@ -233,6 +262,7 @@ class ChoosingADatabaseTest extends BrowserTest {
         fromFile("openItem");
         Locator query = page.locator("#openList .open-query").first();
         assertThat(query).isVisible();
+        assertThat(toast()).hasCSS("opacity", "0"); // wait until the save notification has finished fading
         org.assertj.core.api.Assertions.assertThat(page.evaluate(KeyboardTest.TEXT_CONTRAST)).isEqualTo(java.util.List.of());
     }
 
