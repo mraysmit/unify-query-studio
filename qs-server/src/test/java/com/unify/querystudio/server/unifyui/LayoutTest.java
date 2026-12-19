@@ -489,7 +489,7 @@ class LayoutTest extends BrowserTest {
         BoundingBox b = backstage.boundingBox();
         org.assertj.core.api.Assertions.assertThat(b.width).isCloseTo(1440, within(1.0));
         org.assertj.core.api.Assertions.assertThat(b.height).isCloseTo(900, within(1.0));
-        assertThat(backstage.locator(".backstage-nav button")).hasText(new String[] {"", "Info", "New", "Open", "Save", "Close", "Options"});
+        assertThat(backstage.locator(".backstage-nav button")).hasText(new String[] {"", "Query info", "Open", "New query", "Save query", "Close database", "Options"});
         assertThat(page.locator("#backstageBack")).hasAccessibleName("Back");
         // It opens on Info: the query's name, its connection, and its versions.
         assertThat(page.locator("#infoPage")).isVisible();
@@ -523,6 +523,90 @@ class LayoutTest extends BrowserTest {
         // The quick guide is the title bar's ?, where Access has its help.
         page.locator("header.title-bar #helpButton").click();
         assertThat(page.locator("#dialogTitle")).hasText("Make a query");
+    }
+
+    Locator fileAction(String text) {
+        return page.locator(".backstage-nav").getByRole(AriaRole.BUTTON,
+                new Locator.GetByRoleOptions().setName(text).setExact(true));
+    }
+
+    @Test
+    void l10_emptyQueriesExplainWhySavingAndHistoryAreUnavailable() {
+        emptyDesign();
+        page.locator("#fileTab").click();
+        assertThat(page.locator("#backstageSave")).isDisabled();
+        assertThat(page.locator("#infoPage")).containsText("Add a field or enter SQL");
+        assertThat(page.locator("#historyButton")).isHidden();
+        fileAction("Open").click();
+        assertThat(page.locator("#openPage")).isVisible();
+        page.locator("#openPage [data-new-connection]").click();
+        assertThat(page.locator("#connectionType")).isFocused();
+        org.assertj.core.api.Assertions.assertThat(page.locator("#connectionType").evaluate(
+                "e => getComputedStyle(e).appearance !== 'none' || getComputedStyle(e).backgroundImage !== 'none'")).isEqualTo(true);
+        page.locator("#cancelConnection").click();
+        assertThat(page.locator("#openPage [data-new-connection]")).isFocused();
+        fileAction("Query info").click();
+        fileAction("New query").click();
+        assertThat(page.locator("#pickSearch")).isFocused();
+        assertThat(toast()).containsText("New query");
+        page.keyboard().press("Escape");
+        addTable("Customers");
+        fromFile("changeConnection");
+        assertThat(page.locator("#saveContinue")).isDisabled();
+        assertThat(page.locator("#dialogBody")).containsText("Add a field");
+        page.locator("#dialogFoot [data-close]").click();
+        assertThat(card("Customers")).isVisible();
+    }
+
+    @Test
+    void l10_theFileCommandsActOnTheNamedQueryAndDatabase() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "city");
+        String name = unique("File commands");
+        page.locator("#fileTab").click();
+        assertThat(page.locator("#infoPage")).containsText("Unsaved changes");
+        fileAction("Save query").press("Enter");
+        page.locator("#saveName").fill(name);
+        page.locator("#confirmSave").click();
+        assertThat(page.locator("#queryName")).hasText(name);
+        page.locator("#fileTab").click();
+        assertThat(page.locator("#infoPage")).containsText("Version 1");
+        assertThat(page.locator("#historyButton")).isEnabled();
+        fileAction("New query").click();
+        assertThat(page.locator("#queryName")).hasText("Untitled query");
+        assertThat(page.locator("#cards .table-card")).hasCount(0);
+        fromFile("openItem");
+        page.locator("#openList .open-query").filter(new Locator.FilterOptions().setHasText(name)).click();
+        assertThat(page.locator("#queryName")).hasText(name);
+        assertThat(card("Customers")).isVisible();
+        page.locator("#fileTab").click();
+        fileAction("Options").click();
+        assertThat(page.locator("#optAutoJoin")).isVisible();
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#fileTab")).isFocused();
+        page.locator("#fileTab").click();
+        fileAction("Close database").click();
+        assertThat(page.locator("#startCard")).isVisible();
+        assertThat(page.locator("#startCard [data-new-connection]")).isFocused();
+    }
+
+    @Test
+    void l10_idleDemoCannotCoverFileCommandsOrTheStartScreen() {
+        emptyDesign();
+        page.setViewportSize(800, 600);
+        page.locator("#demoButton").click();
+        assertThat(page.locator(".demo-panel")).isVisible();
+        page.locator("#fileTab").click();
+        assertThat(page.locator(".demo-panel")).isHidden();
+        page.locator("#optionsButton").click();
+        assertThat(page.locator("#dialogTitle")).hasText("Options");
+        page.keyboard().press("Escape");
+        page.locator("#demoButton").click();
+        page.locator("#databaseName").click();
+        assertThat(page.locator(".demo-panel")).isHidden();
+        page.locator("#changeConnection").click();
+        assertThat(page.locator("#startCard")).isVisible();
     }
 
     @Test
