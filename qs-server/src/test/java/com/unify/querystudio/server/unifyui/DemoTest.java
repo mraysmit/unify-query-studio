@@ -133,7 +133,7 @@ class DemoTest extends BrowserTest {
         assertThat(page.locator(".nav-pane")).hasClass(java.util.regex.Pattern.compile("\\bshut\\b"));
         assertThat(page.evaluate("() => sessionStorage.getItem('qs.parameters')")).isEqualTo("{\"Mine\":\"7\"}");
         assertThat(savedNames()).noneMatch(name -> name.endsWith("(demo)"));
-        fromFile("newQuery");
+        newDesignFromFile();
         assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes"); // the changes are still unsaved
         page.locator("#dialogFoot [data-close]").click();
         page.locator("#shutter").click();

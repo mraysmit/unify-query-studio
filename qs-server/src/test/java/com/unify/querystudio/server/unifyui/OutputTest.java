@@ -171,7 +171,7 @@ class OutputTest extends BrowserTest {
         assertThat(cell(1, "field").locator("input")).hasValue("total");
         assertThat(page.locator(".grid-column:not(.blank) [data-row='c0'] input").last()).hasValue("> 100");
         assertThat(sql()).containsText("> 100");
-        fromFile("newQuery");
+        newDesignFromFile();
         assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes"); // it is not saved until Save
     }
 
@@ -418,7 +418,7 @@ class OutputTest extends BrowserTest {
         addField("Orders", "total");
         String name = unique("Inner");
         SavingTest.saveAs(page, name);
-        fromFile("newQuery");
+        newDesignFromFile();
         page.keyboard().press("Escape");
         addSavedQuery(name);
         addField(name, "total");

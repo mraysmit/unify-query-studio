@@ -190,7 +190,7 @@ class CanvasTest extends BrowserTest {
         addField("Orders", "total");
         String name = unique("Order totals");
         SavingTest.saveAs(page, name);
-        fromFile("newQuery");
+        newDesignFromFile();
         page.keyboard().press("Escape");
         addSavedQuery(name);
         Locator card = card(name);
@@ -211,7 +211,7 @@ class CanvasTest extends BrowserTest {
         assertThat(sql()).containsText(":MinTotal");
         String name = unique("Orders over");
         SavingTest.saveAs(page, name);
-        fromFile("newQuery");
+        newDesignFromFile();
         page.keyboard().press("Escape");
         addSavedQuery(name);
         addField(name, "total");
@@ -417,7 +417,7 @@ class CanvasTest extends BrowserTest {
         page.mouse().up(new com.microsoft.playwright.Mouse.UpOptions().setButton(com.microsoft.playwright.options.MouseButton.RIGHT));
         page.keyboard().press("Escape");
         assertThat(customers).hasAttribute("style", style);
-        fromFile("newQuery");
+        newDesignFromFile();
         assertThat(page.locator("#addTables")).isVisible();
     }
 
@@ -477,7 +477,7 @@ class CanvasTest extends BrowserTest {
         SavingTest.saveAs(page, name);
         String line = joins().first().locator(".join-path").getAttribute("d");
         card("Orders").locator(".table-head strong").click(); // a click alone moves nothing
-        fromFile("newQuery");
+        newDesignFromFile();
         assertThat(page.locator("#addTables")).isVisible();
         page.keyboard().press("Escape");
         page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name)).locator(".open-query").click();
@@ -490,7 +490,7 @@ class CanvasTest extends BrowserTest {
         page.mouse().up();
         assertThat(card("Orders")).hasAttribute("style", Pattern.compile("left: 460px; top: 90px"));
         assertThat(joins().first().locator(".join-path")).not().hasAttribute("d", line);
-        fromFile("newQuery");
+        newDesignFromFile();
         assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes");
     }
 
@@ -585,7 +585,7 @@ class CanvasTest extends BrowserTest {
         addField("Orders", "total");
         String name = unique("Picked");
         SavingTest.saveAs(page, name);
-        fromFile("newQuery");
+        newDesignFromFile();
         Locator pane = page.locator("#addTables");
         pane.locator("[data-pick-tab='queries']").click();
         assertThat(pane.locator("[data-pick-tab='queries']")).hasAttribute("aria-selected", "true");

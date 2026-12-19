@@ -372,7 +372,7 @@ class LayoutTest extends BrowserTest {
         addField("Customers", "name");
         String name = unique("Names");
         SavingTest.saveAs(page, name);
-        fromFile("newQuery");
+        newDesignFromFile();
         page.keyboard().press("Escape");
         Locator row = page.locator("#savedQueries .saved-query", new com.microsoft.playwright.Page.LocatorOptions().setHasText(name));
         assertThat(row.locator(".add-source")).hasCount(0);
@@ -511,7 +511,7 @@ class LayoutTest extends BrowserTest {
         assertThat(backstage).isHidden();
         assertThat(toast()).containsText("Saved version 2");
         // Open lists the saved queries; choosing one opens it and leaves Backstage.
-        fromFile("newQuery");
+        newDesignFromFile();
         page.keyboard().press("Escape");
         page.locator("#fileTab").click();
         page.locator("#openItem").click();
@@ -531,10 +531,10 @@ class LayoutTest extends BrowserTest {
     }
 
     @Test
-    void l10_emptyQueriesExplainWhySavingAndHistoryAreUnavailable() {
+    void l10_emptyQueriesExplainWhatToDoAndLetYouStartDesigning() {
         emptyDesign();
         page.locator("#fileTab").click();
-        assertThat(page.locator("#backstageSave")).isDisabled();
+        assertThat(fileAction("Save query")).isEnabled();
         assertThat(page.locator("#infoPage")).containsText("Add a field or enter SQL");
         assertThat(page.locator("#historyButton")).isHidden();
         fileAction("Open").click();
@@ -547,10 +547,19 @@ class LayoutTest extends BrowserTest {
         assertThat(page.locator("#openPage [data-new-connection]")).isFocused();
         fileAction("Query info").click();
         fileAction("New query").click();
+        assertThat(page.locator("#dialogTitle")).hasText("New query");
+        page.locator("#startDesign").click();
         assertThat(page.locator("#pickSearch")).isFocused();
-        assertThat(toast()).containsText("New query");
+        fromFile("backstageSave");
+        assertThat(page.locator("#dialogTitle")).hasText("Save query");
+        page.locator("#addTablesToSave").click();
+        assertThat(page.locator("#pickSearch")).isFocused();
         page.keyboard().press("Escape");
         addTable("Customers");
+        fromFile("backstageSave");
+        assertThat(page.locator("#dialogBody")).containsText("Double-click a field");
+        page.locator("#chooseFields").click();
+        assertThat(card("Customers")).isVisible();
         fromFile("changeConnection");
         assertThat(page.locator("#saveContinue")).isDisabled();
         assertThat(page.locator("#dialogBody")).containsText("Add a field");
@@ -574,6 +583,7 @@ class LayoutTest extends BrowserTest {
         assertThat(page.locator("#infoPage")).containsText("Version 1");
         assertThat(page.locator("#historyButton")).isEnabled();
         fileAction("New query").click();
+        page.locator("#startDesign").click();
         assertThat(page.locator("#queryName")).hasText("Untitled query");
         assertThat(page.locator("#cards .table-card")).hasCount(0);
         fromFile("openItem");
@@ -597,11 +607,12 @@ class LayoutTest extends BrowserTest {
         fromFile("optionsButton");
         page.locator("#optOutputAll").check();
         page.locator("#saveOptions").click();
-        fromFile("newQuery");
+        newDesignFromFile();
         page.keyboard().press("Escape");
         page.locator("#fileTab").click();
-        assertThat(fileAction("Save query")).isDisabled();
-        fileAction("Back").click();
+        fileAction("Save query").click();
+        assertThat(page.locator("#addTablesToSave")).isVisible();
+        page.keyboard().press("Escape");
         addTable("Customers");
         fromFile("backstageSave");
         assertThat(page.locator("#saveName")).isVisible();
@@ -609,18 +620,70 @@ class LayoutTest extends BrowserTest {
         editSql();
         page.locator("#sqlEditor").fill("SELECT * FROM");
         page.locator("#fileTab").click();
-        assertThat(fileAction("Save query")).isDisabled();
         assertThat(page.locator("#infoPage")).containsText("Finish your SQL edits");
-        fileAction("Back").click();
+        fileAction("Save query").click();
+        page.locator("#fixSql").click();
+        assertThat(page.locator("#sqlEditor")).isFocused();
+        assertThat(page.locator("#sqlEditor")).hasValue("SELECT * FROM");
         hold("sql:parse");
         page.locator("#sqlEditor").fill("SELECT 1");
         page.locator("#fileTab").click();
         waitUntilHeld();
-        assertThat(fileAction("Save query")).isDisabled();
-        release();
-        assertThat(fileAction("Save query")).isEnabled();
         fileAction("Save query").click();
+        release();
         assertThat(page.locator("#saveName")).isVisible();
+    }
+
+    @Test
+    void l10_newAndSaveFromTheInitialScreenSurviveReloadAndReturnTheSavedResult() {
+        openNorthstar(); // Leave Add Tables open, exactly as the user first sees the designer.
+        String name = unique("File persistence");
+        page.locator("#fileTab").click();
+        fileAction("New query").click();
+        assertThat(page.locator("#dialogTitle")).hasText("New query");
+        assertThat(page.locator("#dialogBody")).containsText(page.locator("#databaseName").textContent());
+        page.locator("#startSql").click();
+        assertThat(page.locator("#sqlEditor")).isFocused();
+        page.locator("#sqlEditor").fill("SELECT 42 AS answer");
+        page.locator("#fileTab").click();
+        fileAction("Save query").click();
+        assertThat(page.locator("#saveName")).isFocused();
+        page.locator("#saveName").fill("   ");
+        page.locator("#confirmSave").click();
+        assertThat(page.locator("#dialogBody")).containsText("Enter a query name");
+        page.locator("#saveName").fill(name);
+        page.locator("#confirmSave").click();
+        assertThat(toast()).hasText("Saved " + name + ".");
+        page.locator("#sqlEditor").fill("SELECT 73 AS answer");
+        page.locator("#fileTab").click();
+        fileAction("Save query").click();
+        assertThat(toast()).hasText("Saved version 2.");
+        reload();
+        page.locator("#fileTab").click();
+        fileAction("Open").click();
+        page.locator("#openList .open-query").filter(new Locator.FilterOptions().setHasText(name)).click();
+        assertThat(page.locator("#queryName")).hasText(name);
+        assertThat(page.locator("#sqlEditor")).hasValue(java.util.regex.Pattern.compile("(?s).*73.*"));
+        page.locator("#runQuery").click();
+        assertThat(page.locator("#resultsView td").last()).hasText("73");
+        fromFile("historyButton");
+        assertThat(page.locator("#dialogBody .version")).hasCount(2);
+    }
+
+    @Test
+    void l10_saveOnAnEmptyQueryOffersASqlEditorAndNewCanBeCancelled() {
+        openNorthstar();
+        fromFile("backstageSave");
+        assertThat(page.locator("#dialogTitle")).hasText("Save query");
+        page.locator("#writeSqlToSave").click();
+        assertThat(page.locator("#sqlEditor")).isFocused();
+        page.locator("#sqlEditor").fill("SELECT 17");
+        page.locator("#fileTab").click();
+        fileAction("New query").click();
+        assertThat(page.locator("#dialogTitle")).hasText("New query");
+        page.locator("#dialogFoot [data-close]").click();
+        assertThat(page.locator("#queryName")).hasText("Untitled query");
+        assertThat(sql()).containsText("17");
     }
 
     @Test

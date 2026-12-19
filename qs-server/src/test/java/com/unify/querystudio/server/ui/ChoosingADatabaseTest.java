@@ -385,7 +385,7 @@ class ChoosingADatabaseTest extends BrowserTest {
         addField("Customers", "name");
         String name = unique("Late query");
         SavingTest.saveAs(page, name);
-        fromFile("newQuery");
+        newDesignFromFile();
         hold("sql:parse");
         page.locator("#savedQueries .open-query").filter(new Locator.FilterOptions().setHasText(name)).click();
         waitUntilHeld();

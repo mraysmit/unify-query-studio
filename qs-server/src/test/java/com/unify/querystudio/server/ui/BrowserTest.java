@@ -203,6 +203,12 @@ abstract class BrowserTest {
         page.locator("#" + id).click();
     }
 
+    /** File -> New query -> Design view. Leaves any unsaved-changes decision to the caller. */
+    void newDesignFromFile() {
+        fromFile("newQuery");
+        page.locator("#startDesign").click();
+    }
+
     /**
      * Adds a table with the Add Tables pane, double-clicking it there as in Access, and leaves the pane as it
      * was: a click in the Navigation Pane only selects a table.

@@ -64,7 +64,7 @@ class DemoSafetyTest extends BrowserTest {
     void d11_duplicateNamesCannotSelectTheUsersQueryForRenameOrDelete() {
         start("northstar");
         String id = save("City list (demo)");
-        fromFile("newQuery");
+        newDesignFromFile();
         runDemo("saving");
         assertThat(page.locator("#savedQueries [data-query='" + id + "']")).hasText("City list (demo)");
         assertThat(page.evaluate("id => fetch('api/queries/' + id).then(r=>r.json()).then(q=>q.version)", id)).isEqualTo(1);

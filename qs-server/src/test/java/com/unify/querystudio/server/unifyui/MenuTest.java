@@ -156,7 +156,7 @@ class MenuTest extends BrowserTest {
         // A saved query's field list opens the query: in Design view, or run.
         String name = unique("Menus");
         SavingTest.saveAs(page, name);
-        fromFile("newQuery");
+        newDesignFromFile();
         page.keyboard().press("Escape");
         addSavedQuery(name);
         rightClick(card(name).locator(".table-head"));
@@ -166,7 +166,7 @@ class MenuTest extends BrowserTest {
         page.locator("#discardContinue").click();
         assertThat(page.locator("#queryName")).hasText(name);
         assertThat(page.locator("#resultsView .result-table")).isVisible(); // Open runs it, as Access's opens a query's datasheet
-        fromFile("newQuery");
+        newDesignFromFile();
         page.keyboard().press("Escape");
         addSavedQuery(name);
         rightClick(card(name).locator(".table-head"));
@@ -461,7 +461,7 @@ class MenuTest extends BrowserTest {
         addField("Customers", "name");
         String name = unique("Renamed"), other = unique("Other");
         SavingTest.saveAs(page, other);
-        fromFile("newQuery");
+        newDesignFromFile();
         page.keyboard().press("Escape");
         addTable("Customers");
         addField("Customers", "city");
@@ -508,7 +508,7 @@ class MenuTest extends BrowserTest {
         rightClick(savedRow(name + " 2"));
         item("Delete").click();
         assertThat(toast()).hasText("You can't delete the query " + name + " 2 while it's open. Close it, and then delete it.");
-        fromFile("newQuery");
+        newDesignFromFile();
         page.keyboard().press("Escape");
         rightClick(savedRow(name + " 2"));
         item("Delete").click();

@@ -1152,7 +1152,7 @@ class GridTest extends BrowserTest {
         page.locator("#optOutputAll").check();
         page.locator("#saveOptions").click();
         assertThat(page.locator("#toggleTableNames")).hasAttribute("aria-pressed", "true"); // the open query keeps its own
-        fromFile("newQuery");
+        newDesignFromFile();
         page.keyboard().press("Escape");
         assertThat(page.locator("#toggleTableNames")).hasAttribute("aria-pressed", "false");
         // AutoJoin off: the page asks the server to draw only foreign-key joins.

@@ -79,13 +79,13 @@ class SavingTest extends BrowserTest {
     @Test
     void q3_unsavedChangesAskBeforeANewQuery() {
         ordersDesign();
-        fromFile("newQuery");
+        newDesignFromFile();
         Locator dialog = page.locator("#dialog");
         assertThat(dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Cancel"))).isVisible();
         assertThat(dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Save & continue"))).isVisible();
         dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Cancel")).click();
         assertThat(card("Orders")).isVisible();
-        fromFile("newQuery");
+        newDesignFromFile();
         dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Discard & continue")).click();
         assertThat(card("Orders")).hasCount(0);
         assertThat(page.locator("#queryName")).hasText("Untitled query");
@@ -323,7 +323,7 @@ class SavingTest extends BrowserTest {
     @Test
     void q3_saveAndContinueSavesFirst_aNewQueryAsksForItsName() {
         ordersDesign();
-        fromFile("newQuery");
+        newDesignFromFile();
         button("Save & continue").click();
         String name = unique("Continued");
         page.locator("#saveName").fill(name);
@@ -336,7 +336,7 @@ class SavingTest extends BrowserTest {
         savedQuery(name).locator(".open-query").click();
         assertThat(page.locator("#queryName")).hasText(name);
         addField("Customers", "city");
-        fromFile("newQuery");
+        newDesignFromFile();
         button("Save & continue").click();
         assertThat(page.locator("#addTables")).isVisible();
         page.keyboard().press("Escape");
@@ -436,7 +436,7 @@ class SavingTest extends BrowserTest {
         answer("**/api/queries/*/versions", 500, "{\"message\":\"The history is unavailable.\"}");
         fromFile("historyButton");
         assertThat(toast()).hasText("The history is unavailable.");
-        fromFile("newQuery");
+        newDesignFromFile();
         page.keyboard().press("Escape");
         answer("**/api/queries/*", 404, "");
         savedQuery(name).locator(".open-query").click();
