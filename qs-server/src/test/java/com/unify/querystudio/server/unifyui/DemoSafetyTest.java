@@ -209,4 +209,61 @@ class DemoSafetyTest extends BrowserTest {
         page.unroute("**/api/queries/*");
         assertThat(page.evaluate("url => fetch(url, {method:'DELETE'}).then(r=>r.ok)", url)).isEqualTo(true);
     }
+
+    @Test
+    void d19_aUsersPendingSaveCannotBeClaimedByTheDemo() {
+        start("northstar");
+        addTable("Customers");
+        addField("Customers", "city");
+        String name = unique("Pending user save");
+        hold("api/queries");
+        page.locator("#saveQuery").click();
+        page.locator("#saveName").fill(name);
+        page.locator("#confirmSave").click();
+        waitUntilHeld();
+        page.locator("#demoButton").click();
+        page.locator("[data-demo=run]").click();
+        assertThat(page.locator("#demo-caption")).containsText("Wait for");
+        release();
+        assertThat(page.locator("#savedQueries .active")).hasText(name);
+        String id = page.locator("#savedQueries .active").getAttribute("data-query");
+        runDemo("table");
+        passed();
+        assertThat(page.evaluate("id => fetch('api/queries/' + id).then(r=>r.status)", id)).isEqualTo(200);
+    }
+
+    @Test
+    void d20_stopDuringASlowSampleOpenRestoresImmediatelyAndIgnoresTheReply() {
+        start("copy");
+        hold("northstar/catalog");
+        page.locator("#demoButton").click();
+        page.locator("[data-demo=run]").click();
+        waitUntilHeld();
+        assertThat(page.locator("#openingName")).hasText("Northstar sample");
+        page.locator("[data-demo=stop]").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(3000));
+        assertThat(page.locator("#demo-results .sum")).isVisible();
+        assertThat(page.locator("#demo-results")).containsText("Stopped by you");
+        page.waitForResponse("**/northstar/catalog", this::release);
+        assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
+        assertThat(page.locator("#openingDatabase")).isHidden();
+    }
+
+    @Test
+    void d21_cancelTheDemoWithAnOpenPromptAndRecoverTheOriginalSheet() {
+        start("copy");
+        addTable("Customers");
+        addField("Customers", "city");
+        page.locator(".grid-column[data-column] .column-name").click();
+        page.locator("#propertiesButton").click();
+        page.locator("#lookupTab").click();
+        page.evaluate("() => { window.reviewRun = QueryStudioDemo.run({speed:0.4, ids:['parameters']}); }");
+        page.locator("#dialog [data-param]").waitFor();
+        page.locator("[data-demo=pause]").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(3000));
+        page.locator("[data-demo=stop]").click(new com.microsoft.playwright.Locator.ClickOptions().setTimeout(3000));
+        page.evaluate("() => window.reviewRun");
+        assertThat(page.locator("#demo-results")).containsText("Stopped by you");
+        assertThat(page.locator("#dialog")).isHidden();
+        assertThat(page.locator("#lookupProps")).isVisible();
+        assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
+    }
 }
