@@ -176,7 +176,7 @@ Delivery phases 0 to 6 are complete: design sign-off, spikes, the Calcite core o
 
 Phase 6 (2026-12-12) added the 27 Access query designer behaviours that a comparison with Access found missing: shortcut menus read from Access itself, the grid's controls, Expression Builder, source aliases, one-at-a-time parameter prompts with declared types, column properties, designer options, Top Values as a percentage, Unique Records and crosstab queries. They are in the [UI concept specification](docs/ui-concept-specification.md)'s checklist; the [technical design](docs/technical-design.md) records how each is written in standard SQL.
 
-Still to do before other people use it: the security review (deferred by decision), sharing, table and column permissions, per-user rate limits, credentials from a secret store, and a WCAG 2.1 AA audit. The [latest handover](docs/handover-2026-12-07.md) lists the next steps and known limits.
+The [production implementation plan](docs/production-implementation-plan.md) covers the work after phase 6. It maps the [UX review](docs/ux-review-2026-12-19.md) to implementation tasks, tracks open [security findings](docs/security-review.md) and [accessibility checks](docs/accessibility-audit.md), and defines the proposed pilot, rollout and recovery criteria.
 
 ## Documentation
 
@@ -184,7 +184,7 @@ Still to do before other people use it: the security review (deferred by decisio
 - [UI concept specification](docs/ui-concept-specification.md): what users see and do, and the behaviour checklist
 - [Access query designer reference](docs/access-reference.md): the Access behaviour the designer copies
 - [Spike results](docs/spike-results.md): findings from the Calcite and driver spikes
-- Handovers: [2026-12-01](docs/handover-2026-12-01.md), [2026-12-07](docs/handover-2026-12-07.md)
+- Handovers: [2026-12-01](docs/handover-2026-12-01.md), [2026-12-07](docs/handover-2026-12-07.md), [2026-12-12](docs/handover-2026-12-12.md)
 
 ## Contributing
 

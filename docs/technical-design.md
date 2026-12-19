@@ -467,6 +467,8 @@ All decisions are made. On 2026-11-28 Microsoft Access SQL syntax and semantics 
 
 ## Delivery plan
 
+For work after phase 6, follow the [production implementation plan](production-implementation-plan.md). The section below records the original build sequence and decisions.
+
 No code is written until this document and the UI concept specification are signed off; after that, spikes retire the riskiest unknowns before the core is built on SQLite.
 
 **Methodology: strict test-driven development.** From phase 2 onward, every change to production code follows the same cycle, with no exceptions for glue code, configuration or bug fixes:
