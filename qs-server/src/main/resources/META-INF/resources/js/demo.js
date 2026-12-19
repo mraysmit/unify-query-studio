@@ -242,6 +242,81 @@ export function installDemo(page) {
       },
     },
     {
+      id: 'databases', title: 'Switch databases and keep your edits', run: async () => {
+        const home = $('#databaseName').textContent;
+        await say('Save a list of customer names, then add City without saving again.');
+        await addTables('Customers');
+        await addFields('Customers', 'name');
+        const directory = savedRow(await saveAs('Customer directory (demo)'));
+        await addFields('Customers', 'city');
+        await type('#tableSearch', 'Cust', 'Search tables');
+        await say('File → Open lists databases above saved queries. Look for “open now”.');
+        await click('#fileTab', 'File');
+        await click('#openItem', 'Open');
+        check('Open identifies Northstar above Queries', () => $('#openDatabases [aria-current=true]')?.dataset.connection === 'northstar'
+          && ($('#openDatabases').compareDocumentPosition($('#openList')) & Node.DOCUMENT_POSITION_FOLLOWING));
+        if (shown($('#openPage [data-new-connection]'))) {
+          await say('For a database outside this list, choose New connection.');
+          await click('#openPage [data-new-connection]', 'New connection');
+          await look('Choose a SQLite file to open a read-only copy. The demo leaves your files untouched.');
+          await choose('#connectionType', 'postgresql', 'Database type');
+          check('New connection offers SQLite and PostgreSQL', () => $('#connectionFile').disabled
+            && shown($('#connectionHost')) && $('#connectionPort').value === '5432' && $('#connectDatabase').disabled);
+          await look('For PostgreSQL, enter the host, port, database and login. We will continue with the samples.');
+          await click('#cancelConnection', 'Return to Open');
+        }
+        const last = () => $$('#backstage button:enabled').filter(shown).at(-1);
+        await press('#backstageBack', 'Tab', 'Last action', true);
+        check('Shift+Tab stays inside File', () => document.activeElement === last());
+        await press(last, 'Tab', 'Back');
+        check('Tab wraps to Back', () => document.activeElement === $('#backstageBack'));
+        await press('#backstageBack', 'Escape', 'Return to File');
+        check('Escape returns focus to File', () => document.activeElement === $('#fileTab'));
+        await say('You can also click the database name in the title bar.');
+        await click('#databaseName', 'Open from the database name');
+        check('The title opens the same database list', () => document.activeElement === $('#openItem'));
+        const other = $('#openDatabases [data-connection="northstar-secondary"] strong')?.textContent;
+        if (!other) {
+          await look('Only one sample is available. Selecting it keeps the design. We’ll close and reopen it to show how to keep edits.');
+          await click('#openDatabases [aria-current=true]', 'Keep Northstar');
+          check('The current database keeps its search', () => $('#backstage').hidden && $('#tableSearch').value === 'Cust');
+          await click('#fileTab', 'File');
+        }
+        const leave = () => other ? click('#openDatabases [data-connection="northstar-secondary"]', other)
+          : click('#changeConnection', 'Close');
+        await leave();
+        await find('#saveContinue', 'Unsaved changes');
+        await look('City is still unsaved. You can save it, discard it, or cancel to keep editing. Let’s cancel first.');
+        await click('#dialogFoot [data-close]', 'Cancel');
+        check('Cancel keeps both fields and the search', () => $('#databaseName').textContent === home
+          && fields().join() === 'name,city' && $('#tableSearch').value === 'Cust');
+
+        await say('This time, save the change before leaving ' + home + '.');
+        await click('#databaseName', 'Open databases');
+        await leave();
+        await click('#saveContinue', 'Save & continue');
+        if (other) {
+          await until(() => shown($('#addTables')), 'the second sample to open');
+          check('The second sample opens without the first sample’s query', () => $('#openingName').textContent === other
+            && $('#databaseName').textContent === other && !columns().length && !directory());
+          check('A fresh catalog includes Orders again', () => !$('#tableSearch').value && $('#catalog [data-table=Orders]'));
+          await look(other + ' has its own tables and saved queries. Add Tables is ready for a new design.');
+          await click('#databaseName', 'Switch back to ' + home);
+          check('The second sample is marked “open now”', () => $('#openDatabases [aria-current=true]').dataset.connection === 'northstar-secondary');
+          await click('#openDatabases [data-connection="northstar"]', home);
+        } else {
+          await click('#connectionList [data-connection="northstar"]', 'Reopen ' + home);
+        }
+        await until(() => shown($('#addTables')) && directory(), 'the original sample and its saved query');
+        await click('#addTables [data-close-pane]', 'Close Add Tables');
+        await click(directory, 'Reopen Customer directory');
+        await until(() => columns().length === 2, 'the saved fields');
+        check('The saved query includes the new city field', () => $('#databaseName').textContent === home
+          && directory().classList.contains('active') && fields().join() === 'name,city');
+        await look('Back in ' + home + ', the saved query now has both Name and City.');
+      },
+    },
+    {
       id: 'criteria', title: 'Filter with criteria and run', run: async () => {
         await addTables('Customers', 'Orders');
         await addFields('Customers', 'name');
@@ -414,49 +489,6 @@ export function installDemo(page) {
         await look('The 10 products, read-only.');
         await click('#tableTabs .doc-close', 'Close Products');
         check('Closing it returns to the query', () => $('#tableView').hidden && !$('#designView').hidden);
-      },
-    },
-    {
-      id: 'databases', title: 'Open a database and switch samples', run: async () => {
-        await say('File → Open lists sample databases above your saved queries. The current one is marked.');
-        await type('#tableSearch', 'Cust', 'Search tables');
-        await click('#fileTab', 'File');
-        await click('#openItem', 'Open');
-        check('Open identifies Northstar above Queries', () => $('#openDatabases [aria-current=true]')?.dataset.connection === 'northstar'
-          && ($('#openDatabases').compareDocumentPosition($('#openList')) & Node.DOCUMENT_POSITION_FOLLOWING));
-        if (shown($('#openPage [data-new-connection]'))) {
-          await say('For a database outside this list, choose New connection.');
-          await click('#openPage [data-new-connection]', 'New connection');
-          await look('Choose a SQLite file to open a read-only copy. The demo leaves your files untouched.');
-          await choose('#connectionType', 'postgresql', 'Database type');
-          check('New connection offers SQLite and PostgreSQL', () => $('#connectionFile').disabled
-            && shown($('#connectionHost')) && $('#connectionPort').value === '5432' && $('#connectDatabase').disabled);
-          await look('For PostgreSQL, enter the host, port, database and login. We will continue with the samples.');
-          await click('#cancelConnection', 'Return to Open');
-        }
-        const last = () => $$('#backstage button:enabled').filter(shown).at(-1);
-        await press('#backstageBack', 'Tab', 'Last action', true);
-        check('Shift+Tab stays inside File', () => document.activeElement === last());
-        await press(last, 'Tab', 'Back');
-        check('Tab wraps to Back', () => document.activeElement === $('#backstageBack'));
-        await press('#backstageBack', 'Escape', 'Return to File');
-        check('Escape returns focus to File', () => document.activeElement === $('#fileTab'));
-        await click('#databaseName', 'Open from the database name');
-        check('The title opens the same database list', () => document.activeElement === $('#openItem'));
-        const other = $('#openDatabases [data-connection="northstar-secondary"]');
-        if (!other) {
-          await say('Only one demo database is available. Choosing it keeps your search and query.');
-          await click('#openDatabases [aria-current=true]', 'Keep Northstar');
-          check('The current database keeps its search', () => $('#backstage').hidden && $('#tableSearch').value === 'Cust');
-          return;
-        }
-        const name = other.querySelector('strong').textContent;
-        await say('Switching samples opens a new query and clears the previous search.');
-        await click('#openDatabases [data-connection="northstar-secondary"]', name);
-        await until(() => !$('#openingDatabase').open, 'the second sample to finish opening');
-        check('The named sample opened', () => $('#openingName').textContent === name && shown($('#addTables')) && $('#databaseName').textContent === name);
-        check('A fresh catalog includes Orders again', () => !$('#tableSearch').value && $('#catalog [data-table=Orders]'));
-        await look('The second sample is open. Add Tables is ready for a new design.');
       },
     },
     {

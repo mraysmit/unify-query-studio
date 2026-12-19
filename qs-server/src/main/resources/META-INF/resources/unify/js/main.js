@@ -821,7 +821,11 @@ function help() {
 
 // ---- Events ----
 $('connectionList').addEventListener('click', e => { const b = e.target.closest('[data-connection]'); if (b) useConnection(b.dataset.connection); });
-$('changeConnection').onclick = () => confirmUnsaved(() => { dirty = false; closeSqlEditor(); conn = null; localStorage.removeItem('qs.connection'); showStart(); });
+$('changeConnection').onclick = () => confirmUnsaved(() => {
+  dirty = false; closeSqlEditor(); conn = null;
+  if (!demoSession) localStorage.removeItem('qs.connection');
+  showStart();
+});
 $('refreshCatalog').onclick = async () => { if (await loadCatalog()) toast('Catalog read again.'); };
 $('tableSearch').addEventListener('input', renderSidebar);
 // As in Access's Navigation Pane: a click selects a table, a double-click or Enter opens it; dragging adds it to the query.

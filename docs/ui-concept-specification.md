@@ -341,6 +341,7 @@ As Unify's mockup has one (its *Run demo*), both pages have an automated demo. *
 | --- | --- |
 | Add tables and see their relationships | Add Tables, the join line AutoJoin draws from the foreign key, and Database Tools' Relationships |
 | Choose fields and read the SQL | Double-clicking fields into the grid, and the SQL view |
+| Switch databases and keep your edits | File › Open, New connection for SQLite and PostgreSQL, the title shortcut, Cancel, Save & continue, a fresh design and reopening the saved edit after switching back |
 | Filter with criteria and run | A criterion, Run, and the rows in Datasheet view |
 | Sort, and keep the top values | A descending sort and Top Values 5 |
 | Group and total | Totals, Group By and Sum |
@@ -351,7 +352,6 @@ As Unify's mockup has one (its *Run demo*), both pages have an automated demo. *
 | Edit the SQL, and the design follows | Editing the SQL, and the grid rebuilt from it |
 | Save, rename and delete a query | Save As, then Rename and Delete from the Navigation Pane's menu |
 | Open a table read-only | A table opened from the Navigation Pane under its own tab |
-| Open a database and switch samples | File › Open, New connection for SQLite and PostgreSQL, the title shortcut, focus, the active database and search after a sample switch |
 | Protect an unfinished SQL draft | An invalid SQL draft, disabled Save, Cancel, correction, live design and Discard |
 | Import a SQL file and explore results | A supplied .sql file, wildcard fields, column sizing, Hide and Unhide |
 | Calculate without a table | One result from an expression without a table |
@@ -366,7 +366,7 @@ As Unify's mockup has one (its *Run demo*), both pages have an automated demo. *
 | Navigate the grid and shortcut menus | F2, arrows, F6, moving a column and the Sort By submenu |
 | Explore the workspace and options | Help, Options, pane controls, Arrange, Table Names and the split View menu |
 
-Each scenario starts on `northstar` with a new design and default options. The panel waits for any active user run or save. To show an actual switch, configure a second disposable sample as `northstar-secondary` and grant the viewer access. With one sample the demo shows how to open the chooser and retain the current query. Other connections are excluded from the tour. If setup fails the tour stops and the panel offers a retry.
+Each scenario starts on `northstar` with a new design and default options. The panel waits for any active user run or save. To show an actual switch, configure a second disposable sample as `northstar-secondary` and grant the viewer access. With one sample the demo closes and reopens Northstar after saving the edit. Other connections are excluded from the tour. If setup fails the tour stops and the panel offers a retry.
 
 - The designer keeps the original connection, query, SQL editor, search, table tabs, result preview, options, pane state and parameters locally. Restoration also works when the original server is unavailable.
 - The demo uses only the IDs returned by its own saves. Cleanup waits for pending saves and names any ID the server refuses to delete. The audit log retains the actions. Import uses a bundled example without opening a file picker.
@@ -642,7 +642,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - D12. The raw SQL draft, validation message, search, active view, table tabs and query preview survive the demo even if the original database can no longer be opened.
 - D13. If Northstar cannot open, the tour stops before sending a preview to another connection. The results explain how to retry.
 - D14. The Products check waits for its new active table tab and visible rows.
-- D15. Both Open shortcuts identify the current sample. Only a configured second sample is eligible for a switch. With a single sample, choosing the current database retains the search.
+- D15. Both Open shortcuts identify the current sample. Cancel retains the edit and search. Save & continue switches to the second sample with an empty grid and a cleared search. With a single sample, choosing it retains the search, then the demo closes and reopens it. In both cases the tour reopens the saved query on Northstar and verifies the edit without changing the user's remembered database.
 - D16. Stop during a demo save waits for the create response before cleanup.
 - D17. A rejected cleanup reports the affected query ID, marks the summary as failed and releases the designer.
 - D18. The new walkthroughs have observable checks and leave the saved query list intact.

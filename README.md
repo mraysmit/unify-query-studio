@@ -93,8 +93,8 @@ cd qs-server && npm run browser-coverage
 
 ## Running the designer locally
 
-1. Create the Northstar sample SQLite database by calling `NorthstarDatabase.create(path)` from `qs-testkit`.
-2. Start dev mode with a connection to it:
+1. Create two disposable SQLite samples, `northstar.db` and `northstar-secondary.db`, by calling `NorthstarDatabase.create(path)` from `qs-testkit` for each new file. This replaces any existing file at that path.
+2. Start dev mode with both connections so the demo can switch databases:
 
    ```sh
    mvn -pl qs-server quarkus:dev -Ddebug=false -Dquarkus.console.enabled=false \
@@ -102,7 +102,12 @@ cd qs-server && npm run browser-coverage
      -Dqs.connections.northstar.dialect=sqlite \
      "-Dqs.connections.northstar.jdbc-url=jdbc:sqlite:<path>/northstar.db" \
      -Dqs.connections.northstar.use-roles=user \
-     -Dqs.connections.northstar.run-roles=user
+     -Dqs.connections.northstar.run-roles=user \
+     "-Dqs.connections.northstar-secondary.name=Northstar archive" \
+     -Dqs.connections.northstar-secondary.dialect=sqlite \
+     "-Dqs.connections.northstar-secondary.jdbc-url=jdbc:sqlite:<path>/northstar-secondary.db" \
+     -Dqs.connections.northstar-secondary.use-roles=user \
+     -Dqs.connections.northstar-secondary.run-roles=user
    ```
 
 3. Open <http://localhost:8080>.
@@ -124,7 +129,9 @@ For deployments, serve the application over HTTPS, grant `qs.personal.roles` onl
 
 Choose **Run demo** in the designer or **Watch a demo** on the start screen. Select a walkthrough or run all 26. **Instant** is intended for testing.
 
-Reserve `northstar` for the disposable Northstar sample. For a real switch in **Open a database and switch samples**, configure another sample under `qs.connections.northstar-secondary` with its own name, dialect, JDBC URL and roles. With only one sample the demo opens the chooser and keeps the current database. Other authorised connections stay outside the tour.
+Choose **Switch databases and keep your edits** to see **File › Open** and the title bar shortcut. The demo adds City to a saved customer query, cancels the first switch, then uses **Save & continue**. It shows the second sample’s blank design and cleared search, switches back and reopens the query to check that City was saved.
+
+Reserve `northstar` and `northstar-secondary` for disposable Northstar samples. Either can use SQLite or PostgreSQL. If only `northstar` is available, the demo closes and reopens it to demonstrate the same save prompt. Other connections stay outside the tour.
 
 The tour makes temporary server saves under the signed-in account. It removes only its own saved IDs on completion or Stop. Audit records remain. Check the results panel for any cleanup failure. The [coverage map](docs/demo-coverage.md) distinguishes the walkthroughs from behaviours verified separately in Chromium.
 

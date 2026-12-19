@@ -2,12 +2,13 @@
 
 Each active [behaviour checklist](ui-concept-specification.md#behaviour-checklist) item has one primary assignment below. A scenario demonstrates the named interaction. Its browser tests also exercise variants and failure paths. Entries marked `browser` rely on the named Chromium suites. This keeps the tour from writing to the clipboard, downloading files, changing personal preferences or deliberately disrupting a connection.
 
-Both pages run every scenario against SQLite and PostgreSQL. The two-sample tests also provide an unrelated third connection. The single-sample path keeps the current database open. SQL import uses a bundled example through the normal file reader and parser.
+Both pages run every scenario against SQLite and PostgreSQL. The two-sample tests switch from SQLite to PostgreSQL and back while leaving an unrelated third connection alone. The single-sample path closes and reopens Northstar. SQL import uses a bundled example through the normal file reader and parser.
 
 | Scenario ID | Checklist IDs | Walkthrough or test responsibility |
 | --- | --- | --- |
 | `tables` | V1, V3, L6 | Tables, automatic joins and Relationships |
 | `fields` | G1, S1, L5 | Fields and generated SQL |
+| `databases` | C5, C11, C12, C14, C16, C17, C24, L10 | File › Open, New connection for SQLite and PostgreSQL, focus, the title shortcut, Cancel, Save & continue, cleared search and reopening the saved edit after switching back |
 | `criteria` | G6, R1, L4 | Filter and preview |
 | `top` | G11 | Sorting and row limits |
 | `totals` | G4 | Grouped aggregates |
@@ -18,7 +19,6 @@ Both pages run every scenario against SQLite and PostgreSQL. The two-sample test
 | `sql` | S2 | SQL to design |
 | `saving` | Q1, M6 | Create, rename and delete |
 | `table` | L14 | Read-only table tab |
-| `databases` | C5, C11, C12, C14, C16, C17, C24, L10 | File › Open, New connection for SQLite and PostgreSQL, the title shortcut, focus, the active database and search after a sample switch |
 | `draft` | C13, S6, S8, Q3 | An invalid SQL draft, disabled Save, Cancel, correction, live design and Discard |
 | `import` | S7, S10, G10, R7, M4 | A supplied .sql file, wildcard fields, column sizing, Hide and Unhide |
 | `expression` | R10 | One result from an expression without a table |
