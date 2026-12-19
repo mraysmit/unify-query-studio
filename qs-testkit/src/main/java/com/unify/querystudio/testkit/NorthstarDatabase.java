@@ -31,6 +31,22 @@ public final class NorthstarDatabase {
     private NorthstarDatabase() {
     }
 
+    /** Generate the two local demo files from the repository root or in a supplied directory. */
+    public static void main(String[] args) throws SQLException {
+        Path directory = Path.of(args.length == 0 ? "samples" : args[0]).toAbsolutePath();
+        System.out.println(createIfMissing(directory.resolve("northstar.db")));
+        Path archive = directory.resolve("northstar-secondary.db");
+        if (Files.notExists(archive)) {
+            create(archive);
+            // Uploads are identified by file contents. Distinguish the archive without changing its rows.
+            try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + archive);
+                 var statement = c.createStatement()) {
+                statement.execute("PRAGMA user_version = 1");
+            }
+        }
+        System.out.println(archive);
+    }
+
     /** Creates the database at {@code file}, replacing any file already there. */
     public static Path create(Path file) {
         try {

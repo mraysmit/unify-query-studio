@@ -93,19 +93,26 @@ cd qs-server && npm run browser-coverage
 
 ## Running the designer locally
 
-1. Create two disposable SQLite samples, `northstar.db` and `northstar-secondary.db`, by calling `NorthstarDatabase.create(path)` from `qs-testkit` for each new file. This replaces any existing file at that path.
+1. From the project root, generate the SQLite files in **`samples/`**. This creates missing files and keeps existing ones. The folder survives `mvn clean`.
+
+   ```sh
+   mvn -pl qs-testkit compile org.codehaus.mojo:exec-maven-plugin:3.6.2:java "-Dexec.mainClass=com.unify.querystudio.testkit.NorthstarDatabase"
+   ```
+
+   In **Open database → SQLite file**, browse to `samples/northstar.db` or `samples/northstar-secondary.db`. The two files contain the same rows, with different SQLite metadata so each opens as a separate database. Files you upload this way appear in **Recent files**. To run the guided demo, use the configured connections below.
+
 2. Start dev mode with both connections so the demo can switch databases:
 
    ```sh
    mvn -pl qs-server quarkus:dev -Ddebug=false -Dquarkus.console.enabled=false \
      "-Dqs.connections.northstar.name=Northstar sample" \
      -Dqs.connections.northstar.dialect=sqlite \
-     "-Dqs.connections.northstar.jdbc-url=jdbc:sqlite:<path>/northstar.db" \
+     "-Dqs.connections.northstar.jdbc-url=jdbc:sqlite:$PWD/samples/northstar.db" \
      -Dqs.connections.northstar.use-roles=user \
      -Dqs.connections.northstar.run-roles=user \
      "-Dqs.connections.northstar-secondary.name=Northstar archive" \
      -Dqs.connections.northstar-secondary.dialect=sqlite \
-     "-Dqs.connections.northstar-secondary.jdbc-url=jdbc:sqlite:<path>/northstar-secondary.db" \
+     "-Dqs.connections.northstar-secondary.jdbc-url=jdbc:sqlite:$PWD/samples/northstar-secondary.db" \
      -Dqs.connections.northstar-secondary.use-roles=user \
      -Dqs.connections.northstar-secondary.run-roles=user
    ```
