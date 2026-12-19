@@ -115,4 +115,68 @@ class NewConnectionTest extends BrowserTest {
         page.keyboard().press("Escape");
         assertThat(card("Orders")).isVisible();
     }
+
+    @Test
+    void c23_startWithNoConfiguredDatabaseThenForgetFromFile(@TempDir Path dir) throws Exception {
+        answer("**/api/connections", 200, "[]");
+        signIn();
+        assertThat(page.locator("#connectionList")).containsText("New connection");
+        addConnection("#startCard");
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#newConnection")).isHidden();
+        addConnection("#startCard");
+        page.locator("#connectionFile").setInputFiles(new FilePayload("empty.db", "application/octet-stream", new byte[0]));
+        page.locator("#connectDatabase").click();
+        assertThat(page.locator("#connectionError")).containsText("64 MiB");
+        var file = com.unify.querystudio.testkit.NorthstarDatabase.create(dir.resolve("First.db"));
+        page.locator("#connectionFile").setInputFiles(file);
+        hold("api/personal/sqlite");
+        page.locator("#connectDatabase").click();
+        waitUntilHeld();
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#newConnection")).isVisible();
+        release();
+        assertThat(page.locator("#databaseName")).hasText("First");
+        reload();
+        assertThat(page.locator("#databaseName")).hasText("First");
+        page.locator("#databaseName").click();
+        assertThat(page.locator("#openPage [data-forget]")).hasCount(0);
+        page.locator("#openDatabases [data-connection=northstar]").click();
+        assertThat(page.locator("#databaseName")).hasText("Northstar sample");
+        page.locator("#databaseName").click();
+        answer("**/api/personal/*", 503, "{}");
+        page.locator("#openPage [aria-label='Forget First']").click();
+        page.locator("#confirmForget").click();
+        assertThat(toast()).containsText("Could not forget");
+        page.locator("#openPage [aria-label='Forget First']").click();
+        page.locator("#confirmForget").click();
+        assertThat(page.locator("#openDatabases")).not().containsText("First");
+    }
+
+    @Test
+    void c24_theDemoShowsHowToAddBothTypesWithoutSendingCredentials() {
+        emptyDesign();
+        var registrations = new java.util.ArrayList<String>();
+        page.onRequest(request -> {
+            if (request.method().equals("POST") && request.url().contains("/api/personal/")) registrations.add(request.url());
+        });
+        page.evaluate("() => QueryStudioDemo.run({speed:0.03,ids:['databases']})");
+        assertThat(page.locator("#demo-results")).containsText("New connection offers SQLite and PostgreSQL");
+        assertThat(page.locator("#demo-results .fail")).hasCount(0);
+        org.assertj.core.api.Assertions.assertThat(registrations).isEmpty();
+        assertThat(page.locator("#newConnection")).isHidden();
+    }
+
+    @Test
+    void c25_connectAndCancelAreAlwaysVisibleOnSmallScreens() {
+        signIn();
+        addConnection("#startCard");
+        page.locator("#connectionType").selectOption("postgresql");
+        for (int width : new int[]{1050, 320}) {
+            page.setViewportSize(width, 640);
+            for (String id : new String[]{"#connectDatabase", "#cancelConnection"}) {
+                assertThat(page.locator(id)).isInViewport(new com.microsoft.playwright.assertions.LocatorAssertions.IsInViewportOptions().setRatio(1));
+            }
+        }
+    }
 }

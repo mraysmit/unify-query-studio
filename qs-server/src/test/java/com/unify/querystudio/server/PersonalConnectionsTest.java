@@ -28,7 +28,8 @@ class PersonalConnectionsTest {
         given().get(PERSONAL).then().statusCode(401);
         user("owner").get(PERSONAL).then().statusCode(200).body("enabled", is(true));
         PermissionsTest.as("vic", "viewer").get(PERSONAL).then().statusCode(200).body("enabled", is(false));
-        PermissionsTest.as("vic", "viewer").body("{}").post(PG).then().statusCode(403);
+        PermissionsTest.as("vic", "viewer").body(Map.of("host", "localhost", "port", 5432, "database", "test",
+                "username", "reader", "name", "New")).post(PG).then().statusCode(403);
         user("owner").delete(PERSONAL + "/northstar").then().statusCode(404);
     }
 

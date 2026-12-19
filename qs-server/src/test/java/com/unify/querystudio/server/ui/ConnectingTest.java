@@ -59,8 +59,10 @@ class ConnectingTest extends BrowserTest {
     @Test
     void c9_aUserWithNoConnectionsIsToldToAskForAccess() {
         answer("**/api/connections", 200, "[]");
+        answer("**/api/personal", 200, "{\"enabled\":false}");
         signIn();
         assertThat(page.locator("#connectionList")).hasText("You may not use any connection yet. Ask an administrator for access.");
+        assertThat(page.locator("#startCard [data-new-connection]")).isHidden();
     }
 
     @Test
