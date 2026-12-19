@@ -44,10 +44,11 @@ The user picks a database first; its tables, views and saved queries then fill t
 **Choosing a connection**
 
 - On first visit a start card lists the connections the user may use, each with its name and database type. Users never type connection details.
-- The last connection used opens automatically on the next visit.
+- The last database opened successfully opens automatically on the next visit. If that fails, the start card offers the available databases again.
 - *Close* in Backstage view returns to the list, as Access's Close closes a database. Unsaved changes trigger the unsaved-changes prompt first.
 - *Open* in Backstage view lists the databases the user may use, above the saved queries, as Access's Open is where another database is opened (asked for 2026-12-18). The one open is marked *open now*; choosing another opens it as the start card does, once unsaved changes are dealt with. The database's name in the title bar opens the same list.
-- The sidebar's connection card shows the connection name and database type, with a refresh button that re-reads the catalog.
+- While the database opens, a dialog names it. *Cancel* or Esc keeps the current workspace. A failed switch explains the problem and keeps the current query, even if the user had chosen to discard edits. A successful switch clears the previous table search and opens Add Tables.
+- The title bar shows the database name with a drop-down arrow. The status bar shows the database type. The refresh button in the Navigation Pane reads the catalog again.
 
 **Navigation Pane**
 
@@ -247,7 +248,7 @@ Queries are saved on the server with every version kept, and reopen in the view 
 - **Save.** *Save* or Ctrl+S saves a new version. The first save of an untitled query asks for a name.
 - **New query.** *New query* starts an empty design and opens the Add Tables pane.
 - **Opening.** Clicking a saved query in the sidebar opens it with its layout restored. The open query is highlighted in the list.
-- **Unsaved changes.** Opening another query, starting a new one, changing connection or leaving the page with unsaved changes asks first, with the prototype's three choices: *Cancel*, *Discard & continue*, *Save & continue*.
+- **Unsaved changes.** Opening another query, starting a new one or changing connection with unsaved changes offers *Cancel*, *Discard & continue* and *Save & continue*. An unfinished SQL edit disables *Save & continue* and explains how to return to the draft. Leaving the page with unsaved changes invokes the browser's own prompt.
 - **Someone else saved first.** If another user saved a newer version since this one was opened, Save offers to open the newer version or save this one as a copy. Nothing is overwritten silently.
 - **Schema changes.** If a table or field the query uses no longer exists or has changed type, the query opens with the affected cards, lines and cells marked and the reason shown. Nothing is dropped silently.
 - **Versions.** A query's history lists its versions with author and time; any version can be opened or restored.
@@ -409,7 +410,7 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 
 Each behaviour below has an end-to-end test that drives the page in a real browser (Chromium, through Playwright), signed in as a user would. The checklist is phase 4's gate; with PostgreSQL added, it is part of the definition of done. Test names start with the item's code, in the classes named in each heading (`qs-server/src/test/java/com/unify/querystudio/server/ui/`). Every item runs twice: on SQLite, and on PostgreSQL in the class of the same name ending `OnPostgresqlTest` (the `OnPostgresql` test profile points the same connection at PostgreSQL). Where the two databases write different SQL or report different types, the test states what each writes; the exact SQL is the shared suite's golden files' concern.
 
-**Connecting and the table list** (`ConnectingTest`; C11–C12 in `ChoosingADatabaseTest`, on a server with a second database)
+**Connecting and the table list** (`ConnectingTest` and, for C11–C19, `ChoosingADatabaseTest` with SQLite and PostgreSQL available together)
 
 - C1. The start card lists only the connections the user may use, with name and database type.
 - C2. Picking a connection fills the sidebar and opens a new query with the Add Tables pane.
@@ -423,6 +424,13 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - C10. A table list that cannot be read again is reported (a server out of reach, or the server's message), and the list is kept; a message stays until the next key or click (K11).
 - C11. *File › Open* lists the databases the user may use under *Databases*, above the saved queries under *Queries*; the one open is marked. Choosing the open one changes nothing; choosing another asks first over unsaved changes (Cancel keeps the query), then opens it as the start card does, and it is the one opened on the next visit. (Asked for 2026-12-18.)
 - C12. The database's name in the title bar opens *File › Open*, focused on *Open*.
+- C13. An incomplete SQL draft prompts before switching, even during parsing. Cancel preserves the text. Save cannot substitute the previous design.
+- C14. The opening dialog names the database. Esc or Cancel returns immediately to the workspace or start card. A cancelled request cannot complete a later attempt.
+- C15. A failed catalog or saved query read reports the error and preserves the previous database and edits. A failed automatic reopen returns to the chooser and clears the failed preference.
+- C16. Switching clears the table search. A late refresh from the previous database cannot replace the new table list.
+- C17. The start card and File keep focus out of the designer. Tab and Shift+Tab cycle within File. Esc returns focus to the control that opened it.
+- C18. Saved queries meet text contrast requirements on the Open page. At 320 px the database list fits without horizontal scrolling.
+- C19. Results, table previews, source additions and saved queries requested before a switch cannot replace the new database's work.
 
 **Relationships canvas** (`CanvasTest`)
 

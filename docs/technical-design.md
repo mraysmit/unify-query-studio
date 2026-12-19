@@ -34,7 +34,7 @@ The functional scope follows the prototype's UI concept; the non-functional requ
 
 | ID | Requirement | Notes |
 | --- | --- | --- |
-| F1 | Choose a connection from those an administrator configured | Users never enter JDBC URLs or file paths |
+| F1 | Open a configured database at startup or switch databases through *File › Open* or the title bar | Users choose an authorised connection by name and never enter JDBC URLs or file paths |
 | F2 | Load the catalog: schemas, tables, views, columns with full types, primary keys, foreign keys | Large schemas load lazily and are searchable: the table list reads names only, and a table's details are read when a query or the canvas uses it; *Find a table* filters the list |
 | F3 | Add tables and saved queries to a canvas; foreign keys and Access's AutoJoin rule draw join lines automatically; rename a source through its Alias property | A second copy of a table is named Table\_1, as in Access. Renaming, resizable cards and Ctrl-click field selection are planned (2026-12-12) |
 | F4 | Create, edit and remove join lines; choose one of Access's three Join Properties options, from a double-click or the line's shortcut menu | Join meaning must not depend on canvas position. The shortcut menu (*Join Properties…*, *Delete*) is planned (2026-12-12) |
@@ -284,6 +284,16 @@ Saved queries live in the server's own database as canonical Calcite SQL plus la
 - **Catalog fingerprint.** Each version records the fields it uses, with their types: Calcite's `RelFieldTrimmer` leaves a projection of just the used fields above each table scan, including fields used only in joins, criteria and sorts, and through saved queries. Opening a query (`GET /api/queries/{id}`) compares them with the current catalog and returns `drift`: a missing table, a missing field, or a changed type with the saved and current types. Added tables and fields are not drift.
 - **Drift.** If a referenced table or column has gone or changed type, the query opens with the affected design elements marked and the validator's message attached; nothing is dropped silently. The user fixes it or opens it in SQL view.
 - **Portability.** The saved text is Calcite SQL, so a query can be opened against another connection whose tables have the same qualified names, on any supported database. Between a database with schemas and one without, the names differ, so it does not open (see *Canonical query representation*).
+
+## Opening and switching databases
+
+Both pages use the same workflow (F1, C1–C19). The start card and *File › Open* list the connections returned by `GET /api/connections`. The title bar's database button goes directly to *Open*. The browser remembers the last successfully opened connection ID in `qs.connection` and checks it against the authorised list on each visit.
+
+Before switching, the page waits for any SQL edit being applied. An unparsed draft counts as an edit even when the grid has not changed. The user can return to the draft or discard it. Save stays unavailable for unfinished SQL so an earlier design cannot be saved in its place.
+
+The page reads the target catalog and the user's saved queries in parallel. A modal dialog names the database and lets the user cancel. Only after both reads succeed does the page replace the active connection, filter saved queries by connection ID, clear the table search and open table tabs, start a fresh query and update the remembered ID. On failure the old workspace remains available, including any edits the user had agreed to discard. If automatic reopening fails, the page clears the failed preference and shows the chooser.
+
+Cancelling dismisses the dialog immediately. The reads may finish in the background. The page checks the opening attempt and dialog state before accepting either result. Each successful visit has a distinct connection object, including a return to the same database. Catalog refreshes, table previews and saved query loads check that identity. A late source addition belongs to its original query and a preview result to its run ID.
 
 ## API contract sketch
 

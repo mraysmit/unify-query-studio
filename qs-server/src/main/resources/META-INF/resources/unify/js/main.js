@@ -26,14 +26,13 @@ const server = createServer((path, options) => fetch(path, options),
 async function bootstrap() {
   const r = await server.connections();
   connections = r.ok ? r.data : [];
-  const last = localStorage.getItem('qs.connection');
-  if (last && connections.some(c => c.id === last)) {
-    if (await useConnection(last, false)) return;
-    localStorage.removeItem('qs.connection');
-  }
+  // A cancelled automatic reopen should immediately reveal the chooser, even if the server is still busy.
   showStart();
+  const last = localStorage.getItem('qs.connection');
+  if (last && connections.some(c => c.id === last)) await useConnection(last, false);
 }
 function showStart() {
+  document.querySelector('.app').inert = true;
   $('connectionList').innerHTML = connectionsHtml(connections);
   $('startCard').hidden = false;
 }
@@ -45,17 +44,19 @@ async function useConnection(id, addTables = true) {
   $('openingName').textContent = next.name;
   progress.showModal();
   const [tables, queries] = await Promise.all([server.catalog(id), server.queries()]);
-  if (attempt !== opening || !progress.open) return false;
+  if (attempt !== opening || !progress.open) return;
   progress.close();
   const failure = !tables.ok ? tables : !queries.ok ? queries : null;
   if (failure) {
+    if (!conn) localStorage.removeItem('qs.connection');
     if (failure.status) toast(messageOf(failure));
-    return false;
+    return;
   }
   // Commit only after both reads succeeded. Give each visit its own identity, even on returning to the same database.
   conn = {...next};
   localStorage.setItem('qs.connection', id);
   $('startCard').hidden = true;
+  document.querySelector('.app').inert = false;
   $('databaseName').textContent = conn.name;
   $('dialectLabel').textContent = conn.dialect;
   $('tableSearch').value = '';
@@ -67,7 +68,6 @@ async function useConnection(id, addTables = true) {
   saved = queries.data.filter(s => s.connectionId === id);
   load(freshQuery());
   if (addTables) showAddTables();
-  return true;
 }
 function setCatalog(data) {
   catalog = data;
@@ -213,8 +213,10 @@ function underline(input, start, end) {
 let queue = Promise.resolve();
 function serial(task) { queue = queue.then(task, task); return queue; }
 function addSource(request, position) {
+  const target = q, database = conn;
   return serial(async () => {
-    const r = await server.addSource(conn.id, Design.designJson(q), {...request, autoJoin: options.autoJoin});
+    const r = await server.addSource(database.id, Design.designJson(target), {...request, autoJoin: options.autoJoin});
+    if (target !== q) return;
     if (!r.ok) { toast(messageOf(r)); return; }
     const {source, joins, fields} = r.data;
     Design.addSource(q, source, fields, joins, position, catalogTable(source)?.type);
@@ -222,9 +224,9 @@ function addSource(request, position) {
   });
 }
 /** The fields of a source that came from SQL, from the server: the table list holds no fields (F2). */
-async function fieldsOf(table) {
+async function fieldsOf(table, database) {
   const request = table.length === 2 && table[0] === 'queries' ? {query: table[1]} : {table};
-  const r = await server.addSource(conn.id, null, request);
+  const r = await server.addSource(database.id, null, request);
   return r.ok ? r.data.fields : [];
 }
 /** Removes a source; its selected fields go with it, and so does its selection, if it had it. */
@@ -398,7 +400,7 @@ async function liveSql() {
   const current = () => seq === liveSeq && editingSql && !applyingSql && $('sqlEditor').value === sql;
   if (!current()) return;
   if (r.ok && r.data.representable) {
-    if (!await serial(() => fromDesign(r.data.design, current))) return;
+    if (!await serial(() => fromDesign(r.data.design, {wanted: current}))) return;
     $('sqlEditor').dataset.original = sql;
     changed();
   } else {
@@ -412,15 +414,15 @@ async function liveSql() {
  * Reading the sources' fields takes a while: if `wanted` then says the design is no longer wanted (the SQL
  * has changed meanwhile), nothing is replaced and the answer is false.
  */
-async function fromDesign(view, wanted = () => true) {
-  const places = new Map(q.sources.map(s => [s.alias, s]));
+async function fromDesign(view, {wanted = () => true, target = q, database = conn} = {}) {
+  const places = new Map(target.sources.map(s => [s.alias, s]));
   const sources = [];
   for (const s of view.sources) {
-    const fields = await fieldsOf(s.table), old = places.get(s.alias);
+    const fields = await fieldsOf(s.table, database), old = places.get(s.alias);
     sources.push(Design.sourceOf(s, fields, sources.length, old ? {x: old.x, y: old.y} : null, catalogTable(s)?.type));
   }
   if (!wanted()) return false;
-  Design.applyDesign(q, view, sources);
+  Design.applyDesign(target, view, sources);
   return true;
 }
 function currentSql() { return q.sqlOnly ? q.sqlOnly.sql : compiled?.targetSql; }
@@ -620,6 +622,7 @@ function conflict(sql, current, then, view) {
   $('saveCopy').onclick = async () => { closeDialog(); q.id = null; await create(sql, q.name + ' (copy)', then, view); };
 }
 async function open(id, version) {
+  const database = conn;
   const r = await server.query(id);
   if (!r.ok) { toast('The saved query could not be opened.'); return; }
   let view = r.data;
@@ -628,11 +631,12 @@ async function open(id, version) {
     view = {...all.data.find(v => v.version === version), version: r.data.version, drift: r.data.drift};
   }
   const query = {...Design.blank(), id: view.id, version: view.version, name: view.name, description: view.description || '', drift: view.drift};
-  const parsed = await server.parse(conn.id, view.sql);
-  q = query;
-  if (parsed.data?.design) await fromDesign(parsed.data.design); else q.sqlOnly = {sql: view.sql, reason: parsed.data?.reason || messageOf(parsed)};
-  Design.placeCards(q, view.layout);
-  load(q);
+  const parsed = await server.parse(database.id, view.sql);
+  if (parsed.data?.design) await fromDesign(parsed.data.design, {target: query, database});
+  else query.sqlOnly = {sql: view.sql, reason: parsed.data?.reason || messageOf(parsed)};
+  if (database !== conn) return;
+  Design.placeCards(query, view.layout);
+  load(query);
   if (view.layout?.view === 'sql') { await compiling; openSqlEditor(); } // it opens in the view it was saved in
   if (version != null) { dirty = true; toast(`Version ${version} is open. Save to restore it as the newest version.`); }
 }
@@ -643,8 +647,8 @@ async function history() {
   dialog('History', `<div class="add-list">${r.data.map(v => `<button class="version" data-version="${v.version}"><span><strong>Version ${v.version}</strong><small>${esc(v.author)} · ${esc(new Date(v.savedAt).toLocaleString())}</small></span></button>`).join('')}</div>`, '<button class="btn" data-close>Close</button>');
   $('dialogBody').onclick = e => { const b = e.target.closest('[data-version]'); if (b) { closeDialog(); confirmUnsaved(() => open(q.id, Number(b.dataset.version))); } };
 }
-/** Runs `action` once unsaved changes are dealt with: the prototype's three choices. */
 function sqlDraft() { return editingSql && $('sqlEditor').value !== $('sqlEditor').dataset.original; }
+/** Run the action once the user has dealt with unsaved changes. */
 async function confirmUnsaved(action) {
   // Leaving SQL view starts a parse. Until it finishes even a valid edit may not have marked the design dirty.
   if (applyingSql) await applyingSql;
@@ -1645,12 +1649,14 @@ $('backstageSave').onclick = () => save();
 // Open lists the databases first, as Access's Open does: another opens as the start screen opens one, once unsaved
 // changes are dealt with; the one open stays as it is.
 $('openDatabases').addEventListener('click', e => {
-  const b = e.target.closest('[data-connection]'); if (!b) return;
-  closeBackstage();
-  if (b.dataset.connection !== conn?.id) confirmUnsaved(() => useConnection(b.dataset.connection));
+  const b = e.target.closest('[data-connection]');
+  if (b) {
+    closeBackstage();
+    if (b.dataset.connection !== conn.id) confirmUnsaved(() => useConnection(b.dataset.connection));
+  }
 });
 // The database's name in the title bar leads to the same list.
-$('databaseName').onclick = () => { if (!conn) return; backstage($('databaseName'), $('openItem')); };
+$('databaseName').onclick = () => backstage($('databaseName'), $('openItem'));
 $('openList').addEventListener('click', e => { const row = e.target.closest('[data-query]'); if (row) { closeBackstage(); confirmUnsaved(() => open(row.dataset.query)); } });
 // The status bar's view buttons and the View button's list switch views, as Access's do.
 for (const b of document.querySelectorAll('[data-view]')) b.onclick = VIEWS[b.dataset.view];
