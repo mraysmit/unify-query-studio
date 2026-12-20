@@ -763,7 +763,16 @@ export function createWorkspace(session,services,screen) {
       if (outcome.status === 'failed') toast(messageOf(outcome.response));
       return outcome.status === 'rows' ? freeze(outcome.data) : null;
     },
-    compile:async () => (await compileNow())?.data?.columnHeadings,
+    compile:compileNow,
+    async fillHeadings() {
+      userEdit('options',{columnHeadings:[]});
+      screen.syncTools();
+      const headings = (await compileNow())?.data?.columnHeadings;
+      if (headings) {
+        userEdit('options',{columnHeadings:headings});
+        screen.syncTools();
+      }
+    },
     importSql:file => track(importSql(file)),
     importExample:() => {
       const products = catalog.tables.find(t => t.name === 'Products').qualifiedName.map(p => '"' + p.replaceAll('"', '""') + '"').join('.');

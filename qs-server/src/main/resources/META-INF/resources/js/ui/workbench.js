@@ -1286,13 +1286,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour) {
   $('propUnique').onchange = () => { edit('setUniqueValues', $('propUnique').value === 'yes'); syncTools(); };
   $('propUniqueRecords').onchange = () => { edit('setUniqueRecords', $('propUniqueRecords').value === 'yes'); syncTools(); };
   $('propColumnHeadings').onchange = () => { edit('options',{columnHeadings:send('parseHeadings',$('propColumnHeadings').value)}); syncTools(); };
-  // Fill from data puts the headings read from the data in the property, to be edited: they are read again first.
-  $('fillHeadings').onclick = async () => {
-    edit('options',{columnHeadings:[]}); syncTools();
-
-    const headings = await compileNow();
-    if (headings) { edit('options',{columnHeadings:headings}); syncTools(); }
-  };
+  $('fillHeadings').onclick = () => send('fillHeadings');
   $('propOutputAll').onchange = () => { edit('options',{outputAllFields:$('propOutputAll').value === 'yes'}); syncTools(); };
   // Double-clicking a value with a drop-down list moves it to the list's next value, as in Access's property sheet.
   for (const list of document.querySelectorAll('#propertySheet select')) {
