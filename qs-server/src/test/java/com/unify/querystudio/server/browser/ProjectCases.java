@@ -311,6 +311,13 @@ public abstract class ProjectCases extends BrowserTest {
         assertThat(page.locator("#dialogBody")).containsText("Could not read");
         page.keyboard().press("Escape");
         assertThat(page.locator("#projectTitle")).hasText("Portable.qstudio");
+        fromFile("closeProject");
+        assertThat(page.locator("#dialogBody")).containsText("download");
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#projectTitle")).hasText("Portable.qstudio");
+        fromFile("closeProject");
+        page.locator("#confirmDownload").click();
+        assertThat(page.locator("#startCard")).isVisible();
     }
 
     @Test
