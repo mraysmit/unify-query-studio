@@ -10,7 +10,7 @@ const code = 'const answer = ready ? 42 : 0;\n';
 const modules = ['js/main.js', 'unify/js/main.js', 'js/application/open.js', 'js/editor/open.js'];
 
 // Exercise the CLI against an isolated web root and precise coverage in the format emitted by V8.
-function report(t, change, afterCapture = () => {}) {
+function report(t, change, afterCapture = () => {}, options = []) {
   const dir = mkdtempSync(join(tmpdir(), 'qs coverage '));
   t.after(() => rmSync(dir, {recursive: true, force: true}));
   const cli = join(dir, 'test/js/browser-coverage.mjs');
@@ -31,9 +31,10 @@ function report(t, change, afterCapture = () => {}) {
     assert.equal(init.status, 0, init.stderr);
     return init.stdout.trim();
   };
-  writeFileSync(join(begin(), 'run.json'), JSON.stringify({result}));
-  afterCapture(root, begin);
-  const run = spawnSync(process.execPath, [cli, dir, '--check', '--parts'], {encoding: 'utf8'});
+  const capture = begin();
+  writeFileSync(join(capture, 'run.json'), JSON.stringify({result}));
+  afterCapture(root, begin, capture, result);
+  const run = spawnSync(process.execPath, [cli, dir, '--check', '--parts', ...options], {encoding: 'utf8'});
   assert.ifError(run.error);
   return run;
 }
@@ -43,6 +44,43 @@ test('unloaded production scripts remain in the report, including the second the
   assert.match(run.stdout, /unify\/js\/main\.js: lines 0\.0%/);
   assert.match(run.stdout, /js\/application\/open\.js: lines 0\.0%/);
   assert.equal(run.status, 1, run.stderr);
+});
+
+function matrixReport(t, second) {
+  return report(t, () => {}, (_, begin, capture, scripts) => {
+    writeFileSync(join(capture, 'browser-matrix.tsv'), [
+      'route\tprofile\tsuite\tmethod\ttargets',
+      '/\tdefault\tProjectTest\tf1_save\tSQLite',
+      '/unify.html\tdefault\tProjectTest\tf1_save\tSQLite'
+    ].join('\r\n'));
+    writeFileSync(join(capture, 'ProjectTest-f1_save.json'), JSON.stringify({result: [scripts[0]]}));
+    if (second !== null) writeFileSync(join(capture, 'UnifyProjectTest-f1_save-1.json'),
+      JSON.stringify({result: [scripts[second]]}));
+  }, ['--matrix']);
+}
+
+test('combined full coverage cannot conceal an omitted browser test', t => {
+  const run = matrixReport(t, null);
+  assert.match(run.stderr, /Missing browser execution: \/unify.html default ProjectTest.f1_save/);
+  assert.equal(run.status, 1);
+});
+
+test('a test loading the wrong page cannot satisfy its discovery row', t => {
+  const run = matrixReport(t, 0);
+  assert.match(run.stderr, /Missing browser execution: \/unify.html default ProjectTest.f1_save/);
+  assert.equal(run.status, 1);
+});
+
+test('a reload belongs to its original test and counts only once', t => {
+  const run = matrixReport(t, 1);
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, /Browser cases: 2 of 2/);
+});
+
+test('a capture without the discovery report fails the full matrix gate', t => {
+  const run = report(t, () => {}, () => {}, ['--matrix']);
+  assert.match(run.stderr, /Missing browser matrix/);
+  assert.equal(run.status, 1);
 });
 
 test('uncommitted same-length edits invalidate earlier results', t => {
