@@ -1,1 +1,1 @@
-import './legacy-controller.js';
+import './bootstrap.js';

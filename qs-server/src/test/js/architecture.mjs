@@ -20,7 +20,7 @@ const allowed = {
 // Each legacy exception expires when its owner is extracted.
 const legacy = new Map();
 for (const entry of ['js/main.js', 'unify/js/main.js']) {
-  legacy.set(entry, {task: 'M03', imports: ['js/legacy-controller.js'], globals: []});
+  legacy.set(entry, {task: 'M19', imports: ['js/bootstrap.js'], globals: []});
 }
 const add = (name, task, imports, globals) => legacy.set('js/' + name + '.js',
   {task, imports: imports.map(n => 'js/' + n + '.js'), globals: globals.split(' ')});
@@ -105,8 +105,10 @@ export function violations(sources) {
         issues.add('missing module: ' + trace);
         continue;
       }
+      // M13 removes this single migration edge when the last surface is extracted.
+      const bridge = path === 'js/bootstrap.js' && target === 'js/legacy-controller.js';
       const permitted = from === 'legacy' ? legacy.get(path).imports.includes(target)
-        : from === to || allowed[from]?.includes(to);
+        : bridge || from === to || allowed[from]?.includes(to);
       if (!permitted) issues.add('Forbidden dependency: ' + trace);
       visit(target, next);
     }

@@ -916,13 +916,13 @@ export function createDemo(page) {
   return {open: openPanel, close: closePanel, run, scenarios: SCENARIOS, intercept};
 }
 
-export function installDemo(page) {
+export function installDemo(page, signal) {
   const {open, close, run, scenarios, intercept} = createDemo(page);
   document.querySelector('#demoButton').onclick = open;
   // While the demo drives the page, the keyboard belongs to the panel: keys elsewhere do nothing (the shield takes clicks).
   // The demo's own keys are not the user's, so they pass.
   for (const type of ['keydown', 'keypress', 'keyup', 'beforeinput', 'paste', 'drop']) {
-    window.addEventListener(type, intercept, true);
+    window.addEventListener(type, intercept, {capture: true, signal});
   }
   window.QueryStudioDemo = {open, close, run, scenarios: scenarios.map(({id, title}) => ({id, title}))};
 }

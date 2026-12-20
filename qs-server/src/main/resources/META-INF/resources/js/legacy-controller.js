@@ -6,6 +6,13 @@ import {createServer, messageOf} from './api.js';
 import {ico, isSample, connectionsHtml, catalogHtml, savedQueriesHtml, cardsHtml, gridHtml, gridTemplate, resultsHtml, picksHtml} from './view.js';
 import {installDemo} from './demo.js';
 import * as Projects from './project.js';
+// Temporary adapter for the actions still awaiting extraction in M06-M13.
+export function mountDesigner(session) {
+const controller = new globalThis.AbortController();
+const {signal} = controller;
+const initial = document.body.cloneNode(true);
+const listen = (target, event, handler, capture = false) =>
+  target.addEventListener(event, handler, {capture, signal});
 const $ = id => document.getElementById(id);
 const uuid = () => globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
 
@@ -18,7 +25,7 @@ const parameterValues = JSON.parse(sessionStorage.getItem('qs.parameters') || '{
 function toast(message) { $('toast').textContent = message; $('toast').classList.add('visible'); }
 // A message stays until the next key or click, as Access's message boxes stay until answered (K11). Heard first,
 // in the capture phase, so the key or click that brings a new message takes away the one before.
-for (const type of ['keydown', 'pointerdown']) document.addEventListener(type, () => $('toast').classList.remove('visible'), true);
+for (const type of ['keydown', 'pointerdown']) listen(document, type, () => $('toast').classList.remove('visible'), true);
 
 // ---- Talking to the server ----
 function serverFor(workspace) {
@@ -56,6 +63,7 @@ function databaseList(current) {
 }
 async function bootstrap() {
   const [r, policy] = await Promise.all([server.connections(), server.personal()]);
+  if (signal.aborted) return;
   canAdd = policy.ok && policy.data.enabled;
   if (policy.ok && policy.data.historyScope) recentKey = 'qs.recent.' + policy.data.historyScope;
   connections = r.ok ? r.data : [];
@@ -215,6 +223,7 @@ async function useConnection(id, {automatic = false, destination = project} = {}
     return;
   }
   // Commit only after both reads succeeded. Give each visit its own identity, even on returning to the same database.
+  session.visit(id);
   conn = {...next};
   if (!demoSession) {
     if (destination !== project) activate(destination);
@@ -276,6 +285,7 @@ function renderSidebar() {
 
 // ---- The open query ----
 function load(query) {
+  session.replaceEditor();
   q = query; dirty = false; compiled = null; diagnostics = []; result = null; selectedJoin = null; selectedColumn = null; selectedSource = null; picked = null;
   setView('design'); chooseTab($('designTab')); closeBackstage(); clearResults('Ready to run');
   closeSqlEditor();
@@ -301,8 +311,12 @@ function syncTools() {
   $('toggleTableNames').setAttribute('aria-pressed', String(tableNames)); $('toggleTableNames').classList.toggle('on', tableNames); $('propTopValues').value = Design.topValuesText(q);
 }
 /** The design changed: results are stale, and the SQL is compiled again. `redraw` re-renders the canvas and grid. */
+function markEdited(kind = 'layout') {
+  session.changed(kind);
+  dirty = true;
+}
 function changed(redraw = true) {
-  dirty = true; result = null; clearResults('Query changed · run to refresh');
+  markEdited('semantic'); result = null; clearResults('Query changed · run to refresh');
   if (redraw) render(); else syncTools();
   scheduleCompile();
 }
@@ -628,7 +642,7 @@ async function importSql(file) {
     q = {...freshQuery(), name: queryNameOfFile(file.name)};
     if (r.data.representable) await fromDesign(r.data.design); else q.sqlOnly = {sql, reason: r.data.reason};
     load(q);
-    dirty = true; // not saved until Save
+    markEdited(); // not saved until Save
   });
 }
 // ---- Running a preview ----
@@ -818,7 +832,7 @@ async function open(id, version) {
   Design.placeCards(query, view.layout);
   load(query);
   if (view.layout?.view === 'sql') { await compiling; openSqlEditor(); } // it opens in the view it was saved in
-  if (version != null) { dirty = true; toast(`Version ${version} is open. Save to restore it as the newest version.`); }
+  if (version != null) { markEdited(); toast(`Version ${version} is open. Save to restore it as the newest version.`); }
 }
 // Leaving Query info invalidates any pending history request, including a return to the same query.
 let historyRequest = 0;
@@ -850,6 +864,7 @@ async function confirmUnsaved(action) {
   if (applyingSql) await applyingSql;
   const draft = sqlDraft();
   if (!dirty && !draft) return action();
+  return session.dispatch('confirm.unsaved', async op => {
   dialog('Unsaved changes', draft
     ? '<p>The SQL has unfinished edits. Cancel to fix them before saving, or discard them to continue.</p>'
     : !hasQueryContent()
@@ -858,8 +873,15 @@ async function confirmUnsaved(action) {
     '<button class="btn" data-close>Cancel</button><button class="btn" id="discardContinue">Discard &amp; continue</button><button class="btn primary" id="saveContinue">Save &amp; continue</button>');
   $('saveContinue').disabled = draft || !hasQueryContent();
   // Only replacing or closing the query should clear its dirty flag. Opening another database can fail.
-  $('discardContinue').onclick = () => { closeDialog(); action(); };
-  $('saveContinue').onclick = () => { closeDialog(); save(action); };
+  const pendingChoice = op.ask('unsaved', $('saveContinue').disabled ? ['discard'] : ['discard', 'save']);
+  const {id} = session.snapshot().prompt;
+  const choose = choice => { if (session.answer(id, choice)) closeDialog(); };
+  $('discardContinue').onclick = () => choose('discard');
+  $('saveContinue').onclick = () => choose('save');
+  const choice = await pendingChoice;
+  if (!op.current()) return;
+  return choice === 'save' ? save(action) : action();
+  });
 }
 function newQuery() { load(freshQuery()); showAddTables(); }
 /**
@@ -894,7 +916,7 @@ function showProject() {
   $('saveQuery').title = project ? 'Save query in project' : 'Save (Ctrl+S)';
 }
 function projectChanged() {
-  if (project) { project.changed = true; showProject(); }
+  if (project) { session.changed('project'); project.changed = true; showProject(); }
 }
 function activate(next) {
   if (project && project.workspace !== next?.workspace) server.closeProject();
@@ -1088,7 +1110,15 @@ function dialog(title, body, foot) {
   $('dialogFoot').innerHTML = foot || '<button class="btn primary" data-close>OK</button>';
   if (!$('dialog').open) $('dialog').showModal();
 }
-function closeDialog() { if ($('dialog').open) $('dialog').close(); }
+function dismissPrompt() {
+  const prompt = session.snapshot().prompt;
+  if (prompt) session.answer(prompt.id, null);
+}
+$('dialog').oncancel = dismissPrompt;
+function closeDialog() {
+  dismissPrompt();
+  if ($('dialog').open) $('dialog').close();
+}
 let pickTab = 'tables';
 /** Opens the Add Tables pane, docked at the right as Access's task pane is; it stays open while the design is worked on. */
 function showAddTables() { $('pickSearch').value = ''; renderPicks(); $('addTables').hidden = false; $('pickSearch').focus(); }
@@ -1207,14 +1237,14 @@ $('cards').addEventListener('keydown', e => {
   if (head && e.target === head && e.shiftKey && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
     e.preventDefault();
     const card = head.parentElement, by = {ArrowLeft: [-10, 0], ArrowRight: [10, 0], ArrowUp: [0, -10], ArrowDown: [0, 10]}[e.key];
-    resizeCard(card, card.offsetWidth + by[0], card.offsetHeight + by[1]); dirty = true;
+    resizeCard(card, card.offsetWidth + by[0], card.offsetHeight + by[1]); markEdited();
   } else if (head && e.target === head && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
     e.preventDefault();
     const s = q.sources.find(x => x.alias === head.closest('[data-alias]').dataset.alias);
     s.x = Math.max(0, s.x + (e.key === 'ArrowLeft' ? -10 : e.key === 'ArrowRight' ? 10 : 0));
     s.y = Math.max(0, s.y + (e.key === 'ArrowUp' ? -10 : e.key === 'ArrowDown' ? 10 : 0));
     head.parentElement.style.left = s.x + 'px'; head.parentElement.style.top = s.y + 'px';
-    updateCanvasSize(); drawJoins(); mark(); dirty = true;
+    updateCanvasSize(); drawJoins(); mark(); markEdited();
   }
 });
 /** Resizes a card by its handles or Shift+arrow keys, as Access's field lists are resized. */
@@ -1246,8 +1276,8 @@ $('cards').addEventListener('pointermove', e => {
   m.card.style.left = m.s.x + 'px'; m.card.style.top = m.s.y + 'px'; updateCanvasSize(); drawJoins();
 });
 function endMove() {
-  if (sizing) { if (sizing.moved) dirty = true; sizing = null; return; }
-  if (!moving) return; moving.card.style.zIndex = ''; if (moving.s.x !== moving.ox || moving.s.y !== moving.oy) dirty = true; moving = null; mark(); }
+  if (sizing) { if (sizing.moved) markEdited(); sizing = null; return; }
+  if (!moving) return; moving.card.style.zIndex = ''; if (moving.s.x !== moving.ox || moving.s.y !== moving.oy) markEdited(); moving = null; mark(); }
 $('cards').addEventListener('pointerup', endMove); $('cards').addEventListener('pointercancel', endMove);
 $('cards').addEventListener('dragstart', e => {
   const row = e.target.closest('.table-field'); if (!row) return;
@@ -1575,7 +1605,7 @@ function fieldListMenu(alias) {
   const s = q.sources.find(x => x.alias === alias), saved = s.kind === 'query';
   const openSaved = run => confirmUnsaved(async () => { await open(s.table[1]); if (run) VIEWS.datasheet(); });
   return [['Open', () => saved ? openSaved(true) : openTable(s.table)], ['Design View', () => openSaved(false), saved ? {} : GREY],
-    ['Size to Fit', () => { Design.sizeToFit(q, alias); dirty = true; renderCards(); }], ['Remove Table', () => removeSource(alias)], '|',
+    ['Size to Fit', () => { Design.sizeToFit(q, alias); markEdited(); renderCards(); }], ['Remove Table', () => removeSource(alias)], '|',
     ['Properties…', () => { selectedSource = alias; selectedJoin = null; selectedColumn = null; markSelection(); toggleSheet(true); }]];
 }
 /**
@@ -1614,8 +1644,8 @@ function editText(input, text, from, to) {
   input.setRangeText(text, from, to, 'end');
   input.dispatchEvent(new Event('input', {bubbles: true})); input.dispatchEvent(new Event('change', {bubbles: true}));
 }
-document.addEventListener('contextmenu', e => { const menu = menuFor(e.target); if (menu) { e.preventDefault(); openMenu(menu, e.clientX, e.clientY); } });
-document.addEventListener('keydown', e => {
+listen(document, 'contextmenu', e => { const menu = menuFor(e.target); if (menu) { e.preventDefault(); openMenu(menu, e.clientX, e.clientY); } });
+listen(document, 'keydown', e => {
   if (!(e.key === 'ContextMenu' || (e.key === 'F10' && e.shiftKey))) return;
   const menu = menuFor(document.activeElement); if (!menu) return;
   e.preventDefault();
@@ -1637,7 +1667,7 @@ $('contextMenu').addEventListener('mouseover', e => {
   const item = e.target.closest('[role^=menuitem]');
   if (item && item !== submenuFrom) { if (item.getAttribute('aria-haspopup')) openSubmenu(item); else closeSubmenu(); }
 });
-document.addEventListener('pointerdown', e => { if (!$('contextMenu').hidden && !e.target.closest('#contextMenu, #contextSubmenu')) closeMenu(false); }, true);
+listen(document, 'pointerdown', e => { if (!$('contextMenu').hidden && !e.target.closest('#contextMenu, #contextSubmenu')) closeMenu(false); }, true);
 // The Field cell's drop-down, as in Access: Alt+Down or ▾ opens it on the cell's own field; the arrow keys move,
 // Enter or a click chooses, and Esc or a click elsewhere closes it.
 let fieldMenu = null;
@@ -1664,7 +1694,7 @@ function chooseField(i) {
   document.querySelector(`.grid-column[data-column="${CSS.escape(column)}"] [data-row="field"] input`).focus();
 }
 $('designGrid').addEventListener('click', e => { const drop = e.target.closest('.field-drop'); if (drop) openFieldList(drop.parentElement.querySelector('input')); });
-document.addEventListener('keydown', e => {
+listen(document, 'keydown', e => {
   if (fieldMenu) {
     const moves = {ArrowDown: 1, ArrowUp: -1};
     if (e.key in moves) fieldMenu.at = Math.max(0, Math.min(fieldMenu.choices.length - 1, fieldMenu.at + moves[e.key]));
@@ -1679,7 +1709,7 @@ document.addEventListener('keydown', e => {
 }, true);
 $('fieldList').addEventListener('mousedown', e => e.preventDefault()); // the Field cell keeps the focus
 $('fieldList').addEventListener('click', e => { const option = e.target.closest('[role=option]'); if (option) chooseField(Number(option.dataset.index)); });
-document.addEventListener('pointerdown', e => { if (fieldMenu && !e.target.closest('#fieldList, .field-drop')) closeFieldList(); }, true);
+listen(document, 'pointerdown', e => { if (fieldMenu && !e.target.closest('#fieldList, .field-drop')) closeFieldList(); }, true);
 // Moving between grid cells, as in Access: F2 switches a cell between editing its text and moving between cells,
 // and while moving the arrow keys go to the neighbouring cell. Tab moves along the row; Ctrl+Space selects the column.
 let movingInGrid = false;
@@ -1732,13 +1762,13 @@ $('designGrid').addEventListener('keydown', e => {
 // with dead keys, input methods) goes in as usual.
 let overtype = false, overtyping = false;
 const typable = el => el.matches?.('textarea, input:not([type=checkbox]):not([type=radio])');
-document.addEventListener('keydown', e => {
+listen(document, 'keydown', e => {
   if (e.key !== 'Insert' || e.shiftKey || e.ctrlKey || e.altKey || e.metaKey || !typable(e.target)) return;
   overtype = !overtype;
   $('overtypeStatus').textContent = overtype ? 'Overtype' : '';
   document.body.classList.toggle('overtype', overtype);
 });
-document.addEventListener('beforeinput', e => {
+listen(document, 'beforeinput', e => {
   const el = e.target;
   if (!overtype || overtyping || e.inputType !== 'insertText' || !e.data || !typable(el)) return;
   e.preventDefault();
@@ -1751,7 +1781,7 @@ document.addEventListener('beforeinput', e => {
 const measure = document.createElement('canvas').getContext('2d');
 function sizeGridColumn(id, width) {
   Design.setColumnWidth(q.columns.find(c => c.id === id), width);
-  $('designGrid').style.gridTemplateColumns = gridTemplate(q); dirty = true;
+  $('designGrid').style.gridTemplateColumns = gridTemplate(q); markEdited();
 }
 function fitGridColumn(col) {
   let need = 60;
@@ -1874,7 +1904,7 @@ function zoom(input) {
 const PANES = [['canvasSection', () => document.querySelector('#cards .table-head') || $('canvasViewport')],
   ['gridSection', () => document.querySelector('#designGrid [data-row="field"] input')]];
 const paneFocus = new Map();
-document.addEventListener('focusin', e => { const pane = PANES.find(([id]) => $(id).contains(e.target)); if (pane) paneFocus.set(pane[0], e.target); });
+listen(document, 'focusin', e => { const pane = PANES.find(([id]) => $(id).contains(e.target)); if (pane) paneFocus.set(pane[0], e.target); });
 function nextPane(step) {
   const shown = PANES.filter(([id]) => $(id).checkVisibility());
   if (!shown.length) return; // only Design view has panes
@@ -1940,11 +1970,11 @@ for (const list of document.querySelectorAll('#propertySheet select')) {
   });
 }
 $('toggleTableNames').onclick = () => { tableNames = !tableNames; syncTools(); renderGrid(); };
-$('propDescription').oninput = () => { q.description = $('propDescription').value; dirty = true; };
+$('propDescription').oninput = () => { q.description = $('propDescription').value; markEdited(); };
 $('propertiesButton').onclick = () => toggleSheet(); $('closeSheet').onclick = () => toggleSheet(false);
 $('parametersButton').onclick = () => track(compileNow().then(showParameters));
 $('addTable').onclick = showAddTables; $('addJoin').onclick = () => showNewJoin();
-$('resetLayout').onclick = () => { Design.arrange(q); dirty = true; renderCards(); };
+$('resetLayout').onclick = () => { Design.arrange(q); markEdited(); renderCards(); };
 $('importSql').onclick = () => {
   if (demoSession) {
     const products = catalog.tables.find(t => t.name === 'Products').qualifiedName.map(p => '"' + p.replaceAll('"', '""') + '"').join('.');
@@ -1977,7 +2007,7 @@ $('optionsButton').onclick = showOptions;
 // A column's properties change how the results show it, not the SQL: the results are drawn again at once.
 for (const [id, key, read] of [['propCaption', 'caption', v => v], ['propColumnDescription', 'description', v => v], ['propFormat', 'format', v => v],
   ['propDecimals', 'decimals', v => v === '' ? '' : Number(v)]]) {
-  $(id).onchange = () => { Design.setColumnProp(q.columns.find(c => c.id === selectedColumn), key, read($(id).value)); dirty = true; if (result) showResult(); };
+  $(id).onchange = () => { Design.setColumnProp(q.columns.find(c => c.id === selectedColumn), key, read($(id).value)); markEdited(); if (result) showResult(); };
 }
 // The toolbar's Builder works on the grid cell last used, if it is still there, or else the empty column.
 $('designGrid').addEventListener('focusin', e => { if (zoomable(e.target)) lastGridInput = e.target; });
@@ -2007,7 +2037,7 @@ for (const t of RIBBON_TABS) {
 }
 // Home's Clipboard works on the text box last used, as Access's works on the current one.
 let lastText = null;
-document.addEventListener('focusin', e => { if (e.target.matches('input:not([type=checkbox]), textarea')) lastText = e.target; });
+listen(document, 'focusin', e => { if (e.target.matches('input:not([type=checkbox]), textarea')) lastText = e.target; });
 function textCommand(act) { if (lastText?.isConnected) act(lastText); else toast('Click in a text box first, then choose the command.'); }
 /** Database Tools' Relationships: the database's foreign keys between the query's tables, read-only, as they are the database's. */
 function showRelationships() {
@@ -2134,12 +2164,12 @@ $('sqlEditor').addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); applySql(); }
   if (e.key === 'Escape') { e.preventDefault(); closeSqlEditor(); }
 });
-$('sqlEditor').addEventListener('input', () => { clearTimeout(liveTimer); liveTimer = setTimeout(liveSql, 400); });
+$('sqlEditor').addEventListener('input', () => { session.changed('draft'); clearTimeout(liveTimer); liveTimer = setTimeout(liveSql, 400); });
 // Leaving the editor applies it; opening its shortcut menu does not leave it.
 $('sqlEditor').addEventListener('blur', e => { if (editingSql && !e.relatedTarget?.closest('#contextMenu')) applySql(); });
 $('copySql').onclick = copySql; $('exportSql').onclick = exportSql;
 $('helpButton').onclick = help;
-$('queryName').addEventListener('input', () => { q.name = $('queryName').textContent.trim().slice(0, 200) || 'Untitled query'; dirty = true; });
+$('queryName').addEventListener('input', () => { q.name = $('queryName').textContent.trim().slice(0, 200) || 'Untitled query'; markEdited(); });
 $('queryName').addEventListener('blur', () => { $('queryName').textContent = q.name; });
 $('queryName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
 $('dialog').addEventListener('click', e => { if (e.target.closest('[data-close]')) closeDialog(); });
@@ -2154,7 +2184,7 @@ $('addPicked').onclick = addPicked;
 $('pickList').addEventListener('dblclick', e => { const p = e.target.closest('.pick')?.querySelector('input'); if (p) addSource(pickSource(p)); });
 // A resized card's field list scrolls, and its join lines follow (scroll events do not bubble).
 $('cards').addEventListener('scroll', drawJoins, true);
-document.addEventListener('keydown', e => {
+listen(document, 'keydown', e => {
   if (!conn) return;
   const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
   if ($('openingDatabase').open || projectProgress.open) return;
@@ -2253,11 +2283,21 @@ installDemo({
     return useConnection(id, {automatic: true});
   },
   restore: restoreWorkspace,
-});
-window.addEventListener('beforeunload', e => { if (dirty || sqlDraft() || project?.changed || demoSession?.unsaved) { e.preventDefault(); e.returnValue = ''; } });
-window.addEventListener('pagehide', e => {
+}, signal);
+listen(window, 'beforeunload', e => { if (dirty || sqlDraft() || project?.changed || demoSession?.unsaved) { e.preventDefault(); e.returnValue = ''; } });
+listen(window, 'pagehide', e => {
   const active = project || demoSession?.project;
   if (active && !e.persisted) serverFor(active.workspace).closeProject();
 });
-window.addEventListener('resize', () => { if (conn) { updateCanvasSize(); drawJoins(); mark(); } });
-bootstrap();
+listen(window, 'resize', () => { if (conn) { updateCanvasSize(); drawJoins(); mark(); } });
+session.onDispose(() => {
+  controller.abort();
+  opening++;
+  clearTimeout(compileTimer);
+  clearTimeout(liveTimer);
+  window.QueryStudioDemo.close();
+  delete window.QueryStudioDemo;
+  document.body.replaceWith(initial);
+});
+return bootstrap();
+}
