@@ -45,6 +45,29 @@ public abstract class SavingCases extends BrowserTest {
     }
 
     @Test
+    protected void q1_aLostCreateAcknowledgementIsReconciledByWriteId() {
+        ordersDesign();
+        var name = unique("Receipt");
+        var posted = new java.util.ArrayList<String>();
+        page.route("**/api/queries", route -> {
+            if (!route.request().method().equals("POST")) {
+                route.resume();
+                return;
+            }
+            posted.add(route.request().headerValue("X-Query-Studio-Write"));
+            var response = route.fetch();
+            org.assertj.core.api.Assertions.assertThat(response.status()).isEqualTo(201);
+            response.dispose();
+            route.abort();
+        });
+        saveAs(page, name);
+        assertThat(savedQuery(name)).hasCount(1);
+        org.assertj.core.api.Assertions.assertThat(posted).hasSize(1).doesNotContainNull();
+        fromFile("historyButton");
+        assertThat(page.locator("#dialogBody .version")).hasCount(1);
+    }
+
+    @Test
     protected void q1_theFirstSaveAsksForANameAndListsTheQuery() {
         ordersDesign();
         String name = unique("Big orders");

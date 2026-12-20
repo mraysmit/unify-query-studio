@@ -228,20 +228,24 @@ The first report also matched only 1,086 executions. [UnifyStyleTest](../qs-serv
 
 **Depends on** M06 · R6, R9
 
-- [ ] **Fail first.** Exercise the same logical ID across two owners, two workspaces and the standalone library. Include malformed headers, partial restore, close, revocation, stale base, saved-source expansion and direct saved-version runs.
-- [ ] Parse request context at the HTTP edge. Introduce application records and explicit scoped repository calls, including lazy catalog loads. Remove resource types, HTTP exceptions and Vert.x references from JDBC code. Preserve physical keys, owner predicates and locks. Document policy for revoked history before changing it.
-- [ ] Establish an owner- and workspace-scoped write identifier and outcome lookup for M07, and a library revision for M08. Test retries after commit and concurrent changes. Keep existing clients compatible and use additive migrations if needed.
+- [x] **Fail first.** Exercise the same logical ID across two owners, two workspaces and the standalone library. Include malformed headers, partial restore, close, revocation, stale base, saved-source expansion and direct saved-version runs.
+- [x] Parse request context at the HTTP edge. Introduce application records and explicit scoped repository calls, including lazy catalog loads. Remove resource types, HTTP exceptions and Vert.x references from JDBC code. Preserve physical keys, owner predicates and locks. Document policy for revoked history before changing it.
+- [x] Establish an owner- and workspace-scoped write identifier and outcome lookup for M07, and a library revision for M08. Test retries after commit and concurrent changes. Keep existing clients compatible and use additive migrations if needed.
 - [ ] **Done when** the repository can be called without a request against real PostgreSQL, existing V1–V6 installations can upgrade without data loss, cleanup cannot touch another scope and existing API results remain compatible.
+
+**TDD evidence.** The red run in `e438b74` returned 404 for library revisions, accepted a shortened workspace ID and exposed REST and Vert.x imports in JDBC. The `02f4c98` run passed 55 Java checks and 184 Node tests including direct repository calls, scope isolation and replay. Keep V7 in place on rollback. Verify a populated upgrade separately.
 
 ### M16 · Separate target policy, registration and pool management
 
 **Depends on** M06 · R5, R9
 
-- [ ] **Fail first.** Verify current role, allowlist, stable identity and cleanup rules. In a separate P1 test assert no upload before consent to leave dirty work, no publication on cancel, retry after a lost response and cleanup of expired or interrupted attempts.
-- [ ] Reconcile C21 explicitly. The current [C21 case](../qs-server/src/test/java/com/unify/querystudio/server/browser/NewConnectionCases.java#L136) expects the personal PostgreSQL entry to exist after cancelling the unsaved-work dialog. Preserve that test for extraction. In the separate protocol change, update both route expectations and the checklist to require no entry after cancellation. Keep the original design and cleared password assertions.
-- [ ] Break the registry/pool cycle. Move identity and HTTP translation to adapters. Keep validation and a bounded, owner-scoped registration lifecycle in the application. Agree the additive P1 staging contract before changing requests. Keep old clients compatible through rollout.
-- [ ] Prepare all personal targets for one project under one owner-bound attempt. Permit catalog and restore checks against those private targets. Commit the entire set and workspace together. Test abort, expiry and lost acknowledgement without replacing any live pool on failure.
+- [x] **Fail first.** Verify current role, allowlist, stable identity and cleanup rules. In a separate P1 test assert no upload before consent to leave dirty work, no publication on cancel, retry after a lost response and cleanup of expired or interrupted attempts.
+- [x] Reconcile C21 explicitly. The current [C21 case](../qs-server/src/test/java/com/unify/querystudio/server/browser/NewConnectionCases.java#L136) expects the personal PostgreSQL entry to exist after cancelling the unsaved-work dialog. Preserve that test for extraction. In the separate protocol change, update both route expectations and the checklist to require no entry after cancellation. Keep the original design and cleared password assertions.
+- [x] Break the registry/pool cycle. Move identity and HTTP translation to adapters. Keep validation and a bounded, owner-scoped registration lifecycle in the application. Agree the additive P1 staging contract before changing requests. Keep old clients compatible through rollout.
+- [x] Prepare all personal targets for one project under one owner-bound attempt. Permit catalog and restore checks against those private targets. Commit the entire set and workspace together. Test abort, expiry and lost acknowledgement without replacing any live pool on failure.
 - [ ] **Done when** real SQLite and PostgreSQL tests cover wrong targets, registration races, pool replacement, interruption and cleanup. Verify 64 MiB uploads, 192 KiB chunks, 256 KiB HTTP requests, and that cancelled switches leave the prior target usable.
+
+**TDD evidence.** Both C21 runs in `46a1dd0` recorded a credentials POST before consent. A private candidate returned 200 outside its attempt. In `6662aa2` the integrated run passed 44 Java and 185 Node tests including expiry, consent and replacement. Retain compatibility endpoints during rollback. Verify the full transfer limits and interruption cases separately.
 
 ### M17 · Extract design and catalog application services
 
