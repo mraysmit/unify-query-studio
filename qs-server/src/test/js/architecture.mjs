@@ -24,14 +24,13 @@ for (const entry of ['js/main.js', 'unify/js/main.js']) {
 }
 const add = (name, task, imports, globals) => legacy.set('js/' + name + '.js',
   {task, imports: imports.map(n => 'js/' + n + '.js'), globals: globals.split(' ')});
-add('api', 'M04', [], 'Blob URLSearchParams');
 add('text', 'M13', [], 'navigator');
 add('design', 'M09', ['text'], '');
 add('view', 'M13', ['design', 'text'], '');
 add('demo', 'M14', [], 'CSS Event KeyboardEvent MouseEvent Node document setTimeout window');
-add('legacy-controller', 'M13', ['api', 'demo', 'design', 'text', 'view', 'project'],
-  'Blob CSS Event File Option URL clearTimeout document fetch getComputedStyle getSelection globalThis innerHeight innerWidth localStorage navigator requestAnimationFrame sessionStorage setTimeout window');
-legacy.set('js/project.js', {task: 'M08', imports: [], globals: ['Blob', 'URL', 'document', 'indexedDB', 'setTimeout']});
+add('legacy-controller', 'M13', ['adapters/http', 'demo', 'design', 'text', 'view', 'project'],
+  'CSS Event Option document getComputedStyle getSelection innerHeight innerWidth requestAnimationFrame window');
+legacy.set('js/project.js', {task: 'M08', imports: [], globals: []});
 
 function layer(path) {
   if (legacy.has(path)) return 'legacy';

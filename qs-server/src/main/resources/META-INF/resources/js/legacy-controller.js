@@ -2,25 +2,21 @@
 // running; this page only edits a design and shows what the server answers. No framework, no build.
 import {esc, colorSql, driftMessage, formatKind, FORMATS, overtypeEnd, sqlOfFile, queryNameOfFile} from './text.js';
 import * as Design from './design.js';
-import {createServer, messageOf} from './api.js';
+import {messageOf} from './adapters/http.js';
 import {ico, isSample, connectionsHtml, catalogHtml, savedQueriesHtml, cardsHtml, gridHtml, gridTemplate, resultsHtml, picksHtml} from './view.js';
 import {installDemo} from './demo.js';
 import * as Projects from './project.js';
 // Temporary adapter for the actions still awaiting extraction in M06-M13.
-export function mountDesigner(session) {
-const controller = new globalThis.AbortController();
-const {signal} = controller;
+export function mountDesigner(session, services) {
+const {uuid, signal, listen, preferences: prefs, files, schedule, cancel, recall} = services;
 const initial = document.body.cloneNode(true);
-const listen = (target, event, handler, capture = false) =>
-  target.addEventListener(event, handler, {capture, signal});
 const $ = id => document.getElementById(id);
-const uuid = () => globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
 
 let demoSession = null;
 let connections = [], conn = null, catalog = {tables: []}, saved = [];
 let q = Design.blank(), dirty = false, compiled = null, diagnostics = [], revision = 0, compileTimer = null, compiling = Promise.resolve();
 let result = null, running = null, selectedJoin = null, selectedColumn = null, selectedSource = null, picked = null, criteriaRow = 0, tableNames = true;
-const parameterValues = JSON.parse(sessionStorage.getItem('qs.parameters') || '{}');
+let parameterValues = Object.create(null);
 
 function toast(message) { $('toast').textContent = message; $('toast').classList.add('visible'); }
 // A message stays until the next key or click, as Access's message boxes stay until answered (K11). Heard first,
@@ -28,14 +24,10 @@ function toast(message) { $('toast').textContent = message; $('toast').classList
 for (const type of ['keydown', 'pointerdown']) listen(document, type, () => $('toast').classList.remove('visible'), true);
 
 // ---- Talking to the server ----
-function serverFor(workspace) {
-  return createServer((path, options) => {
-    if (workspace) options.headers['X-Query-Studio-Project'] = workspace;
-    if (reconnect && options.method === 'POST' && path.startsWith('api/personal/')) {
-      options.headers['X-Query-Studio-Reconnect'] = reconnect.id;
-    }
-    return fetch(path, options);
-  }, {unreachable: () => toast('The server could not be reached, or your session has ended. Reload the page to sign in again.')});
+function serverFor(workspace, expectedId) {
+  return services.server({workspace, expectedId, unreachable: () => {
+    if (!signal.aborted) toast('The server could not be reached, or your session has ended. Reload the page to sign in again.');
+  }});
 }
 let project = null, server = serverFor(null), reconnect = null;
 
@@ -48,15 +40,13 @@ const RECENT_LIMIT = 10;
 // Store only IDs. Read on each visit so both designers see updates from other tabs.
 function recentFiles() {
   if (!recentKey || demoSession) return null;
-  let ids;
-  try { ids = JSON.parse(localStorage.getItem(recentKey)); } catch { return []; }
-  if (!Array.isArray(ids)) return [];
+  const ids = prefs.recent(recentKey);
   const visible = new Set(connections.filter(c => !isSample(c)).map(c => c.id));
   return [...new Set(ids)].filter(id => visible.has(id)).slice(0, RECENT_LIMIT);
 }
 function rememberFile(id) {
   const recent = recentFiles();
-  if (recent) localStorage.setItem(recentKey, JSON.stringify([id, ...recent.filter(old => old !== id)].slice(0, RECENT_LIMIT)));
+  if (recent) prefs.saveRecent(recentKey, [id, ...recent.filter(old => old !== id)].slice(0, RECENT_LIMIT));
 }
 function databaseList(current) {
   return connectionsHtml(connections, current, databaseChoice.length > 0, recentFiles());
@@ -78,7 +68,7 @@ async function bootstrap() {
   for (const button of document.querySelectorAll('[data-new-connection]')) button.hidden = !databaseChoice.length;
   // A cancelled automatic reopen should immediately reveal the chooser, even if the server is still busy.
   showStart();
-  const last = localStorage.getItem('qs.connection');
+  const last = prefs.lastConnection();
   if (last && connections.some(c => c.id === last)) await useConnection(last, {automatic: true});
 }
 function showStart() {
@@ -109,7 +99,7 @@ function connectionType() {
 }
 databaseChoice.onchange = connectionType;
 $('connectionFile').onchange = () => {
-  $('connectionName').value = $('connectionFile').files[0].name.replace(/\.[^.]+$/, '').slice(0, 100);
+  $('connectionName').value = files.selectedFile($('connectionFile')).name.replace(/\.[^.]+$/, '').slice(0, 100);
 };
 for (const button of document.querySelectorAll('[data-new-connection]')) {
   button.onclick = () => {
@@ -128,12 +118,12 @@ connectionDialog.onclose = () => {
 connectionDialog.oncancel = event => { if ($('connectionFields').disabled) event.preventDefault(); };
 
 // Keep each request below the server's normal 256 KiB limit. Only the selected file's bytes leave the browser.
-async function sendFile(name, file) {
+async function sendFile(api, name, file) {
   if (!file.size || file.size > 64 * 1024 * 1024) return {ok: false, data: {message: 'Choose a SQLite database up to 64 MiB.'}};
   const upload = uuid(), chunk = 192 * 1024;
   for (let offset = 0; offset < file.size; offset += chunk) {
     $('connectionProgress').textContent = 'Uploading SQLite file… ' + Math.floor(100 * offset / file.size) + '%';
-    const response = await server.sqlite(name, upload, offset, file.size, file.slice(offset, offset + chunk));
+    const response = await api.sqlite(name, upload, offset, file.size, file.slice(offset, offset + chunk));
     if (response.status !== 202) return response;
   }
 }
@@ -153,8 +143,9 @@ connectionForm.onsubmit = async event => {
   $('connectionProgress').textContent = 'Checking the connection…';
   $('connectionError').textContent = '';
   const name = $('connectionName').value.trim();
-  const request = $('connectionType').value === 'sqlite' ? sendFile(name, $('connectionFile').files[0])
-    : server.postgres({name, host: $('connectionHost').value.trim(), port: Number($('connectionPort').value),
+  const registration = serverFor(project?.workspace, reconnect?.id);
+  const request = $('connectionType').value === 'sqlite' ? sendFile(registration, name, files.selectedFile($('connectionFile')))
+    : registration.postgres({name, host: $('connectionHost').value.trim(), port: Number($('connectionPort').value),
       database: $('connectionDatabase').value.trim(), username: $('connectionUser').value.trim(), password: $('connectionPassword').value});
   $('connectionPassword').value = '';
   const response = await request;
@@ -187,14 +178,14 @@ function askForget(id) {
     closeDialog();
     if (!response.ok) { toast('Could not forget the connection. Please try again.'); return; }
     connections = connections.filter(c => c.id !== id);
-    if (recentKey) localStorage.setItem(recentKey, JSON.stringify(recentFiles()));
+    if (recentKey) prefs.saveRecent(recentKey, recentFiles());
     if (conn) backstagePage('openPage'); else showStart();
   };
 }
 for (const list of [$('connectionList'), $('openDatabases')]) {
   list.addEventListener('click', e => {
     if (e.target.closest('[data-clear-recent]')) {
-      localStorage.removeItem(recentKey);
+      prefs.saveRecent(recentKey, null);
       list.innerHTML = databaseList(conn?.id);
       list.querySelector('button')?.focus();
       return;
@@ -218,7 +209,7 @@ async function useConnection(id, {automatic = false, destination = project} = {}
   progress.close();
   const failure = !tables.ok ? tables : !queries.ok ? queries : null;
   if (failure) {
-    if (!conn && !demoSession) localStorage.removeItem('qs.connection');
+    if (!conn && !demoSession) prefs.rememberConnection(null);
     if (failure.status) toast(messageOf(failure));
     return;
   }
@@ -230,7 +221,7 @@ async function useConnection(id, {automatic = false, destination = project} = {}
     if (project) {
       if (!project.connections.some(c => c.id === id)) project.connections.push(conn);
       if (project.activeConnection !== id) { project.activeConnection = id; projectChanged(); }
-    } else localStorage.setItem('qs.connection', id);
+    } else prefs.rememberConnection(id);
     if (!automatic && !isSample(conn)) rememberFile(id);
   }
   $('startCard').hidden = true;
@@ -286,6 +277,8 @@ function renderSidebar() {
 // ---- The open query ----
 function load(query) {
   session.replaceEditor();
+  parameterValues = recall(demoSession ? 'demo' : recentKey, project?.workspace, conn?.id,
+    query.id || session.snapshot().editor);
   q = query; dirty = false; compiled = null; diagnostics = []; result = null; selectedJoin = null; selectedColumn = null; selectedSource = null; picked = null;
   setView('design'); chooseTab($('designTab')); closeBackstage(); clearResults('Ready to run');
   closeSqlEditor();
@@ -325,8 +318,8 @@ function changed(redraw = true) {
 // The design's revision: one more at each change, and at each compile. A compile sends it and the server's answer
 // carries it back; an answer whose revision is not the design's now is for a design that has since changed, and is
 // dropped. A change counts at once, not when its compile starts 120 ms later, so an answer coming in between is dropped.
-function scheduleCompile() { revision++; clearTimeout(compileTimer); compileTimer = setTimeout(compileNow, 120); }
-function compileNow() { clearTimeout(compileTimer); compileTimer = null; compiling = compile(); return compiling; }
+function scheduleCompile() { revision++; cancel(compileTimer); compileTimer = schedule(compileNow, 120); }
+function compileNow() { cancel(compileTimer); compileTimer = null; compiling = compile(); return compiling; }
 /** Compiles the design as it is now. Settles with the server's answer, or null when there was none or it was dropped. */
 async function compile() {
   const asked = ++revision;
@@ -565,7 +558,7 @@ function applySql() {
 }
 async function applyEditedSql() {
   const sql = $('sqlEditor').value;
-  clearTimeout(liveTimer); liveSeq++; // an explicit apply supersedes the one pending from typing
+  cancel(liveTimer); liveSeq++; // an explicit apply supersedes the one pending from typing
   if (sql === $('sqlEditor').dataset.original) { closeSqlEditor(); return; }
   const r = await server.parse(conn.id, sql);
   if (!r.ok && !r.data?.design) {
@@ -618,15 +611,13 @@ async function copySql() {
   await compileNow();
   const sql = currentSql();
   if (!sql) { toast('There is no SQL yet: add fields, or fix the marked problems.'); return; }
-  try { await navigator.clipboard.writeText(sql); toast('SQL copied to the clipboard.'); } catch { toast('The clipboard is not available here. Use Export to download the SQL.'); }
+  try { await files.clipboard.writeText(sql); toast('SQL copied to the clipboard.'); } catch { toast('The clipboard is not available here. Use Export to download the SQL.'); }
 }
 async function exportSql() {
   await compileNow();
   const sql = currentSql();
   if (!sql) { toast('There is no SQL yet: add fields, or fix the marked problems.'); return; }
-  const a = document.createElement('a'), url = URL.createObjectURL(new Blob([sql + '\n'], {type: 'application/sql'}));
-  a.href = url; a.download = (q.name.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-|-$/g, '') || 'query') + '.sql'; a.click();
-  setTimeout(() => URL.revokeObjectURL(url), 1000);
+  files.download((q.name.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-|-$/g, '') || 'query') + '.sql', sql + '\n', 'application/sql');
 }
 /**
  * Import SQL, the way back from Export: a .sql file opens as a new query named after the file, once unsaved
@@ -634,7 +625,7 @@ async function exportSql() {
  * with no SQL, or SQL that cannot be read, says why before anything is asked, and the open query stays.
  */
 async function importSql(file) {
-  const sql = sqlOfFile(await file.text());
+  const sql = sqlOfFile(await files.readText(file));
   if (!sql) { toast(`${file.name} has no SQL.`); return; }
   const r = await server.parse(conn.id, sql);
   if (!r.ok && !r.data?.design) { toast(`${file.name} could not be read as a query: ${messageOf(r)}`); return; }
@@ -699,7 +690,7 @@ function askParameter(p, problem = null) {
     $('dialog').addEventListener('close', () => resolve(value), {once: true});
     const input = document.querySelector('#dialog [data-param]');
     const ok = () => {
-      parameterValues[p.name] = input.value; if (!demoSession) sessionStorage.setItem('qs.parameters', JSON.stringify(parameterValues));
+      parameterValues[p.name] = input.value;
       value = input.value === '' ? null : input.value; closeDialog();
     };
     $('confirmParameter').onclick = ok;
@@ -889,7 +880,7 @@ function newQuery() { load(freshQuery()); showAddTables(); }
  * queries, and Enable AutoJoin when sources are added. Kept in the browser for each user.
  */
 const DEFAULT_OPTIONS = {showTableNames: true, autoJoin: true, outputAllFields: false};
-const options = {...DEFAULT_OPTIONS, ...JSON.parse(localStorage.getItem('qs.options') || '{}')};
+const options = {...DEFAULT_OPTIONS, ...prefs.options()};
 function freshQuery() {
   tableNames = options.showTableNames;
   return {...Design.blank(), outputAllFields: options.outputAllFields};
@@ -901,7 +892,7 @@ function showOptions() {
   $('saveOptions').onclick = () => {
     Object.assign(options, {showTableNames: $('optShowTableNames').checked, autoJoin: $('optAutoJoin').checked, outputAllFields: $('optOutputAll').checked});
     if (project) projectChanged();
-    else localStorage.setItem('qs.options', JSON.stringify(options));
+    else prefs.saveOptions(options);
     closeDialog();
   };
 }
@@ -922,8 +913,8 @@ function activate(next) {
   if (project && project.workspace !== next?.workspace) server.closeProject();
   project = next;
   server = serverFor(project?.workspace);
-  localStorage.removeItem('qs.connection');
-  Object.assign(options, DEFAULT_OPTIONS, project?.settings || JSON.parse(localStorage.getItem('qs.options') || '{}'));
+  prefs.rememberConnection(null);
+  Object.assign(options, DEFAULT_OPTIONS, project?.settings || prefs.options());
   showProject();
 }
 function newDocument(name) {
@@ -1005,7 +996,7 @@ async function writeProject(next, then) {
     // Saving the standalone database as a project copies its library, leaving the originals alone.
     if (!project) await Projects.restore(serverFor(next.workspace), file);
     const remembered = await showRecentProjects(file);
-    Projects.download(file);
+    files.download(file.name + '.qstudio', JSON.stringify(file, null, 2), 'application/json');
     activate({...next, settings: file.settings, changed: false});
     projectProgress.close();
     stayIn(shownView);
@@ -1020,7 +1011,7 @@ async function writeProject(next, then) {
 let recentRequest = 0;
 async function showRecentProjects(file) {
   const request = ++recentRequest;
-  const files = await Projects.recentProjects(recentKey, file).catch(() => null);
+  const files = await services.files.recentProjects(recentKey, file).catch(() => null);
   if (request !== recentRequest) return false;
   for (const list of document.querySelectorAll('.project-list')) {
     list.replaceChildren();
@@ -1039,9 +1030,9 @@ async function showRecentProjects(file) {
 }
 for (const button of document.querySelectorAll('[data-open-project]')) button.onclick = () => $('projectFile').click();
 $('projectFile').onchange = async () => {
-  const file = $('projectFile').files[0];
+  const file = files.selectedFile($('projectFile'));
   $('projectFile').value = '';
-  try { readProject(await file.text()); }
+  try { readProject(await files.readText(file)); }
   catch { projectError('Could not read the project file.'); }
 };
 function readProject(text) {
@@ -1159,7 +1150,7 @@ function help() {
 $('connectionList').addEventListener('click', e => { const b = e.target.closest('[data-connection]'); if (b) useConnection(b.dataset.connection); });
 $('changeConnection').onclick = () => confirmUnsaved(() => {
   dirty = false; closeSqlEditor(); conn = null;
-  if (!demoSession) localStorage.removeItem('qs.connection');
+  if (!demoSession) prefs.rememberConnection(null);
   showStart();
   $('startCard').querySelector('[data-new-connection]:not([hidden]), [data-connection]')?.focus();
 });
@@ -1633,11 +1624,11 @@ async function clipCell(input, cut) {
 }
 /** Puts text on the clipboard; says so, and answers false, when the browser refuses. */
 async function copyText(text) {
-  try { await navigator.clipboard.writeText(text); return true; } catch { toast('The clipboard is not available here.'); return false; }
+  try { await files.clipboard.writeText(text); return true; } catch { toast('The clipboard is not available here.'); return false; }
 }
 async function pasteCell(input) {
   let text;
-  try { text = await navigator.clipboard.readText(); } catch { toast('The clipboard is not available here.'); return; }
+  try { text = await files.clipboard.readText(); } catch { toast('The clipboard is not available here.'); return; }
   editText(input, text, input.selectionStart, input.selectionEnd);
 }
 function editText(input, text, from, to) {
@@ -1880,10 +1871,10 @@ function zoom(input) {
     '<button class="btn" data-close>Cancel</button><button class="btn primary" id="zoomOk">OK</button>');
   // Access's Zoom box has a Font button, and keeps the font chosen for the next Zoom.
   const font = () => { $('zoomText').style.fontFamily = $('zoomFontFamily').value; $('zoomText').style.fontSize = $('zoomFontSize').value + 'px'; };
-  const kept = JSON.parse(localStorage.getItem('qs.zoomFont') || 'null');
+  const kept = prefs.zoom();
   if (kept) { $('zoomFontFamily').value = kept.family; $('zoomFontSize').value = kept.size; font(); }
   $('zoomFont').onclick = () => { $('zoomFontPanel').hidden = false; $('zoomFont').setAttribute('aria-expanded', 'true'); $('zoomFontFamily').focus(); };
-  $('zoomFontPanel').onchange = () => { font(); localStorage.setItem('qs.zoomFont', JSON.stringify({family: $('zoomFontFamily').value, size: $('zoomFontSize').value})); };
+  $('zoomFontPanel').onchange = () => { font(); prefs.saveZoom({family: $('zoomFontFamily').value, size: $('zoomFontSize').value}); };
   $('zoomText').value = input.value; $('zoomText').focus();
   $('dialog').addEventListener('close', () => cell()?.focus(), {once: true});
   const ok = () => {
@@ -1917,7 +1908,7 @@ function nextPane(step) {
  * Each panel has a bar beneath it: dragging the bar, or the arrow keys on it (10 px a step), changes the
  * panel's height. Sizes are kept in this browser for the next visit; they are a preference, not part of a query.
  */
-const panelSizes = JSON.parse(localStorage.getItem('qs.panelSizes') || '{}');
+const panelSizes = prefs.panels();
 const resized = bar => bar.dataset.resize.split(' ').map($);
 function panelHeight(bar) { return resized(bar).find(el => !el.hidden).offsetHeight; }
 function setPanelHeight(bar, height) {
@@ -1926,7 +1917,7 @@ function setPanelHeight(bar, height) {
   bar.setAttribute('aria-valuenow', String(h));
   panelSizes[bar.dataset.resize] = h;
 }
-function keepPanelSizes() { localStorage.setItem('qs.panelSizes', JSON.stringify(panelSizes)); }
+function keepPanelSizes() { prefs.savePanels(panelSizes); }
 let resizing = null;
 for (const bar of document.querySelectorAll('.splitter')) {
   if (panelSizes[bar.dataset.resize]) setPanelHeight(bar, panelSizes[bar.dataset.resize]); else bar.setAttribute('aria-valuenow', String(panelHeight(bar)));
@@ -1978,12 +1969,12 @@ $('resetLayout').onclick = () => { Design.arrange(q); markEdited(); renderCards(
 $('importSql').onclick = () => {
   if (demoSession) {
     const products = catalog.tables.find(t => t.name === 'Products').qualifiedName.map(p => '"' + p.replaceAll('"', '""') + '"').join('.');
-    return track(importSql(new File(['SELECT * FROM ' + products + ';'], 'Product list.sql')));
+    return track(importSql(files.sqlFile('SELECT * FROM ' + products + ';', 'Product list.sql')));
   }
   $('importSqlFile').click();
 };
 // Emptied once read, so that choosing the same file again imports it again.
-$('importSqlFile').onchange = e => { const file = e.target.files[0]; e.target.value = ''; if (file) importSql(file); };
+$('importSqlFile').onchange = e => { const file = files.selectedFile(e.target); e.target.value = ''; if (file) importSql(file); };
 $('runQuery').onclick = run;
 $('saveQuery').onclick = () => save();
 $('newQuery').onclick = () => {
@@ -2061,10 +2052,10 @@ function shutNavPane(shut) {
   document.querySelector('.nav-pane').classList.toggle('shut', shut);
   const label = shut ? 'Open the Navigation Pane' : 'Shut the Navigation Pane';
   Object.assign($('shutter'), {textContent: shut ? '»' : '«', title: label}); $('shutter').setAttribute('aria-label', label); $('shutter').setAttribute('aria-expanded', String(!shut));
-  if (!demoSession) localStorage.setItem('qs.navShut', String(shut));
+  if (!demoSession) prefs.collapse(shut);
 }
 $('shutter').onclick = () => shutNavPane($('shutter').getAttribute('aria-expanded') === 'true');
-shutNavPane(localStorage.getItem('qs.navShut') === 'true');
+shutNavPane(prefs.collapsed());
 // ---- Backstage view, as Access's File tab: a page over the workspace that opens on Info; Back or Esc returns.
 let backstageOpener;
 function backstage(from, item) {
@@ -2164,7 +2155,7 @@ $('sqlEditor').addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); applySql(); }
   if (e.key === 'Escape') { e.preventDefault(); closeSqlEditor(); }
 });
-$('sqlEditor').addEventListener('input', () => { session.changed('draft'); clearTimeout(liveTimer); liveTimer = setTimeout(liveSql, 400); });
+$('sqlEditor').addEventListener('input', () => { session.changed('draft'); cancel(liveTimer); liveTimer = schedule(liveSql, 400); });
 // Leaving the editor applies it; opening its shortcut menu does not leave it.
 $('sqlEditor').addEventListener('blur', e => { if (editingSql && !e.relatedTarget?.closest('#contextMenu')) applySql(); });
 $('copySql').onclick = copySql; $('exportSql').onclick = exportSql;
@@ -2208,13 +2199,10 @@ const paneGroups = () => [...document.querySelectorAll('.pane-group-head')];
 function tidy() {
   opening++; $('openingDatabase').close(); connectionDialog.close(); closeBackstage(); closeDialog(); closeMenu(false); closeFieldList();
   toggleSheet(false); $('addTables').hidden = true; $('toast').classList.remove('visible');
-  clearTimeout(liveTimer); liveSeq++; closeSqlEditor();
-  clearTimeout(compileTimer); compileTimer = null; revision++; running = null;
+  cancel(liveTimer); liveSeq++; closeSqlEditor();
+  cancel(compileTimer); compileTimer = null; revision++; running = null;
 }
-function resetParameters(values) {
-  for (const name of Object.keys(parameterValues)) delete parameterValues[name];
-  Object.assign(parameterValues, values);
-}
+
 async function keepWorkspace() {
   await applyingSql;
   await queue;
@@ -2227,7 +2215,7 @@ async function keepWorkspace() {
     search: $('tableSearch').value, pickSearch: $('pickSearch').value, addHidden: $('addTables').hidden,
     sheetHidden: $('propertySheet').hidden, ribbon: RIBBON_TABS.find(t => t.getAttribute('aria-selected') === 'true'),
     shut: $('shutter').getAttribute('aria-expanded') === 'false', folded: paneGroups().map(h => h.getAttribute('aria-expanded') === 'false'),
-    options: {...options}, parameters: {...parameterValues}, widths: resultWidths, hidden: hiddenColumns,
+    options: {...options}, parameters: parameterValues, widths: resultWidths, hidden: hiddenColumns,
     contents: ['queryStatus', 'resultsView', 'resultCount', 'resultLimit', 'sqlCode', 'sqlLines', 'tableRows']
       .map(id => [id, [...$(id).childNodes]])};
   demoSession = {owned: new Set(), unsaved: dirty || sqlDraft(), project};
@@ -2254,7 +2242,7 @@ async function restoreWorkspace(kept) {
   demoSession = null; showProject();
   ({connections, conn, saved, q, dirty, tableNames, result, selectedJoin, selectedColumn, selectedSource, picked,
     criteriaRow, paneSort, sheetTab, movingInGrid, openTables, pickTab, widths: resultWidths, hidden: hiddenColumns} = kept);
-  Object.assign(options, kept.options); resetParameters(kept.parameters);
+  Object.assign(options, kept.options); parameterValues = kept.parameters;
   shutNavPane(kept.shut); paneGroups().forEach((h, i) => foldGroup(h, !kept.folded[i]));
   if (!conn) { showStart(); return failures; }
   $('startCard').hidden = true; document.querySelector('.app').inert = false;
@@ -2277,7 +2265,7 @@ installDemo({
   keep: keepWorkspace,
   fresh: async id => {
     await Promise.all([...pending, applyingSql, compiling]);
-    tidy(); Object.assign(options, DEFAULT_OPTIONS); resetParameters({});
+    tidy(); Object.assign(options, DEFAULT_OPTIONS); parameterValues = Object.create(null);
     paneSort = null; sheetTab = 'general'; movingInGrid = false; resultWidths = new Map(); hiddenColumns = new Set();
     shutNavPane(false); paneGroups().forEach(h => foldGroup(h, true));
     return useConnection(id, {automatic: true});
@@ -2291,10 +2279,10 @@ listen(window, 'pagehide', e => {
 });
 listen(window, 'resize', () => { if (conn) { updateCanvasSize(); drawJoins(); mark(); } });
 session.onDispose(() => {
-  controller.abort();
+  services.dispose();
   opening++;
-  clearTimeout(compileTimer);
-  clearTimeout(liveTimer);
+  cancel(compileTimer);
+  cancel(liveTimer);
   window.QueryStudioDemo.close();
   delete window.QueryStudioDemo;
   document.body.replaceWith(initial);

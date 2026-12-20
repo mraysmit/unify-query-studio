@@ -5,23 +5,40 @@
  * The server, reached through `fetch` with the page's session cookie. `unreachable` is told when a call
  * cannot reach it at all (the network is down, or the session has ended and the sign-in page answered).
  */
-export function createServer(fetch, {unreachable = () => {}} = {}) {
+export function createServer(fetch, {unreachable = () => {}, workspace, expectedId} = {}) {
   async function request(method, path, body) {
-    let response;
+    let response, text;
     try {
       const binary = body instanceof Blob;
+      const headers = body === undefined ? {} : {'Content-Type': binary ? 'application/octet-stream' : 'application/json'};
+      if (workspace) headers['X-Query-Studio-Project'] = workspace;
+      if (expectedId && method === 'POST' && path.startsWith('api/personal/')) {
+        headers['X-Query-Studio-Reconnect'] = expectedId;
+      }
       response = await fetch(path, {method, credentials: 'same-origin',
         ...(path === 'api/queries/project' ? {keepalive: true} : {}),
-        headers: body === undefined ? {} : {'Content-Type': binary ? 'application/octet-stream' : 'application/json'},
-        body: binary ? body : JSON.stringify(body)});
+        headers, body: binary ? body : JSON.stringify(body)});
+      text = await response.text();
     } catch {
       unreachable();
-      return {ok: false, status: 0, data: null};
+      return {kind: 'unavailable', ok: false, status: 0, data: null};
     }
-    const text = await response.text();
+    const {ok, status} = response;
+    if (status === 401 || /^\s*</.test(text)) {
+      unreachable();
+      return {kind: 'authentication', ok: false, status, data: {message: 'Reload the page to sign in again.'}};
+    }
     let data = null;
-    if (text) { try { data = JSON.parse(text); } catch { data = {message: text}; } }
-    return {ok: response.ok, status: response.status, data};
+    if (text) {
+      try { data = JSON.parse(text); }
+      catch { if (!ok) data = {message: text}; }
+    }
+    if (ok && status !== 204 && status !== 202 && (!data || typeof data !== 'object')) {
+      return {kind: 'invalid', ok: false, status, data: {message: 'The server returned an invalid response.'}};
+    }
+    const kind = status === 202 ? 'accepted' : status === 204 ? 'empty'
+      : status === 409 ? 'conflict' : status === 422 ? 'validation' : ok ? 'success' : 'error';
+    return {kind, ok, status, data};
   }
   const connection = (id, path) => `api/connections/${encodeURIComponent(id)}/${path}`;
   const savedQuery = (id, path = '') => `api/queries/${encodeURIComponent(id)}${path}`;

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createServer} from '../../main/resources/META-INF/resources/js/api.js';
+import {createServer} from '../../main/resources/META-INF/resources/js/adapters/http.js';
 
 for (const [body, status, kind] of [
   ['<html>Sign in</html>', 200, 'authentication'],

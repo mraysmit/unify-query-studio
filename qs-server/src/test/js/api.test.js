@@ -1,7 +1,7 @@
 // Unit tests for the page's calls to the server, against a fake fetch.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createServer, messageOf} from '../../main/resources/META-INF/resources/js/api.js';
+import {createServer, messageOf} from '../../main/resources/META-INF/resources/js/adapters/http.js';
 
 /** A fake fetch that records each call and answers with `status` and `text`. */
 function fakeFetch(status = 200, text = '{}') {
@@ -27,21 +27,21 @@ test('a POST sends its body as JSON', async () => {
 });
 
 test('an answer is read as JSON, an empty one as no data, and other text as a message', async () => {
-  assert.deepEqual(await createServer(fakeFetch(200, '{"a":1}').fetch).queries(), {ok: true, status: 200, data: {a: 1}});
-  assert.deepEqual(await createServer(fakeFetch(204, '').fetch).queries(), {ok: true, status: 204, data: null});
-  assert.deepEqual(await createServer(fakeFetch(502, 'Bad gateway').fetch).queries(), {ok: false, status: 502, data: {message: 'Bad gateway'}});
+  assert.deepEqual(await createServer(fakeFetch(200, '{"a":1}').fetch).queries(), {kind: 'success', ok: true, status: 200, data: {a: 1}});
+  assert.deepEqual(await createServer(fakeFetch(204, '').fetch).queries(), {kind: 'empty', ok: true, status: 204, data: null});
+  assert.deepEqual(await createServer(fakeFetch(502, 'Bad gateway').fetch).queries(), {kind: 'error', ok: false, status: 502, data: {message: 'Bad gateway'}});
 });
 
 test('when the server cannot be reached, the call fails with status 0 and says so once', async () => {
   let told = 0;
   const server = createServer(async () => { throw new TypeError('Failed to fetch'); }, {unreachable: () => told++});
-  assert.deepEqual(await server.connections(), {ok: false, status: 0, data: null});
+  assert.deepEqual(await server.connections(), {kind: 'unavailable', ok: false, status: 0, data: null});
   assert.equal(told, 1);
 });
 
 test('with no one to tell, a server that cannot be reached still fails the call with status 0', async () => {
   const server = createServer(async () => { throw new TypeError('Failed to fetch'); });
-  assert.deepEqual(await server.connections(), {ok: false, status: 0, data: null});
+  assert.deepEqual(await server.connections(), {kind: 'unavailable', ok: false, status: 0, data: null});
 });
 
 test('each call goes to its endpoint, with the connection id encoded', async () => {

@@ -1,7 +1,8 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {readProject, snapshot, restore, recentProjects} from '../../main/resources/META-INF/resources/js/project.js';
+import {recentProjects} from '../../main/resources/META-INF/resources/js/adapters/files.js';
+import {readProject, snapshot, restore} from '../../main/resources/META-INF/resources/js/project.js';
 
 function sample() {
   return JSON.parse(readFileSync(new URL('../../../../samples/Northstar.qstudio', import.meta.url), 'utf8'));
