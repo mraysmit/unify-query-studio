@@ -4,7 +4,7 @@
 
 **Start with M00 and M01.** Capture the current execution matrix and prove that the coverage checker can see a nested module. The first visible implementation milestone is M06, where both pages use one presentation-only connection chooser. The next milestone is a complete project round trip without browser dependencies in the workflow.
 
-The tasks below describe implementation work. All remain open. The inventory assigns a primary task to each range. Later tasks can touch the same range. Existing production milestones P0–P5 still apply. Coordinate the switch protocol with P1 and access policy with P2.
+The inventory assigns a primary task to each range. Later tasks can touch the same range. Existing production milestones P0–P5 still apply. Coordinate the switch protocol with P1 and access policy with P2.
 
 ## Delivery rules
 
@@ -13,16 +13,20 @@ The tasks below describe implementation work. All remain open. The inventory ass
 * A temporary bridge can delegate to one implementation. Record its owner and removal task. Never dual-write a library, run a query twice, double-submit credentials or switch both controllers on at once.
 * For each task record the baseline, failing test and observed failure, implementation revision, affected routes and targets, verification command and report, remaining risks and rollback. Extend the [behavior checklist](ui-concept-specification.md#behaviour-checklist) and [demo map](demo-coverage.md) before changing user-visible behavior.
 
-| Delivery checkpoint | Work | Exit evidence |
-| --- | --- | --- |
-| Baseline and shared path | M00–M02 | A missing nested file fails the build. One implementation serves both routes with the same test matrix |
-| First complete component | M03, M04, M06 | A chooser rendered from fixed data can emit an intent without accessing services. Real switching still works |
-| Project lifecycle | M05, M07, M08 | A project saved through File opens in a fresh session with its connections, dependent queries and history |
-| Remaining designer | M09–M14 | All interaction surfaces use the same commands and a tour cannot modify user state |
-| Server boundaries | M15–M18 | Request scope, repositories, target pools, compiler coordination and execution have independent contracts |
-| Qualification | M19 | No temporary paths, clean full build, coverage and manual evidence |
+## Implementation order
 
-The server work can start after M01. M06 and M08 can extract existing behavior before the staged registration change in M16. M10 and M11 keep the current HTTP contract while M17 and M18 move server code. Dependencies below distinguish structural work from follow-up behavior changes.
+Follow the stages in order. Task numbers are stable references. The dependencies within each stage determine which work can proceed together.
+
+| Stage | Work in delivery order | Exit evidence |
+| --- | --- | --- |
+| 1. Protect behavior and boundaries | M00 → M01 | A dead File action, omitted route, uncovered nested file and forbidden dependency each fail a test |
+| 2. Share the designer and isolate services | M02 → M03 → M04 | Both routes run the same behaviors. Sessions work without a browser and use explicit adapters |
+| 3. Prove presentation-only UI | M06 | The chooser follows supplied permissions and emits intents. Real switching works on both pages |
+| 4. Integrate projects, persistence and switching | M05, M15 and M16 → M07 → M08 | Both downloaded copies reopen independently. Interrupted saves and failed multi-target opens preserve the previous workspace |
+| 5. Complete the designer and server | M09 → M10 → M11 → M12 → M13 → M14, with M18 → M17 alongside | All controls follow supplied models. Execution, audit, cancellation and headings use explicit contracts. The tour preserves user state |
+| 6. Qualify and remove bridges | M19 | Clean full build, coverage, rollback and manual evidence |
+
+M08 owns the joint project and registration tests. M17 owns the headings integration. Once M11 and M18 both pass, retire the temporary parameter error decoder before closing stage 5. Keep structural extraction separate from changes to observable behavior.
 
 ## Baseline and shared path
 
@@ -87,19 +91,21 @@ The server work can start after M01. M06 and M08 can extract existing behavior b
 
 ### M07 · Extract query and history commands
 
-**Depends on** M03–M04, M06 · R3–R4
+**Depends on** M05, M06, M15 · R3–R4
 
 - [ ] **Fail first.** Hold a save and edit again. Deliver a late create after another document opens. Reject a conflict-copy create. Resolve two versions in reverse order. In each case verify identity, name, latest base, dirty state, visible SQL and stored versions.
+- [ ] Drop the response after a committed create. Retry the same operation and verify one query and version, even with an unrelated same-name query. Keep an unknown outcome pending until reconciled.
 - [ ] Bind New, Save, Save as copy, rename, delete, open and history to one library workflow. Capture inputs before awaiting. Use a narrow SQL synchronization interface until M10. Never treat a failed list as proof that a library is empty.
 - [ ] **Done when** File, quick actions, ribbon, context menu and shortcuts use the same eligibility and outcomes. Preserve mode-specific choices, actionable blank-query recovery, explicit overwrite conflict handling and Q1–Q15.
 
 ### M08 · Extract project orchestration and safe replacement
 
-**Depends on** M05–M07 · R3–R6
+**Depends on** M05–M07, M15, M16 · R3–R6
 
 - [ ] **Fail first.** Cancel at naming, unsaved SQL, query save, project save, reconnect and catalog load. Fail the second connection and an intermediate imported version. Interrupt download handoff and workspace cleanup separately. Keep a committed save and retain unsaved work for failed replacements.
 - [ ] Build one staged project workflow for create, open, copy, save, recent and close. Allow only the current candidate to commit. Retire callback chains. Distinguish a browser copy, a requested download and an observed failure. Clean up only the candidate on rollback.
-- [ ] **Done when** the real picker and actual downloaded bytes work in a fresh browser context after server working data is removed. Also restart a disposable server and reopen, reattaching SQLite and re-entering PostgreSQL credentials. Run dependent queries, switch targets, restore history and verify options. Repeat with storage disabled. Connect server-side preparation once M16 is available.
+- [ ] With storage disabled, request a download and cancel at the browser. A request alone cannot authorize closing or deleting the only working copy. Require explicit confirmation or discard before release. Change an already captured query during export. Verify the complete library revision before accepting the snapshot or retry the capture.
+- [ ] **Done when** the real picker and actual downloaded bytes work in a fresh browser context after server working data is removed. Also restart a disposable server and reopen, reattaching SQLite and re-entering PostgreSQL credentials. Run dependent queries, switch targets, restore history and verify options. Repeat with storage disabled. Fail the last restore and verify no staged target or workspace was published.
 
 ## Editor and presentation
 
@@ -113,7 +119,7 @@ The server work can start after M01. M06 and M08 can extract existing behavior b
 
 ### M10 · Own SQL synchronization in one workflow
 
-**Depends on** M04, M09 · R4 and R7
+**Depends on** M04, M07, M09 · R4 and R7
 
 - [ ] **Fail first.** Use a controlled clock around the 120 ms debounce. Deliver old responses during the delay, during hydration, after switching and after closing. Blur directly into Save and Run. Return 422 with a design, SQL-only success and a failed fields call.
 - [ ] Extract parse, apply, hydrate, compile and import/export. Use revision-aware outcomes for explicit Apply and live typing. Serialize source additions and verify the owner again after every await. Replace the M07 bridge.
@@ -140,6 +146,7 @@ The server work can start after M01. M06 and M08 can extract existing behavior b
 **Depends on** M09–M12 · R4, R7–R8
 
 - [ ] **Fail first.** Mount each surface independently with an intent recorder. Check dragging, grid edits, keyboard selection, native undo, focus after redraw, property changes, builder choices, result resizing and SQL diagnostics. Reject state mutation and direct requests.
+- [ ] Apply M06's contradictory-input test to every component, including M12. Supply an existing query with Save disabled and numeric fields with restricted totals. Verify supplied choices, enabled states and emitted intents without recomputing policy.
 - [ ] Move navigation and tabs, then canvas, grid, inspector, SQL editor and results in separately reversible changes. For each, move policy into selectors before moving DOM code. Keep transient drag geometry private. Emit one committed layout edit. Replace rendered HTML caches with data.
 - [ ] **Done when** the remaining controller holds no designer state, UI components depend only on display contracts and helpers, and the canvas, grid, menu, keyboard, layout, output and saving matrix still passes. Move the final tour bridge in M14.
 
@@ -155,24 +162,26 @@ The server work can start after M01. M06 and M08 can extract existing behavior b
 
 ### M15 · Separate request scope from query persistence
 
-**Depends on** M01 · R6, R9
+**Depends on** M06 · R6, R9
 
 - [ ] **Fail first.** Exercise the same logical ID across two owners, two workspaces and the standalone library. Include malformed headers, partial restore, close, revocation, stale base, saved-source expansion and direct saved-version runs.
 - [ ] Parse request context at the HTTP edge. Introduce application records and explicit scoped repository calls, including lazy catalog loads. Remove resource types, HTTP exceptions and Vert.x references from JDBC code. Preserve physical keys, owner predicates and locks. Document policy for revoked history before changing it.
-- [ ] **Done when** the repository can be called without a request against real PostgreSQL, existing V1–V6 installations work unchanged, cleanup cannot touch another scope and existing API results remain compatible.
+- [ ] Establish an owner- and workspace-scoped write identifier and outcome lookup for M07, and a library revision for M08. Test retries after commit and concurrent changes. Keep existing clients compatible and use additive migrations if needed.
+- [ ] **Done when** the repository can be called without a request against real PostgreSQL, existing V1–V6 installations can upgrade without data loss, cleanup cannot touch another scope and existing API results remain compatible.
 
 ### M16 · Separate target policy, registration and pool management
 
-**Depends on** M01, M06 for staged UI integration · R5, R9
+**Depends on** M06 · R5, R9
 
 - [ ] **Fail first.** Verify current role, allowlist, stable identity and cleanup rules. In a separate P1 test assert no upload before consent to leave dirty work, no publication on cancel, retry after a lost response and cleanup of expired or interrupted attempts.
 - [ ] Reconcile C21 explicitly. The current [NewConnectionTest](../qs-server/src/test/java/com/unify/querystudio/server/ui/NewConnectionTest.java#L142) expects the personal PostgreSQL entry to exist after cancelling the unsaved-work dialog. Preserve that test for extraction. In the separate protocol change, update both route expectations and the checklist to require no entry after cancellation. Keep the original design and cleared password assertions.
 - [ ] Break the registry/pool cycle. Move identity and HTTP translation to adapters. Keep validation and a bounded, owner-scoped registration lifecycle in the application. Agree the additive P1 staging contract before changing requests. Keep old clients compatible through rollout.
-- [ ] **Done when** real SQLite and PostgreSQL tests cover wrong targets, registration races, pool replacement, interruption and cleanup. Verify 64 MiB uploads, 192 KiB chunks, 256 KiB HTTP requests, and that cancelled switches leave the prior target usable. Finish M08 integration.
+- [ ] Prepare all personal targets for one project under one owner-bound attempt. Permit catalog and restore checks against those private targets. Commit the entire set and workspace together. Test abort, expiry and lost acknowledgement without replacing any live pool on failure.
+- [ ] **Done when** real SQLite and PostgreSQL tests cover wrong targets, registration races, pool replacement, interruption and cleanup. Verify 64 MiB uploads, 192 KiB chunks, 256 KiB HTTP requests, and that cancelled switches leave the prior target usable.
 
 ### M17 · Extract design and catalog application services
 
-**Depends on** M15, target access contract from M16 · R9
+**Depends on** M15, M16, M18 · R9
 
 - [ ] **Fail first.** Assert status, diagnostics, cell ranges, revision echo, timing header, lazy fields, drift and alias behavior at the HTTP edge. Use golden SQL and real dialect fixtures for semantic comparisons.
 - [ ] Move coordination out of catalog, functions, SQL and design resources. Keep DTO mapping at the edge. Preserve recoverable 422 designs, saved-query visibility, heading reads and Calcite's authority. Use the M18 execution boundary for headings.
@@ -184,7 +193,7 @@ The server work can start after M01. M06 and M08 can extract existing behavior b
 
 - [ ] **Fail first.** Cover denied, malformed, duplicate ID, invalid parameter, cancellation, timeout, database failure, truncation and success. Assert required audit outcomes and cleanup for query, table and crosstab paths.
 - [ ] Move run coordination to an application service. Retain different heading and preview policies, owner-only cancellation and compile-before-run. Introduce a compatible structured parameter error and remove the browser wording dependency after both sides support it.
-- [ ] **Done when** real driver, registry, audit and owner tests prove bounded reads, released resources and stable error responses. Verify headings use the same authorization boundary with their own audit action. Finish M17 integration.
+- [ ] **Done when** real driver, registry, audit and owner tests prove bounded reads, released resources and stable error responses. Verify the headings policy uses the same authorization boundary with its own audit action.
 
 ## Completion criteria
 
