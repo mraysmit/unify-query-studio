@@ -3,7 +3,10 @@
 import {esc, colorSql, driftMessage, formatKind, FORMATS, overtypeEnd, sqlOfFile, queryNameOfFile} from './text.js';
 import * as Design from './design.js';
 import {messageOf} from './adapters/http.js';
-import {ico, isSample, connectionsHtml, catalogHtml, savedQueriesHtml, cardsHtml, gridHtml, gridTemplate, resultsHtml, picksHtml} from './view.js';
+import {mountRows, mountConnectionForm} from './ui/connections.js';
+import {chooserOptions, connectionList, formModel, isSample, recentIds} from './application/projections/connections.js';
+import {visits, sendFile} from './application/connections.js';
+import {ico, catalogHtml, savedQueriesHtml, cardsHtml, gridHtml, gridTemplate, resultsHtml, picksHtml} from './view.js';
 import {installDemo} from './demo.js';
 import * as Projects from './project.js';
 // Temporary adapter for the actions still awaiting extraction in M06-M13.
@@ -32,24 +35,23 @@ function serverFor(workspace, expectedId) {
 let project = null, server = serverFor(null), reconnect = null;
 
 // ---- Connections ----
-const databaseChoice = $('connectionType');
-let canAdd = false;
-let recentKey = null;
-const RECENT_LIMIT = 10;
+let canAdd = false, canOpen = false, recentKey = null;
+const connectionVisits = visits();
+const startRows = mountRows($('connectionList'), handleConnection);
+const openRows = mountRows($('openDatabases'), handleConnection);
+const form = mountConnectionForm(document, handleConnection);
+session.onDispose(startRows.dispose);
+session.onDispose(openRows.dispose);
 
-// Store only IDs. Read on each visit so both designers see updates from other tabs.
 function recentFiles() {
-  if (!recentKey || demoSession) return null;
-  const ids = prefs.recent(recentKey);
-  const visible = new Set(connections.filter(c => !isSample(c)).map(c => c.id));
-  return [...new Set(ids)].filter(id => visible.has(id)).slice(0, RECENT_LIMIT);
+  return recentKey && !demoSession ? recentIds(connections, prefs.recent(recentKey)) : null;
 }
 function rememberFile(id) {
   const recent = recentFiles();
-  if (recent) prefs.saveRecent(recentKey, [id, ...recent.filter(old => old !== id)].slice(0, RECENT_LIMIT));
+  if (recent) prefs.saveRecent(recentKey, recentIds(connections, [id, ...recent]));
 }
 function databaseList(current) {
-  return connectionsHtml(connections, current, databaseChoice.length > 0, recentFiles());
+  return connectionList(connections, current, canOpen, recentFiles());
 }
 async function bootstrap() {
   const [r, policy] = await Promise.all([server.connections(), server.personal()]);
@@ -57,15 +59,9 @@ async function bootstrap() {
   canAdd = policy.ok && policy.data.enabled;
   if (policy.ok && policy.data.historyScope) recentKey = 'qs.recent.' + policy.data.historyScope;
   connections = r.ok ? r.data : [];
-  if (!canAdd) databaseChoice.replaceChildren();
-  const samples = connections.filter(isSample);
-  if (samples.length) {
-    const group = document.createElement('optgroup');
-    group.label = 'Demo databases';
-    for (const c of samples) group.append(new Option(c.name + ' (' + c.dialect + ')', c.id));
-    databaseChoice.append(group);
-  }
-  for (const button of document.querySelectorAll('[data-new-connection]')) button.hidden = !databaseChoice.length;
+  const choices = chooserOptions(connections, canAdd);
+  canOpen = choices.visible;
+  form.configure(choices);
   // A cancelled automatic reopen should immediately reveal the chooser, even if the server is still busy.
   showStart();
   const last = prefs.lastConnection();
@@ -78,96 +74,63 @@ function showStart() {
   $('startProjectName').textContent = project ? project.name + '.qstudio' : 'Get started';
   $('databaseHint').textContent = project ? 'Choose the first database for your project.' : 'Or open a database without a project.';
   showRecentProjects();
-  $('connectionList').innerHTML = databaseList(null);
+  startRows.update(databaseList(null));
   $('startCard').hidden = false;
 }
 // Personal targets use the same catalog, design, run and save paths as configured databases.
-const connectionForm = $('connectionForm');
-const connectionDialog = $('newConnection');
-function selectedSample() {
-  return connections.find(c => isSample(c) && c.id === databaseChoice.value);
-}
-function connectionType() {
-  const sample = !!selectedSample();
-  $('sqliteSettings').hidden = $('connectionFile').disabled = databaseChoice.value !== 'sqlite';
-  $('postgresSettings').hidden = $('postgresSettings').disabled = databaseChoice.value !== 'postgresql';
-  $('connectionName').parentElement.hidden = $('connectionName').disabled = $('personalNote').hidden = sample;
-  $('connectDatabase').textContent = sample ? 'Open' : 'Connect and open';
-  $('connectDatabase').disabled = !sample && !!demoSession;
-  $('connectionPassword').value = '';
-  $('connectionError').textContent = '';
-}
-databaseChoice.onchange = connectionType;
-$('connectionFile').onchange = () => {
-  $('connectionName').value = files.selectedFile($('connectionFile')).name.replace(/\.[^.]+$/, '').slice(0, 100);
-};
-for (const button of document.querySelectorAll('[data-new-connection]')) {
-  button.onclick = () => {
-    connectionForm.reset();
-    connectionType();
-    connectionDialog.showModal();
-  };
-}
-$('cancelConnection').onclick = () => connectionDialog.close();
-connectionDialog.onclose = () => {
-  connectionForm.reset();
-  databaseChoice.disabled = false;
-  $('newConnectionTitle').textContent = 'Open database';
-  if (reconnect) { reconnect.resolve(null); reconnect = null; }
-};
-connectionDialog.oncancel = event => { if ($('connectionFields').disabled) event.preventDefault(); };
-
-// Keep each request below the server's normal 256 KiB limit. Only the selected file's bytes leave the browser.
-async function sendFile(api, name, file) {
-  if (!file.size || file.size > 64 * 1024 * 1024) return {ok: false, data: {message: 'Choose a SQLite database up to 64 MiB.'}};
-  const upload = uuid(), chunk = 192 * 1024;
-  for (let offset = 0; offset < file.size; offset += chunk) {
-    $('connectionProgress').textContent = 'Uploading SQLite file… ' + Math.floor(100 * offset / file.size) + '%';
-    const response = await api.sqlite(name, upload, offset, file.size, file.slice(offset, offset + chunk));
-    if (response.status !== 202) return response;
+function handleConnection(intent) {
+  const {type, key} = intent;
+  switch (type) {
+    case 'connection.type': return form.update(formModel(key, connections, canAdd, !!demoSession));
+    case 'connection.file': {
+      const file = files.selectedFile($('connectionFile'));
+      if (file) form.setName(file.name.replace(/\.[^.]+$/, '').slice(0, 100));
+      return;
+    }
+    case 'connection.dismiss':
+      if (reconnect) { reconnect.resolve(null); reconnect = null; }
+      return;
+    case 'connection.clearRecent':
+      prefs.saveRecent(recentKey, null);
+      (conn ? openRows : startRows).update(databaseList(conn?.id));
+      return;
+    case 'connection.forgetRequested': return askForget(key);
+    case 'connection.submit': return submitConnection(intent);
+    case 'connection.openRequested': return chooseConnection(key);
   }
 }
-connectionForm.onsubmit = async event => {
-  event.preventDefault();
-  const sample = selectedSample();
-  if (sample) {
-    connectionDialog.close();
-    closeBackstage();
-    if (!conn) return useConnection(sample.id);
-    if (sample.id !== conn.id) confirmUnsaved(() => useConnection(sample.id));
-    return;
+function chooseConnection(id) {
+  closeBackstage();
+  if (!conn) return useConnection(id);
+  if (id !== conn.id) return confirmUnsaved(() => useConnection(id));
+}
+async function submitConnection({key, name, postgres}) {
+  const choice = formModel(key, connections, canAdd, !!demoSession);
+  if (!choice.enabled) return;
+  if (choice.sample) {
+    form.close();
+    return chooseConnection(key);
   }
-  // The walkthrough can only open the authorised samples, never submit personal data.
-  if (!canAdd || demoSession) return;
-  $('connectionFields').disabled = $('connectDatabase').disabled = $('cancelConnection').disabled = true;
-  $('connectionProgress').textContent = 'Checking the connection…';
-  $('connectionError').textContent = '';
-  const name = $('connectionName').value.trim();
+  form.progress('Checking the connection…');
   const registration = serverFor(project?.workspace, reconnect?.id);
-  const request = $('connectionType').value === 'sqlite' ? sendFile(registration, name, files.selectedFile($('connectionFile')))
-    : registration.postgres({name, host: $('connectionHost').value.trim(), port: Number($('connectionPort').value),
-      database: $('connectionDatabase').value.trim(), username: $('connectionUser').value.trim(), password: $('connectionPassword').value});
-  $('connectionPassword').value = '';
-  const response = await request;
-  $('connectionFields').disabled = $('connectDatabase').disabled = $('cancelConnection').disabled = false;
-  $('connectionProgress').textContent = '';
-  if (!response.ok) {
-    $('connectionError').textContent = messageOf(response);
-    return;
-  }
+  const response = await (choice.sqlite
+    ? sendFile(registration, name, files.selectedFile($('connectionFile')), uuid,
+      percent => form.progress('Uploading SQLite file… ' + percent + '%'))
+    : registration.postgres({name, ...postgres}));
+  if (signal.aborted) return;
+  form.progress('');
+  if (!response.ok) return form.error(messageOf(response));
   const added = response.data;
   connections = connections.filter(c => c.id !== added.id).concat(added);
   if (reconnect) {
     const resume = reconnect.resolve;
     reconnect = null;
-    connectionDialog.addEventListener('close', () => resume(added), {once: true});
-    connectionDialog.close();
+    form.close(() => resume(added));
     return;
   }
-  connectionDialog.close();
-  closeBackstage();
-  confirmUnsaved(() => useConnection(added.id));
-};
+  form.close();
+  return chooseConnection(added.id);
+}
 
 function askForget(id) {
   const name = connections.find(c => c.id === id).name;
@@ -182,33 +145,20 @@ function askForget(id) {
     if (conn) backstagePage('openPage'); else showStart();
   };
 }
-for (const list of [$('connectionList'), $('openDatabases')]) {
-  list.addEventListener('click', e => {
-    if (e.target.closest('[data-clear-recent]')) {
-      prefs.saveRecent(recentKey, null);
-      list.innerHTML = databaseList(conn?.id);
-      list.querySelector('button')?.focus();
-      return;
-    }
-    const remove = e.target.closest('[data-forget]');
-    if (remove) askForget(remove.dataset.forget);
-  });
-}
-
-// The dialog keeps the current design untouched while opening. Cancel closes it immediately, and a retry
-// has its own number so a late answer cannot close the new dialog or replace the workspace.
-let opening = 0;
+// Cancel immediately, before the dialog's asynchronous close event can race a retry.
+$('openingDatabase').oncancel = connectionVisits.cancel;
+$('openingDatabase').querySelector('form').onsubmit = connectionVisits.cancel;
 async function useConnection(id, {automatic = false, destination = project} = {}) {
-  const attempt = ++opening, next = connections.find(c => c.id === id), progress = $('openingDatabase');
+  const next = connections.find(c => c.id === id), progress = $('openingDatabase');
   $('openingName').textContent = next.name;
   // During the tour the shield blocks the designer, while the panel must still receive Stop.
   if (demoSession) progress.show(); else progress.showModal();
   const api = destination === project ? server : serverFor(destination.workspace);
-  const [tables, queries] = await Promise.all([api.catalog(id), api.queries()]);
-  if (attempt !== opening || !progress.open) return;
+  const outcome = await connectionVisits.open(api, id);
+  if (outcome.status === 'cancelled' || !progress.open) return;
   progress.close();
-  const failure = !tables.ok ? tables : !queries.ok ? queries : null;
-  if (failure) {
+  if (outcome.status === 'failed') {
+    const {failure} = outcome;
     if (!conn && !demoSession) prefs.rememberConnection(null);
     if (failure.status) toast(messageOf(failure));
     return;
@@ -233,8 +183,8 @@ async function useConnection(id, {automatic = false, destination = project} = {}
   pickTab = 'tables';
   running = null;
   $('runLabel').textContent = 'Run';
-  setCatalog(tables.data);
-  saved = visibleQueries(queries.data);
+  setCatalog(outcome.catalog);
+  saved = visibleQueries(outcome.queries);
   load(freshQuery()); markSelection();
   if (!automatic) showAddTables();
   return true;
@@ -1046,19 +996,7 @@ function readProject(text) {
 // Reconnecting always requires a user action. The server checks the actual target and derives its ID
 // from the signed-in user and the SQLite content or PostgreSQL address, database and user.
 function reconnectProject(c) {
-  connectionForm.reset();
-  databaseChoice.value = c.dialect;
-  databaseChoice.disabled = true;
-  connectionType();
-  $('newConnectionTitle').textContent = 'Reconnect ' + c.name;
-  $('connectionName').value = c.name;
-  if (c.postgres) {
-    $('connectionHost').value = c.postgres.host;
-    $('connectionPort').value = c.postgres.port;
-    $('connectionDatabase').value = c.postgres.database;
-    $('connectionUser').value = c.postgres.username;
-  }
-  connectionDialog.showModal();
+  form.reconnect(c);
   return new Promise(resolve => { reconnect = {resolve, id: c.id}; });
 }
 
@@ -1147,7 +1085,6 @@ function help() {
 }
 
 // ---- Events ----
-$('connectionList').addEventListener('click', e => { const b = e.target.closest('[data-connection]'); if (b) useConnection(b.dataset.connection); });
 $('changeConnection').onclick = () => confirmUnsaved(() => {
   dirty = false; closeSqlEditor(); conn = null;
   if (!demoSession) prefs.rememberConnection(null);
@@ -2084,7 +2021,7 @@ function backstagePage(id) {
   updateFileSave();
   // Moving focus out of the SQL editor can start an asynchronous parse.
   applyingSql?.then(updateFileSave);
-  $('openDatabases').innerHTML = databaseList(conn.id);
+  openRows.update(databaseList(conn.id));
   $('openList').innerHTML = savedQueriesHtml(saved, q.id);
 }
 function updateFileSave() {
@@ -2131,15 +2068,6 @@ $('backstageSave').onclick = async () => {
     $('writeSqlToSave').onclick = () => { closeDialog(); editQuerySql(); };
   }
 };
-// Open lists the databases first, as Access's Open does: another opens as the start screen opens one, once unsaved
-// changes are dealt with; the one open stays as it is.
-$('openDatabases').addEventListener('click', e => {
-  const b = e.target.closest('[data-connection]');
-  if (b) {
-    closeBackstage();
-    if (b.dataset.connection !== conn.id) confirmUnsaved(() => useConnection(b.dataset.connection));
-  }
-});
 // The database's name in the title bar leads to the same list.
 $('databaseName').onclick = () => backstage($('databaseName'), $('openItem'));
 $('openList').addEventListener('click', e => { const row = e.target.closest('[data-query]'); if (row) { closeBackstage(); confirmUnsaved(() => track(open(row.dataset.query))); } });
@@ -2179,7 +2107,7 @@ listen(document, 'keydown', e => {
   if (!conn) return;
   const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
   if ($('openingDatabase').open || projectProgress.open) return;
-  if (connectionDialog.open) return;
+  if ($('newConnection').open) return;
   const modal = $('dialog').open;
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !modal) { e.preventDefault(); run(); }
   else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !modal) { e.preventDefault(); if (project) saveProject(); else save(); }
@@ -2197,7 +2125,7 @@ listen(document, 'keydown', e => {
 // The tour owns only IDs returned by its own POSTs. Never infer ownership from names or list differences.
 const paneGroups = () => [...document.querySelectorAll('.pane-group-head')];
 function tidy() {
-  opening++; $('openingDatabase').close(); connectionDialog.close(); closeBackstage(); closeDialog(); closeMenu(false); closeFieldList();
+  connectionVisits.cancel(); $('openingDatabase').close(); form.close(); closeBackstage(); closeDialog(); closeMenu(false); closeFieldList();
   toggleSheet(false); $('addTables').hidden = true; $('toast').classList.remove('visible');
   cancel(liveTimer); liveSeq++; closeSqlEditor();
   cancel(compileTimer); compileTimer = null; revision++; running = null;
@@ -2280,7 +2208,7 @@ listen(window, 'pagehide', e => {
 listen(window, 'resize', () => { if (conn) { updateCanvasSize(); drawJoins(); mark(); } });
 session.onDispose(() => {
   services.dispose();
-  opening++;
+  connectionVisits.cancel();
   cancel(compileTimer);
   cancel(liveTimer);
   window.QueryStudioDemo.close();
