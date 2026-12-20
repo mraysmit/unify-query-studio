@@ -4,7 +4,8 @@ import {esc, colorSql, driftMessage, formatKind, FORMATS, overtypeEnd, sqlOfFile
 import {createSql, exportText} from './application/sql.js';
 import {transition} from './editor/transition.js';
 import * as Design from './editor/design.js';
-import {messageOf} from './adapters/http.js';
+import {createPreview, tableKey} from './application/preview.js';
+import {parameterError,messageOf} from './adapters/http.js';
 import {mountRows, mountConnectionForm} from './ui/connections.js';
 import {chooserOptions, connectionList, formModel, isSample, recentIds} from './application/projections/connections.js';
 import {visits, sendFile, finishRegistration} from './application/connections.js';
@@ -21,7 +22,7 @@ const $ = id => document.getElementById(id);
 let demoSession = null;
 let connections = [], conn = null, catalog = {tables: []}, saved = [];
 let q = Design.blank(), dirty = false, compiled = null, diagnostics = [], compiling = Promise.resolve();
-let result = null, running = null, selectedJoin = null, selectedColumn = null, selectedSource = null, picked = null, criteriaRow = 0, tableNames = true;
+let result = null, selectedJoin = null, selectedColumn = null, selectedSource = null, picked = null, criteriaRow = 0, tableNames = true;
 let parameterValues = Object.create(null);
 
 function toast(message) { $('toast').textContent = message; $('toast').classList.add('visible'); }
@@ -217,7 +218,7 @@ async function useConnection(id, {automatic = false, destination = project, avai
   $('tableSearch').value = '';
   openTables = [];
   pickTab = 'tables';
-  running = null;
+  preview.cancel();
   $('runLabel').textContent = 'Run';
   setCatalog(outcome.catalog);
   saved = visibleQueries(outcome.queries);
@@ -588,8 +589,14 @@ async function importSql(file) {
 }
 // ---- Running a preview ----
 /** Design view, SQL view or Datasheet view, which replace one another in the query window, as in Access. */
+const preview = createPreview(() => {
+  const {visit,editor,semantic} = session.snapshot();
+  return {api:server,connection:conn?.id,owner:[visit,editor,semantic].join('/')};
+},uuid,parameterError);
+session.onDispose(preview.cancel);
 let shownView = 'design';
 function setView(view) {
+  preview.leaveTable();
   shownView = view; shownTable = null; $('tableView').hidden = true; renderDocTabs(); // the query's tab is shown
   $('designView').hidden = view !== 'design'; $('sqlView').hidden = view !== 'sql'; $('datasheetView').hidden = view !== 'datasheet';
   for (const b of document.querySelectorAll('[data-view]')) b.setAttribute('aria-pressed', String(b.dataset.view === view));
@@ -597,6 +604,7 @@ function setView(view) {
 }
 const VIEWS = {design: () => setView('design'), sql: () => setView('sql'), datasheet: () => run()};
 function clearResults(status) {
+  if (preview.running()) { preview.cancel(); $('runLabel').textContent = 'Run'; }
   $('resultCount').textContent = '—'; $('resultLimit').textContent = 'Preview limit: 100 rows';
   $('queryStatus').innerHTML = ico(status === 'Ready to run' ? 'check' : 'info') + ' ' + esc(status);
   $('resultsView').innerHTML = `<div class="empty-state">${ico('play')}<strong>${status === 'Ready to run' ? 'Your results will appear here' : 'Ready for a fresh look'}</strong><span>Run the query to preview the first 100 rows.</span></div>`;
@@ -607,26 +615,27 @@ function showRunError(message) {
   $('queryStatus').innerHTML = ico('info') + ' Query needs attention';
 }
 async function run() {
-  if (running) { await server.cancel(running); return; }
+  if (preview.running()) {
+    preview.cancel();
+    $('runLabel').textContent = 'Run';
+    clearResults('Preview cancelled');
+    return;
+  }
   if (editingSql) await applySql();
   if (sqlDraft()) { toast('Fix the SQL before running.'); return; }
   await compileNow();
   const sql = q.sqlOnly ? q.sqlOnly.sql : compiled?.canonicalSql;
   const refused = diagnostics.length ? diagnostics.map(d => d.message).join(' ') : !sql ? 'Add fields to the grid first.' : null;
   if (refused) { setView('datasheet'); showRunError(refused); return; }
-  const params = q.sqlOnly ? [] : compiled.parameters, values = {};
-  for (const p of params) { // one at a time, as Access asks
-    const value = await askParameter(p); if (value === undefined) return;
-    values[p.name] = value;
-  }
-  // A value the database refuses is asked for again with its message, as Access does, and the query runs again.
-  for (let problem = await execute(sql, values); problem;) {
-    const name = /^The value for :(\S+) must be /.exec(problem)?.[1], p = params.find(x => x.name === name);
-    if (!p) return;
-    const value = await askParameter(p, problem); if (value === undefined) return;
-    values[p.name] = value;
-    problem = await execute(sql, values);
-  }
+  const outcome = await preview.query({sql,parameters:q.sqlOnly ? [] : compiled.parameters,types:q.parameterTypes},
+    askParameter, () => {
+      setView('datasheet');
+      $('runLabel').textContent = 'Cancel';
+      $('queryStatus').innerHTML = ico('info') + ' Running…';
+    });
+  if (!preview.running()) $('runLabel').textContent = 'Run';
+  if (outcome.status === 'failed') showRunError(messageOf(outcome.response));
+  if (outcome.status === 'rows') displayRows(outcome.data);
 }
 /**
  * Asks for one parameter's value, as Access's Enter Parameter Value does, with the reason when it is asked
@@ -642,25 +651,15 @@ function askParameter(p, problem = null) {
     const input = document.querySelector('#dialog [data-param]');
     const ok = () => {
       parameterValues[p.name] = input.value;
-      value = input.value === '' ? null : input.value; closeDialog();
+      value = input.value; closeDialog();
     };
     $('confirmParameter').onclick = ok;
     input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); ok(); } };
     input.focus();
   });
 }
-/** Runs the query and shows its rows; the database's message if it refuses to run it, otherwise null. */
-async function execute(sql, values) {
-  const runId = uuid();
-  // Datasheet view shows at once, as the run starts; a run that ends after the user has gone back to Design view
-  // fills it in without taking them there.
-  setView('datasheet');
-  running = runId; $('runLabel').textContent = 'Cancel'; $('queryStatus').innerHTML = ico('info') + ' Running…';
-  const r = await server.run(conn.id, {runId, sql, maxRows: 100, parameterValues: values, parameterTypes: q.parameterTypes});
-  if (running !== runId) return null; // a different database is now open
-  running = null; $('runLabel').textContent = 'Run';
-  if (!r.ok) { showRunError(messageOf(r)); return messageOf(r); }
-  result = r.data;
+function displayRows(rows) {
+  result = rows;
   $('resultCount').textContent = result.rows.length + (result.truncated ? '+' : '');
   showResult();
   $('queryStatus').innerHTML = ico('check') + ` ${result.rows.length}${result.truncated ? '+' : ''} row${result.rows.length === 1 ? '' : 's'} · ${result.durationMs} ms`;
@@ -1133,20 +1132,20 @@ function renderDocTabs() {
   $('queryTab').classList.toggle('active', !shownTable);
 }
 function showTable(t) {
+  preview.leaveTable();
   shownTable = t;
   for (const id of ['designView', 'sqlView', 'datasheetView']) $(id).hidden = true;
-  $('tableView').hidden = false; $('tableRows').innerHTML = t.html;
+  $('tableView').hidden = false; $('tableRows').innerHTML = resultsHtml(t.data);
   renderDocTabs();
 }
 /** Opens a table or view by qualified name: its first 100 rows, read-only, under its own tab; one already open is shown. */
 async function openTable(table) {
-  const key = table.join('.'), opened = openTables.find(t => t.key === key);
+  const key = tableKey(table), opened = openTables.find(t => t.key === key);
   if (opened) { showTable(opened); return; }
-  const source = conn;
-  const r = await server.run(source.id, {runId: uuid(), sql: 'SELECT * FROM ' + table.map(p => `"${p.replaceAll('"', '""')}"`).join('.'), maxRows: 100, parameterValues: {}});
-  if (source !== conn) return;
-  if (!r.ok) { toast(messageOf(r)); return; }
-  const t = {key, name: table.at(-1), html: resultsHtml(r.data)};
+  const outcome = await preview.table(table);
+  if (outcome.status === 'stale') return;
+  if (outcome.status === 'failed') { toast(messageOf(outcome.response)); return; }
+  const t = {key, name:table.at(-1), table, data:outcome.data};
   openTables.push(t); showTable(t);
 }
 function closeTable(key) {
@@ -1158,7 +1157,7 @@ $('tableTabs').addEventListener('click', e => {
   const tab = e.target.closest('[data-doc]');
   if (e.target.closest('.doc-close')) closeTable(tab.dataset.doc); else if (tab) showTable(openTables.find(t => t.key === tab.dataset.doc));
 });
-$('queryTab').addEventListener('click', () => { if (shownTable) setView(shownView); });
+$('queryTab').addEventListener('click', () => { preview.leaveTable(); if (shownTable) setView(shownView); });
 $('catalog').addEventListener('dragstart', e => { const el = e.target.closest('[data-table]'); if (el) e.dataTransfer.setData('application/x-qs-table', JSON.stringify(Design.tableName(el.dataset.table, el.dataset.schema))); });
 // A saved query is dragged into the upper pane to be a source, as in Access.
 $('savedQueries').addEventListener('dragstart', e => { e.dataTransfer.setData('application/x-qs-query', e.target.closest('[data-query]').dataset.query); });
@@ -2153,7 +2152,7 @@ function tidy() {
   connectionVisits.cancel(); $('openingDatabase').close(); form.close(); closeBackstage(); closeDialog(); closeMenu(false); closeFieldList();
   toggleSheet(false); $('addTables').hidden = true; $('toast').classList.remove('visible');
   closeSqlEditor();
-  sqlWorkflow.reset(); running = null;
+  sqlWorkflow.reset(); preview.cancel();
 }
 
 async function keepWorkspace() {
@@ -2214,7 +2213,7 @@ async function restoreWorkspace(kept) {
 }
 installDemo({
   connections: () => connections,
-  busy: () => !!running || pending.size > 0,
+  busy: () => preview.running() || pending.size > 0,
   keep: keepWorkspace,
   fresh: async id => {
     await Promise.all([...pending, applyingSql, compiling]);

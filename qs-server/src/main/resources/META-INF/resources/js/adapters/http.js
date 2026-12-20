@@ -85,3 +85,8 @@ export function createServer(fetch, {unreachable = () => {}, workspace, expected
 export function messageOf(r) {
   return r.data?.message || r.data?.diagnostics?.map(d => d.message).join(' ') || `The server answered ${r.status}.`;
 }
+
+// Compatibility with responses from servers deployed before structured parameter errors.
+export function parameterError(response) {
+  return response.data?.parameter ?? /^The value for :(\S+) must be /.exec(response.data?.message)?.[1];
+}
