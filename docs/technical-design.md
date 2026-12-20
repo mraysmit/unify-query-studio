@@ -519,7 +519,7 @@ Three findings from building it:
 
 Built since, test-first, each with a checklist item (2026-12-07): selecting a card's fields by double-clicking its header and dragging the selection onto the grid (V14; double-clicking a header used to add every field at once), dragging grid columns by the header (G17), the Zoom box on Shift+F2 (G18), and F6 between the panes (K1). Each runs on SQLite and PostgreSQL; the clean build has 617 tests green. The WCAG 2.1 AA audit was done on 2026-12-13 ([accessibility-audit.md](archive/accessibility-audit.md)); it added checklist items K6–K11.
 
-**Page modules (2026-12-07).** The page's script was split so that most of it can be unit-tested without a browser. `index.html` holds the markup and styles and loads `js/main.js` as an ES module; there is still no framework and no build step. Beside `main.js`:
+**Page modules (2026-12-20).** `index.html` loads `js/main.js` and `unify.html` loads `unify/js/main.js`. Each entry imports the same controller once. The pages retain their own markup and styles and use native ES modules without a frontend build step.
 
 | Module | Holds | Tested by |
 | --- | --- | --- |
@@ -527,11 +527,13 @@ Built since, test-first, each with a checklist item (2026-12-07): selecting a ca
 | `view.js` | The markup for each part of the page, from the data it shows | Unit tests |
 | `api.js` | One function per API endpoint, over a `fetch` passed in | Unit tests with a fake `fetch` |
 | `text.js` | Escaping, type badges, SQL colouring, drift messages | Unit tests |
-| `main.js` | The open query and selection, and the wiring: events, dialogs, dragging, focus | The browser checklist |
+| `project.js` | Project format, recent files and browser file operations | Unit tests and File menu workflows |
+| `demo.js` | Walkthrough registry, controls and tour execution | Checklist assignments and browser walkthroughs |
+| `legacy-controller.js` | Open query, selection, workflows, events, dialogs, dragging and focus during migration | [Shared browser cases](../qs-server/src/test/java/com/unify/querystudio/server/browser) executed separately on each page |
 
 The tests in `qs-server/src/test/js` use Node's built-in test runner on Node 22 or later. Maven installs the locked test dependencies with npm and skips them with `-DskipTests`. Acorn parses the JavaScript modules and eslint-scope distinguishes global references from local bindings. The [browser rules](../qs-server/src/test/js/architecture.mjs) and [compiled Java rules](../qs-server/src/test/java/com/unify/querystudio/server/ServerArchitectureTest.java) enforce dependency direction. The latter use the JDK's `jdeps` tool.
 
-The [full browser check](../README.md#building-and-testing) records Chromium coverage before reloads and at the end of each test. Browser errors fail the test. Each capture uses a new directory and a fingerprint of the web sources. The reporter validates the current fingerprint, checks each JUnit discovery row against the browser entry that executed, and combines Chromium and Node hits by relative path. It requires 100% line and within-line coverage of the production JavaScript files. Coverage complements the assertions on user-visible results.
+The [full browser check](../README.md#building-and-testing) records Chromium coverage before reloads, page changes, context replacement and at the end of each test. Browser errors fail the test. Each run uses a new directory and a fingerprint of the web sources. The reporter validates the current fingerprint, checks each JUnit discovery row against the browser entry that executed, and combines Chromium and Node hits by relative path. It requires 100% line and within-line coverage of the production JavaScript files. Coverage complements the assertions on user-visible results.
 
 **Phase 4 gate passed (2026-12-05).** Every behaviour in the UI checklist, all 53 from C1 to Q7 with V13 and G16 added since, has a browser test, and all pass end to end in Chromium in a clean build (399 tests green). The features above that are not built are outside the checklist; each goes into it with a browser test first. Phase 5 is current. The diagram is drawn from `docs/images/delivery-plan.html` (screenshot of its `#plan` element).
 

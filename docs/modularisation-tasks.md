@@ -2,7 +2,7 @@
 
 20 December 2026 · In progress · [Design](modularisation-design.md) · [Review findings](modularisation-review.md) · [Source ranges](modularisation-inventory.csv)
 
-**Stage 1 passed. M02 is next.** M00 established the discovery baseline. M01 checks browser execution, module coverage and dependency direction. M02 will give both pages one implementation. The first visible implementation milestone is M06, where both pages use one presentation-only connection chooser.
+**M02 passed. M03 is next.** Both pages now run the same designer and browser cases. Stage 2 continues with session ownership and command routing in M03, then HTTP and browser adapters in M04. The first presentation-only component is the connection chooser in M06.
 
 The inventory assigns a primary task to each range. Later tasks can touch the same range. Existing production milestones P0–P5 still apply. Coordinate the switch protocol with P1 and access policy with P2.
 
@@ -45,7 +45,7 @@ M08 owns the joint project and registration tests. M17 owns the headings integra
 | `/` | 264 | 243 | 21 | 15 | 543 |
 | `/unify.html` | 265 | 243 | 21 | 15 | 544 |
 
-The extra Unify case covers branding. [R2](modularisation-review.md#r2--two-copies-maintain-a-single-behavior) records the 209 shared IDs and additional icon. Preserve the [26 walkthrough IDs and assignments](demo-coverage.md), [request examples](../qs-server/src/test/js/api.test.js) and [SQL fixtures](../qs-server/src/test/java/com/unify/querystudio/server/ui/GridSqlTest.java). The [F1 test](../qs-server/src/test/java/com/unify/querystudio/server/ui/ProjectTest.java) regenerates two v1 downloads in temporary storage, then reopens the bytes in a fresh browser context. [Workspace headers and restore requests](projects.md#server-storage-and-recovery) scope the imported versions.
+The extra Unify case covers branding. [R2](modularisation-review.md#r2--two-copies-maintain-a-single-behavior) records the 209 shared IDs and additional icon. Preserve the [26 walkthrough IDs and assignments](demo-coverage.md), [request examples](../qs-server/src/test/js/api.test.js) and [SQL fixtures](../qs-server/src/test/java/com/unify/querystudio/server/browser/GridSqlCases.java). The [F1 test](../qs-server/src/test/java/com/unify/querystudio/server/browser/ProjectCases.java) regenerates two v1 downloads in temporary storage, then reopens the bytes in a fresh browser context. [Workspace headers and restore requests](projects.md#server-storage-and-recovery) scope the imported versions.
 
 **TDD evidence.** The assignment check failed on F1 in `23e6acd` and passed in `aabcd38`. Before recording `e546467`, local faults disconnected Save, substituted the original for the copy and changed 95 to 96. Chromium detected the missing download, wrong title and wrong result. All faults were removed. Omitting Unify failed the route assertion. The profile check in `dec7a19` exposed misclassified PostgreSQL cases, corrected in `0cb707a`.
 
@@ -89,9 +89,27 @@ These results qualify the pre-extraction baseline. M19 still requires the comple
 
 **Depends on** M01 · R2
 
-- [ ] **Fail first.** Assert both shell URLs load the same behavior module exactly once. Assert that the same behavior suite runs on both URLs and each current PostgreSQL profile.
-- [ ] Keep two tiny entries. Initially delegate both to one shared legacy controller with one set of API, model, text, view and tour modules. Convert duplicate Node tests to shared tests. Share the Java behavior cases while retaining explicit per-route runs, the correct API base URL, unique coverage filenames and Unify style tests.
-- [ ] **Done when** the six paired production scripts and four paired Node suites each have a single implementation, no copied feature logic remains and all M00 behavior cases still execute. Compare discovery by behavior and target. Retire temporary forwarding imports by M19.
+- [x] **Fail first.** Assert both shell URLs load the same behavior module exactly once. Assert that the same behavior suite runs on both URLs and each current PostgreSQL profile.
+- [x] Keep two tiny entries. Initially delegate both to one shared legacy controller with one set of API, model, text, view and tour modules. Convert duplicate Node tests to shared tests. Share the Java behavior cases while retaining explicit per-route runs, the correct API base URL, unique coverage filenames and Unify style tests.
+- [x] **Done when** the six paired production scripts and four paired Node suites each have a single implementation, no copied feature logic remains and all M00 behavior cases still execute. Compare discovery by behavior and target. Retire temporary forwarding imports by M19.
+
+**TDD evidence.** The baseline is `8c8c6ef`. The [entry checks](../qs-server/src/test/js/architecture.test.js) failed on the existing page logic and duplicate scripts in `2a5dd52`. Chromium saw zero shared controller loads on both routes with SQLite and PostgreSQL. In `3acba41` the same four checks saw one load each. The Node count changed from 273 to 161 after removing 114 repeated cases and adding two structural checks.
+
+In `fa8b895`, [BrowserMatrixTest](../qs-server/src/test/java/com/unify/querystudio/server/BrowserMatrixTest.java) identified two different declaring classes for the same PostgreSQL canvas case. In `6967f12` each route inherited the same [browser cases](../qs-server/src/test/java/com/unify/querystudio/server/browser). The concrete classes select the route and fixture. Save conflicts use the server root for API calls. The targeted run passed four startup cases, four conflict cases, Unify branding, discovery and three server boundary checks.
+
+**Full-run findings.** Discard the first capture. The shared TwoDatabases profile carried saved queries from Access into Unify. C17 assumed the last database was always the last focusable control and passed only on retry. A focused run of `89346be` reproduced the assumption on both routes with one and two saved queries respectively. In `41181aa`, [C17](../qs-server/src/test/java/com/unify/querystudio/server/browser/ChoosingADatabaseCases.java#L232) checks the saved query buttons in the tab order, then opens an empty project and verifies the original cycle.
+
+The first report also matched only 1,086 executions. [UnifyStyleTest](../qs-server/src/test/java/com/unify/querystudio/server/unifyui/UnifyStyleTest.java) visited Access after Unify and Chromium retained only the Access scripts. In `452ab8f` the test takes a capture before navigating. Both entries were present in the focused rerun. The six focused checks passed without retries, including reopening the F1 downloads in a new context on both pages.
+
+**Final verification on 20 December 2026.** The [full browser check](../README.md#building-and-testing) ran in a fresh copy of `452ab8f` with `-Dsurefire.rerunFailingTestsCount=0`. All 144 server source, test and build files matched the workspace. The discovery report was byte-identical to M01. Local reports are in `target/m02-final/qs-server/`.
+
+| Report | Result |
+| --- | --- |
+| `matrix.log` | 543 Access and 544 Unify cases, discovery and three architecture tests passed. No failures, errors, skips or retries. All 161 Node tests passed. |
+| `target/browser-matrix.tsv` | The same 1,087 route, profile, suite, method and target assignments as M01 |
+| `coverage.log` | 1,087 of 1,087 browser cases matched their entry. All nine scripts reached 100% of lines and measured code within lines. |
+
+**Migration and rollback.** M03 replaces the two forwarding imports with session wiring. M13 removes the remaining controller and M19 verifies bridge removal. For a full rollback revert the follow-up test changes, then the browser suite move and finally the module move. Keep each failing test with its implementation. No data or project migration is involved.
 
 ## First component and project lifecycle
 
@@ -212,7 +230,7 @@ These results qualify the pre-extraction baseline. M19 still requires the comple
 **Depends on** M06 · R5, R9
 
 - [ ] **Fail first.** Verify current role, allowlist, stable identity and cleanup rules. In a separate P1 test assert no upload before consent to leave dirty work, no publication on cancel, retry after a lost response and cleanup of expired or interrupted attempts.
-- [ ] Reconcile C21 explicitly. The current [NewConnectionTest](../qs-server/src/test/java/com/unify/querystudio/server/ui/NewConnectionTest.java#L142) expects the personal PostgreSQL entry to exist after cancelling the unsaved-work dialog. Preserve that test for extraction. In the separate protocol change, update both route expectations and the checklist to require no entry after cancellation. Keep the original design and cleared password assertions.
+- [ ] Reconcile C21 explicitly. The current [C21 case](../qs-server/src/test/java/com/unify/querystudio/server/browser/NewConnectionCases.java#L136) expects the personal PostgreSQL entry to exist after cancelling the unsaved-work dialog. Preserve that test for extraction. In the separate protocol change, update both route expectations and the checklist to require no entry after cancellation. Keep the original design and cleared password assertions.
 - [ ] Break the registry/pool cycle. Move identity and HTTP translation to adapters. Keep validation and a bounded, owner-scoped registration lifecycle in the application. Agree the additive P1 staging contract before changing requests. Keep old clients compatible through rollout.
 - [ ] Prepare all personal targets for one project under one owner-bound attempt. Permit catalog and restore checks against those private targets. Commit the entire set and workspace together. Test abort, expiry and lost acknowledgement without replacing any live pool on failure.
 - [ ] **Done when** real SQLite and PostgreSQL tests cover wrong targets, registration races, pool replacement, interruption and cleanup. Verify 64 MiB uploads, 192 KiB chunks, 256 KiB HTTP requests, and that cancelled switches leave the prior target usable.

@@ -1,6 +1,6 @@
 # Query Studio modular design
 
-Proposed next phase · 20 December 2026 · [Review](modularisation-review.md) · [Implementation tasks](modularisation-tasks.md) · [Project format](projects.md)
+In progress · 20 December 2026 · [Review](modularisation-review.md) · [Implementation tasks](modularisation-tasks.md) · [Project format](projects.md)
 
 ## Decision
 
@@ -37,7 +37,9 @@ Arrows represent source dependencies or implemented contracts. The boot module w
 
 ## Browser layout
 
-Proposed paths under [the web root](../qs-server/src/main/resources/META-INF/resources). Names below define boundaries. Keep related files together until a second consumer or distinct responsibility justifies another module.
+At M02 both page entries import [one controller](../qs-server/src/main/resources/META-INF/resources/js/legacy-controller.js). It still owns state, browser events and workflows. M03 will route the entries through `js/bootstrap.js` and introduce a session. M13 retires the remaining controller code.
+
+Target paths under [the web root](../qs-server/src/main/resources/META-INF/resources) define the following boundaries. Keep related files together until a second consumer or distinct responsibility justifies another module.
 
 ```text
 index.html                      Access shell

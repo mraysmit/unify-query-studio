@@ -49,7 +49,7 @@ The browser talks only to `qs-server`. Every query has one canonical form, a Cal
 | [qs-testkit](qs-testkit) | The Northstar sample database (SQLite and PostgreSQL) and the golden-SQL test harness |
 | [learning-tests](learning-tests) | Tests that pin down how Calcite and the JDBC drivers behave, kept from the spikes |
 
-The designer page ([index.html](qs-server/src/main/resources/META-INF/resources/index.html)) is plain HTML with ES modules. It uses no framework and has no build step. `design.js` holds the query model, `view.js` the rendering, `api.js` the API calls, `text.js` text helpers, and `main.js` connects them.
+The [Access](qs-server/src/main/resources/META-INF/resources/index.html) and [Unify](qs-server/src/main/resources/META-INF/resources/unify.html) designers use plain HTML and native ES modules with no frontend build step. Each page loads its own `main.js` entry. Both entries import the [shared controller](qs-server/src/main/resources/META-INF/resources/js/legacy-controller.js). The query model, rendering, API calls, text helpers, projects and walkthroughs are shared across both pages.
 
 ### API
 
