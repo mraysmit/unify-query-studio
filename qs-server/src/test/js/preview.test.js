@@ -39,7 +39,7 @@ test('leaving the tab rejects a late table and identifier components survive dot
   assert.equal((await run).status,'stale');
 });
 
-test('retry only the named parameter and allocate a fresh run, including a null value',async () => {
+test('retry only the named parameter and allocate a fresh run, including a null value without guessing from server prose',async () => {
   const {preview,api,calls} = fixture();
   const error = {ok:false,data:{parameter:'price',message:'invalid'}};
   api.run = (id,body) => { calls.push(body); return calls.length === 1 ? error : {ok:true,data:{rows:[[null]]}}; };
@@ -51,7 +51,7 @@ test('retry only the named parameter and allocate a fresh run, including a null 
   assert.equal(calls[0].parameterValues.price,'oops');
   assert.equal(calls[1].parameterValues.price,null);
   assert.deepEqual(result.data.rows,[[null]]);
-  assert.equal(parameterError({data:{message:'The value for :total must be a number.'}}),'total');
+  assert.equal(parameterError({data:{message:'The value for :total must be a number.'}}),undefined);
 });
 
 test('a dismissed prompt and a changed account cannot submit recalled values',async () => {
