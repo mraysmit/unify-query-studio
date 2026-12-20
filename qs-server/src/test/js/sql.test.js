@@ -51,6 +51,8 @@ test('replacement during field hydration and disposal invalidate even explicit a
 test('recoverable 422, failed fields, invalid drafts and SQL-only success are different outcomes',async () => {
   const {api,workflow:w} = fixture();
   api.addSource = () => ({ok:false,status:503});
+  assert.deepEqual((await w.parse('sql')).query.sources[0].fields,[]);
+  api.addSource = () => ({ok:false,status:403});
   assert.equal((await w.parse('sql')).status,'failed');
   api.addSource = () => ({ok:true,data:{fields:[]}});
   assert.equal((await w.parse('sql')).status,'design');
