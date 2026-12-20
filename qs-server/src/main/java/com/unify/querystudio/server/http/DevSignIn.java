@@ -1,4 +1,4 @@
-package com.unify.querystudio.server;
+package com.unify.querystudio.server.http;
 
 import io.quarkus.arc.profile.IfBuildProfile;
 import io.quarkus.security.identity.IdentityProviderManager;
@@ -21,7 +21,7 @@ import java.util.Set;
  * Dev mode only: every request is signed in as one user, so the designer opens without the identity
  * provider's login page. The bean is built into the dev profile alone, so production and the tests never
  * contain it; the tests keep signing in through the login page. It is tried before the identity
- * provider's sign-in. Its settings are {@code qs.dev.sign-in.*} ({@link QueryStudioConfig.Dev.SignIn});
+ * provider's sign-in. Its settings are {@code qs.dev.sign-in.*};
  * set {@code qs.dev.sign-in.enabled=false} to use the real sign-in in dev mode.
  */
 @IfBuildProfile("dev")
@@ -29,15 +29,21 @@ import java.util.Set;
 public class DevSignIn implements HttpAuthenticationMechanism {
 
     @Inject
-    QueryStudioConfig config;
+    @org.eclipse.microprofile.config.inject.ConfigProperty(name = "qs.dev.sign-in.enabled", defaultValue = "true")
+    boolean enabled;
+    @Inject
+    @org.eclipse.microprofile.config.inject.ConfigProperty(name = "qs.dev.sign-in.user", defaultValue = "dev")
+    String user;
+    @Inject
+    @org.eclipse.microprofile.config.inject.ConfigProperty(name = "qs.dev.sign-in.roles", defaultValue = "user")
+    List<String> roles;
 
     /** Whether it signs requests in, as whom, and with which groups. */
-    record Settings(boolean enabled, String user, List<String> roles) {
+    public record Settings(boolean enabled, String user, List<String> roles) {
     }
 
-    Settings settings() {
-        QueryStudioConfig.Dev.SignIn signIn = config.dev().signIn();
-        return new Settings(signIn.enabled(), signIn.user(), signIn.roles());
+    protected Settings settings() {
+        return new Settings(enabled, user, roles);
     }
 
     @Override

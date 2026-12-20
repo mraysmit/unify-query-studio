@@ -7,7 +7,7 @@ import java.util.Set;
 import java.util.UUID;
 
 @RequestScoped
-public class ConnectionRequest {
+public class ConnectionRequest implements com.unify.querystudio.server.application.connections.Personal.Access {
     @Inject SecurityIdentity identity;
     @Inject LibraryRequest headers;
 

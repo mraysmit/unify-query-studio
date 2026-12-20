@@ -1,8 +1,12 @@
-package com.unify.querystudio.server;
+package com.unify.querystudio.server.application.design;
 
+import com.unify.querystudio.server.application.connections.Targets;
+import com.unify.querystudio.server.application.library.RequestScope;
+import com.unify.querystudio.server.application.connections.TargetRegistry;
+import com.unify.querystudio.server.application.preview.AuditLog;
+import com.unify.querystudio.server.application.preview.Execution;
 import com.unify.querystudio.server.application.library.QueryLibrary;
 import com.unify.querystudio.server.application.library.QueryLibrary.QueryView;
-import com.unify.querystudio.server.http.LibraryRequest;
 import com.unify.querystudio.compiler.CompilationException;
 import com.unify.querystudio.compiler.QueryCompiler;
 import com.unify.querystudio.design.Canvas;
@@ -11,7 +15,6 @@ import com.unify.querystudio.design.DesignException;
 import com.unify.querystudio.design.DesignToSql;
 import com.unify.querystudio.design.DesignView;
 import com.unify.querystudio.compiler.SavedQuerySchema;
-import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.inject.Inject;
 import org.apache.calcite.jdbc.JavaTypeFactoryImpl;
 import org.apache.calcite.rel.RelReferentialConstraint;
@@ -20,23 +23,15 @@ import org.apache.calcite.schema.SchemaPlus;
 import org.apache.calcite.schema.Table;
 import org.apache.calcite.util.ImmutableBitSet;
 import org.apache.calcite.util.mapping.IntPair;
-import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.ForbiddenException;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.QueryParam;
-import jakarta.ws.rs.core.Response;
 
-import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
-@Path("/api/connections/{id}")
-public class DesignResource {
+@jakarta.inject.Singleton
+public class DesignService {
 
     public record ColumnInfo(String name, String type) {
     }
@@ -98,16 +93,10 @@ public class DesignResource {
     }
 
     @Inject
-    LibraryRequest libraryRequest;
-
-    @Inject
     QueryLibrary savedQueries;
 
     @Inject
-    SecurityIdentity identity;
-
-    @Inject
-    TargetDatabases databases;
+    Targets databases;
 
     @Inject
     Catalogs catalogs;
@@ -116,7 +105,9 @@ public class DesignResource {
     AuditLog audit;
 
     @Inject
-    QueryStudioConfig config;
+    Execution execution;
+
+    public record Result(boolean valid, Object answer, String timing) {}
 
     /** A crosstab's Column Headings read from the data, each a SQL literal; or why they can't be read. */
     private record Headings(List<String> headings, List<DiagnosticJson> problems) {
@@ -137,12 +128,12 @@ public class DesignResource {
      * criteria keep. Access reads them each time a crosstab without Column Headings runs; the designer reads them
      * each time it compiles one. It runs a query, so it needs the right to run one, and it is audited as a run.
      */
-    private Headings readHeadings(String id, DesignJson design, DesignView view, SchemaPlus schema) throws SQLException {
-        AuditLog.Attempt attempt = new AuditLog.Attempt(identity.getPrincipal().getName(), id, null, null, null, null);
-        TargetDatabases.Target target;
+    private Headings readHeadings(RequestScope scope, String id, DesignJson design, DesignView view, SchemaPlus schema) {
+        AuditLog.Attempt attempt = new AuditLog.Attempt(scope.owner(), id, null, null, null, null);
+        Targets.Target target;
         try {
             target = databases.runnable(id);
-        } catch (ForbiddenException e) {
+        } catch (TargetRegistry.Problem e) {
             audit.columnHeadings(attempt, null, null, null, "DENIED", null);
             return Headings.unreadable("Column Headings can't be read from the data without the right to run queries on "
                     + "this connection; type the headings in Column Headings.");
@@ -163,19 +154,18 @@ public class DesignResource {
         }
         attempt = new AuditLog.Attempt(attempt.user(), id, null, sql, null, null);
         com.unify.querystudio.execution.RunResult result;
-        try (java.sql.Connection connection = databases.open(target)) {
-            result = new com.unify.querystudio.execution.QueryRunner(target.dialect())
-                    .run(connection, query, MAX_HEADINGS, config.run().timeout());
+        try {
+            result = execution.execute(target, query, MAX_HEADINGS, com.unify.querystudio.execution.RunHandle::await);
+        } catch (Targets.Unavailable e) {
+            audit.columnHeadings(attempt, query.targetSql(), null, null, "UNREACHABLE", null);
+            throw e;
         } catch (com.unify.querystudio.execution.QueryTimeoutException e) {
             audit.columnHeadings(attempt, query.targetSql(), null, null, "TIMEOUT", null);
-            return Headings.unreadable("Reading the column headings took longer than " + config.run().timeout().toSeconds()
+            return Headings.unreadable("Reading the column headings took longer than " + execution.timeout().toSeconds()
                     + " seconds and was stopped; type the headings in Column Headings.");
         } catch (RuntimeException e) {
             audit.columnHeadings(attempt, query.targetSql(), null, null, "FAILED", e.getMessage());
             return Headings.unreadable("The database could not read the column headings: " + e.getMessage());
-        } catch (SQLException e) {
-            audit.columnHeadings(attempt, query.targetSql(), null, null, "UNREACHABLE", null);
-            throw e;
         }
         audit.columnHeadings(attempt, query.targetSql(), result.rows().size(), result.elapsed(), "OK", null);
         if (result.truncated()) {
@@ -199,25 +189,22 @@ public class DesignResource {
                 && count.applyAsLong(com.unify.querystudio.design.Crosstab.VALUE) == 1;
     }
 
-    @POST
-    @Path("design:compile")
-    public Response compile(@PathParam("id") String id, @QueryParam("revision") Long revision, DesignJson design)
-            throws SQLException {
-        TargetDatabases.Target target = databases.target(id);
+    public Result compile(String id, Long revision, DesignJson design, RequestScope scope) {
+        Targets.Target target = databases.target(id);
         DesignView view;
         try {
             view = design.toDesignView();
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw new BadRequestException("Malformed design: " + e.getMessage());
+            throw new TargetRegistry.Problem(400, "Malformed design: " + e.getMessage());
         }
         long start = System.nanoTime();
-        SchemaPlus schema = catalogs.withSavedQueries(target);
+        SchemaPlus schema = catalogs.withSavedQueries(target, scope);
         long read = System.nanoTime();
         int status = 200;
         Compiled compiled;
         // In one answer, so that the SQL and the headings it was compiled with are of the same design.
         List<String> fromData = null;
-        Headings headings = readsHeadings(view) ? readHeadings(id, design, view, schema) : null;
+        Headings headings = readsHeadings(view) ? readHeadings(scope, id, design, view, schema) : null;
         if (headings != null && !headings.problems().isEmpty()) {
             status = 422;
             compiled = new Compiled(null, null, List.of(), headings.problems());
@@ -243,8 +230,7 @@ public class DesignResource {
                         e.diagnostics().stream().map(DiagnosticJson::sql).toList());
             }
         }
-        return Response.status(status).entity(compiled.answering(revision))
-                .header("Server-Timing", serverTiming(start, read, System.nanoTime())).build();
+        return new Result(status == 200, compiled.answering(revision), serverTiming(start, read, System.nanoTime()));
     }
 
     /**
@@ -289,47 +275,43 @@ public class DesignResource {
     public record Renamed(DesignJson design) {
     }
 
-    @POST
-    @Path("design:rename-source")
-    public Response renameSource(@PathParam("id") String id, RenameSource request) {
+    public Result renameSource(String id, RenameSource request) {
         databases.target(id);
         if (request == null || request.design() == null || request.from() == null || request.to() == null) {
-            throw new BadRequestException("Send the design, the source's name and its new name.");
+            throw new TargetRegistry.Problem(400, "Send the design, the source's name and its new name.");
         }
         DesignView before;
         try {
             before = request.design().toDesignView();
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw new BadRequestException("Malformed design: " + e.getMessage());
+            throw new TargetRegistry.Problem(400, "Malformed design: " + e.getMessage());
         }
         try {
-            return Response.ok(new Renamed(DesignJson.from(Canvas.renameSource(before, request.from(), request.to())))).build();
+            return new Result(true, new Renamed(DesignJson.from(Canvas.renameSource(before, request.from(), request.to()))), null);
         } catch (DesignException e) {
             return unprocessable(new Compiled(null, null, List.of(), List.of(DiagnosticJson.design(e.getMessage()))));
         }
     }
 
-    @POST
-    @Path("design:add-source")
-    public Response addSource(@PathParam("id") String id, AddSource request) throws SQLException {
-        TargetDatabases.Target target = databases.target(id);
+    public Result addSource(String id, AddSource request, RequestScope scope) {
+        Targets.Target target = databases.target(id);
         if (request == null || (request.table() == null) == (request.query() == null)
                 || request.table() != null && (request.table().isEmpty() || request.table().contains(null))) {
-            throw new BadRequestException("Name a table or a saved query to add, not both.");
+            throw new TargetRegistry.Problem(400, "Name a table or a saved query to add, not both.");
         }
         DesignView before;
         try {
             before = request.design() == null ? DesignView.of(List.of(), List.of(), List.of())
                     : request.design().toDesignView();
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw new BadRequestException("Malformed design: " + e.getMessage());
+            throw new TargetRegistry.Problem(400, "Malformed design: " + e.getMessage());
         }
-        SchemaPlus schema = catalogs.withSavedQueries(target);
+        SchemaPlus schema = catalogs.withSavedQueries(target, scope);
         DesignView after;
         List<FieldInfo> fields;
         try {
             after = request.table() != null ? Canvas.addSource(before, schema, request.table(), !Boolean.FALSE.equals(request.autoJoin()))
-                    : Canvas.addSavedQuery(before, schema, request.query(), savedQueryName(request.query()));
+                    : Canvas.addSavedQuery(before, schema, request.query(), savedQueryName(request.query(), scope));
             fields = fields(schema, after.sources().getLast().table());
         } catch (DesignException e) {
             return unprocessable(new Compiled(null, null, List.of(), List.of(DiagnosticJson.design(e.getMessage()))));
@@ -341,14 +323,14 @@ public class DesignResource {
             return unprocessable(new Compiled(null, null, List.of(), List.of(DiagnosticJson.design(invalid.getMessage()))));
         }
         DesignJson added = DesignJson.from(after);
-        return Response.ok(new Added(added.sources().getLast(),
-                added.joins().subList(before.joins().size(), after.joins().size()), fields)).build();
+        return new Result(true, new Added(added.sources().getLast(),
+                added.joins().subList(before.joins().size(), after.joins().size()), fields), null);
     }
 
     /** The user's saved query's name; a query that is not theirs is reported as missing. */
-    private String savedQueryName(String id) throws SQLException {
+    private String savedQueryName(String id, RequestScope scope) {
         try {
-            return savedQueries.latest(UUID.fromString(id), libraryRequest.scope())
+            return savedQueries.latest(UUID.fromString(id), scope)
                     .map(QueryView::name)
                     .orElseThrow(() -> new DesignException("There is no saved query with ID " + id + ".", null));
         } catch (IllegalArgumentException e) {
@@ -403,7 +385,7 @@ public class DesignResource {
         return references;
     }
 
-    private static Response unprocessable(Object entity) {
-        return Response.status(422).entity(entity).build();
+    private static Result unprocessable(Object entity) {
+        return new Result(false, entity, null);
     }
 }

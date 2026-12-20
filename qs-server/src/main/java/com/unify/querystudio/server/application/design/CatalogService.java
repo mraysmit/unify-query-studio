@@ -1,15 +1,12 @@
-package com.unify.querystudio.server;
+package com.unify.querystudio.server.application.design;
 
+import com.unify.querystudio.server.application.connections.Targets;
 import com.unify.querystudio.catalog.CatalogTable;
 import com.unify.querystudio.compiler.SavedQuerySchema;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.GET;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
 import org.apache.calcite.schema.SchemaPlus;
 import org.apache.calcite.schema.lookup.LikePattern;
 
-import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
@@ -20,8 +17,8 @@ import java.util.List;
  * however large the catalog. A table's fields, key and foreign keys are read when it is added to
  * the canvas ({@code design:add-source}).
  */
-@Path("/api/connections/{id}/catalog")
-public class CatalogResource {
+@jakarta.inject.Singleton
+public class CatalogService {
 
     /** @param notices what the designer should know about the catalog, such as a schema it does not show */
     public record Catalog(List<Table> tables, List<String> notices) {
@@ -39,13 +36,12 @@ public class CatalogResource {
     }
 
     @Inject
-    TargetDatabases databases;
+    Targets databases;
 
     @Inject
     Catalogs catalogs;
 
-    @GET
-    public Catalog catalog(@PathParam("id") String id) throws SQLException {
+    public Catalog catalog(String id) {
         SchemaPlus schema = catalogs.schema(databases.target(id));
         List<String> notices = new ArrayList<>();
         if (schema.subSchemas().get(SavedQuerySchema.NAME) != null) {

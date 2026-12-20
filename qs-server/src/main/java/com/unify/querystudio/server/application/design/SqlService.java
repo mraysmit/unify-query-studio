@@ -1,24 +1,21 @@
-package com.unify.querystudio.server;
+package com.unify.querystudio.server.application.design;
 
+import com.unify.querystudio.server.application.connections.Targets;
+import com.unify.querystudio.server.application.library.RequestScope;
+import com.unify.querystudio.server.application.connections.TargetRegistry;
 import com.unify.querystudio.compiler.CompilationException;
 import com.unify.querystudio.compiler.QueryCompiler;
 import com.unify.querystudio.design.SqlToDesign;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.POST;
-import jakarta.ws.rs.Path;
-import jakarta.ws.rs.PathParam;
-import jakarta.ws.rs.core.Response;
 
-import java.sql.SQLException;
 import java.util.List;
 
 /**
  * The SQL view's way back: edited SQL is validated, then shown as a design when the designer can. SQL
  * that does not validate is answered with 422 and its diagnostics, and with its design when it has one.
  */
-@Path("/api/connections/{id}")
-public class SqlResource {
+@jakarta.inject.Singleton
+public class SqlService {
 
     public record SqlText(String sql) {
     }
@@ -28,21 +25,19 @@ public class SqlResource {
     }
 
     @Inject
-    TargetDatabases databases;
+    Targets databases;
 
     @Inject
     Catalogs catalogs;
 
-    @POST
-    @Path("sql:parse")
-    public Response parse(@PathParam("id") String id, SqlText body) throws SQLException {
-        TargetDatabases.Target target = databases.target(id);
+    public Parsed parse(String id, SqlText body, RequestScope scope) {
+        Targets.Target target = databases.target(id);
         if (body == null || body.sql() == null) {
-            throw new BadRequestException("No SQL given.");
+            throw new TargetRegistry.Problem(400, "No SQL given.");
         }
         List<DiagnosticJson> diagnostics = List.of();
         try {
-            new QueryCompiler(catalogs.withSavedQueries(target), target.dialect()).compile(body.sql());
+            new QueryCompiler(catalogs.withSavedQueries(target, scope), target.dialect()).compile(body.sql());
         } catch (CompilationException e) {
             diagnostics = e.diagnostics().stream().map(DiagnosticJson::sql).toList();
         }
@@ -52,6 +47,6 @@ public class SqlResource {
             case SqlToDesign.Representable r -> new Parsed(true, null, DesignJson.from(r.design()), diagnostics);
             case SqlToDesign.SqlOnly s -> new Parsed(false, diagnostics.isEmpty() ? s.reason() : null, null, diagnostics);
         };
-        return Response.status(diagnostics.isEmpty() ? 200 : 422).entity(parsed).build();
+        return parsed;
     }
 }

@@ -9,7 +9,6 @@ import java.lang.classfile.ClassFile;
 import java.lang.constant.ClassDesc;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.spi.ToolProvider;
@@ -57,7 +56,7 @@ class ServerArchitectureTest {
                 "infrastructure.Store -> http.Queries",
                 "http.Queries -> javax.sql.DataSource",
                 "unclassified: NewLegacyClass",
-                "JsonValues -> io.vertx.core.Vertx");
+                "unclassified: JsonValues");
     }
 
     @Test
@@ -102,35 +101,6 @@ class ServerArchitectureTest {
         return outer.startsWith(SERVER) ? outer.substring(SERVER.length()) : outer;
     }
 
-    // Only the named top-level classes (and their nested types) retain legacy dependencies.
-    // The values list the existing server classes and restricted libraries each one may use.
-    private static final Map<String, String> LEGACY = Map.ofEntries(
-            // M15: request context and repository
-            Map.entry("SavedQueriesResource", "Catalogs DiagnosticJson RunsResource http.LibraryRequest TargetDatabases jakarta.ws.rs java.sql"),
-            Map.entry("JsonValues", ""),
-            // M16: connections, identity and pools
-            Map.entry("ConnectionsResource", "PersonalConnections QueryStudioConfig TargetDatabases jakarta.ws.rs"),
-            Map.entry("DevSignIn", "QueryStudioConfig io.vertx"),
-            Map.entry("SignInTenants", "io.vertx"),
-            Map.entry("PersonalConnections", "ConnectionsResource PersonalResource QueryStudioConfig http.ConnectionRequest infrastructure.PoolFactory io.agroal java.sql javax.sql"),
-            Map.entry("PersonalResource", "ConnectionsResource PersonalConnections jakarta.ws.rs"),
-            Map.entry("QueryStudioConfig", ""),
-            Map.entry("TargetDatabases", "PersonalConnections QueryStudioConfig infrastructure.PoolFactory io.agroal jakarta.ws.rs java.sql"),
-            // M17: design and catalog
-            Map.entry("CatalogResource", "Catalogs TargetDatabases jakarta.ws.rs java.sql"),
-            Map.entry("Catalogs", "http.LibraryRequest TargetDatabases java.sql"),
-            Map.entry("DesignJson", ""),
-            Map.entry("DesignResource", "AuditLog Catalogs DesignJson DiagnosticJson QueryStudioConfig http.LibraryRequest TargetDatabases jakarta.ws.rs java.sql"),
-            Map.entry("DiagnosticJson", ""),
-            Map.entry("FunctionsResource", "TargetDatabases jakarta.ws.rs"),
-            Map.entry("SqlResource", "Catalogs DesignJson DiagnosticJson TargetDatabases jakarta.ws.rs java.sql"),
-            // M18: execution and audit
-            Map.entry("AuditLog", "io.agroal java.sql"),
-            Map.entry("DatabaseErrors", "RunsResource jakarta.ws.rs org.jboss.resteasy java.sql"),
-            Map.entry("RunCancelResource", "Runs jakarta.ws.rs"),
-            Map.entry("Runs", ""),
-            Map.entry("RunsResource", "AuditLog Catalogs DiagnosticJson JsonValues QueryStudioConfig Runs http.LibraryRequest TargetDatabases jakarta.ws.rs java.sql"));
-
     private static final Set<String> JDBC = Set.of("java.sql", "javax.sql", "io.agroal", "org.postgresql", "org.sqlite");
     private static final Set<String> HTTP = Set.of("jakarta.ws.rs", "io.vertx", "org.jboss.resteasy");
 
@@ -146,17 +116,15 @@ class ServerArchitectureTest {
         boolean sql = JDBC.contains(dependency);
         boolean http = HTTP.contains(dependency) || to.startsWith("http.");
         boolean infrastructure = to.startsWith("infrastructure.");
+        boolean unclassified = !to.contains(".") || to.startsWith("com.unify.querystudio.server.");
         boolean forbidden;
         if (from.startsWith("application.")) {
-            forbidden = http || sql || infrastructure || LEGACY.containsKey(to)
+            forbidden = http || sql || infrastructure || unclassified
                     || to.startsWith("io.quarkus.") || to.startsWith("jakarta.enterprise.");
         } else if (from.startsWith("http.")) {
-            forbidden = infrastructure || sql || LEGACY.containsKey(to);
+            forbidden = infrastructure || sql || unclassified;
         } else if (from.startsWith("infrastructure.")) {
-            forbidden = http || LEGACY.containsKey(to);
-        } else if (LEGACY.containsKey(from)) {
-            forbidden = (sql || http || infrastructure || LEGACY.containsKey(to))
-                    && !Set.of(LEGACY.get(from).split(" ")).contains(dependency);
+            forbidden = http || unclassified;
         } else {
             issues.add("unclassified: " + from);
             return;

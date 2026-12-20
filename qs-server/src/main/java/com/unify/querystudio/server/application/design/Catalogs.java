@@ -1,28 +1,25 @@
-package com.unify.querystudio.server;
+package com.unify.querystudio.server.application.design;
+
+import com.unify.querystudio.server.application.connections.Targets;
+import com.unify.querystudio.server.application.library.RequestScope;
 
 import com.unify.querystudio.server.application.library.QueryLibrary;
 import com.unify.querystudio.server.application.library.QueryLibrary.QueryView;
-import com.unify.querystudio.server.http.LibraryRequest;
-import com.unify.querystudio.catalog.CatalogReader;
 import com.unify.querystudio.compiler.SavedQuerySchema;
-import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.apache.calcite.schema.SchemaPlus;
 
-import java.sql.SQLException;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 /** Reads a target's catalog into a Calcite schema, lazily, on every request; there is no cache (see N5). */
-@ApplicationScoped
+@jakarta.inject.Singleton
 public class Catalogs {
 
     @Inject
-    TargetDatabases databases;
+    Targets databases;
 
-    @Inject
-    LibraryRequest libraryRequest;
 
     @Inject
     QueryLibrary savedQueries;
@@ -32,17 +29,16 @@ public class Catalogs {
      * F2): the table names now, and a table's columns and keys only when a query uses it, each on a
      * connection of its own, so a request reads only the tables its query names.
      */
-    public SchemaPlus schema(TargetDatabases.Target target) throws SQLException {
-        return CatalogReader.read(() -> databases.open(target), target.dialect());
+    public SchemaPlus schema(Targets.Target target) {
+        return databases.schema(target);
     }
 
     /**
      * The tables and views, plus the signed-in user's saved queries on this connection as views in
      * the {@code queries} schema, so a query can use a saved query as a source.
      */
-    public SchemaPlus withSavedQueries(TargetDatabases.Target target) throws SQLException {
+    public SchemaPlus withSavedQueries(Targets.Target target, RequestScope scope) {
         SchemaPlus schema = schema(target);
-        var scope = libraryRequest.scope();
         SavedQuerySchema.attach(schema, target.dialect(), new SavedQuerySchema.Source() {
             @Override
             public Set<String> ids() {

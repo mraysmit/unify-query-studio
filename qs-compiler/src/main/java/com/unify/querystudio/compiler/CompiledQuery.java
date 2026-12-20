@@ -47,7 +47,7 @@ public record CompiledQuery(String sql, String targetSql, List<BoundValue> param
                 continue;
             }
             if (!values.containsKey(p.parameter())) {
-                throw new ParameterException("Enter a value for :" + p.parameter() + ".");
+                throw new ParameterException(p.parameter(), "Enter a value for :" + p.parameter() + ".");
             }
             QueryParameter prompt = queryParameters.stream().filter(q -> q.name().equals(p.parameter())).findFirst()
                     .orElseThrow();

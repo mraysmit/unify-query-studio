@@ -1,5 +1,8 @@
 package com.unify.querystudio.server;
 
+import com.unify.querystudio.server.infrastructure.TargetDatabases;
+import com.unify.querystudio.server.infrastructure.QueryStudioConfig;
+
 import com.unify.querystudio.dialects.DialectSupport;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;

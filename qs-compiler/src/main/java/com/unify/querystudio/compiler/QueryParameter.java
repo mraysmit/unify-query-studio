@@ -54,6 +54,6 @@ public record QueryParameter(String name, RelDataType type) {
     }
 
     private ParameterException wrong(String expected) {
-        return new ParameterException("The value for :" + name + " must be " + expected + ".");
+        return new ParameterException(name, "The value for :" + name + " must be " + expected + ".");
     }
 }

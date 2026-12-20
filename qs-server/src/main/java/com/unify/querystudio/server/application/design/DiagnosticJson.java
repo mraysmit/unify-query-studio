@@ -1,4 +1,4 @@
-package com.unify.querystudio.server;
+package com.unify.querystudio.server.application.design;
 
 import com.unify.querystudio.compiler.Diagnostic;
 import com.unify.querystudio.design.CellRange;
@@ -15,25 +15,25 @@ public record DiagnosticJson(String element, String column, Integer row, String 
                              Integer startColumn, Integer endLine, Integer endColumn, String severity, String message) {
 
     /** @param range the characters at fault in the cell's text (0-based, end exclusive), or null */
-    static DiagnosticJson grid(String columnId, Integer row, CellRange range, String message) {
+    public static DiagnosticJson grid(String columnId, Integer row, CellRange range, String message) {
         return new DiagnosticJson(row == null ? "column" : "cell", columnId, row, null, null,
                 range == null ? null : 1, range == null ? null : range.start() + 1,
                 range == null ? null : 1, range == null ? null : range.end(), "error", message);
     }
 
-    static DiagnosticJson source(String alias, String message) {
+    public static DiagnosticJson source(String alias, String message) {
         return new DiagnosticJson("source", null, null, alias, null, null, null, null, null, "error", message);
     }
 
-    static DiagnosticJson join(int join, String message) {
+    public static DiagnosticJson join(int join, String message) {
         return new DiagnosticJson("join", null, null, null, join, null, null, null, null, "error", message);
     }
 
-    static DiagnosticJson design(String message) {
+    public static DiagnosticJson design(String message) {
         return new DiagnosticJson("design", null, null, null, null, null, null, null, null, "error", message);
     }
 
-    static DiagnosticJson sql(Diagnostic d) {
+    public static DiagnosticJson sql(Diagnostic d) {
         return new DiagnosticJson("sql", null, null, null, null, d.line(), d.column(), d.endLine(), d.endColumn(),
                 "error", d.message());
     }

@@ -1,0 +1,32 @@
+package com.unify.querystudio.server.infrastructure;
+
+import com.unify.querystudio.compiler.CompiledQuery;
+import com.unify.querystudio.execution.QueryRunner;
+import com.unify.querystudio.execution.RunHandle;
+import com.unify.querystudio.execution.RunResult;
+import com.unify.querystudio.server.application.connections.Targets;
+import com.unify.querystudio.server.application.preview.Execution;
+import jakarta.enterprise.context.ApplicationScoped;
+import jakarta.inject.Inject;
+
+import java.sql.SQLException;
+import java.time.Duration;
+import java.util.function.Function;
+
+@ApplicationScoped
+public class JdbcExecution implements Execution {
+    @Inject TargetDatabases databases;
+    @Inject QueryStudioConfig config;
+
+    public int maxRows() { return config.run().maxRows(); }
+    public Duration timeout() { return config.run().timeout(); }
+
+    public RunResult execute(Targets.Target target, CompiledQuery query, int rows, Function<RunHandle, RunResult> consume) {
+        try (var connection = databases.open((TargetDatabases.Target) target)) {
+            var handle = new QueryRunner(target.dialect()).start(connection, query, rows, timeout());
+            return consume.apply(handle);
+        } catch (SQLException e) {
+            throw new Targets.Unavailable(e);
+        }
+    }
+}

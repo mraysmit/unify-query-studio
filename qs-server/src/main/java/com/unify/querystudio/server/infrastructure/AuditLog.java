@@ -1,4 +1,4 @@
-package com.unify.querystudio.server;
+package com.unify.querystudio.server.infrastructure;
 
 import io.agroal.api.AgroalDataSource;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -24,20 +24,7 @@ import java.util.UUID;
  * auto-committed statement, so a failed run is still recorded.
  */
 @ApplicationScoped
-public class AuditLog {
-
-    /**
-     * What is known about a run attempt before it starts. Any part may be null when the request did
-     * not supply it; {@code queryId} and {@code queryVersion} only when a saved query was run.
-     */
-    public record Attempt(String user, String connectionId, String runId, String canonicalSql, UUID queryId,
-                          Integer queryVersion) {
-
-        public Attempt withSavedQuery(String sql, UUID id, int version) {
-            return new Attempt(user, connectionId, runId, sql, id, version);
-        }
-    }
-
+public class AuditLog implements com.unify.querystudio.server.application.preview.AuditLog {
     @Inject
     AgroalDataSource db;
 

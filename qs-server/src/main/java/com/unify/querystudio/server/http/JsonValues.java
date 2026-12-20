@@ -1,4 +1,4 @@
-package com.unify.querystudio.server;
+package com.unify.querystudio.server.http;
 
 import java.math.BigDecimal;
 import java.time.temporal.TemporalAccessor;

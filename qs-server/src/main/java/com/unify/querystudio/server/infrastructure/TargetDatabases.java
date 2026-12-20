@@ -1,13 +1,14 @@
-package com.unify.querystudio.server;
+package com.unify.querystudio.server.infrastructure;
+
+import com.unify.querystudio.server.application.connections.Targets;
+import com.unify.querystudio.server.application.connections.TargetRegistry;
+import com.unify.querystudio.server.application.connections.Personal;
 
 import com.unify.querystudio.dialects.DialectSupport;
 import io.agroal.api.AgroalDataSource;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import io.quarkus.security.identity.SecurityIdentity;
-import jakarta.ws.rs.ForbiddenException;
-import jakarta.ws.rs.NotFoundException;
 
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -22,10 +23,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * from a pool per target.
  */
 @ApplicationScoped
-public class TargetDatabases {
+public class TargetDatabases implements Targets {
 
     /** One configured connection with its dialect bundle. */
-    public record Target(String id, QueryStudioConfig.Connection config, DialectSupport dialect) {
+    public record Target(String id, QueryStudioConfig.Connection config, DialectSupport dialect) implements Targets.Target {
     }
 
     @Inject
@@ -41,7 +42,7 @@ public class TargetDatabases {
     private final Map<String, AgroalDataSource> pools = new ConcurrentHashMap<>();
 
     @Inject
-    SecurityIdentity identity;
+    Personal.Access identity;
 
     /**
      * The connection with this ID, if the signed-in user may use it. A connection they may not use
@@ -51,7 +52,7 @@ public class TargetDatabases {
         QueryStudioConfig.Connection c = config.connections().get(id);
         if (c == null) c = personal.find(id);
         if (c == null || !mayUse(c)) {
-            throw new NotFoundException();
+            throw new TargetRegistry.Problem(404, "Connection not found.");
         }
         return new Target(id, c, DialectSupport.forId(c.dialect()));
     }
@@ -60,7 +61,7 @@ public class TargetDatabases {
     public Target runnable(String id) {
         Target target = target(id);
         if (!inAny(target.config().runRoles())) {
-            throw new ForbiddenException("You may design queries on this connection but not run them.");
+            throw new TargetRegistry.Problem(403, "You may design queries on this connection but not run them.");
         }
         return target;
     }
@@ -80,7 +81,7 @@ public class TargetDatabases {
     }
 
     private boolean inAny(Optional<Set<String>> roles) {
-        return roles.orElse(Set.of()).stream().anyMatch(identity::hasRole);
+        return identity.permitted(roles.orElse(Set.of()));
     }
 
     /**
@@ -98,6 +99,20 @@ public class TargetDatabases {
                 throw new IllegalStateException("Could not create the connection pool for " + id, e);
             }
         }).getConnection();
+    }
+
+    public Personal.ConnectionInfo describe(String id) {
+        var connection = target(id).config();
+        return new Personal.ConnectionInfo(id, connection.name(), connection.dialect(),
+                connection instanceof PersonalConnections.Entry, connection instanceof PersonalConnections.Entry e ? e.postgres() : null);
+    }
+
+    public org.apache.calcite.schema.SchemaPlus schema(Targets.Target target) {
+        try {
+            return com.unify.querystudio.catalog.CatalogReader.read(() -> open((Target) target), target.dialect());
+        } catch (SQLException e) {
+            throw new Targets.Unavailable(e);
+        }
     }
 
     @PreDestroy

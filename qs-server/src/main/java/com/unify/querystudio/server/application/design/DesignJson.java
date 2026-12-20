@@ -1,4 +1,4 @@
-package com.unify.querystudio.server;
+package com.unify.querystudio.server.application.design;
 
 import com.unify.querystudio.design.DesignView;
 import com.unify.querystudio.design.GridColumn;

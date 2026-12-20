@@ -1,0 +1,16 @@
+package com.unify.querystudio.server.application.preview;
+
+import com.unify.querystudio.compiler.CompiledQuery;
+import com.unify.querystudio.execution.RunHandle;
+import com.unify.querystudio.execution.RunResult;
+import com.unify.querystudio.server.application.connections.Targets.Target;
+
+import java.time.Duration;
+import java.util.function.Function;
+
+/** The infrastructure implementation owns the JDBC connection until the callback finishes. */
+public interface Execution {
+    int maxRows();
+    Duration timeout();
+    RunResult execute(Target target, CompiledQuery query, int rows, Function<RunHandle, RunResult> consume);
+}

@@ -1,4 +1,8 @@
-package com.unify.querystudio.server;
+package com.unify.querystudio.server.http;
+
+import com.unify.querystudio.server.application.connections.Personal;
+import com.unify.querystudio.server.application.connections.Personal.Postgres;
+import com.unify.querystudio.server.application.connections.Personal.ConnectionInfo;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
@@ -19,14 +23,7 @@ import java.util.UUID;
 @Path("/api/personal")
 @Produces(MediaType.APPLICATION_JSON)
 public class PersonalResource {
-    @Inject PersonalConnections personal;
-
-    public record Postgres(String name, String host, int port, String database, String username, String password) {
-        @Override
-        public String toString() {
-            return "PostgreSQL connection request";
-        }
-    }
+    @Inject Personal personal;
 
     public record Capabilities(boolean enabled, String historyScope) {}
 
@@ -38,7 +35,7 @@ public class PersonalResource {
     @POST
     @Path("/postgresql")
     @Consumes(MediaType.APPLICATION_JSON)
-    public ConnectionsResource.ConnectionInfo postgres(@HeaderParam("X-Query-Studio-Reconnect") String expected, Postgres request) {
+    public ConnectionInfo postgres(@HeaderParam("X-Query-Studio-Reconnect") String expected, Postgres request) {
         return personal.postgres(request, expected);
     }
 

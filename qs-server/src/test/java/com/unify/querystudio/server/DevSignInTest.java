@@ -1,5 +1,8 @@
 package com.unify.querystudio.server;
 
+import com.unify.querystudio.server.http.DevSignIn;
+import com.unify.querystudio.server.infrastructure.QueryStudioConfig;
+
 import io.quarkus.arc.profile.IfBuildProfile;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.quarkus.vertx.http.runtime.security.HttpAuthenticationMechanism;
@@ -22,7 +25,7 @@ class DevSignInTest {
     DevSignIn signIn(boolean enabled) {
         return new DevSignIn() {
             @Override
-            Settings settings() {
+            protected Settings settings() {
                 return new Settings(enabled, "dev", List.of("user", "finance"));
             }
         };

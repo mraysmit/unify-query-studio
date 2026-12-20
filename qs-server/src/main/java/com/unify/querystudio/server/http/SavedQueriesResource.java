@@ -1,4 +1,8 @@
-package com.unify.querystudio.server;
+package com.unify.querystudio.server.http;
+
+import com.unify.querystudio.server.application.connections.Targets;
+import com.unify.querystudio.server.application.design.Catalogs;
+import com.unify.querystudio.server.application.design.DiagnosticJson;
 
 import com.unify.querystudio.server.application.library.QueryLibrary;
 import com.unify.querystudio.server.application.library.QueryLibrary.QueryView;
@@ -20,7 +24,6 @@ import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
-import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -53,7 +56,7 @@ public class SavedQueriesResource {
     QueryLibrary store;
 
     @Inject
-    TargetDatabases databases;
+    Targets databases;
 
     @Inject
     Catalogs catalogs;
@@ -71,7 +74,7 @@ public class SavedQueriesResource {
     }
 
     @POST
-    public Response create(SaveRequest request) throws SQLException {
+    public Response create(SaveRequest request) {
         require(request);
         CompiledQuery compiled = compile(request.connectionId(), request.sql());
         UUID id = store.create(libraryRequest.scope(), libraryRequest.write("create", request), request.name(), request.description(), request.connectionId(), request.sql(),
@@ -80,22 +83,22 @@ public class SavedQueriesResource {
     }
 
     @GET
-    public List<Summary> list() throws SQLException {
+    public List<Summary> list() {
         return store.list(libraryRequest.scope());
     }
 
     @GET
     @Path("{id}")
-    public QueryView get(@PathParam("id") String id) throws SQLException {
+    public QueryView get(@PathParam("id") String id) {
         UUID uuid = uuid(id);
         QueryView view = store.latest(uuid, libraryRequest.scope()).orElseThrow(NotFoundException::new);
-        TargetDatabases.Target target = databases.target(view.connectionId());
-        return view.withDrift(Drift.check(view.references(), catalogs.withSavedQueries(target)));
+        Targets.Target target = databases.target(view.connectionId());
+        return view.withDrift(Drift.check(view.references(), catalogs.withSavedQueries(target, libraryRequest.scope())));
     }
 
     @PUT
     @Path("{id}")
-    public Response update(@PathParam("id") String id, SaveRequest request) throws SQLException {
+    public Response update(@PathParam("id") String id, SaveRequest request) {
         UUID uuid = uuid(id);
         String connectionId = store.connectionOf(uuid, libraryRequest.scope()).orElseThrow(NotFoundException::new);
         require(request);
@@ -115,7 +118,7 @@ public class SavedQueriesResource {
     /** Deletes a query with every version, as Access deletes a query from its Navigation Pane; only its owner may. */
     @DELETE
     @Path("{id}")
-    public Response delete(@PathParam("id") String id) throws SQLException {
+    public Response delete(@PathParam("id") String id) {
         if (!store.delete(uuid(id), libraryRequest.scope())) {
             throw new NotFoundException();
         }
@@ -124,7 +127,7 @@ public class SavedQueriesResource {
 
     @GET
     @Path("{id}/versions")
-    public List<QueryView> versions(@PathParam("id") String id) throws SQLException {
+    public List<QueryView> versions(@PathParam("id") String id) {
         List<QueryView> versions = store.versions(uuid(id), libraryRequest.scope());
         if (versions.isEmpty()) {
             throw new NotFoundException();
@@ -134,7 +137,7 @@ public class SavedQueriesResource {
 
     @POST
     @Path("restore")
-    public void restore(QueryView view) throws SQLException {
+    public void restore(QueryView view) {
         if (libraryRequest.scope().workspace().isEmpty() || view == null || view.id() == null || view.version() < 1
                 || view.savedAt() == null || view.name() == null || view.name().isBlank() || view.name().length() > 255
                 || view.connectionId() == null || view.sql() == null || view.sql().isBlank() || view.references() == null
@@ -147,7 +150,7 @@ public class SavedQueriesResource {
 
     @DELETE
     @Path("project")
-    public void closeProject() throws SQLException {
+    public void closeProject() {
         var scope = libraryRequest.scope();
         if (scope.workspace().isEmpty()) throw new BadRequestException();
         store.closeProject(scope);
@@ -161,10 +164,10 @@ public class SavedQueriesResource {
     }
 
     /** The SQL must compile on a connection the user may use: 404 if they may not, 422 with diagnostics if invalid. */
-    private CompiledQuery compile(String connectionId, String sql) throws SQLException {
-        TargetDatabases.Target target = databases.target(connectionId);
+    private CompiledQuery compile(String connectionId, String sql) {
+        Targets.Target target = databases.target(connectionId);
         try {
-            return new QueryCompiler(catalogs.withSavedQueries(target), target.dialect()).compile(sql);
+            return new QueryCompiler(catalogs.withSavedQueries(target, libraryRequest.scope()), target.dialect()).compile(sql);
         } catch (CompilationException e) {
             throw new WebApplicationException(Response.status(422).entity(new RunsResource.Failure(e.getMessage(),
                     e.diagnostics().stream().map(DiagnosticJson::sql).toList())).build());

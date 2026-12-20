@@ -1,4 +1,6 @@
-package com.unify.querystudio.server;
+package com.unify.querystudio.server.http;
+
+import com.unify.querystudio.server.application.preview.Runs;
 
 import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.inject.Inject;

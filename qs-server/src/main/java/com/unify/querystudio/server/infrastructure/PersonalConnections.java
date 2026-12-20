@@ -1,10 +1,10 @@
-package com.unify.querystudio.server;
+package com.unify.querystudio.server.infrastructure;
 
 import com.unify.querystudio.catalog.CatalogReader;
 import com.unify.querystudio.dialects.DialectSupport;
 import io.agroal.api.AgroalDataSource;
 import com.unify.querystudio.server.application.connections.TargetRegistry;
-import com.unify.querystudio.server.http.ConnectionRequest;
+import com.unify.querystudio.server.application.connections.Personal;
 import com.unify.querystudio.server.infrastructure.PoolFactory;
 import jakarta.annotation.PostConstruct;
 import java.util.concurrent.Executors;
@@ -34,12 +34,12 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /** Private, server-lifetime targets. Only a signed-in owner with a current grant may resolve them. */
 @ApplicationScoped
-public class PersonalConnections {
+public class PersonalConnections implements Personal {
     private static final long MAX_BYTES = 64L * 1024 * 1024;
     private static final byte[] HEADER = "SQLite format 3\0".getBytes(StandardCharsets.US_ASCII);
 
     record Entry(String name, String dialect, String jdbcUrl, Optional<Set<String>> runRoles,
-                 AgroalDataSource source, Path file, ConnectionsResource.PostgresTarget postgres) implements QueryStudioConfig.Connection {
+                 AgroalDataSource source, Path file, PostgresTarget postgres) implements QueryStudioConfig.Connection {
         @Override
         public Optional<Set<String>> useRoles() {
             return runRoles;
@@ -60,7 +60,7 @@ public class PersonalConnections {
 
     private final Map<String, Workspace> workspaces = new ConcurrentHashMap<>();
 
-    @Inject ConnectionRequest request;
+    @Inject Access request;
     @Inject QueryStudioConfig config;
     @Inject PoolFactory factory;
     private final ScheduledExecutorService expiry = Executors.newSingleThreadScheduledExecutor();
@@ -78,7 +78,7 @@ public class PersonalConnections {
         }), 1, 1, TimeUnit.MINUTES);
     }
 
-    boolean enabled() {
+    public boolean enabled() {
         return request.permitted(config.personal().roles().orElse(Set.of()));
     }
 
@@ -87,7 +87,7 @@ public class PersonalConnections {
     }
 
     /** Stable browser storage namespace, including for users with only configured databases. */
-    String historyScope() {
+    public String historyScope() {
         return HexFormat.of().formatHex(digest().digest(owner().getBytes(StandardCharsets.UTF_8)));
     }
 
@@ -106,11 +106,11 @@ public class PersonalConnections {
         return space != null && enabled() ? space.entries.ids() : Set.of();
     }
 
-    void forget(String id) {
+    public void forget(String id) {
         workspace().entries.forget(id);
     }
 
-    String commit(UUID attempt) {
+    public String commit(UUID attempt) {
         Workspace space = workspace();
         synchronized (space) {
             if (space.upload != null && attempt.equals(space.upload.attempt())) throw failure(409, "Upload in progress.");
@@ -118,7 +118,7 @@ public class PersonalConnections {
         }
     }
 
-    String cancel(UUID attempt) {
+    public String cancel(UUID attempt) {
         Workspace space = workspace();
         synchronized (space) {
             if (space.upload != null && attempt.equals(space.upload.attempt())) {
@@ -129,7 +129,7 @@ public class PersonalConnections {
         }
     }
 
-    String outcome(UUID attempt) {
+    public String outcome(UUID attempt) {
         return workspace().entries.status(attempt);
     }
 
@@ -143,7 +143,7 @@ public class PersonalConnections {
         }
     }
 
-    ConnectionsResource.ConnectionInfo postgres(PersonalResource.Postgres input, String expected) {
+    public ConnectionInfo postgres(Postgres input, String expected) {
         Workspace space = workspace();
         if (input == null || input.host() == null || !input.host().matches("[A-Za-z0-9][A-Za-z0-9.-]{0,252}")
                 || input.port() < 1 || input.port() > 65535) throw failure(400, "Check the server and port.");
@@ -166,11 +166,11 @@ public class PersonalConnections {
         String id = key((url + "\0" + input.username()).getBytes(StandardCharsets.UTF_8), "postgresql");
         space.entries.begin(request.attempt());
         return register(space, id, input.name(), "postgresql", url, properties, null,
-                new ConnectionsResource.PostgresTarget(host, input.port(), input.database(), input.username()), expected);
+                new PostgresTarget(host, input.port(), input.database(), input.username()), expected);
     }
 
     /** One bounded, sequential transfer per owner. No client path is ever resolved on the server. */
-    ConnectionsResource.ConnectionInfo sqlite(String name, UUID upload, long offset, long total, byte[] part, String expected) throws IOException {
+    public ConnectionInfo sqlite(String name, UUID upload, long offset, long total, byte[] part, String expected) throws IOException {
         Workspace space = workspace();
         checkName(name);
         if (upload == null || part == null || part.length == 0 || part.length > 192 * 1024 || total < HEADER.length || total > MAX_BYTES
@@ -201,9 +201,9 @@ public class PersonalConnections {
         return register(space, id, name, "sqlite", "jdbc:sqlite:" + current.file(), Map.of(), current.file(), null, expected);
     }
 
-    private ConnectionsResource.ConnectionInfo register(Workspace space, String id, String name, String dialect,
+    private ConnectionInfo register(Workspace space, String id, String name, String dialect,
                                                          String url, Map<String, String> properties, Path file,
-                                                         ConnectionsResource.PostgresTarget postgres, String expected) {
+                                                         PostgresTarget postgres, String expected) {
         AgroalDataSource source = null;
         boolean published = false;
         try {
@@ -219,7 +219,7 @@ public class PersonalConnections {
                 space.entries.stage(request.attempt(), id, entry);
                 published = true;
             }
-            return ConnectionsResource.ConnectionInfo.of(id, entry);
+            return new ConnectionInfo(id, entry.name(), entry.dialect(), true, entry.postgres());
         } catch (SQLException e) {
             throw failure(400, file == null ? "Could not open PostgreSQL. Check the server, database and sign-in details."
                     : "Could not read the SQLite database. Choose an unencrypted, consistent database file.");
