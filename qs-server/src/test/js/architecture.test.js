@@ -108,3 +108,14 @@ for (const [path, source, reason] of [
     assert.ok(issues.some(issue => issue.includes(reason)), issues.join('\n'));
   });
 }
+
+test('the production composition root has no designer controller or shared application state in UI', () => {
+  const scripts = readdirSync(new URL('js/',web),{recursive:true});
+  assert.ok(!scripts.includes('legacy-controller.js'));
+  assert.ok(scripts.includes('application' + sep + 'workspace.js'));
+  for (const path of scripts.filter(s=>s.startsWith('ui'+sep) && s.endsWith('.js'))) {
+    const source = readFileSync(new URL('js/'+path.split(sep).join('/'),web),'utf8');
+    assert.doesNotMatch(source,/\b(?:server|api|session|services|library|prefs|sqlWorkflow|preview|documents)\.(?:\w+)\(/,path);
+    assert.doesNotMatch(source,/\bq\.\w+\s*=(?!=)/,path);
+  }
+});
