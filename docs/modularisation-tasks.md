@@ -1,8 +1,8 @@
 # Query Studio modularisation tasks
 
-20 December 2026 · Proposed work · [Design](modularisation-design.md) · [Review findings](modularisation-review.md) · [Source ranges](modularisation-inventory.csv)
+20 December 2026 · In progress · [Design](modularisation-design.md) · [Review findings](modularisation-review.md) · [Source ranges](modularisation-inventory.csv)
 
-**Start with M00 and M01.** Capture the current execution matrix and prove that the coverage checker can see a nested module. The first visible implementation milestone is M06, where both pages use one presentation-only connection chooser. The next milestone is a complete project round trip without browser dependencies in the workflow.
+**Stage 1 is underway.** M00 established the discovery baseline. M01 now detects missing and nested modules. Revision checks, scenario registration and dependency enforcement remain open. The first visible implementation milestone is M06, where both pages use one presentation-only connection chooser.
 
 The inventory assigns a primary task to each range. Later tasks can touch the same range. Existing production milestones P0–P5 still apply. Coordinate the switch protocol with P1 and access policy with P2.
 
@@ -34,18 +34,34 @@ M08 owns the joint project and registration tests. M17 owns the headings integra
 
 **Depends on** none · R1–R3 · [Browser suites](../qs-server/src/test/java/com/unify/querystudio/server/ui) and [Unify suites](../qs-server/src/test/java/com/unify/querystudio/server/unifyui)
 
-- [ ] Record test discovery by route, class, method, profile and target. Record the two page shells, shared selectors, theme differences, walkthrough scenario IDs, request shapes, SQL fixtures and a real v1 project download. Distinguish the default SQLite profile, PostgreSQL subclasses and tests creating personal targets.
-- [ ] Add a regression case that fails when File Save is silently disconnected. A successful click alone cannot pass. Save 42, edit to 73, save the project, save a copy with 95, close, reopen both and execute each query. Assert the versions and distinct results.
-- [ ] **Done when** the baseline is reproducible and an omitted route, a dead action or a changed result is detected. Add project behaviors to the test assignment map without reusing retired IDs.
+- [x] Record test discovery by route, class, method, profile and target. Distinguish the default SQLite profile, PostgreSQL subclasses and tests creating personal targets.
+- [x] Exercise File Save and Save As through the actual downloads. Save 42, edit to 73, save the project, save a copy with 95, close, reopen both and execute each query. Assert the versions and distinct results.
+- [x] Reproduce the baseline and detect an omitted route, a dead action and a changed result. Assign F1–F8 to ProjectTest on both pages.
+
+**Discovery baseline.** From `qs-server` run `mvn test "-Dtest=BrowserMatrixTest,ProjectTest" "-Dui.js-coverage=target/m00-confirm-coverage"` with Java 25 and Docker. [BrowserMatrixTest](../qs-server/src/test/java/com/unify/querystudio/server/BrowserMatrixTest.java) writes `target/browser-matrix.tsv`. Targets describe the fixture available to the test. Discovery includes inherited methods and does not prove execution. Compare execution separately with Surefire reports.
+
+| Route | Default SQLite | OnPostgresql | TwoDatabases | Samples | Discovered |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `/` | 264 | 243 | 21 | 15 | 543 |
+| `/unify.html` | 265 | 243 | 21 | 15 | 544 |
+
+The extra Unify case covers branding. [R2](modularisation-review.md#r2--two-copies-maintain-a-single-behavior) records the 209 shared IDs and additional icon. Preserve the [26 walkthrough IDs and assignments](demo-coverage.md), [request examples](../qs-server/src/test/js/api.test.js) and [SQL fixtures](../qs-server/src/test/java/com/unify/querystudio/server/ui/GridSqlTest.java). The [F1 test](../qs-server/src/test/java/com/unify/querystudio/server/ui/ProjectTest.java) regenerates two v1 downloads in temporary storage, then reopens the bytes in a fresh browser context. [Workspace headers and restore requests](projects.md#server-storage-and-recovery) scope the imported versions.
+
+**TDD evidence.** The assignment check failed on F1 in `23e6acd` and passed in `aabcd38`. Before recording `e546467`, local faults disconnected Save, substituted the original for the copy and changed 95 to 96. Chromium detected the missing download, wrong title and wrong result. All faults were removed. Omitting Unify failed the route assertion. The profile check in `dec7a19` exposed misclassified PostgreSQL cases, corrected in `0cb707a`.
+
+**Combined verification.** Discovery after the browser tests tried to start another PostgreSQL fixture and failed. Revision `455b4db` isolates nested discovery from Quarkus listeners. The combined run passed all 16 project cases, the matrix check and 240 Node tests. Regenerate the baseline at that revision for comparison after M02. Keep the File regressions if the discovery tooling needs rollback.
 
 ### M01 · Make coverage and architecture checks trustworthy
 
 **Depends on** M00 · R1 · [Coverage](../qs-server/src/test/js/browser-coverage.mjs) and [demo checks](../qs-server/src/test/js/demo-coverage.test.js)
 
-- [ ] **Fail first.** Feed the reporter a nested module, a never-loaded file, two same-named files in different folders, a missing theme entry and a partial branch. Each incomplete case must fail for the intended reason. Include Node file URLs, browser URLs, query strings and Windows paths.
-- [ ] Enumerate production modules from disk, map coverage by canonical relative path and build revision, reject unmatched expected files and stale runs. Report each route's participation separately from combined shared-module coverage. Replace the hard-coded scenario source pattern with a tested registry and explicit behavior assignments.
+- [x] Exercise nested, never-loaded and same-named files, missing theme entries, partial branches, Node file URLs, browser URLs, query strings and Windows paths.
+- [x] Enumerate production scripts recursively from disk and map coverage by canonical relative path. Report execution of each browser entry separately from combined module coverage.
+- [ ] Bind coverage to the build revision, reject stale results and compare actual route execution with M00. Replace the hard-coded scenario source pattern with a tested registry and explicit behavior assignments.
 - [ ] Add dependency tests for imports, re-exports, dynamic imports, cycles, browser globals and reverse Java dependencies. Seed failures with forbidden examples. Permit existing exceptions only at enumerated legacy paths with a removal task. A new exception fails CI.
 - [ ] **Done when** no moved or unused script disappears from the denominator, a forbidden transitive edge fails and the original flat tree passes unchanged.
+
+**TDD evidence.** From `qs-server` run `node --test src/test/js/browser-coverage.test.js`. Five CLI cases failed in `a89a96d` and passed in `74388ac`. Two more failed in `71361f8` and passed in `724581e`. The project-only run plus Node coverage found 13 production scripts and correctly failed the full-coverage threshold. Use fresh output directories until revision checks land. Roll back each test and implementation pair together if needed. These changes affect test tooling only.
 
 ### M02 · Share behavior before moving responsibilities
 
@@ -75,7 +91,7 @@ M08 owns the joint project and registration tests. M17 owns the headings integra
 
 ### M05 · Establish the project and layout codecs
 
-**Depends on** M04 · R6–R7 · [Current format implementation](../qs-server/src/main/resources/META-INF/resources/js/project.js)
+**Depends on** M06 · R6–R7 · [Current format implementation](../qs-server/src/main/resources/META-INF/resources/js/project.js)
 
 - [ ] **Fail first.** Use [Northstar](../samples/Northstar.qstudio) and a real downloaded project. Try missing references, extra nested fields, bad coordinates, duplicate IDs, a missing target, broken version order, an unsupported format and a version exceeding the restore request limit. Assert zero remote calls and cache writes for invalid input.
 - [ ] Extract pure read/write functions for project v1 and persisted layout. Document accepted optional fields. Construct allowed values explicitly. Preserve logical IDs, saved-query SQL, history order, declared parameter types, SQL view, headings behavior and column properties. Do not infer file identity from a filename.
@@ -91,7 +107,7 @@ M08 owns the joint project and registration tests. M17 owns the headings integra
 
 ### M07 · Extract query and history commands
 
-**Depends on** M05, M06, M15 · R3–R4
+**Depends on** M05, M06, M15, M16 · R3–R4
 
 - [ ] **Fail first.** Hold a save and edit again. Deliver a late create after another document opens. Reject a conflict-copy create. Resolve two versions in reverse order. In each case verify identity, name, latest base, dirty state, visible SQL and stored versions.
 - [ ] Drop the response after a committed create. Retry the same operation and verify one query and version, even with an unrelated same-name query. Keep an unknown outcome pending until reconciled.
@@ -111,7 +127,7 @@ M08 owns the joint project and registration tests. M17 owns the headings integra
 
 ### M09 · Make editor transitions the only document writers
 
-**Depends on** M03, M05 · R7
+**Depends on** M03, M05, M08 · R7
 
 - [ ] **Fail first.** Exercise join type, visibility, sort, totals, crosstab, unique flags, field alias, criteria, column width, card position, format and name changes using frozen inputs. Check which changes require compilation, re-rendering, a dirty flag or result invalidation.
 - [ ] Move mutations from event handlers into editor operations. Separate grid navigation and selection, persisted layout, Access input conventions, type categories and wire conversion. Give each editor a deterministic ID source.
@@ -189,7 +205,7 @@ M08 owns the joint project and registration tests. M17 owns the headings integra
 
 ### M18 · Extract preview execution, cancellation and audit
 
-**Depends on** M15, M16 · R8–R9
+**Depends on** M08, M15, M16 · R8–R9
 
 - [ ] **Fail first.** Cover denied, malformed, duplicate ID, invalid parameter, cancellation, timeout, database failure, truncation and success. Assert required audit outcomes and cleanup for query, table and crosstab paths.
 - [ ] Move run coordination to an application service. Retain different heading and preview policies, owner-only cancellation and compile-before-run. Introduce a compatible structured parameter error and remove the browser wording dependency after both sides support it.
