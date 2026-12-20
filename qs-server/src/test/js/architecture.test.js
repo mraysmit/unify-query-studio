@@ -119,3 +119,17 @@ test('the production composition root has no designer controller or shared appli
     assert.doesNotMatch(source,/\bq\.\w+\s*=(?!=)/,path);
   }
 });
+
+test('both pages share structural styles with a complete palette for each theme', () => {
+  const text = path => readFileSync(new URL(path,web),'utf8');
+  for (const [page,theme] of [['index','access'],['unify','unify']]) {
+    const html = text(page+'.html');
+    assert.ok(html.includes('href="css/designer.css"'),page);
+    assert.ok(html.includes('href="css/'+theme+'.css"'),page);
+    assert.ok(html.includes('href="css/projects.css"'),page);
+    const style = text('css/'+theme+'.css');
+    for (const [,name] of text('css/designer.css').matchAll(/var\((--theme-[\w-]+)\)/g)) {
+      assert.ok(style.includes(name+':'),theme+' is missing '+name);
+    }
+  }
+});
