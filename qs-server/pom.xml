@@ -169,4 +169,34 @@
       </plugin>
     </plugins>
   </build>
+  <profiles>
+    <profile>
+      <id>browser-coverage</id>
+      <activation><property><name>ui.js-coverage</name></property></activation>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.codehaus.mojo</groupId>
+            <artifactId>exec-maven-plugin</artifactId>
+            <executions>
+              <execution>
+                <id>begin-browser-coverage</id>
+                <phase>process-test-classes</phase>
+                <goals><goal>exec</goal></goals>
+                <configuration>
+                  <skip>${skipTests}</skip>
+                  <executable>node</executable>
+                  <arguments>
+                    <argument>src/test/js/browser-coverage.mjs</argument>
+                    <argument>--begin</argument>
+                    <argument>${ui.js-coverage}</argument>
+                  </arguments>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>

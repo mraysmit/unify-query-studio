@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
+import {copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -29,8 +29,7 @@ function report(t, change, afterCapture = () => {}) {
   const begin = () => {
     const init = spawnSync(process.execPath, [cli, '--begin', dir], {encoding: 'utf8'});
     assert.equal(init.status, 0, init.stderr);
-    const marker = join(dir, 'current');
-    return existsSync(marker) ? join(dir, readFileSync(marker, 'utf8')) : dir;
+    return init.stdout.trim();
   };
   writeFileSync(join(begin(), 'run.json'), JSON.stringify({result}));
   afterCapture(root, begin);

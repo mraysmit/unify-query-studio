@@ -8,7 +8,8 @@
 // BrowserTest writes one file per test when ui.js-coverage is set. A character counts as run if any test
 // ran it; a line counts as run if any of its code ran. Lines no test ran are listed by file; --parts lists
 // the code no test ran on lines that ran in part, and --check fails unless every module is fully run.
-import {readdirSync, readFileSync} from 'node:fs';
+import {createHash, randomUUID} from 'node:crypto';
+import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
 import {join, relative, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
@@ -21,11 +22,38 @@ if (!dirs.length) { console.error('Usage: node browser-coverage.mjs <coverage di
 const files = new Map();
 const entries = new Map([['js/main.js', '/'], ['unify/js/main.js', '/unify.html']]);
 const browserEntries = new Set();
-for (const path of readdirSync(root, {recursive: true})) {
-  if (!path.endsWith('.js')) continue;
+const hash = createHash('sha256');
+for (const path of readdirSync(root, {recursive: true}).sort()) {
+  if (!/\.(js|html|css)$/.test(path)) continue;
+  const name = path.split(sep).join('/');
   // Preserve the original line endings so the offsets match Chromium and Node.
   const source = readFileSync(join(root, path), 'utf8');
-  files.set(path.split(sep).join('/'), {source, covered: new Array(source.length).fill(false)});
+  hash.update(JSON.stringify([name, source]));
+  if (name.endsWith('.js')) files.set(name, {source, covered: new Array(source.length).fill(false)});
+}
+
+// The bytes of the web build identify the revision, including local changes between commits.
+// Isolate runs even when their builds match. Never remove files from a user-supplied directory.
+const revision = hash.digest('hex');
+if (process.argv.includes('--begin')) {
+  const id = randomUUID();
+  const run = join(dirs[0], id);
+  mkdirSync(run, {recursive: true});
+  writeFileSync(join(run, 'revision'), revision);
+  writeFileSync(join(dirs[0], 'current'), id);
+  console.log(run);
+  process.exit(0);
+}
+
+function currentRun(dir) {
+  const marker = join(dir, 'current');
+  const id = existsSync(marker) && readFileSync(marker, 'utf8');
+  const stamp = id && /^[a-f0-9-]{36}$/.test(id) && join(dir, id, 'revision');
+  if (!stamp || !existsSync(stamp) || readFileSync(stamp, 'utf8') !== revision) {
+    console.error('Stale coverage or missing revision in ' + dir + '. Run the tests again.');
+    process.exit(1);
+  }
+  return join(dir, id);
 }
 
 function moduleName(url) {
@@ -34,7 +62,7 @@ function moduleName(url) {
   if (/^(?:[A-Za-z]:)?[\\/]/.test(url)) return relative(root, url.replaceAll('\\', '/')).split(sep).join('/');
 }
 
-for (const name of dirs.flatMap(dir => readdirSync(dir).filter(n => n.endsWith('.json')).map(n => join(dir, n)))) {
+for (const name of dirs.map(currentRun).flatMap(dir => readdirSync(dir).filter(n => n.endsWith('.json')).map(n => join(dir, n)))) {
   for (const script of JSON.parse(readFileSync(name, 'utf8')).result) {
     const module = moduleName(script.url);
     const file = files.get(module);

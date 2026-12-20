@@ -86,7 +86,7 @@ abstract class BrowserTest {
     @AfterEach
     void closeContext(TestInfo test) throws IOException {
         if (coverage != null) {
-            Path dir = Files.createDirectories(Path.of(JS_COVERAGE));
+            Path dir = com.unify.querystudio.server.CoverageRun.current();
             String name = "Unify" + getClass().getSimpleName() + "-" + test.getTestMethod().orElseThrow().getName();
             coverageBeforeReload.add(coverage.send("Profiler.takePreciseCoverage").toString());
             for (int i = 0; i < coverageBeforeReload.size(); i++) {
