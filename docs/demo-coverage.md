@@ -48,6 +48,8 @@ Both pages run every scenario against SQLite and PostgreSQL. The two-sample test
 
 ## Maintaining coverage
 
-Run `npm test` in `qs-server` after editing the checklist. The coverage test rejects missing or duplicate assignments and unknown scenarios. It checks for corresponding test methods on both pages. UnifyStyleTest covers U10 and U11 together. D1 and D9 exercise the D10 headings walkthrough.
+Run `npm test` in `qs-server` after editing the checklist. The tests load both runnable scenario registries without mounting the panel, reject missing or duplicate assignments and check the [browser assignments](../qs-server/src/test/resources/browser-baseline.tsv). A row marked `both` applies to both routes. A dash records an additional regression without a checklist ID. UnifyStyleTest covers U10 and U11 together. D1 exercises the D10 headings walkthrough.
+
+When adding a browser behaviour, record its checklist ID, route, profile and concrete suite, including subclasses that inherit the method. Run `mvn test "-Dtest=BrowserMatrixTest"` in `qs-server` to check the assignments against JUnit discovery. Preserve existing coverage when moving a test. The [full browser check](../README.md#building-and-testing) compares the resulting matrix with actual per-test Chromium captures.
 
 Add a scenario to both pages, both DemoTest lists of titles and the table above. Add any scenario that presses Run to the SQL-before-Run test. Keep exact expected results in the walkthrough and verify the complete tour against both databases. Test user data, timing and failure paths with disposable fixtures in the browser suites.

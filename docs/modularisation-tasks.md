@@ -2,7 +2,7 @@
 
 20 December 2026 · In progress · [Design](modularisation-design.md) · [Review findings](modularisation-review.md) · [Source ranges](modularisation-inventory.csv)
 
-**Stage 1 is underway.** M00 established the discovery baseline. M01 now detects missing and nested modules. Revision checks, scenario registration and dependency enforcement remain open. The first visible implementation milestone is M06, where both pages use one presentation-only connection chooser.
+**Stage 1 passed. M02 is next.** M00 established the discovery baseline. M01 checks browser execution, module coverage and dependency direction. M02 will give both pages one implementation. The first visible implementation milestone is M06, where both pages use one presentation-only connection chooser.
 
 The inventory assigns a primary task to each range. Later tasks can touch the same range. Existing production milestones P0–P5 still apply. Coordinate the switch protocol with P1 and access policy with P2.
 
@@ -57,11 +57,33 @@ The extra Unify case covers branding. [R2](modularisation-review.md#r2--two-copi
 
 - [x] Exercise nested, never-loaded and same-named files, missing theme entries, partial branches, Node file URLs, browser URLs, query strings and Windows paths.
 - [x] Enumerate production scripts recursively from disk and map coverage by canonical relative path. Report execution of each browser entry separately from combined module coverage.
-- [ ] Bind coverage to the build revision, reject stale results and compare actual route execution with M00. Replace the hard-coded scenario source pattern with a tested registry and explicit behavior assignments.
-- [ ] Add dependency tests for imports, re-exports, dynamic imports, cycles, browser globals and reverse Java dependencies. Seed failures with forbidden examples. Permit existing exceptions only at enumerated legacy paths with a removal task. A new exception fails CI.
-- [ ] **Done when** no moved or unused script disappears from the denominator, a forbidden transitive edge fails and the original flat tree passes unchanged.
+- [x] Bind coverage to the web build revision, reject stale results and compare actual route execution with M00. Replace the hard-coded scenario source pattern with a tested registry and explicit behavior assignments.
+- [x] Add dependency tests for imports, re-exports, dynamic imports, cycles, browser globals and reverse Java dependencies. Seed failures with forbidden examples. Permit existing exceptions only at enumerated legacy paths with a removal task.
+- [x] Moving a script or leaving it unused keeps it in the denominator. The forbidden transitive import fixture fails the check. Both existing page trees pass.
 
-**TDD evidence.** From `qs-server` run `node --test src/test/js/browser-coverage.test.js`. Five CLI cases failed in `a89a96d` and passed in `74388ac`. Two more failed in `71361f8` and passed in `724581e`. The project-only run plus Node coverage found 13 production scripts and correctly failed the full-coverage threshold. Use fresh output directories until revision checks land. Roll back each test and implementation pair together if needed. These changes affect test tooling only.
+**TDD evidence.** Run `npm test` and the [full browser check](../README.md#building-and-testing) after changes. The original seven CLI cases failed in `a89a96d` and `71361f8` and passed in `74388ac` and `724581e`. The project-only run found 13 production scripts and correctly failed the full-coverage threshold.
+
+| Failing check | Red | Green |
+| --- | --- | --- |
+| A same-length source edit or second capture reused old hits | `7caa225` | `3bda5e3` |
+| Combined coverage hid an omitted method, wrong page or absent discovery report | `a345937` | `fc0a635` |
+| Scenarios could only be checked by reading source text. Omitting Unify F1 failed the new method check | `da66d80` | `30ee3cf` |
+| 25 forbidden import, cycle and global-access fixtures escaped detection | `dadfc54` | `01fdc1a` |
+| Compiled references from application code to REST, JDBC and concrete infrastructure were accepted | `453ca4f` | `a8bf1f5` |
+
+The [M00 assignments](../qs-server/src/test/resources/browser-baseline.tsv) record 303 method names across the original suites and inherited profiles. Add cases without dropping those obligations. Maven provisions the test parsers from `18e75ba` onward. Keep the reporter, capture writers and npm command together during rollback. Revert both registry changes together. Existing browser and server exceptions remain until their listed extraction tasks. Static checks cannot determine whether a component reimplemented a business decision, so keep the contradictory-input tests in M06, M12 and M13.
+
+**Stage 1 verification on 20 December 2026.** A workspace build lost classes during the PostgreSQL grid suite. Discard that capture. The [full browser check](../README.md#building-and-testing) ran again in an isolated copy matching `a8bf1f5` after line-ending normalization. The run allowed one retry and reported no flakes, failures, errors or skips. Keep coverage with the checkout that produced it because V8 offsets depend on line endings.
+
+| Check | Result |
+| --- | --- |
+| Access and Unify browser suites | 543 + 544 passed, including SQLite, PostgreSQL, both mixed-target profiles and all four demo suites |
+| Discovery and compiled server boundaries | 4 passed |
+| Node | 273 passed |
+| Browser execution matched to discovery | 1,087 of 1,087 |
+| Combined coverage | All 13 production scripts reached 100% of lines and measured code within lines |
+
+These results qualify the pre-extraction baseline. M19 still requires the complete multi-module build and manual qualification.
 
 ### M02 · Share behavior before moving responsibilities
 

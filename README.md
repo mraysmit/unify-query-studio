@@ -80,7 +80,7 @@ See the [technical design](docs/technical-design.md#api-contract-sketch) for the
 - **JDK 25**
 - **Maven 3.9+**
 - **Docker**, running. `qs-server` needs it: Quarkus Dev Services starts the application's PostgreSQL database and a Keycloak, and Testcontainers starts the PostgreSQL target database for the PostgreSQL tests.
-- **Node.js 22+** on the `PATH`. Maven runs the JavaScript unit tests in `qs-server`'s test phase.
+- **Node.js 22+ and npm** on the `PATH`. Maven installs the locked parser dependencies with lifecycle scripts disabled and runs the JavaScript tests. The browser application uses native ES modules.
 
 ## Building and testing
 
@@ -95,14 +95,15 @@ Once the dependencies have been downloaded, the normal build works offline (`mvn
 The JavaScript unit tests can be run alone from `qs-server`:
 
 ```sh
+npm ci --ignore-scripts     # once on a fresh checkout if Maven has not run
 npm test                    # unit tests
 npm run coverage            # unit tests with coverage
 ```
 
-The page's modules are kept 100% covered, by lines and by code within lines (every branch). To check, run the browser tests with `-Dui.js-coverage=target/js-coverage`, then `npm run browser-coverage` in `qs-server`. That runs the unit tests with coverage too, counts both together, lists any code no test ran, and fails unless every module is fully run. Only the browser tests can run `main.js`, so its 100% is theirs alone. A few guards in `api.js` and `design.js` that the page never trips are covered by the unit tests.
+Run the full browser and discovery suites together. After Maven succeeds, the coverage command compares the Chromium captures with each route and method in the JUnit matrix. It then requires 100% line and within-line coverage across Chromium and Node for every production script. The output directories keep separate runs. Only the current run counts. Rerun Maven if the HTML, CSS or JavaScript has changed. A filtered run is useful for diagnosis and will fail the full matrix check.
 
 ```sh
-mvn -o -pl qs-server test -Dtest='com.unify.querystudio.server.ui.*Test,com.unify.querystudio.server.unifyui.*Test' -Dui.js-coverage=target/js-coverage
+mvn -o -pl qs-server test "-Dtest=BrowserMatrixTest,ServerArchitectureTest,com.unify.querystudio.server.ui.*Test,com.unify.querystudio.server.unifyui.*Test" "-Dui.js-coverage=target/js-coverage"
 cd qs-server && npm run browser-coverage
 ```
 
