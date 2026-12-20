@@ -1,0 +1,131 @@
+:root {
+  --theme-body: #1b2d47;
+  --theme-background: #f4f7fb;
+  --theme-accent: #2c60ce;
+  --theme-ink: #1b2d47;
+  --theme-teal: #008f83;
+  --theme-rail: #11223b;
+  --theme-focus: #5182eb;
+  --theme-brand: #85a4e8;
+  --theme-source: #83a2e6;
+  --theme-catalog-active: #e0eaff;
+  --theme-catalog-icon: #7f9ad5;
+  --theme-saved-active: #2f3749;
+  --theme-saved-text: #c5d8ff;
+  --theme-title-border: #9aaed7;
+  --theme-badge-border: #d5def2;
+  --theme-badge-text: #4e6493;
+  --theme-badge-background: #f2f5fd;
+  --theme-button-hover: #f5f6fa;
+  --theme-button-border: #aeb8cf;
+  --theme-button-shadow: #21315513;
+  --theme-primary-hover: #37528d;
+  --theme-run-hover: #2350b0;
+  --theme-icon-hover: #3b4c6f;
+  --theme-tool-hover: #ebf0f9;
+  --theme-join: #8fa2c9;
+  --theme-join-border: #d0daee;
+  --theme-join-label: #5871a5;
+  --theme-header: #d5e0f7;
+  --theme-header-text: #4965a2;
+  --theme-header-strong: #303c54;
+  --theme-field-hover: #edf1fa;
+  --theme-field-selected: #f6f9ff;
+  --theme-field-key: #798cb5;
+  --theme-field-marker: #6282c7;
+  --theme-field-picked: #d9e4fa;
+  --theme-join-line: #91a2c7;
+  --theme-canvas-action: #50679a;
+  --theme-grid-shadow: #20232803;
+  --theme-grid-top: #fcfdff;
+  --theme-cell-focus: #ecf2ff;
+  --theme-column: #3c4861;
+  --theme-column-hover: #e6ecf9;
+  --theme-column-hover-text: #4a66a2;
+  --theme-footnote: #fbfcfe;
+  --theme-tab-active: #455d90;
+  --theme-tab-count: #eaeff8;
+  --theme-code-font: "Cascadia Code","SFMono-Regular",Consolas,monospace;
+  --theme-keyword: #4d6db4;
+  --theme-row-hover: #f4f7ff;
+  --theme-empty-icon: #a2b1d3;
+  --theme-loading-border: #dfe3ed;
+  --theme-loading-shadow: #101b3512;
+  --theme-loading-text: #63708e;
+  --theme-loading-code: #eff2f9;
+  --theme-radio-active: #f1f6ff;
+  --theme-radio-border: #9db1db;
+  --theme-add-hover: #f2f6fe;
+  --theme-add-border: #b5c2df;
+  --theme-add-icon: #7b90bf;
+  --theme-example-font: "Cascadia Code","SFMono-Regular",Consolas,monospace;
+  --theme-example-background: #f5f7fb;
+  --theme-example-text: #626e87;
+  --theme-overtype: #324b7f;
+  --theme-connection-icon: #3c62b6;
+  --theme-notice-border: #ccd7f0;
+  --theme-notice-background: #f2f6ff;
+  --theme-join-arrow: #5c79b8;
+  --theme-column-selected: #e6edfd;
+  --theme-sql-hover: #f9fbff;
+  --theme-builder-active: #24407c;
+  --theme-pick-icon: #627ebb;
+  --theme-file-open: #3f5a93;
+  --theme-pressed: #cfdbf4;
+  --theme-pressed-text: #1c2f59;
+  --theme-key-font: Inter,"Segoe UI",sans-serif;
+}
+
+/* ---- Unify's styling (its ui-mockup), over the Access page's layout (U10) ---- */
+body{background:#f4f7fb}
+button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline-width:3px;outline-offset:2px}
+/* The Unify project's logo (its ui-mockup's .brand): the mark, 28 by 30 beside 26px type, a gap of 10, the word at
+   weight 650 and -1.3px; here in proportion, in em of the logo's own size */
+.title-bar .brand,.load-card .brand-logo{display:flex;align-items:center;gap:.385em;font-weight:650;letter-spacing:-.05em;color:#fff;flex:none}
+.title-bar .brand{font-size:17px;padding:0 6px 0 4px}
+.brand-mark{display:grid;width:1.077em;height:1.154em;color:#71d9c9;background:none;border-radius:0}
+ /* the mark alone, not on the Access page's tile */
+.brand-mark svg{width:100%;height:100%}
+/* The start screen: the same logo, on Unify's navy as Unify shows it, and Query Studio's name beneath */
+.load-card .brand{display:flex;flex-direction:column;align-items:flex-start;gap:10px}
+.load-card .brand-logo{font-size:26px;background:var(--rail);border-radius:8px;padding:10px 18px}
+.load-card .brand-product{font-size:12px;letter-spacing:1.1px;text-transform:uppercase;font-weight:600;color:#596579}
+/* The ribbon: white, as Unify's toolbar, its chosen tab underlined in blue; File and Run in Unify's blue */
+.ribbon{background:#fff;border-bottom-color:var(--line)}
+.ribbon-tabs{background:#fff;border-bottom:1px solid var(--line);gap:2px;padding:0 8px}
+.ribbon-tab{color:#4b586e;border-radius:0;border-bottom:3px solid transparent;padding:8px 14px 6px}
+.ribbon-tab:hover{color:#1b2d47;background:#f4f7fb}
+.ribbon-tab[aria-selected=true]{background:#fff;color:#1b2d47;border-bottom-color:var(--accent)}
+.file-tab{background:var(--accent);border-radius:6px 6px 0 0;margin:4px 4px 0 0}
+.file-tab:hover,.file-tab[aria-expanded=true]{background:#2350b0}
+.rb.big.run{background:var(--accent);color:#fff}
+.rb.big.run .icon{color:#fff}
+.rb.big.run:hover{background:#2350b0}
+/* Backstage view: Unify's rail down its side */
+.backstage-nav{background:var(--rail)}
+.backstage-nav button:hover{background:#303951}
+.backstage-nav [aria-current=page]{background:var(--accent)}
+/* The Navigation Pane: Unify's dark rail, its groups headed as Unify's catalogue, with its chevron */
+.nav-pane{background:var(--rail);color:#c4cbdc;border-right:0}
+.nav-pane .pane-title{color:#fff}
+.nav-pane .refresh,.nav-pane .shutter{color:#a9b5cc}
+.nav-pane .refresh:hover,.nav-pane .shutter:hover{background:#303951;color:#fff}
+.nav-pane .search{border-color:#6b7896;border-radius:6px;color:#8490aa}
+.nav-pane .search input{color:#fff}
+.nav-pane .search input::placeholder{color:#98a3b9}
+.nav-pane .pane-group-head{background:none;border:0;color:#a7b1c6;font-size:12px;letter-spacing:1.2px;text-transform:uppercase;padding:12px 12px 6px}
+.nav-pane .pane-group-head:hover{color:#dfe6f3}
+.pane-group-head::after,.pane-group-head[aria-expanded=false]::after{content:none}
+.pane-group-head .chevron{width:14px;height:14px;transition:transform .15s}
+.pane-group-head[aria-expanded=false] .chevron{transform:rotate(-90deg)}
+.nav-pane .catalog-table,.nav-pane .catalog-table.added{color:#c4cbdc}
+.nav-pane .saved-query{color:#b6bfd3}
+.nav-pane .catalog-table:hover,.nav-pane .saved-query:hover{background:#303951;color:#fff}
+.nav-pane .catalog-table .icon,.nav-pane .saved-query .icon{color:#7f9ad5}
+.nav-pane .catalog-table small,.nav-pane .catalog-table .schema{color:#a7b1c6}
+.nav-pane .catalog-table.selected,.nav-pane .saved-query.active{background:#2f3749;color:#fff}
+.nav-pane .saved-query .add-source{color:#a9b5cc}
+.nav-pane .saved-query .add-source:hover{background:#3d4763;color:#fff}
+.nav-pane .catalog-notices p{color:#a7b1c6}
+.nav-pane .sidebar-empty{color:#a3aec2}
+.nav-pane.shut .shut-label{color:#c4cbdc}

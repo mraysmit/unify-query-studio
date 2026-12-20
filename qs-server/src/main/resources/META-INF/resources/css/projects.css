@@ -1,0 +1,12 @@
+.project-actions{display:flex;gap:8px;margin:15px 0 10px;flex-wrap:wrap}
+.project-actions .btn{flex:1 1 auto;width:auto}
+.project-list:empty{display:none}
+.project-list{margin:12px 0;max-height:168px;overflow:auto}
+.project-list button{padding:8px 4px;text-align:left;color:var(--accent);overflow-wrap:anywhere}
+.project-list [data-recent-project]{display:block;width:100%}
+.project-list button:hover{text-decoration:underline}
+.project-list h3,.project-list small{font-size:13px;margin:0;color:var(--muted)}
+.project-list [data-clear-projects]{float:right;font-size:13px;padding:0 4px}
+#projectInfo,#startProjectName{overflow-wrap:anywhere}
+#projectTitle:not(:empty)::before{content:' · '}
+#projectTitle{font-weight:600}
