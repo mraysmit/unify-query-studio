@@ -46,6 +46,7 @@ class BrowserMatrixTest {
     void preserveBrowserCasesOnBothRoutesAndProfiles() throws Exception {
         var plan = discoverBrowserTests();
         var routes = new TreeMap<String, TreeSet<String>>();
+        var owners = new TreeMap<String, String>();
         for (var root : plan.getRoots()) {
             for (var test : plan.getDescendants(root)) {
                 if (!test.isTest()) continue;
@@ -59,6 +60,12 @@ class BrowserMatrixTest {
                 String profile = annotation == null ? "default" : annotation.value().getSimpleName();
                 String row = String.join("\t", profile, suite.getSimpleName(), source.getMethodName(),
                         targets(profile, suite.getSimpleName(), source.getMethodName()));
+                String owner = source.getJavaMethod().getDeclaringClass().getName();
+                String previous = owners.putIfAbsent(row, owner);
+                if (previous != null) {
+                    assertThat(owner).as("both routes must inherit the same implementation of %s", row)
+                            .isEqualTo(previous);
+                }
                 routes.computeIfAbsent(route, ignored -> new TreeSet<>()).add(row);
             }
         }
