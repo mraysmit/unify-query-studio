@@ -63,3 +63,14 @@ test('a single editor intent marks and invalidates only the affected revisions, 
   assert.match(screen.cleared,/refresh/);
   assert.equal(screen.delay,120);
 });
+
+test('File Save requests the correct recovery view instead of handing policy to the button',async()=>{
+  const {workspace,send,screen} = harness();
+  await workspace.start();
+  const requested = [];
+  screen.saveHelp = key => requested.push(key);
+  await send('saveFromFile');
+  screen.sqlDraft = () => true;
+  await send('saveFromFile');
+  assert.deepEqual(requested,['empty','draft']);
+});
