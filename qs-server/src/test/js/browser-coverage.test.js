@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -10,7 +10,7 @@ const code = 'const answer = ready ? 42 : 0;\n';
 const modules = ['js/main.js', 'unify/js/main.js', 'js/application/open.js', 'js/editor/open.js'];
 
 // Exercise the CLI against an isolated web root and precise coverage in the format emitted by V8.
-function report(t, change) {
+function report(t, change, afterCapture = () => {}) {
   const dir = mkdtempSync(join(tmpdir(), 'qs coverage '));
   t.after(() => rmSync(dir, {recursive: true, force: true}));
   const cli = join(dir, 'test/js/browser-coverage.mjs');
@@ -26,7 +26,14 @@ function report(t, change) {
     ]};
   });
   change(result, root);
-  writeFileSync(join(dir, 'run.json'), JSON.stringify({result}));
+  const begin = () => {
+    const init = spawnSync(process.execPath, [cli, '--begin', dir], {encoding: 'utf8'});
+    assert.equal(init.status, 0, init.stderr);
+    const marker = join(dir, 'current');
+    return existsSync(marker) ? join(dir, readFileSync(marker, 'utf8')) : dir;
+  };
+  writeFileSync(join(begin(), 'run.json'), JSON.stringify({result}));
+  afterCapture(root, begin);
   const run = spawnSync(process.execPath, [cli, dir, '--check', '--parts'], {encoding: 'utf8'});
   assert.ifError(run.error);
   return run;
@@ -37,6 +44,22 @@ test('unloaded production scripts remain in the report, including the second the
   assert.match(run.stdout, /unify\/js\/main\.js: lines 0\.0%/);
   assert.match(run.stdout, /js\/application\/open\.js: lines 0\.0%/);
   assert.equal(run.status, 1, run.stderr);
+});
+
+test('uncommitted same-length edits invalidate earlier results', t => {
+  const run = report(t, () => {}, root => {
+    writeFileSync(join(root, modules[2]), code.replace('42', '73'));
+  });
+  assert.match(run.stderr, /Stale coverage/);
+  assert.equal(run.status, 1);
+});
+
+test('a new run cannot inherit any hit from the preceding run', t => {
+  const run = report(t, () => {}, (_, begin) => {
+    writeFileSync(join(begin(), 'partial.json'), JSON.stringify({result: []}));
+  });
+  assert.match(run.stdout, /js\/main\.js: lines 0\.0%/);
+  assert.equal(run.status, 1);
 });
 
 test('a covered namesake cannot mask an unexecuted nested module', t => {
