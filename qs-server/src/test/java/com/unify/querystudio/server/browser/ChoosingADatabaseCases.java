@@ -231,7 +231,25 @@ public abstract class ChoosingADatabaseCases extends BrowserTest {
     @Test
     protected void c17_tabStaysInFileAndEscapeReturnsToTheTitleButton() {
         emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        SavingCases.saveAs(page, unique("Focus"));
         page.locator("#databaseName").click();
+        Locator queries = page.locator("#openList .open-query");
+        databases().last().focus();
+        page.keyboard().press("Tab");
+        assertThat(queries.first()).isFocused();
+        queries.last().focus();
+        page.keyboard().press("Tab");
+        assertThat(page.locator("#backstageBack")).isFocused();
+        page.keyboard().press("Shift+Tab");
+        assertThat(queries.last()).isFocused();
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#databaseName")).isFocused();
+
+        // With an empty library, the last database is the last control in File.
+        page.locator("#databaseName").click();
+        assertThat(queries).hasCount(0);
         databases().last().focus();
         page.keyboard().press("Tab");
         assertThat(page.locator("#backstageBack")).isFocused();
