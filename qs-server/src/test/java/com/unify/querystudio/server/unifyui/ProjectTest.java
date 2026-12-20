@@ -25,7 +25,7 @@ class ProjectTest extends BrowserTest {
     }
 
     @Test
-    void fileCommandsKeepVersionsAndCopiesIndependent() throws Exception {
+    void f1_fileCommandsKeepVersionsAndCopiesIndependent() throws Exception {
         emptyDesign();
         fromFile("newProject");
         name("Sales");
@@ -67,7 +67,7 @@ class ProjectTest extends BrowserTest {
     }
 
     @Test
-    void reattachSqliteAfterForgetAndReopenADependentDesign(@TempDir Path dir) throws Exception {
+    void f2_reattachSqliteAfterForgetAndReopenADependentDesign(@TempDir Path dir) throws Exception {
         Path db = dir.resolve("Shop.db");
         try (var connection = DriverManager.getConnection("jdbc:sqlite:" + db); var sql = connection.createStatement()) {
             sql.execute("CREATE TABLE Books (title TEXT)");
@@ -118,7 +118,7 @@ class ProjectTest extends BrowserTest {
     }
 
     @Test
-    void addPostgresToASqliteProjectThenRestoreSettingsAndReconnectWithoutAPassword() throws Exception {
+    void f3_addPostgresToASqliteProjectThenRestoreSettingsAndReconnectWithoutAPassword() throws Exception {
         emptyDesign();
         fromFile("newProject");
         name("Combined");
@@ -172,7 +172,7 @@ class ProjectTest extends BrowserTest {
     }
 
     @Test
-    void saveStandaloneLibraryAndFailAnImportWithoutReplacingIt() throws Exception {
+    void f4_saveStandaloneLibraryAndFailAnImportWithoutReplacingIt() throws Exception {
         emptyDesign();
         addTable("Customers");
         addField("Customers", "name");
@@ -209,7 +209,7 @@ class ProjectTest extends BrowserTest {
     }
 
     @Test
-    void openExampleThroughThePickerAndRunItsDesign() {
+    void f5_openExampleThroughThePickerAndRunItsDesign() {
         signIn();
         var chooser = page.waitForFileChooser(() -> page.locator("#startCard [data-open-project]").click());
         hold("api/queries/restore");
@@ -242,7 +242,7 @@ class ProjectTest extends BrowserTest {
     }
 
     @Test
-    void missingOrUnavailableConnectionsDoNotReplaceAnOpenDesign() throws Exception {
+    void f6_missingOrUnavailableConnectionsDoNotReplaceAnOpenDesign() throws Exception {
         emptyDesign();
         addTable("Customers");
         addField("Customers", "name");
@@ -270,7 +270,7 @@ class ProjectTest extends BrowserTest {
     }
 
     @Test
-    void browserStorageUnavailableStillAllowsAnActualFileDownload() {
+    void f7_browserStorageUnavailableStillAllowsAnActualFileDownload() {
         emptyDesign();
         fromFile("newProject");
         name("Portable");
@@ -287,7 +287,7 @@ class ProjectTest extends BrowserTest {
     }
 
     @Test
-    void brokenFilesAndCancelledCloseKeepTheCurrentProject() {
+    void f8_brokenFilesAndCancelledCloseKeepTheCurrentProject() {
         emptyDesign();
         fromFile("newProject");
         name("Keep");
