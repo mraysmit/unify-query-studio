@@ -30,7 +30,7 @@ add('view', 'M13', ['design', 'text', 'ui/markup'], '');
 add('demo', 'M14', [], 'CSS Event KeyboardEvent MouseEvent Node document setTimeout window');
 add('legacy-controller', 'M13', ['adapters/http', 'ui/connections', 'application/connections', 'application/projections/connections', 'demo', 'design', 'text', 'view', 'project'],
   'CSS Event Option document getComputedStyle getSelection innerHeight innerWidth requestAnimationFrame window');
-legacy.set('js/project.js', {task: 'M08', imports: [], globals: []});
+legacy.set('js/project.js', {task: 'M08', imports: ['js/projects/v1.js'], globals: []});
 
 function layer(path) {
   if (legacy.has(path)) return 'legacy';
@@ -41,7 +41,7 @@ function layer(path) {
   if (Object.hasOwn(allowed, group) && !['bootstrap', 'ports', 'projections'].includes(group)) return group;
 }
 
-const language = new Set(('Array ArrayBuffer BigInt Boolean Date Error EvalError Infinity Intl JSON Map Math NaN Number Object Promise Proxy RangeError ReferenceError Reflect RegExp Set String Symbol SyntaxError TypeError URIError WeakMap WeakSet ' +
+const language = new Set(('Array ArrayBuffer BigInt Boolean Date Error EvalError Infinity Intl JSON Map Math NaN Number Object Promise Proxy RangeError ReferenceError Reflect RegExp Set String Symbol SyntaxError TextEncoder TypeError URIError WeakMap WeakSet ' +
   'decodeURI decodeURIComponent encodeURI encodeURIComponent isFinite isNaN parseFloat parseInt undefined structuredClone').split(' '));
 const presentation = new Set(('document CSS Node Element HTMLElement Event KeyboardEvent MouseEvent PointerEvent Option ' +
   'ResizeObserver getComputedStyle getSelection requestAnimationFrame cancelAnimationFrame innerWidth innerHeight').split(' '));
