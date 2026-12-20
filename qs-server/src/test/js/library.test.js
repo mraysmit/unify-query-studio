@@ -72,3 +72,8 @@ test('opening an older version last cannot overtake the more recent selection', 
   assert.equal(b.view.sql,'latest');
   assert.equal((await a).status,'superseded');
 });
+
+test('a missing receipt immediately after a lost delivery is unresolved, not a failed save', async () => {
+  const {library,body} = fixture({createQuery: () => ({ok:false,status:0}), receipt: () => ({ok:false,status:404})});
+  assert.equal((await library.write(null,body)).status,'unknown');
+});
