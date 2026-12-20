@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {recentProjects} from '../../main/resources/META-INF/resources/js/adapters/files.js';
-import {readProject, snapshot, restore} from '../../main/resources/META-INF/resources/js/project.js';
+import {readProject, snapshot, restore} from '../../main/resources/META-INF/resources/js/application/documents.js';
 
 function sample() {
   return JSON.parse(readFileSync(new URL('../../../../samples/Northstar.qstudio', import.meta.url), 'utf8'));
@@ -38,6 +38,7 @@ test('whitelist PostgreSQL fields, exclude other connections and detect partial 
   Object.assign(target, {personal: true, dialect: 'postgresql', postgres: {...postgres, password: 'hidden'}, jdbcUrl: 'hidden'});
   query.version = 2;
   const server = {
+    revision: () => ({ok:true,data:{revision:1}}),
     queries: async () => ({ok: true, data: [{connectionId: 'other'}, query]}),
     versions: async () => ({ok: true, data: [...query.versions].reverse()})
   };
@@ -91,7 +92,7 @@ test('read and write reconstruct only portable data, including SQL view and decl
   assert.deepEqual(saved.references, references);
   assert.doesNotMatch(JSON.stringify(normalized), /hidden/);
   assert.deepEqual(readProject(JSON.stringify(normalized)), normalized);
-  const server = {queries: async () => ({ok:true, data:[{...q, version:2}]}),
+  const server = {revision: () => ({ok:true,data:{revision:1}}), queries: async () => ({ok:true, data:[{...q, version:2}]}),
     versions: async () => ({ok:true, data:[...q.versions].reverse()})};
   assert.deepEqual(await snapshot(server, file, 'northstar', file.settings), normalized);
 });

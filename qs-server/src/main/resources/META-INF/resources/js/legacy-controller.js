@@ -9,7 +9,7 @@ import {visits, sendFile, finishRegistration} from './application/connections.js
 import {ico, catalogHtml, savedQueriesHtml, cardsHtml, gridHtml, gridTemplate, resultsHtml, picksHtml} from './view.js';
 import {installDemo} from './demo.js';
 import {createLibrary} from './application/library.js';
-import * as Projects from './project.js';
+import * as Projects from './application/documents.js';
 // Temporary adapter for the actions still awaiting extraction in M06-M13.
 export function mountDesigner(session, services) {
 const {uuid, signal, listen, preferences: prefs, files, schedule, cancel, recall} = services;
@@ -166,20 +166,20 @@ function cancelOpening(event) {
 }
 $('openingDatabase').oncancel = cancelOpening;
 $('openingDatabase').querySelector('form').onsubmit = cancelOpening;
-async function useConnection(id, {automatic = false, destination = project, available = connections, attempt} = {}) {
+async function useConnection(id, {automatic = false, destination = project, available = connections, attempt, current = () => !signal.aborted} = {}) {
   const next = available.find(c => c.id === id), progress = $('openingDatabase');
   $('openingName').textContent = next.name;
   // During the tour the shield blocks the designer, while the panel must still receive Stop.
   if (demoSession) progress.show(); else progress.showModal();
   const api = attempt ? serverFor(destination?.workspace, null, attempt) : destination === project ? server : serverFor(destination.workspace);
   const outcome = await connectionVisits.open(api, id);
-  if (outcome.status === 'cancelled' || !progress.open) return;
+  if (!current() || outcome.status === 'cancelled' || !progress.open) return;
   if (attempt && outcome.status === 'opened') {
     publishing = true;
     progress.querySelector('button').disabled = true;
     try {
       const status = await finishRegistration(api, attempt);
-      if (status !== 'committed') {
+      if (!current() || status !== 'committed') {
         progress.close();
         toast(status === 'unknown' ? 'Could not confirm registration. Reload before trying again.' : 'The connection was not opened.');
         return;
@@ -910,14 +910,14 @@ function showProject() {
   $('projectTitle').textContent = title + (project?.changed ? ' *' : '');
   $('saveProjectAs').hidden = $('closeProject').hidden = $('projectInfo').hidden = !project;
   $('changeConnection').hidden = !!project;
-  $('projectInfo').textContent = project ? title + (project.changed ? ' · Save project to keep changes' : ' · Saved') : '';
+  $('projectInfo').textContent = project ? title + (project.changed ? ' · Save project to keep changes' : project.downloadPending ? ' · Check download' : ' · Saved') : '';
   $('saveQuery').title = project ? 'Save query in project' : 'Save (Ctrl+S)';
 }
 function projectChanged() {
   if (project) { session.changed('project'); project.changed = true; showProject(); }
 }
 function activate(next) {
-  if (project && project.workspace !== next?.workspace) server.closeProject();
+  if (project && project.workspace !== next?.workspace) documents.release(server).then(ok => { if (!ok) cleanupWarning(); });
   project = next;
   server = serverFor(project?.workspace);
   prefs.rememberConnection(null);
@@ -929,6 +929,14 @@ function newDocument(name) {
     activeConnection: conn?.id, connections: conn ? [conn] : []};
 }
 
+const documents = Projects.createDocuments({
+  newId:uuid, server:(workspace, attempt) => serverFor(workspace, null, attempt),
+  reconnect:reconnectProject, remember:showRecentProjects, publish:useConnection,
+  progress:busy => busy ? busyProject('Opening project…') : projectProgress.close(),
+  download:file => files.download(file.name + '.qstudio', JSON.stringify(file, null, 2), 'application/json')
+});
+session.onDispose(documents.cancel);
+function cleanupWarning() { toast('The server could not remove the temporary project.'); }
 const projectProgress = $('projectProgress');
 projectProgress.oncancel = e => e.preventDefault();
 function busyProject(text) {
@@ -958,13 +966,36 @@ function nameProject(createNew, action) {
   };
 }
 
+async function confirmDownload() {
+  if (!project.downloadPending) return true;
+  const result = await session.dispatch('project.download', op => {
+    dialog('Check your download', '<p>This browser could not keep a recent copy. Check that the download of ' +
+      esc(project.name) + '.qstudio finished before closing.</p>',
+      '<button class="btn" data-close>Cancel</button><button class="btn" id="discardProject">Discard</button><button class="btn primary" id="confirmDownload">I have the file</button>');
+    return projectChoice(op, 'download', ['discardProject', 'confirmDownload']);
+  });
+  return !!result.value;
+}
+function projectChoice(op, kind, choices) {
+  const answer = op.ask(kind, choices);
+  const {id} = session.snapshot().prompt;
+  for (const key of choices) $(key).onclick = () => { if (session.answer(id, key)) closeDialog(); };
+  return answer;
+}
 function leaveProject(action) {
-  confirmUnsaved(() => {
-    if (!project?.changed) return action();
-    dialog('Save project?', '<p>Save changes to ' + esc(project.name) + '.qstudio before closing?</p>',
-      '<button class="btn" data-close>Cancel</button><button class="btn" id="discardProject">Discard project changes</button><button class="btn primary" id="keepProject">Save project</button>');
-    $('discardProject').onclick = () => { closeDialog(); action(); };
-    $('keepProject').onclick = () => { closeDialog(); writeProject(project, action); };
+  return confirmUnsaved(async () => {
+    if (!project) return action();
+    if (project.changed) {
+      const result = await session.dispatch('project.leave', op => {
+        dialog('Save project?', '<p>Save changes to ' + esc(project.name) + '.qstudio before closing?</p>',
+          '<button class="btn" data-close>Cancel</button><button class="btn" id="discardProject">Discard project changes</button><button class="btn primary" id="keepProject">Save project</button>');
+        return projectChoice(op, 'leave', ['discardProject', 'keepProject']);
+      });
+      if (!result.value) return;
+      if (result.value === 'discardProject') return action();
+      if (!await writeProject(project)) return;
+    }
+    if (await confirmDownload()) return action();
   });
 }
 for (const button of document.querySelectorAll('[data-new-project]')) button.onclick = () => {
@@ -996,23 +1027,19 @@ async function saveProject(copy = false) {
 }
 $('saveProject').onclick = () => saveProject();
 $('saveProjectAs').onclick = () => saveProject(true);
-async function writeProject(next, then) {
+async function writeProject(next) {
   busyProject('Saving project…');
-  try {
-    const file = await Projects.snapshot(server, next, conn.id, options);
-    // Saving the standalone database as a project copies its library, leaving the originals alone.
-    if (!project) await Projects.restore(serverFor(next.workspace), file);
-    const remembered = await showRecentProjects(file);
-    files.download(file.name + '.qstudio', JSON.stringify(file, null, 2), 'application/json');
-    activate({...next, settings: file.settings, changed: false});
-    projectProgress.close();
-    stayIn(shownView);
-    toast('Downloaded ' + next.name + '.qstudio.' + (remembered ? '' : ' Recent projects unavailable.'));
-    then?.();
-  } catch {
-    if (!project) serverFor(next.workspace).closeProject();
+  const outcome = await documents.save(server, next, conn.id, options, !project);
+  if (outcome.cleanupFailed) cleanupWarning();
+  if (outcome.status !== 'requested') {
     projectError('Could not save the project. Your work is still open.');
+    return false;
   }
+  activate({...next, settings:outcome.file.settings, changed:false, downloadPending:outcome.confirmRequired});
+  projectProgress.close();
+  stayIn(shownView);
+  toast('Download requested for ' + next.name + '.qstudio.' + (outcome.confirmRequired ? ' Recent projects unavailable.' : ''));
+  return true;
 }
 
 let recentRequest = 0;
@@ -1033,7 +1060,7 @@ async function showRecentProjects(file) {
       list.append(button);
     }
   }
-  return !!files;
+  return !!recentKey && !!files;
 }
 for (const button of document.querySelectorAll('[data-open-project]')) button.onclick = () => $('projectFile').click();
 $('projectFile').onchange = async () => {
@@ -1058,44 +1085,10 @@ function reconnectProject(c, attempt, workspace) {
 }
 
 async function openProject(file) {
-  const workspace = uuid();
-  let attempt, committed = false, api;
-  try {
-    const response = await server.connections();
-    if (!response.ok) throw Error();
-    const available = [...response.data], targets = [];
-    for (const c of file.connections) {
-      let target = available.find(t => t.id === c.id && t.dialect === c.dialect);
-      if (!target) {
-        if (!canAdd || !c.personal) {
-          projectError('Project connection unavailable — ' + c.name); return;
-        }
-        attempt ??= uuid();
-        target = await reconnectProject(c, attempt, workspace);
-        if (!target) return;
-        available.push(target);
-      }
-      targets.push(target);
-    }
-    busyProject('Opening project…');
-    api = serverFor(workspace, null, attempt);
-    for (const target of targets) {
-      if (target.id !== file.activeConnection && !(await api.catalog(target.id)).ok) throw Error();
-    }
-    await Projects.restore(api, file);
-    projectProgress.close();
-    const destination = {id: file.id, name: file.name, settings: file.settings, activeConnection: file.activeConnection,
-      connections: targets, workspace, changed: false};
-    committed = await useConnection(file.activeConnection, {destination, automatic: true, available, attempt});
-    if (committed) await showRecentProjects(file);
-  } catch {
-    projectError('Could not open the project. Check the file and database connections.');
-  } finally {
-    if (!committed) {
-      if (attempt) await server.abort(attempt);
-      if (api) await api.closeProject();
-    }
-  }
+  const result = await documents.open(file, canAdd);
+  if (result.cleanupFailed) cleanupWarning();
+  if (result.status === 'unavailable') projectError('Project connection unavailable — ' + result.name);
+  if (result.status === 'failed') projectError('Could not open the project. Check the file and database connections.');
 }
 
 // ---- Dialogs ----
@@ -2265,10 +2258,10 @@ installDemo({
   },
   restore: restoreWorkspace,
 }, signal);
-listen(window, 'beforeunload', e => { if (dirty || sqlDraft() || project?.changed || demoSession?.unsaved) { e.preventDefault(); e.returnValue = ''; } });
+listen(window, 'beforeunload', e => { if (dirty || sqlDraft() || project?.changed || project?.downloadPending || demoSession?.unsaved) { e.preventDefault(); e.returnValue = ''; } });
 listen(window, 'pagehide', e => {
   const active = project || demoSession?.project;
-  if (active && !e.persisted) serverFor(active.workspace).closeProject();
+  if (active && !active.downloadPending && !active.changed && !e.persisted) serverFor(active.workspace).closeProject();
 });
 listen(window, 'resize', () => { if (conn) { updateCanvasSize(); drawJoins(); mark(); } });
 session.onDispose(() => {

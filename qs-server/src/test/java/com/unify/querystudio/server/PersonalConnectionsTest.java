@@ -111,16 +111,26 @@ class PersonalConnectionsTest {
     }
 
     @Test
-    void chunkAndRequestLimitsAndAnInterruptedTransferDoNotPublishATarget() {
+    void chunkAndRequestLimitsAndAnInterruptedTransferDoNotPublishATarget() throws Exception {
         String id = UUID.randomUUID().toString();
         String upload = PERSONAL + "/sqlite?name=Interrupted&upload=" + UUID.randomUUID() + "&offset=0&total=";
         String header = "X-Query-Studio-Attempt";
         int chunk = 192 * 1024, maximum = 64 * 1024 * 1024;
         byte[] data = java.util.Arrays.copyOf("SQLite format 3\0".getBytes(java.nio.charset.StandardCharsets.US_ASCII), chunk);
-        for (int length : new int[]{chunk + 1, 256 * 1024, 256 * 1024 + 1}) {
+        for (int length : new int[]{chunk + 1, 256 * 1024}) {
             user("bounded").header(header, id).contentType("application/octet-stream")
                     .body(java.util.Arrays.copyOf(data, length)).post(upload + maximum).then()
-                    .statusCode(length > 256 * 1024 ? 413 : 400);
+                    .statusCode(400);
+        }
+        // Read the rejection before writing the oversized body. Vert.x closes the socket on 413.
+        try (var client = java.net.http.HttpClient.newBuilder().version(java.net.http.HttpClient.Version.HTTP_1_1).build()) {
+            var request = java.net.http.HttpRequest.newBuilder(java.net.URI.create(
+                            "http://localhost:" + io.restassured.RestAssured.port + upload + maximum))
+                    .header("Authorization", "Bearer " + Users.token("bounded")).header(header, id)
+                    .header("Content-Type", "application/octet-stream").expectContinue(true)
+                    .POST(java.net.http.HttpRequest.BodyPublishers.ofByteArray(new byte[256 * 1024 + 1])).build();
+            org.assertj.core.api.Assertions.assertThat(client.send(request,
+                    java.net.http.HttpResponse.BodyHandlers.discarding()).statusCode()).isEqualTo(413);
         }
         user("bounded").header(header, id).contentType("application/octet-stream")
                 .body(data).post(upload + (maximum + 1)).then().statusCode(400);

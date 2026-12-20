@@ -69,6 +69,7 @@ export function createServer(fetch, {unreachable = () => {}, workspace, expected
     run: (connectionId, run) => request('POST', connection(connectionId, 'runs'), run),
     cancel: runId => request('DELETE', `api/runs/${encodeURIComponent(runId)}`),
     queries: () => request('GET', 'api/queries'),
+    revision: () => request('GET', 'api/queries/revision'),
     restore: version => request('POST', 'api/queries/restore', version),
     closeProject: () => request('DELETE', 'api/queries/project'),
     query: id => request('GET', savedQuery(id)),

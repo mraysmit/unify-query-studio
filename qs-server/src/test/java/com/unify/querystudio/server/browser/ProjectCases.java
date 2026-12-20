@@ -11,6 +11,19 @@ import java.sql.DriverManager;
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
 
 public abstract class ProjectCases extends BrowserTest {
+    // Capture in one disposable test process and replay in a second, with a fresh server and browser.
+    private Path recovery(Path original) throws Exception {
+        String capture = System.getenv("QS_RECOVERY_CAPTURE");
+        String replay = System.getenv("QS_RECOVERY_REPLAY");
+        Path relative = Path.of(getClass().getPackageName(), original.getFileName().toString());
+        if (capture != null) {
+            Path output = Path.of(capture).resolve(relative);
+            Files.createDirectories(output.getParent());
+            Files.copy(original, output);
+        }
+        return replay == null ? original : Path.of(replay).resolve(relative);
+    }
+
     void name(String name) {
         page.locator("#projectName").fill(name);
         page.locator("#confirmProject").click();
@@ -70,7 +83,7 @@ public abstract class ProjectCases extends BrowserTest {
         org.assertj.core.api.Assertions.assertThat(restores).isEmpty();
         page.keyboard().press("Escape");
         page.waitForFileChooser(() -> page.locator("#startCard [data-open-project]").click())
-                .setFiles(files.resolve("Forecast.qstudio"));
+                .setFiles(recovery(files.resolve("Forecast.qstudio")));
         assertThat(page.locator("#projectTitle")).containsText("Forecast");
         org.assertj.core.api.Assertions.assertThat(restores).hasSize(3);
         runAnswer("95");
@@ -79,7 +92,7 @@ public abstract class ProjectCases extends BrowserTest {
         page.keyboard().press("Escape");
         fromFile("openItem");
         page.waitForFileChooser(() -> page.locator("#openPage [data-open-project]").click())
-                .setFiles(files.resolve("Sales.qstudio"));
+                .setFiles(recovery(files.resolve("Sales.qstudio")));
         assertThat(page.locator("#projectTitle")).containsText("Sales");
         runAnswer("73");
         fromFile("historyButton");
@@ -122,8 +135,10 @@ public abstract class ProjectCases extends BrowserTest {
         page.locator("#startCard [aria-label='Forget Shop']").click();
         page.locator("#confirmForget").click();
         assertThat(page.locator("#connectionList")).not().containsText("Shop");
-        var projectFile = new FilePayload("Inventory.qstudio", "application/json", Files.readAllBytes(download.path()));
-        page.locator("#projectFile").setInputFiles(projectFile);
+        Path inventory = dir.resolve("Inventory.qstudio");
+        download.saveAs(inventory);
+        db = recovery(db);
+        page.waitForFileChooser(() -> page.locator("#startCard [data-open-project]").click()).setFiles(recovery(inventory));
         Path other = dir.resolve("Other.db");
         try (var connection = DriverManager.getConnection("jdbc:sqlite:" + other); var sql = connection.createStatement()) {
             sql.execute("CREATE TABLE Other (value TEXT)");
