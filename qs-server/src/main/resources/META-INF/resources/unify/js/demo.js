@@ -7,7 +7,7 @@
 const STOP = new Error('Demo stopped');
 const KNOWN_STATUSES = ['Cancelled', 'Completed', 'Processing', 'Shipped'];
 
-export function installDemo(page) {
+export function createDemo(page) {
   const demo = {running: false, paused: false, stop: false, speed: 1, results: []};
   let panel = null, pointer = null, shield = null, raisedOver = null;
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
@@ -908,15 +908,21 @@ export function installDemo(page) {
     renderResults();
     return demo.results;
   }
-  $('#demoButton').onclick = openPanel;
+  function intercept(event) {
+    if (!demo.running || !event.isTrusted || panel.contains(event.target)) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+  }
+  return {open: openPanel, close: closePanel, run, scenarios: SCENARIOS, intercept};
+}
+
+export function installDemo(page) {
+  const {open, close, run, scenarios, intercept} = createDemo(page);
+  document.querySelector('#demoButton').onclick = open;
   // While the demo drives the page, the keyboard belongs to the panel: keys elsewhere do nothing (the shield takes clicks).
   // The demo's own keys are not the user's, so they pass.
   for (const type of ['keydown', 'keypress', 'keyup', 'beforeinput', 'paste', 'drop']) {
-    window.addEventListener(type, event => {
-      if (!demo.running || !event.isTrusted || panel.contains(event.target)) return;
-      event.preventDefault();
-      event.stopImmediatePropagation();
-    }, true);
+    window.addEventListener(type, intercept, true);
   }
-  window.QueryStudioDemo = {open: openPanel, close: closePanel, run, scenarios: SCENARIOS.map(({id, title}) => ({id, title}))};
+  window.QueryStudioDemo = {open, close, run, scenarios: scenarios.map(({id, title}) => ({id, title}))};
 }
