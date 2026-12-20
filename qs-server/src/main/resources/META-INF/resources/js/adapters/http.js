@@ -6,12 +6,13 @@
  * cannot reach it at all (the network is down, or the session has ended and the sign-in page answered).
  */
 export function createServer(fetch, {unreachable = () => {}, workspace, expectedId, attempt} = {}) {
-  async function request(method, path, body) {
+  async function request(method, path, body, write) {
     let response, text;
     try {
       const binary = body instanceof Blob;
       const headers = body === undefined ? {} : {'Content-Type': binary ? 'application/octet-stream' : 'application/json'};
       if (attempt) headers['X-Query-Studio-Attempt'] = attempt;
+      if (write) headers['X-Query-Studio-Write'] = write;
       if (workspace) headers['X-Query-Studio-Project'] = workspace;
       if (expectedId && method === 'POST' && path.startsWith('api/personal/')) {
         headers['X-Query-Studio-Reconnect'] = expectedId;
@@ -72,8 +73,9 @@ export function createServer(fetch, {unreachable = () => {}, workspace, expected
     closeProject: () => request('DELETE', 'api/queries/project'),
     query: id => request('GET', savedQuery(id)),
     versions: id => request('GET', savedQuery(id, '/versions')),
-    createQuery: body => request('POST', 'api/queries', body),
-    saveQuery: (id, body) => request('PUT', savedQuery(id), body),
+    receipt: key => request('GET', 'api/queries/writes/' + encodeURIComponent(key)),
+    createQuery: (body, key) => request('POST', 'api/queries', body, key),
+    saveQuery: (id, body, key) => request('PUT', savedQuery(id), body, key),
     deleteQuery: id => request('DELETE', savedQuery(id)),
   };
 }

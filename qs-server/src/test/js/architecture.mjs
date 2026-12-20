@@ -28,7 +28,7 @@ add('text', 'M13', ['ui/markup'], 'navigator');
 add('design', 'M09', ['text'], '');
 add('view', 'M13', ['design', 'text', 'ui/markup'], '');
 add('demo', 'M14', [], 'CSS Event KeyboardEvent MouseEvent Node document setTimeout window');
-add('legacy-controller', 'M13', ['adapters/http', 'ui/connections', 'application/connections', 'application/projections/connections', 'demo', 'design', 'text', 'view', 'project'],
+add('legacy-controller', 'M13', ['adapters/http', 'ui/connections', 'application/connections', 'application/library', 'application/projections/connections', 'demo', 'design', 'text', 'view', 'project'],
   'CSS Event Option document getComputedStyle getSelection innerHeight innerWidth requestAnimationFrame window');
 legacy.set('js/project.js', {task: 'M08', imports: ['js/projects/v1.js'], globals: []});
 

@@ -8,6 +8,7 @@ import {chooserOptions, connectionList, formModel, isSample, recentIds} from './
 import {visits, sendFile, finishRegistration} from './application/connections.js';
 import {ico, catalogHtml, savedQueriesHtml, cardsHtml, gridHtml, gridTemplate, resultsHtml, picksHtml} from './view.js';
 import {installDemo} from './demo.js';
+import {createLibrary} from './application/library.js';
 import * as Projects from './project.js';
 // Temporary adapter for the actions still awaiting extraction in M06-M13.
 export function mountDesigner(session, services) {
@@ -33,6 +34,7 @@ function serverFor(workspace, expectedId, attempt) {
   }});
 }
 let project = null, server = serverFor(null), reconnect = null;
+const library = createLibrary(session, () => server, uuid);
 
 // ---- Connections ----
 let canAdd = false, canOpen = false, recentKey = null;
@@ -240,8 +242,10 @@ async function loadCatalog() {
 }
 async function loadSaved() {
   projectChanged();
-  const r = await server.queries();
-  saved = r.ok ? visibleQueries(r.data) : [];
+  const r = await library.list();
+  if (r.status === 'failed') { toast(messageOf(r.response)); return; }
+  if (r.status !== 'listed') return;
+  saved = visibleQueries(r.items);
   renderSidebar();
 }
 function catalogTable(source) { return catalog.tables.find(t => Design.sameName(t.qualifiedName, source.table)) || null; }
@@ -748,15 +752,47 @@ async function savableSql() {
   if (diagnostics.length || !compiled) { toast(diagnostics.length ? 'Fix the marked problems before saving.' : 'Add fields to the grid before saving.'); return null; }
   return compiled.canonicalSql;
 }
-function save(then) { return track(saveQuery(then)); }
+let saving;
+function save(then) {
+  if (!saving) saving = track(saveQuery(then).finally(() => { saving = null; }));
+  return saving;
+}
 async function saveQuery(then) {
-  const view = shownView === 'sql' ? 'sql' : null; // the view it is saved in, as Access keeps it
-  const sql = await savableSql(); if (sql == null) return false;
+  const target = q;
+  const view = shownView === 'sql' ? 'sql' : null;
+  const sql = await savableSql();
+  if (sql == null || q !== target) return false;
   if (!q.id) return askName(sql, then, view);
-  const r = await server.saveQuery(q.id, {name: q.name, connectionId: conn.id, sql, layout: Design.layout(q, view), baseVersion: q.version, description: q.description});
-  if (r.status === 409) { conflict(sql, r.data.current, then, view); return false; }
-  if (!r.ok) { toast(messageOf(r)); return false; }
-  q.version = r.data.version; dirty = false; await loadSaved(); toast(`Saved version ${q.version}.`); stayIn(view); then?.(); return true;
+  return persist(q.id, sql, q.name, then, view);
+}
+/** An acknowledgement advances only its own document and never clears a newer edit. */
+async function persist(id, sql, name, then, view) {
+  const owner = demoSession, target = q, originalName = q.name;
+  const result = await library.write(id, {name, connectionId:conn.id, sql, layout:Design.layout(q, view),
+    description:q.description, ...(id ? {baseVersion:q.version} : {})});
+  if (!id && result.id) owner?.owned.add(result.id);
+  if (!result.current || q !== target) return false;
+  if (result.status === 'unknown') {
+    toast('Save not confirmed. Save again to check the original request.');
+    return false;
+  }
+  if (result.status === 'failed') {
+    const r = result.response;
+    if (r.status === 409 && r.data?.current) conflict(sql, r.data.current, then, view);
+    else toast(messageOf(r));
+    return false;
+  }
+  q.id = result.id;
+  q.version = result.version;
+  if (q.name === originalName) q.name = result.name;
+  dirty = result.dirty;
+  await loadSaved();
+  if (q !== target || dirty || sqlDraft()) return false;
+  if (!id) render();
+  toast(id ? 'Saved version ' + q.version + '.' : 'Saved ' + q.name + '.');
+  stayIn(view);
+  then?.();
+  return true;
 }
 /** Saved in SQL view, the query stays in it, as in Access: the editor opens again on the SQL as saved. */
 function stayIn(view) { if (view === 'sql') openSqlEditor(); }
@@ -767,41 +803,30 @@ function askName(sql, then, view) {
   $('confirmSave').onclick = async () => {
     const name = $('saveName').value.trim();
     if (!name) { $('saveError').textContent = 'Enter a query name.'; $('saveName').focus(); return; }
-    closeDialog(); q.name = name; await track(create(sql, name, then, view));
+    closeDialog(); await track(persist(null, sql, name, then, view));
   };
   return false;
-}
-async function create(sql, name, then, view) {
-  const owner = demoSession;
-  const r = await server.createQuery({name, connectionId: conn.id, sql, layout: Design.layout(q, view), description: q.description});
-  if (!r.ok) { toast(messageOf(r)); return; }
-  owner?.owned.add(r.data.id);
-  q.id = r.data.id; q.version = r.data.version; q.name = name; dirty = false;
-  await loadSaved(); render(); toast(`Saved ${name}.`); stayIn(view); then?.();
 }
 function conflict(sql, current, then, view) {
   dialog('Someone saved first', `<p>${esc(current.author)} saved a newer version (version ${current.version}) since you opened this query. Nothing has been overwritten.</p>`,
     '<button class="btn" data-close>Cancel</button><button class="btn" id="openNewer">Open newer version</button><button class="btn primary" id="saveCopy">Save as a copy</button>');
   $('openNewer').onclick = () => { closeDialog(); open(current.id); };
-  $('saveCopy').onclick = async () => { closeDialog(); q.id = null; await track(create(sql, q.name + ' (copy)', then, view)); };
+  $('saveCopy').onclick = async () => { closeDialog(); await track(persist(null, sql, q.name + ' (copy)', then, view)); };
 }
 async function open(id, version) {
   const database = conn;
-  const r = await server.query(id);
-  if (!r.ok) { toast('The saved query could not be opened.'); return; }
-  let view = r.data;
-  if (version != null && version !== view.version) {
-    const all = await server.versions(id);
-    if (!all.ok) { toast(messageOf(all)); return; }
-    const previous = all.data.find(v => v.version === version);
-    if (!previous) { toast(`Version ${version} is no longer available.`); return; }
-    view = {...previous, version: r.data.version, drift: r.data.drift};
-  }
+  const read = await library.read(id, version);
+  if (read.status === 'superseded') return;
+  if (read.status === 'unavailable') { toast('The saved query could not be opened.'); return; }
+  if (read.status === 'failed') { toast(messageOf(read.response)); return; }
+  if (read.status === 'missing') { toast('Version ' + version + ' is no longer available.'); return; }
+  const view = read.view;
   const query = {...Design.blank(), id: view.id, version: view.version, name: view.name, description: view.description || '', drift: view.drift};
-  const parsed = await server.parse(database.id, view.sql);
+  const parsed = await read.api.parse(database.id, view.sql);
+  if (!read.valid()) return;
   if (parsed.data?.design) await fromDesign(parsed.data.design, {target: query, database});
   else query.sqlOnly = {sql: view.sql, reason: parsed.data?.reason || messageOf(parsed)};
-  if (database !== conn) return;
+  if (database !== conn || !read.valid()) return;
   Design.placeCards(query, view.layout);
   load(query);
   if (view.layout?.view === 'sql') { await compiling; openSqlEditor(); } // it opens in the view it was saved in
@@ -819,7 +844,7 @@ async function history() {
   $('infoItem').focus();
   $('historyButton').disabled = true;
   $('historyButton').textContent = 'Loading versions…';
-  const r = await server.versions(q.id);
+  const r = await library.history(q.id);
   if (request !== historyRequest) return;
   resetHistory();
   $('historyButton').focus();
@@ -1509,8 +1534,8 @@ async function keepName(id, name) {
   const s = saved.find(x => x.id === id);
   const refused = !name ? 'A query needs a name.' : saved.some(x => x.id !== id && x.name.toLowerCase() === name.toLowerCase()) ? `There is already a query named ${name}.` : null;
   if (refused || name === s.name) { renderSidebar(); if (refused) toast(refused); return; }
-  const r = await server.query(id), u = r.ok ? await server.saveQuery(id, {name, connectionId: r.data.connectionId, sql: r.data.sql, layout: r.data.layout,
-    description: r.data.description, baseVersion: r.data.version}) : r;
+  const u = await library.rename(id, name);
+  if (!u) return;
   if (!u.ok) { renderSidebar(); toast(messageOf(u)); return; }
   if (q.id === id) { q.name = name; q.version = u.data.version; $('queryName').textContent = name; }
   await loadSaved(); toast(`Renamed ${name}.`);
@@ -1524,7 +1549,7 @@ function deleteSaved(id) {
   $('confirmDelete').onclick = () => track(remove());
   async function remove() {
     closeDialog();
-    const r = await server.deleteQuery(id);
+    const r = await library.remove(id);
     if (!r.ok) { toast(messageOf(r)); return; }
     demoSession?.owned.delete(id);
     await loadSaved(); toast(`Deleted ${s.name}.`);
