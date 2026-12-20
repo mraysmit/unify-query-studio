@@ -85,12 +85,38 @@ class PersonalConnectionsTest {
     }
 
     @Test
+    void entireMaximumUploadIsReadableThenReleased(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        var file = com.unify.querystudio.testkit.NorthstarDatabase.create(dir.resolve("large.db"));
+        int maximum = 64 * 1024 * 1024;
+        try (var input = new java.io.RandomAccessFile(file.toFile(), "rw")) {
+            input.setLength(maximum);
+            String url = PERSONAL + "/sqlite?name=Full&upload=" + UUID.randomUUID() + "&total=" + maximum;
+            String target = null;
+            for (int offset = 0; offset < maximum;) {
+                byte[] chunk = new byte[Math.min(maximum - offset, 192 * 1024)];
+                input.readFully(chunk);
+                var response = user("maximum").contentType("application/octet-stream")
+                        .body(chunk).post(url + "&offset=" + offset);
+                offset += chunk.length;
+                if (offset == maximum) target = response.then().statusCode(200).extract().path("id");
+                else response.then().statusCode(202);
+            }
+            try {
+                user("maximum").body(PermissionsTest.run()).post("/api/connections/" + target + "/runs")
+                        .then().statusCode(200);
+            } finally {
+                user("maximum").delete(PERSONAL + "/" + target).then().statusCode(204);
+            }
+        }
+    }
+
+    @Test
     void chunkAndRequestLimitsAndAnInterruptedTransferDoNotPublishATarget() {
         String id = UUID.randomUUID().toString();
         String upload = PERSONAL + "/sqlite?name=Interrupted&upload=" + UUID.randomUUID() + "&offset=0&total=";
         String header = "X-Query-Studio-Attempt";
         int chunk = 192 * 1024, maximum = 64 * 1024 * 1024;
-        byte[] data = java.util.Arrays.copyOf("SQLite format 3\\0".getBytes(java.nio.charset.StandardCharsets.US_ASCII), chunk);
+        byte[] data = java.util.Arrays.copyOf("SQLite format 3\0".getBytes(java.nio.charset.StandardCharsets.US_ASCII), chunk);
         for (int length : new int[]{chunk + 1, 256 * 1024, 256 * 1024 + 1}) {
             user("bounded").header(header, id).contentType("application/octet-stream")
                     .body(java.util.Arrays.copyOf(data, length)).post(upload + maximum).then()

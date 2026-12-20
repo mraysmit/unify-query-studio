@@ -157,10 +157,12 @@ The first report also matched only 1,086 executions. [UnifyStyleTest](../qs-serv
 
 **Depends on** M05, M06, M15, M16 · R3–R4
 
-- [ ] **Fail first.** Hold a save and edit again. Deliver a late create after another document opens. Reject a conflict-copy create. Resolve two versions in reverse order. In each case verify identity, name, latest base, dirty state, visible SQL and stored versions.
-- [ ] Drop the response after a committed create. Retry the same operation and verify one query and version, even with an unrelated same-name query. Keep an unknown outcome pending until reconciled.
-- [ ] Bind New, Save, Save as copy, rename, delete, open and history to one library workflow. Capture inputs before awaiting. Use a narrow SQL synchronization interface until M10. Never treat a failed list as proof that a library is empty.
-- [ ] **Done when** File, quick actions, ribbon, context menu and shortcuts use the same eligibility and outcomes. Preserve mode-specific choices, actionable blank-query recovery, explicit overwrite conflict handling and Q1–Q15.
+- [x] **Fail first.** Hold a save and edit again. Deliver a late create after another document opens. Reject a conflict-copy create. Resolve two versions in reverse order. In each case verify identity, name, latest base, dirty state, visible SQL and stored versions.
+- [x] Drop the response after a committed create. Retry the same operation and verify one query and version, even with an unrelated same-name query. Keep an unknown outcome pending until reconciled.
+- [x] Bind New, Save, Save as copy, rename, delete, open and history to one library workflow. Capture inputs before awaiting. Use a narrow SQL synchronization interface until M10. Never treat a failed list as proof that a library is empty.
+- [x] **Done when** File, quick actions, ribbon, context menu and shortcuts use the same eligibility and outcomes. Preserve mode-specific choices, actionable blank-query recovery, explicit overwrite conflict handling and Q1–Q15.
+
+**TDD evidence.** The browser dropped a real committed create response in `239cdc8`. The client in `fa4fa9b` reconciles by write ID and checks ownership and edit revisions before applying results. All 165 targeted Java checks passed across both themes, including PostgreSQL saves and Q1–Q15. All 190 Node tests passed. Keep receipt support on the server during a client rollback.
 
 ### M08 · Extract project orchestration and safe replacement
 
