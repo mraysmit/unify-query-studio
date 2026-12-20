@@ -25,7 +25,7 @@ class ProjectTest extends BrowserTest {
     }
 
     @Test
-    void f1_fileCommandsKeepVersionsAndCopiesIndependent() throws Exception {
+    void f1_fileCommandsKeepVersionsAndCopiesIndependent(@TempDir Path files) throws Exception {
         emptyDesign();
         fromFile("newProject");
         name("Sales");
@@ -36,6 +36,7 @@ class ProjectTest extends BrowserTest {
         SavingTest.saveAs(page, "Answer");
         page.locator("#sqlEditor").fill("SELECT 73 AS answer");
         var original = page.waitForDownload(() -> fromFile("saveProject"));
+        original.saveAs(files.resolve("Sales.qstudio"));
         org.assertj.core.api.Assertions.assertThat(original.suggestedFilename()).isEqualTo("Sales.qstudio");
         String contents = Files.readString(original.path());
         org.assertj.core.api.Assertions.assertThat(contents)
@@ -45,14 +46,31 @@ class ProjectTest extends BrowserTest {
         page.waitForDownload(() -> page.locator("#confirmProject").click());
         assertThat(page.locator("#projectTitle")).containsText("Forecast");
         page.locator("#sqlEditor").fill("SELECT 95 AS answer");
-        page.waitForDownload(() -> fromFile("saveProject"));
+        var copy = page.waitForDownload(() -> fromFile("saveProject"));
+        org.assertj.core.api.Assertions.assertThat(copy.suggestedFilename()).isEqualTo("Forecast.qstudio");
+        copy.saveAs(files.resolve("Forecast.qstudio"));
         fromFile("closeProject");
         reload();
         page.locator("#startCard [data-recent-project]").first().click();
         assertThat(page.locator("#projectTitle")).containsText("Forecast");
         runAnswer("95");
+        // Drop the browser's recent projects and temporary downloads. Only the saved files survive.
+        fromFile("closeProject");
+        if (coverage != null) coverageBeforeReload.add(coverage.send("Profiler.takePreciseCoverage").toString());
+        context.close();
+        open();
+        signIn();
+        assertThat(page.locator("#startCard [data-recent-project]")).hasCount(0);
+        page.waitForFileChooser(() -> page.locator("#startCard [data-open-project]").click())
+                .setFiles(files.resolve("Forecast.qstudio"));
+        assertThat(page.locator("#projectTitle")).containsText("Forecast");
+        runAnswer("95");
+        fromFile("historyButton");
+        assertThat(page.locator("#dialogBody .version")).hasCount(3);
+        page.keyboard().press("Escape");
         fromFile("openItem");
-        page.locator("#projectFile").setInputFiles(new FilePayload("Sales.qstudio", "application/json", contents.getBytes()));
+        page.waitForFileChooser(() -> page.locator("#openPage [data-open-project]").click())
+                .setFiles(files.resolve("Sales.qstudio"));
         assertThat(page.locator("#projectTitle")).containsText("Sales");
         runAnswer("73");
         fromFile("historyButton");
