@@ -142,6 +142,26 @@
         <version>3.6.2</version>
         <executions>
           <execution>
+            <id>page-test-dependencies</id>
+            <phase>generate-test-resources</phase>
+            <goals><goal>exec</goal></goals>
+            <configuration>
+              <skip>${skipTests}</skip>
+              <executable>npm</executable>
+              <workingDirectory>${project.basedir}</workingDirectory>
+              <arguments>
+                <argument>install</argument>
+                <argument>--include=dev</argument>
+                <argument>--ignore-scripts</argument>
+                <argument>--no-audit</argument>
+                <argument>--no-fund</argument>
+                <argument>--no-save</argument>
+                <argument>--prefer-offline</argument>
+                <argument>--offline=${settings.offline}</argument>
+              </arguments>
+            </configuration>
+          </execution>
+          <execution>
             <id>page-unit-tests</id>
             <phase>test</phase>
             <goals>
