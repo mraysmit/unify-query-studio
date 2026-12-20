@@ -85,6 +85,28 @@ class PersonalConnectionsTest {
     }
 
     @Test
+    void chunkAndRequestLimitsAndAnInterruptedTransferDoNotPublishATarget() {
+        String id = UUID.randomUUID().toString();
+        String upload = PERSONAL + "/sqlite?name=Interrupted&upload=" + UUID.randomUUID() + "&offset=0&total=";
+        String header = "X-Query-Studio-Attempt";
+        int chunk = 192 * 1024, maximum = 64 * 1024 * 1024;
+        byte[] data = java.util.Arrays.copyOf("SQLite format 3\\0".getBytes(java.nio.charset.StandardCharsets.US_ASCII), chunk);
+        for (int length : new int[]{chunk + 1, 256 * 1024, 256 * 1024 + 1}) {
+            user("bounded").header(header, id).contentType("application/octet-stream")
+                    .body(java.util.Arrays.copyOf(data, length)).post(upload + maximum).then()
+                    .statusCode(length > 256 * 1024 ? 413 : 400);
+        }
+        user("bounded").header(header, id).contentType("application/octet-stream")
+                .body(data).post(upload + (maximum + 1)).then().statusCode(400);
+        user("bounded").header(header, id).contentType("application/octet-stream")
+                .body(data).post(upload + maximum).then().statusCode(202);
+        user("bounded").delete(PERSONAL + "/attempts/" + id).then().statusCode(200);
+        user("bounded").header(header, id).contentType("application/octet-stream")
+                .body(data).post(upload.replace("offset=0", "offset=" + chunk) + maximum).then().statusCode(400);
+        user("bounded").get("/api/connections").then().body("name", not(hasItem("Interrupted")));
+    }
+
+    @Test
     void sqliteOnlyAcceptsBoundedInOrderFileContent() {
         String path = PERSONAL + "/sqlite?name=Example&upload=" + UUID.randomUUID();
         for (String slice : new String[]{"&offset=0&total=90000000", "&offset=10&total=40", "&offset=0&total=3"}) {

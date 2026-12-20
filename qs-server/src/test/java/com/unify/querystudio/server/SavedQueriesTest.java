@@ -28,6 +28,44 @@ import static org.hamcrest.Matchers.notNullValue;
 class SavedQueriesTest {
 
     @jakarta.inject.Inject
+    io.agroal.api.AgroalDataSource applicationDb;
+
+    @Test
+    void upgradeAPopulatedLibraryThroughEveryMigrationWithoutChangingExistingRows() throws Exception {
+        try (var c = applicationDb.getConnection(); var sql = c.createStatement()) {
+            c.setAutoCommit(false);
+            try {
+                String schema = "upgrade_" + java.util.UUID.randomUUID().toString().replace("-", "");
+                sql.execute("CREATE SCHEMA " + schema);
+                sql.execute("SET LOCAL search_path TO " + schema);
+                var path = java.nio.file.Path.of("src/main/resources/db/migration");
+                try (var files = java.nio.file.Files.list(path)) {
+                    for (var migration : files.sorted().toList()) {
+                        if (!migration.getFileName().toString().endsWith(".sql")) continue;
+                        sql.execute(java.nio.file.Files.readString(migration));
+                        if (migration.getFileName().toString().startsWith("V1__")) {
+                            sql.execute("INSERT INTO saved_query VALUES (gen_random_uuid(),'owner','Legacy','northstar',1,now())");
+                            sql.execute("INSERT INTO query_version SELECT gen_random_uuid(),id,1,'SELECT 7',null,'owner',now() FROM saved_query");
+                        }
+                    }
+                }
+                try (var rs = sql.executeQuery("""
+                        SELECT q.id=q.logical_id, q.workspace, v.sql, q.owner
+                        FROM saved_query q JOIN query_version v ON v.query_id=q.id""")) {
+                    org.assertj.core.api.Assertions.assertThat(rs.next()).isTrue();
+                    org.assertj.core.api.Assertions.assertThat(rs.getBoolean(1)).isTrue();
+                    org.assertj.core.api.Assertions.assertThat(rs.getString(2)).isEmpty();
+                    org.assertj.core.api.Assertions.assertThat(rs.getString(3)).isEqualTo("SELECT 7");
+                    org.assertj.core.api.Assertions.assertThat(rs.getString(4)).isEqualTo("owner");
+                    org.assertj.core.api.Assertions.assertThat(rs.next()).isFalse();
+                }
+            } finally {
+                c.rollback();
+            }
+        }
+    }
+
+    @jakarta.inject.Inject
     com.unify.querystudio.server.application.library.QueryLibrary repository;
 
     @Test
