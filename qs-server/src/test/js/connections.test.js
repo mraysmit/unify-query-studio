@@ -2,7 +2,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {renderRows, mountRows} from '../../main/resources/META-INF/resources/js/ui/connections.js';
 import {connectionList, formModel} from '../../main/resources/META-INF/resources/js/application/projections/connections.js';
-import {visits, sendFile} from '../../main/resources/META-INF/resources/js/application/connections.js';
+import {visits, sendFile, finishRegistration} from '../../main/resources/META-INF/resources/js/application/connections.js';
 
 test('the chooser obeys supplied visibility and permissions even for a current sample', () => {
   const row = Object.freeze({key: 'northstar', title: 'Explicit', subtitle: 'supplied', current: true,
@@ -69,4 +69,16 @@ test('uploads stop on rejection and never treat an incomplete final chunk as a r
   const result = await sendFile(api, 'File', new Blob([new Uint8Array(196609)]), () => 'id', () => {});
   assert.deepEqual(offsets, [0,196608]);
   assert.equal(result.ok, false);
+});
+
+test('a lost commit response is resolved using the outcome before publishing a target', async () => {
+  const calls = [];
+  const api = {
+    commit: async id => { calls.push('commit ' + id); return {ok:false, status:0}; },
+    outcome: async id => { calls.push('outcome ' + id); return {ok:true, data:{status:'committed'}}; }
+  };
+  assert.equal(await finishRegistration(api, 'first'), 'committed');
+  assert.deepEqual(calls, ['commit first','outcome first']);
+  assert.equal(await finishRegistration({...api, outcome: async () => ({ok:false})}, 'second'), 'unknown');
+  assert.equal(await finishRegistration({...api, commit: async () => ({ok:true,data:{status:'cancelled'}})}, 'third'), 'cancelled');
 });

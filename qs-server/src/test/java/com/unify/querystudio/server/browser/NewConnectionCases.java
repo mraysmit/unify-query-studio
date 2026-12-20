@@ -137,6 +137,30 @@ public abstract class NewConnectionCases extends BrowserTest {
         emptyDesign();
         addTable("Customers");
         fromFile("openItem");
+        var registrations = new java.util.ArrayList<String>();
+        page.onRequest(request -> {
+            if (request.url().endsWith("/api/personal/postgresql")) registrations.add(request.url());
+        });
+        requestPostgres();
+        org.assertj.core.api.Assertions.assertThat(registrations).isEmpty();
+        assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes");
+        assertThat(page.locator("#connectionPassword")).hasValue("");
+        page.locator("#dialogFoot [data-close]").click();
+        assertThat(card("Customers")).isVisible();
+        page.locator("#databaseName").click();
+        assertThat(page.locator("#openDatabases")).not().containsText("Personal PG");
+        requestPostgres();
+        page.locator("#discardContinue").click();
+        assertThat(page.locator("#databaseName")).hasText("Personal PG");
+        assertThat(page.locator("#catalog [data-schema=public]").first()).isVisible();
+        page.keyboard().press("Escape");
+        page.locator("#catalog [data-table=Orders]").dblclick();
+        assertThat(page.locator("#tableRows tbody tr")).hasCount(20);
+        org.assertj.core.api.Assertions.assertThat(registrations).hasSize(1);
+        forget("Personal PG");
+    }
+
+    private void requestPostgres() {
         addConnection("#openPage");
         page.locator("#connectionType").selectOption("postgresql");
         URI db = URI.create(ConfigProvider.getConfig().getValue("qs.connections.northstar-pg.jdbc-url", String.class).substring(5));
@@ -149,19 +173,6 @@ public abstract class NewConnectionCases extends BrowserTest {
         page.locator("#connectionUser").fill(credentials.get("user"));
         page.locator("#connectionPassword").fill(credentials.get("password"));
         page.locator("#connectDatabase").click();
-        assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes");
-        assertThat(page.locator("#connectionPassword")).hasValue("");
-        page.locator("#dialogFoot [data-close]").click();
-        assertThat(card("Customers")).isVisible();
-        page.locator("#databaseName").click();
-        page.locator("#openDatabases .connection", new com.microsoft.playwright.Page.LocatorOptions().setHasText("Personal PG")).click();
-        page.locator("#discardContinue").click();
-        assertThat(page.locator("#databaseName")).hasText("Personal PG");
-        assertThat(page.locator("#catalog [data-schema=public]").first()).isVisible();
-        page.keyboard().press("Escape");
-        page.locator("#catalog [data-table=Orders]").dblclick();
-        assertThat(page.locator("#tableRows tbody tr")).hasCount(20);
-        forget("Personal PG");
     }
 
     @Test
@@ -176,6 +187,7 @@ public abstract class NewConnectionCases extends BrowserTest {
         org.assertj.core.api.Assertions.assertThat(page.locator("#newConnection").evaluate("e => e.scrollWidth <= e.clientWidth")).isEqualTo(true);
         page.locator("#connectionFile").setInputFiles(new FilePayload("broken.db", "application/octet-stream", new byte[108]));
         page.locator("#connectDatabase").click();
+        page.locator("#discardContinue").click();
         assertThat(page.locator("#connectionError")).containsText("SQLite");
         page.locator("#connectionType").selectOption("postgresql");
         page.locator("#connectionHost").fill("not-approved.invalid");
@@ -183,6 +195,7 @@ public abstract class NewConnectionCases extends BrowserTest {
         page.locator("#connectionDatabase").fill("catalog");
         page.locator("#connectionPassword").fill("private-value");
         page.locator("#connectDatabase").click();
+        page.locator("#discardContinue").click();
         assertThat(page.locator("#connectionError")).containsText("server");
         assertThat(page.locator("#connectionPassword")).hasValue("");
         page.locator("#cancelConnection").click();

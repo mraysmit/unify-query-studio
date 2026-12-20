@@ -448,7 +448,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - C18. Saved queries meet text contrast requirements on the Open page. At 320 px the database list and all three unsaved-changes actions fit without horizontal scrolling.
 - C19. Results, table previews, source additions and saved queries requested before a switch cannot replace the new database's work.
 - C20. Open database opens a user-selected SQLite file from the start card. A preview, saved query and reload use the new database.
-- C21. File › Open › Open database opens a PostgreSQL database after successful validation. Cancel on the unsaved-changes prompt preserves the original design.
+- C21. File › Open › Open database opens a PostgreSQL database after successful validation. Resolve unsaved changes before sending credentials or uploading bytes. Cancel preserves the original design, clears the password and creates no connection.
 - C22. Invalid files and rejected servers show an error in the form, clear the password and leave the current workspace intact.
 - C23. An authorised user without configured databases can add one. Forget removes a personal connection after confirmation and leaves the original file and saved queries intact.
 - C24. The demo shows both personal database types and uses the dialog to open only authorised samples. It never submits personal connection details.

@@ -24,6 +24,38 @@ class PersonalConnectionsTest {
     }
 
     @Test
+    void stagedTargetsAreOwnerPrivateUntilCommitAndCancellationCannotReplaceAPool(
+            @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
+        byte[] file = java.nio.file.Files.readAllBytes(com.unify.querystudio.testkit.NorthstarDatabase.create(dir.resolve("stage.db")));
+        String header = "X-Query-Studio-Attempt";
+        String attempt = UUID.randomUUID().toString();
+        String endpoint = PERSONAL + "/attempts/" + attempt;
+        String url = PERSONAL + "/sqlite?name=Candidate&upload=" + UUID.randomUUID() + "&offset=0&total=" + file.length;
+        String id = user("staging").header(header, attempt).contentType("application/octet-stream").body(file).post(url)
+                .then().statusCode(200).extract().path("id");
+        String catalog = "/api/connections/" + id + "/catalog";
+        user("staging").get(catalog).then().statusCode(404);
+        user("staging").get("/api/connections").then().body("id", not(hasItem(id)));
+        user("other").header(header, attempt).get(catalog).then().statusCode(404);
+        user("other").post(endpoint + "/commit").then().statusCode(404);
+        user("staging").header(header, attempt).get(catalog).then().statusCode(200);
+        for (int i = 0; i < 2; i++) user("staging").post(endpoint + "/commit").then().statusCode(200).body("status", is("committed"));
+        user("staging").get(endpoint).then().body("status", is("committed"));
+        user("staging").delete(endpoint).then().body("status", is("committed"));
+        user("staging").get(catalog).then().statusCode(200);
+        String replacement = UUID.randomUUID().toString();
+        user("staging").header(header, replacement).contentType("application/octet-stream").body(file)
+                .post(url.replace("Candidate", "Replacement")).then().statusCode(200).body("id", is(id));
+        user("staging").get("/api/connections").then().body("name", hasItem("Candidate"));
+        String second = PERSONAL + "/attempts/" + replacement;
+        user("staging").delete(second).then().statusCode(200).body("status", is("cancelled"));
+        user("staging").post(second + "/commit").then().body("status", is("cancelled"));
+        user("staging").get("/api/connections").then().body("name", not(hasItem("Replacement")));
+        user("staging").get(catalog).then().statusCode(200);
+        user("staging").delete(PERSONAL + "/" + id).then().statusCode(204);
+    }
+
+    @Test
     void onlyAuthorisedUsersCanRegisterAndConfiguredConnectionsCannotBeForgotten() {
         given().get(PERSONAL).then().statusCode(401);
         user("owner").get(PERSONAL).then().statusCode(200).body("enabled", is(true));
