@@ -1,0 +1,30 @@
+const scenarios = [
+  {id:'tables', title:'Add tables and see their relationships'},
+  {id:'fields', title:'Choose fields and read the SQL'},
+  {id:'databases', title:'Switch databases and keep your edits'},
+  {id:'criteria', title:'Filter with criteria and run'},
+  {id:'top', title:'Sort, and keep the top values'},
+  {id:'totals', title:'Group and total'},
+  {id:'crosstab', title:'Turn it into a crosstab'},
+  {id:'headings', title:'Choose a crosstab\'s columns'},
+  {id:'parameters', title:'Ask for a value when it runs'},
+  {id:'calculated', title:'Write a calculated field'},
+  {id:'sql', title:'Edit the SQL, and the design follows'},
+  {id:'saving', title:'Save, rename and delete a query'},
+  {id:'table', title:'Open a table read-only'},
+  {id:'draft', title:'Protect an unfinished SQL draft'},
+  {id:'import', title:'Import a SQL file and explore results'},
+  {id:'expression', title:'Calculate without a table'},
+  {id:'joins', title:'Build a manual outer join'},
+  {id:'grid', title:'Fix criteria and combine filters'},
+  {id:'properties', title:'Choose distinct values and a percentage'},
+  {id:'builder', title:'Build and format an expression'},
+  {id:'typed', title:'Declare and supply parameters'},
+  {id:'union', title:'Run a SQL-only query'},
+  {id:'history', title:'Reopen and restore a saved version'},
+  {id:'sources', title:'Use a saved query as a source'},
+  {id:'keyboard', title:'Navigate the grid and shortcut menus'},
+  {id:'workspace', title:'Explore the workspace and options'}
+];
+
+export const register = steps => scenarios.map(item => ({...item,run:steps[item.id]}));

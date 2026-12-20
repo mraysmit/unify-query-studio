@@ -1,7 +1,7 @@
 // Unit tests for the page's text helpers: escaping, SQL colouring and drift messages.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {esc, colorSql, driftMessage, formatKind, FORMATS, formatValue, overtypeEnd, sqlOfFile, queryNameOfFile} from '../../main/resources/META-INF/resources/js/presenters/text.js';
+import {esc, colorSql, driftMessage, formatKind, FORMATS, formatValue, overtypeEnd, sqlOfFile, queryNameOfFile} from '../../main/resources/META-INF/resources/js/contracts/text.js';
 
 test('esc escapes the five HTML special characters', () => {
   assert.equal(esc(`<a href="x">'&'</a>`), '&lt;a href=&quot;x&quot;&gt;&#39;&amp;&#39;&lt;/a&gt;');

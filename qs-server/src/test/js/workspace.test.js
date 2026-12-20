@@ -7,7 +7,7 @@ function harness() {
   const writes = [], screen = {
     clearResults(text){ screen.cleared = text; },
     form:{configure(){}}, showStart(){}, refreshRows(){}, update(model){ screen.model = model; },
-    recent(rows){ screen.rows = rows; }, keepVisuals(){}, sqlDraft:()=>false,
+    recent(rows){ screen.rows = rows; }, keepVisuals(){}, sqlDraft:()=>!!screen.draftPending,
     showProject(){}, tidy(){}, restoreVisuals(){}, dispose(){}
   };
   const prefs = {options:()=>({}),lastConnection:()=>null,
@@ -70,7 +70,7 @@ test('File Save requests the correct recovery view instead of handing policy to 
   const requested = [];
   screen.saveHelp = key => requested.push(key);
   await send('saveFromFile');
-  screen.sqlDraft = () => true;
+  screen.draftPending = true;
   await send('saveFromFile');
   assert.deepEqual(requested,['empty','draft']);
 });

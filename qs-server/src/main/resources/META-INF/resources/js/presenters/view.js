@@ -1,6 +1,6 @@
 // The page's markup: each function returns the HTML for one part of the page from the data it shows,
 // without touching the page itself, so all of it is unit-tested in src/test/js. main.js puts it in place.
-import {esc, NUMERIC, formatValue} from './text.js';
+import {esc, NUMERIC, formatValue} from '../contracts/text.js';
 import {gridModel,isPicked} from '../application/projections/editor.js';
 
 import {ico} from '../contracts/markup.js';

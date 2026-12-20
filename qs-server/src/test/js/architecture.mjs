@@ -4,6 +4,7 @@ import {analyze} from 'eslint-scope';
 
 // Each edge points to a permitted source dependency. The composition root wires the layers.
 const allowed = {
+  entry: ['bootstrap'],
   contracts: [],
   editor: ['contracts'],
   projects: ['contracts'],
@@ -17,19 +18,8 @@ const allowed = {
   bootstrap: ['contracts', 'application', 'adapters', 'presenters', 'ui', 'tour']
 };
 
-// Each legacy exception expires when its owner is extracted.
-const legacy = new Map();
-for (const entry of ['js/main.js', 'unify/js/main.js']) {
-  legacy.set(entry, {task: 'M19', imports: ['js/bootstrap.js'], globals: []});
-}
-const add = (name, task, imports, globals) => legacy.set('js/' + name + '.js',
-  {task, imports: imports.map(n => 'js/' + n + '.js'), globals: globals.split(' ')});
-add('demo', 'M14', [], 'CSS Event KeyboardEvent MouseEvent Node document setTimeout window');
-add('legacy-controller', 'M13', ['adapters/http', 'ui/connections', 'application/connections', 'application/library', 'application/projections/connections', 'demo', 'editor/design', 'presenters/text', 'presenters/view', 'ui/surfaces', 'ui/dialog', 'ui/shell', 'ui/menu', 'application/projections/commands', 'application/preview', 'application/sql', 'application/documents', 'editor/transition'],
-  'CSS Event Option document getComputedStyle getSelection innerHeight innerWidth requestAnimationFrame window');
-
 function layer(path) {
-  if (legacy.has(path)) return 'legacy';
+  if (['js/main.js','unify/js/main.js'].includes(path)) return 'entry';
   if (path === 'js/bootstrap.js') return 'bootstrap';
   const [root, group, sub] = path.split('/');
   if (root !== 'js' || !sub) return;
@@ -44,14 +34,13 @@ const presentation = new Set(('document CSS Node Element HTMLElement Event Keybo
 
 function inspect(path, source, issues) {
   const group = layer(path);
-  const exception = legacy.get(path);
   if (!group) issues.add('unclassified browser module: ' + path);
   const ast = parse(source, {ecmaVersion: 'latest', sourceType: 'module', ranges: true});
   const globals = analyze(ast, {ecmaVersion: 2022, sourceType: 'module'}).globalScope.through;
   const dom = group === 'ui' || ['js/tour/panel.js', 'js/tour/driver.js'].includes(path);
   const free = new Set(globals.map(ref => ref.identifier));
   for (const {name} of free) {
-    if (language.has(name) || group === 'adapters' || exception?.globals.includes(name)) continue;
+    if (language.has(name) || group === 'adapters') continue;
     if (dom && presentation.has(name)) continue;
     issues.add(path + ' uses forbidden global ' + name);
   }
@@ -73,7 +62,7 @@ function inspect(path, source, issues) {
     ImportDeclaration: dependency, ImportExpression: dependency,
     ExportNamedDeclaration: dependency, ExportAllDeclaration: dependency,
     MemberExpression(node) {
-      if (group === 'adapters' || exception || !free.has(node.object)) return;
+      if (group === 'adapters' || !free.has(node.object)) return;
       const name = node.object.name + '.' + (node.computed ? node.property.value : node.property.name);
       if (['Date.now', 'Math.random'].includes(name)) issues.add(path + ' uses ' + name);
     }
@@ -100,10 +89,7 @@ export function violations(sources) {
         issues.add('missing module: ' + trace);
         continue;
       }
-      // M13 removes this single migration edge when the last surface is extracted.
-      const bridge = path === 'js/bootstrap.js' && target === 'js/legacy-controller.js';
-      const permitted = from === 'legacy' ? legacy.get(path).imports.includes(target)
-        : bridge || from === to || allowed[from]?.includes(to);
+      const permitted = from === to || allowed[from]?.includes(to);
       if (!permitted) issues.add('Forbidden dependency: ' + trace);
       visit(target, next);
     }

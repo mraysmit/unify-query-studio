@@ -1,0 +1,821 @@
+import {suspension} from './suspension.js';
+import {createSql, exportText} from './sql.js';
+import {commands} from './projections/commands.js';
+import {transition} from '../editor/transition.js';
+import * as Design from '../editor/design.js';
+import {createPreview, tableKey} from './preview.js';
+import {chooserOptions, connectionList, formModel, isSample, recentIds} from './projections/connections.js';
+import {visits, sendFile, finishRegistration} from './connections.js';
+import {createLibrary} from './library.js';
+import * as Projects from './documents.js';
+
+import {sqlOfFile,queryNameOfFile} from '../contracts/text.js';
+
+function freeze(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    for (const child of Object.values(value)) freeze(child);
+    Object.freeze(value);
+  }
+  return value;
+}
+
+export function createWorkspace(session,services,screen) {
+  const {messageOf,parameterError} = services;
+  const {uuid, signal, preferences: prefs, files, schedule, cancel, recall} = services;
+
+  let demoSession = null;
+  let connections = [], conn = null, catalog = {tables: []}, saved = [];
+  let q = Design.blank(), dirty = false, compiled = null, diagnostics = [], compiling = Promise.resolve();
+
+  let result = null;
+  let parameterValues = Object.create(null);
+
+  const {toast,form,showStart,closeBackstage,closeDialog,showAddTables,renderSidebar,clearResults,
+    mark,render,showSql,openSqlEditor,closeSqlEditor,sqlDraft,projectError,busyProject} = screen;
+  function display() {
+    screen.update(freeze({
+      q,saved,catalog,dirty,compiled,diagnostics,result,demoSession:!!demoSession,
+      conn:conn && {name:conn.name,id:conn.id,dialect:conn.dialect},
+      project:project && {name:project.name,changed:project.changed,downloadPending:project.downloadPending},
+      options:{...options}, actions:commands({project:!!project,canSave:!!conn}), content:hasQueryContent()
+    }));
+  }
+  function showProject() { display(); screen.showProject(); }
+  function showCompiled(answer,problems) {
+    compiled = answer; diagnostics = problems; display(); screen.showCompiled();
+  }
+  function newQuery() { load(freshQuery()); showAddTables(); }
+  function serverFor(workspace, expectedId, attempt) {
+    return services.server({workspace, expectedId, attempt, unreachable: () => {
+      if (!signal.aborted) toast('The server could not be reached, or your session has ended. Reload the page to sign in again.');
+    }});
+  }
+  let project = null, server = serverFor(null), reconnect = null;
+  const library = createLibrary(session, () => server, uuid);
+
+  // ---- Connections ----
+  let canAdd = false, canOpen = false, recentKey = null;
+  const connectionVisits = visits();
+  function recentFiles() {
+    return recentKey && !demoSession ? recentIds(connections, prefs.recent(recentKey)) : null;
+  }
+  function rememberFile(id) {
+    const recent = recentFiles();
+    if (recent) prefs.saveRecent(recentKey, recentIds(connections, [id, ...recent]));
+  }
+  function databaseList(current) {
+    return connectionList(connections, current, canOpen, recentFiles());
+  }
+  async function bootstrap() {
+    const [r, policy] = await Promise.all([server.connections(), server.personal()]);
+    if (signal.aborted) return;
+    canAdd = policy.ok && policy.data.enabled;
+    if (policy.ok && policy.data.historyScope) recentKey = 'qs.recent.' + policy.data.historyScope;
+    connections = r.ok ? r.data : [];
+    const choices = chooserOptions(connections, canAdd);
+    canOpen = choices.visible;
+    form.configure(choices);
+    // A cancelled automatic reopen should immediately reveal the chooser, even if the server is still busy.
+    display(); showStart();
+    const last = prefs.lastConnection();
+    if (last && connections.some(c => c.id === last)) await useConnection(last, {automatic: true});
+  }
+
+  function handleConnection(intent) {
+    const {type, key} = intent;
+    switch (type) {
+      case 'connection.type': return form.update(formModel(key, connections, canAdd, !!demoSession));
+      case 'connection.file': {
+        const file = intent.file;
+        if (file) form.setName(file.name.replace(/\.[^.]+$/, '').slice(0, 100));
+        return;
+      }
+      case 'connection.dismiss':
+        if (reconnect) { reconnect.resolve(null); reconnect = null; }
+        return;
+      case 'connection.clearRecent':
+        if (demoSession) return;
+        prefs.saveRecent(recentKey, null);
+        screen.refreshRows();
+        return;
+      case 'connection.forgetRequested': return askForget(key);
+      case 'connection.submit': return submitConnection(intent);
+      case 'connection.openRequested': return chooseConnection(key);
+    }
+  }
+  function chooseConnection(id) {
+    closeBackstage();
+    if (!conn) return useConnection(id);
+    if (id !== conn.id) return confirmUnsaved(() => useConnection(id));
+  }
+  async function submitConnection({key, name, postgres, file:input}) {
+    const choice = formModel(key, connections, canAdd, !!demoSession);
+    if (!choice.enabled) return;
+    if (choice.sample) {
+      form.close();
+      return chooseConnection(key);
+    }
+    const candidate = reconnect;
+    const file = choice.sqlite && input;
+    const prepare = async () => {
+      form.progress('Checking the connection…');
+      const attempt = candidate?.attempt || uuid();
+      const registration = serverFor(candidate?.workspace || project?.workspace, candidate?.id, attempt);
+      const response = await (choice.sqlite
+        ? sendFile(registration, name, file, uuid, percent => form.progress('Uploading SQLite file… ' + percent + '%'))
+        : registration.postgres({name, ...postgres}));
+      if (signal.aborted) return;
+      form.progress('');
+      if (!response.ok) {
+        form.error(messageOf(response));
+        if (!candidate) await registration.abort(attempt);
+        return;
+      }
+      const added = response.data;
+      if (candidate) {
+        reconnect = null;
+        form.close(() => candidate.resolve(added));
+        return;
+      }
+      form.close();
+      closeBackstage();
+      const available = connections.filter(c => c.id !== added.id).concat(added);
+      if (!await useConnection(added.id, {available, attempt})) await registration.abort(attempt);
+    };
+    if (candidate || !conn) return prepare();
+    const outcome = await confirmUnsaved(prepare);
+    if (outcome?.status === 'cancelled') { form.close(); closeBackstage(); }
+  }
+
+  async function askForget(id) {
+    const name = connections.find(c => c.id === id).name;
+
+    if (!await screen.forget(name)) return;
+    const response = await server.forget(id);
+    closeDialog();
+    if (!response.ok) { toast('Could not forget the connection. Please try again.'); return; }
+    connections = connections.filter(c => c.id !== id);
+    if (recentKey) prefs.saveRecent(recentKey, recentFiles());
+
+    if (conn) screen.backstagePage('openPage'); else showStart();
+  }
+  let publishing = false;
+
+  async function useConnection(id, {automatic = false, destination = project, available = connections, attempt, current = () => !signal.aborted} = {}) {
+    const next = available.find(c => c.id === id);
+
+    screen.opening(next.name,!!demoSession);
+    const api = attempt ? serverFor(destination?.workspace, null, attempt) : destination === project ? server : serverFor(destination.workspace);
+    const outcome = await connectionVisits.open(api, id);
+    if (!current() || outcome.status === 'cancelled' || !screen.isOpening()) return;
+    if (attempt && outcome.status === 'opened') {
+      publishing = true;
+      screen.publishing(true);
+      try {
+        const status = await finishRegistration(api, attempt);
+        if (!current() || status !== 'committed') {
+          screen.opened();
+          toast(status === 'unknown' ? 'Could not confirm registration. Reload before trying again.' : 'The connection was not opened.');
+          return;
+        }
+      } finally {
+        publishing = false;
+        screen.publishing(false);
+      }
+    }
+    screen.opened();
+    if (outcome.status === 'failed') {
+      const {failure} = outcome;
+      if (!conn && !demoSession) prefs.rememberConnection(null);
+      if (failure.status) toast(messageOf(failure));
+      return;
+    }
+    // Commit only after both reads succeeded. Give each visit its own identity, even on returning to the same database.
+    connections = available;
+    session.visit(id);
+    conn = {...next};
+    if (!demoSession) {
+      if (destination !== project) activate(destination);
+      if (project) {
+        if (!project.connections.some(c => c.id === id)) project.connections.push(conn);
+        if (project.activeConnection !== id) { project.activeConnection = id; projectChanged(); }
+      } else prefs.rememberConnection(id);
+      if (!automatic && !isSample(conn)) rememberFile(id);
+    }
+
+    preview.cancel();
+    catalog = outcome.catalog;
+    saved = visibleQueries(outcome.queries);
+    display(); screen.connected();
+    load(freshQuery()); screen.markSelection();
+    if (!automatic) showAddTables();
+    return true;
+  }
+  function visibleQueries(list) {
+    return list.filter(s => s.connectionId === conn.id && (!demoSession || demoSession.owned.has(s.id)));
+  }
+
+  async function loadCatalog() {
+    const source = conn;
+    const r = await server.catalog(source.id);
+    if (source !== conn) return false;
+    if (!r.ok) { if (r.status) toast(messageOf(r)); return false; }
+    catalog=r.data; display(); screen.setCatalog();
+    renderSidebar();
+    return true;
+  }
+  async function loadSaved() {
+    projectChanged();
+    const r = await library.list();
+    if (r.status === 'failed') { toast(messageOf(r.response)); return; }
+    if (r.status !== 'listed') return;
+    saved = visibleQueries(r.items); display();
+    renderSidebar();
+  }
+  function catalogTable(source) { return catalog.tables.find(t => Design.sameName(t.qualifiedName, source.table)) || null; }
+
+  function load(query) {
+    sqlWorkflow.reset();
+    session.replaceEditor();
+    parameterValues = recall(demoSession ? 'demo' : recentKey, project?.workspace, conn?.id,
+      query.id || session.snapshot().editor);
+
+    q = query; dirty = false; compiled = null; diagnostics = []; result = null;
+    preview.cancel(); display(); screen.resetEditor(); compileNow();
+  }
+  function edit(kind,...args) {
+    const next = transition(q,kind,...args);
+    q = next.query; display();
+    return next.value;
+  }
+  function markEdited(kind = 'layout') {
+    session.changed(kind);
+    dirty = true; display();
+  }
+  function userEdit(kind,...args) {
+    const next = transition(q,kind,...args);
+    if ((kind === 'addJoin' && next.value) || (['moveColumn','addTypedColumn'].includes(kind) && !next.value)) {
+      return next.value;
+    }
+    q = next.query;
+    if (next.compile) invalidate();
+    else markEdited();
+    return next.value;
+  }
+  function invalidate() {
+    result = null; markEdited('semantic'); preview.cancel(); clearResults('Query changed · run to refresh');
+    scheduleCompile();
+  }
+  function changed() { invalidate(); render(); }
+
+  // ---- Compiling: the SQL tab and the marks on the design ----
+  const sqlWorkflow = createSql(() => {
+    const {visit,editor,semantic} = session.snapshot();
+    return {api:server, connection:conn?.id, query:q, owner:visit + '/' + editor, semantic,
+      typeOf:source => catalogTable(source)?.type};
+  }, schedule, cancel);
+  function scheduleCompile() { sqlWorkflow.scheduleCompile(compileNow); }
+  function compileNow() { compiling = compile(); return compiling; }
+  async function compile() {
+    const r = await sqlWorkflow.compile();
+    if (!r) return null;
+    if (r.empty) {
+      showCompiled(null, []);
+      showSql(q.sqlOnly?.sql ?? (q.sources.length ? '-- Add fields to the grid: double-click a field on a card.' : '-- Add a table to begin your query, or click here and type SQL.'));
+      mark(); return null;
+    }
+    showCompiled(r.ok ? r.data : null, r.ok ? [] : (r.data?.diagnostics || [{element: 'design', message: messageOf(r)}]));
+    showSql(r.ok ? r.data.targetSql : (r.data?.canonicalSql || '-- The design has a problem: see the marked elements.'));
+    mark();
+    return r;
+  }
+
+  function addSource(request, position) {
+    return sqlWorkflow.add({...request,autoJoin:options.autoJoin}, r => {
+      if (!r.ok) { toast(messageOf(r)); return; }
+      const {source, joins, fields} = r.data;
+      edit('addSource', source, fields, joins, position, catalogTable(source)?.type);
+      changed();
+    });
+  }
+
+  let applyingSql = null;
+  function applySql() {
+    applyingSql ??= applyEditedSql().finally(() => { applyingSql = null; });
+    return applyingSql;
+  }
+  async function applyEditedSql(live = false) {
+    const sql = screen.draft();
+    if (live && (!screen.editing() || applyingSql || !sql.trim())) return;
+    if (!live && sql === screen.original()) { closeSqlEditor(); return; }
+    const outcome = await sqlWorkflow.parse(sql,live);
+    if (outcome.status === 'stale' || !screen.editing() || screen.draft() !== sql) return;
+    if (outcome.status === 'failed' || outcome.status === 'advice') {
+      const r = outcome.response;
+      diagnostics = r ? r.data?.diagnostics || [{element:'sql',message:messageOf(r)}]
+        : [{element:'sql',message:outcome.query.sqlOnly.reason + ' Press Ctrl+Enter to keep the query as SQL only.'}];
+      display(); mark(); return;
+    }
+    if (live) screen.acceptSql(sql);
+    else closeSqlEditor();
+    q = outcome.query;
+    changed();
+  }
+  async function copySql() {
+    await compileNow();
+    const sql = exportText(q,compiled)?.text;
+    if (!sql) { toast('There is no SQL yet: add fields, or fix the marked problems.'); return; }
+    try { await files.clipboard.writeText(sql); toast('SQL copied to the clipboard.'); } catch { toast('The clipboard is not available here. Use Export to download the SQL.'); }
+  }
+  async function exportSql() {
+    await compileNow();
+    const file = exportText(q,compiled);
+    if (!file) { toast('There is no SQL yet: add fields, or fix the marked problems.'); return; }
+    files.download(file.name, file.text + '\n', 'application/sql');
+  }
+  /**
+   * Import SQL, the way back from Export: a .sql file opens as a new query named after the file, once unsaved
+   * changes are dealt with. Its SQL fills the canvas and grid, or the query is SQL only, as edited SQL is. A file
+   * with no SQL, or SQL that cannot be read, says why before anything is asked, and the open query stays.
+   */
+  async function importSql(file) {
+    const owner = sqlWorkflow.scope();
+    const sql = sqlOfFile(await files.readText(file));
+    if (!owner.current()) return;
+    if (!sql) { toast(`${file.name} has no SQL.`); return; }
+    const candidate = {...freshQuery(),name:queryNameOfFile(file.name)};
+    const outcome = await sqlWorkflow.parse(sql,false,candidate);
+    if (outcome.status === 'stale') return;
+    if (outcome.status === 'failed') { toast(`${file.name} could not be read as a query: ${messageOf(outcome.response)}`); return; }
+    await confirmUnsaved(() => {
+      if (!owner.current()) return;
+      load(outcome.query);
+      markEdited();
+    });
+  }
+
+  const preview = createPreview(() => {
+    const {visit,editor,semantic} = session.snapshot();
+    return {api:server,connection:conn?.id,owner:[visit,editor,semantic].join('/')};
+  },uuid,parameterError);
+  session.onDispose(preview.cancel);
+
+  async function run() {
+    if (preview.running()) {
+      preview.cancel();
+      screen.running(false);
+      clearResults('Preview cancelled');
+      return;
+    }
+    if (screen.editing()) await applySql();
+    if (sqlDraft()) { toast('Fix the SQL before running.'); return; }
+    await compileNow();
+    const sql = q.sqlOnly ? q.sqlOnly.sql : compiled?.canonicalSql;
+    const refused = diagnostics.length ? diagnostics.map(d => d.message).join(' ') : !sql ? 'Add fields to the grid first.' : null;
+    if (refused) { screen.setView('datasheet'); screen.showRunError(refused); return; }
+    const outcome = await preview.query({sql,parameters:q.sqlOnly ? [] : compiled.parameters,types:q.parameterTypes},
+
+      async (p,reason) => {
+        const memory = parameterValues;
+        const answer = await screen.askParameter(p,reason,memory[p.name]);
+        if (answer !== undefined) memory[p.name] = answer;
+        return answer;
+      },() => { screen.setView('datasheet'); screen.running(true); });
+    if (!preview.running()) screen.running(false);
+    if (outcome.status === 'failed') screen.showRunError(messageOf(outcome.response));
+    if (outcome.status === 'rows') { result = outcome.data; display(); screen.displayRows(result); }
+  }
+
+  async function savableSql() {
+    if (screen.editing()) await applySql();
+    if (sqlDraft()) { toast('Fix the SQL before saving.'); return null; }
+    await compileNow();
+    if (q.sqlOnly) return q.sqlOnly.sql;
+    if (diagnostics.length || !compiled) { toast(diagnostics.length ? 'Fix the marked problems before saving.' : 'Add fields to the grid before saving.'); return null; }
+    return compiled.canonicalSql;
+  }
+  let saving;
+  function save() {
+    if (!saving) saving = track(saveQuery().finally(() => { saving = null; }));
+    return saving;
+  }
+  async function saveQuery() {
+    const target = session.snapshot().editor;
+    const view = screen.view() === 'sql' ? 'sql' : null;
+    const sql = await savableSql();
+    if (sql == null || session.snapshot().editor !== target) return false;
+    if (!q.id) {
+      const name = await screen.askName();
+      if (!name) return false;
+      return persist(null,sql,name,view);
+    }
+    return persist(q.id, sql, q.name, view);
+  }
+  /** An acknowledgement advances only its own document and never clears a newer edit. */
+  async function persist(id, sql, name, view) {
+    const owner = demoSession, target = session.snapshot().editor, originalName = q.name;
+    const result = await library.write(id, {name, connectionId:conn.id, sql, layout:Design.layout(q, view),
+      description:q.description, ...(id ? {baseVersion:q.version} : {})});
+    if (!id && result.id) owner?.owned.add(result.id);
+    if (!result.current || session.snapshot().editor !== target) return false;
+    if (result.status === 'unknown') {
+      toast('Save not confirmed. Save again to check the original request.');
+      return false;
+    }
+    if (result.status === 'failed') {
+      const r = result.response;
+      if (r.status === 409 && r.data?.current) {
+        const current = r.data.current;
+        const choice = await screen.conflict(current.author,current.version);
+        if (choice === 'newer') await open(current.id);
+        if (choice === 'copy') return persist(null,sql,q.name + ' (copy)',view);
+      }
+      else toast(messageOf(r));
+      return false;
+    }
+    edit('metadata',{id:result.id, version:result.version, name:q.name === originalName ? result.name : q.name});
+    dirty = result.dirty;
+    await loadSaved();
+    if (session.snapshot().editor !== target || dirty || sqlDraft()) return false;
+    if (!id) render();
+    toast(id ? 'Saved version ' + q.version + '.' : 'Saved ' + q.name + '.');
+    stayIn(view);
+    return true;
+  }
+  /** Saved in SQL view, the query stays in it, as in Access: the editor opens again on the SQL as saved. */
+  function stayIn(view) { if (view === 'sql') openSqlEditor(); }
+
+  async function open(id, version) {
+    const database = conn;
+    const read = await library.read(id, version);
+    if (read.status === 'superseded') return;
+    if (read.status === 'unavailable') { toast('The saved query could not be opened.'); return; }
+    if (read.status === 'failed') { toast(messageOf(read.response)); return; }
+    if (read.status === 'missing') { toast('Version ' + version + ' is no longer available.'); return; }
+    const view = read.view;
+    let query = {...Design.blank(), id: view.id, version: view.version, name: view.name, description: view.description || '', drift: view.drift};
+    const parsed = await read.api.parse(database.id, view.sql);
+    if (!read.valid()) return;
+    if (parsed.data?.design) {
+      const outcome = await sqlWorkflow.hydrate(parsed.data.design,query,read.valid,sqlWorkflow.scope());
+      if (outcome.status === 'stale') return;
+      if (outcome.status === 'design') query = outcome.query;
+      else query.sqlOnly = {sql:view.sql,reason:messageOf(outcome.response)};
+    }
+    else query.sqlOnly = {sql: view.sql, reason: parsed.data?.reason || messageOf(parsed)};
+    if (database !== conn || !read.valid()) return;
+    load(transition(query,'placeCards',view.layout).query);
+    if (view.layout?.view === 'sql') { await compiling; openSqlEditor(); } // it opens in the view it was saved in
+    if (version != null) { markEdited(); toast(`Version ${version} is open. Save to restore it as the newest version.`); }
+  }
+  // Leaving Query info invalidates any pending history request, including a return to the same query.
+  let historyRequest = 0;
+
+  function resetHistory() { historyRequest++; screen.historyState(false); }
+  async function history() {
+    const request = ++historyRequest;
+    screen.historyState(true);
+    const r = await library.history(q.id);
+    if (request !== historyRequest) return;
+    resetHistory();
+
+    screen.focusHistory();
+    if (!r.ok) { toast(messageOf(r)); return; }
+
+    screen.history(r.data.map(({version,author,savedAt})=>({version,author,savedAt})));
+  }
+  function hasQueryContent() {
+    return !!q.sqlOnly || Design.hasFields(q) || (q.outputAllFields && q.sources.length > 0);
+  }
+  /** Run the action once the user has dealt with unsaved changes. */
+  async function confirmUnsaved(action) {
+    // Leaving SQL view starts a parse. Until it finishes even a valid edit may not have marked the design dirty.
+    if (applyingSql) await applyingSql;
+    const draft = sqlDraft();
+    if (!dirty && !draft) return action();
+    return session.dispatch('confirm.unsaved', async op => {
+      const allowed = !draft && hasQueryContent();
+      const pendingChoice = op.ask('unsaved',allowed ? ['discard','save'] : ['discard']);
+      screen.unsaved(draft,allowed,session.snapshot().prompt.id);
+      const choice = await pendingChoice;
+      if (!op.current()) return;
+      if (choice === 'save' && !await save()) return;
+      return action();
+    });
+  }
+
+  const DEFAULT_OPTIONS = {showTableNames: true, autoJoin: true, outputAllFields: false};
+  const options = {...DEFAULT_OPTIONS, ...prefs.options()};
+  function freshQuery() {
+    screen.tableNames(options.showTableNames);
+    return {...Design.blank(), outputAllFields: options.outputAllFields};
+  }
+
+  function projectChanged() {
+    if (project) { session.changed('project'); project.changed = true; showProject(); }
+  }
+  function activate(next) {
+    if (project && project.workspace !== next?.workspace) documents.release(server).then(ok => { if (!ok) cleanupWarning(); });
+    project = next;
+    server = serverFor(project?.workspace);
+    prefs.rememberConnection(null);
+    Object.assign(options, DEFAULT_OPTIONS, project?.settings || prefs.options());
+    showProject();
+  }
+  function newDocument(name) {
+    return {id: uuid(), name, workspace: uuid(), changed: true, settings: {...options},
+      activeConnection: conn?.id, connections: conn ? [conn] : []};
+  }
+
+  const documents = Projects.createDocuments({
+    newId:uuid, server:(workspace, attempt) => serverFor(workspace, null, attempt),
+    reconnect:reconnectProject, remember:showRecentProjects, publish:useConnection,
+    progress:busy => busy ? busyProject('Opening project…') : screen.endProgress(),
+    download:file => files.download(file.name + '.qstudio', JSON.stringify(file, null, 2), 'application/json')
+  });
+  session.onDispose(documents.cancel);
+  function cleanupWarning() { toast('The server could not remove the temporary project.'); }
+
+  async function confirmDownload() {
+    if (!project.downloadPending) return true;
+    const result = await session.dispatch('project.download', op => {
+
+      screen.downloadPrompt();
+      return projectChoice(op, 'download', ['discardProject', 'confirmDownload']);
+    });
+    return !!result.value;
+  }
+  function projectChoice(op, kind, choices) {
+    const answer = op.ask(kind, choices);
+    const {id} = session.snapshot().prompt;
+
+    screen.choices(id,choices);
+    return answer;
+  }
+  function leaveProject(action) {
+    return confirmUnsaved(async () => {
+      if (!project) return action();
+      if (project.changed) {
+        const result = await session.dispatch('project.leave', op => {
+
+          screen.leavePrompt();
+          return projectChoice(op, 'leave', ['discardProject', 'keepProject']);
+        });
+        if (!result.value) return;
+        if (result.value === 'discardProject') return action();
+        if (!await writeProject(project)) return;
+      }
+      if (await confirmDownload()) return action();
+    });
+  }
+
+  function createProject() {
+    closeBackstage();
+    return leaveProject(async () => {
+      const name = await screen.nameProject(true);
+      if (!name) return;
+      const next = newDocument(name);
+      if (conn) useConnection(conn.id, {destination: next, automatic: true});
+      else { activate(next); showStart(); }
+
+    });
+  }
+  function closeProject() {
+    sqlWorkflow.reset(); session.replaceEditor();
+    activate(null);
+    dirty = false; closeSqlEditor(); conn = null; saved = []; q = Design.blank();
+    display(); showStart();
+  }
+
+  async function saveProject(copy = false) {
+    closeBackstage();
+    await Promise.all([...pending, applyingSql]);
+    const finish = async () => {
+      if (project && !copy) return writeProject(project);
+
+      const name = await screen.nameProject(false);
+      if (name) return writeProject(project ? {...project,id:uuid(),name} : newDocument(name));
+    };
+    if ((dirty || sqlDraft()) && !await save()) return;
+    return finish();
+  }
+
+  async function writeProject(next) {
+    busyProject('Saving project…');
+    const outcome = await documents.save(server, next, conn.id, options, !project);
+    if (outcome.cleanupFailed) cleanupWarning();
+    if (outcome.status !== 'requested') {
+      projectError('Could not save the project. Your work is still open.');
+      return false;
+    }
+    activate({...next, settings:outcome.file.settings, changed:false, downloadPending:outcome.confirmRequired});
+    screen.endProgress();
+    stayIn(screen.view());
+    toast('Download requested for ' + next.name + '.qstudio.' + (outcome.confirmRequired ? ' Recent projects unavailable.' : ''));
+    return true;
+  }
+
+  let recentRequest = 0, recentProjects = [];
+  async function showRecentProjects(file) {
+    const request = ++recentRequest;
+    const files = await services.files.recentProjects(recentKey, file).catch(() => null);
+    if (request !== recentRequest) return false;
+
+    recentProjects = demoSession ? [] : files || [];
+    screen.recent(freeze(recentProjects.map(({id,name}) => ({id,name}))));
+    return !!recentKey && !!files;
+  }
+
+  async function importProject(file) {
+    try { readProject(await files.readText(file)); }
+    catch { projectError('Could not read the project file.'); }
+
+  }
+  function readProject(text) {
+    closeBackstage();
+    let file;
+    try { file = Projects.readProject(text); }
+    catch { projectError('Choose a valid Query Studio project (.qstudio version 1).'); return; }
+    leaveProject(() => openProject(file));
+  }
+
+  // Reconnecting always requires a user action. The server checks the actual target and derives its ID
+  // from the signed-in user and the SQLite content or PostgreSQL address, database and user.
+  function reconnectProject(c, attempt, workspace) {
+    form.reconnect(c);
+    return new Promise(resolve => { reconnect = {resolve, id: c.id, attempt, workspace}; });
+  }
+
+  async function openProject(file) {
+    const result = await documents.open(file, canAdd);
+    if (result.cleanupFailed) cleanupWarning();
+    if (result.status === 'unavailable') projectError('Project connection unavailable — ' + result.name);
+    if (result.status === 'failed') projectError('Could not open the project. Check the file and database connections.');
+  }
+
+  function dismissPrompt() {
+    const prompt = session.snapshot().prompt;
+    if (prompt) session.answer(prompt.id, null);
+  }
+
+  async function keepName(id, name) {
+    const s = saved.find(x => x.id === id);
+    const refused = !name ? 'A query needs a name.' : saved.some(x => x.id !== id && x.name.toLowerCase() === name.toLowerCase()) ? `There is already a query named ${name}.` : null;
+    if (refused || name === s.name) { renderSidebar(); if (refused) toast(refused); return; }
+    const u = await library.rename(id, name);
+    if (!u) return;
+    if (!u.ok) { renderSidebar(); toast(messageOf(u)); return; }
+    if (q.id === id) { edit('metadata',{name, version:u.data.version}); screen.rename(name); }
+    await loadSaved(); toast(`Renamed ${name}.`);
+  }
+
+  async function deleteSaved(id) {
+    const s = saved.find(x => x.id === id);
+    if (q.id === id) { toast(`You can't delete the query ${s.name} while it's open. Close it, and then delete it.`); return; }
+
+    if (!await screen.confirmDelete(s.name)) return;
+    const r = await library.remove(id);
+    if (!r.ok) { toast(messageOf(r)); return; }
+    demoSession?.owned.delete(id);
+    await loadSaved(); toast(`Deleted ${s.name}.`);
+  }
+
+  const pending = new Set();
+  function track(action) {
+    pending.add(action);
+    action.finally(() => pending.delete(action));
+    return action;
+  }
+
+  function tidy() {
+    connectionVisits.cancel(); screen.tidy(); sqlWorkflow.reset(); preview.cancel();
+  }
+  const settle = () => Promise.allSettled([...pending,applyingSql,compiling,sqlWorkflow.idle()]);
+  const suspended = suspension({
+    settle:async () => { await settle(); tidy(); },
+    remove:id=>server.deleteQuery(id),
+    restore:kept=>{
+      ({connections,conn,catalog,saved,q,dirty,compiled,diagnostics,result,project,parameterValues} = kept);
+      Object.assign(options,kept.options);
+      server = serverFor(project?.workspace);
+      demoSession = null;
+      session.visit(conn?.id);
+      showProject();
+      screen.restoreVisuals();
+      if (kept.needsCompile) scheduleCompile();
+    }
+  });
+  const tour = {
+    connections:() => connections.filter(isSample),
+    busy:() => preview.running() || pending.size > 0 || screen.busy(),
+    async keep() {
+      await settle();
+      screen.keepVisuals();
+      const state = suspended.begin({connections,conn,catalog,saved,q,dirty,compiled,diagnostics,result,project,
+        parameterValues,options:{...options},needsCompile:sqlWorkflow.pending()});
+      demoSession = {owned:state.owned,unsaved:dirty || sqlDraft(),project};
+      project = null; server = serverFor(null); showProject();
+      connections = connections.filter(isSample);
+    },
+    async fresh(id) {
+      await settle();
+      tidy(); Object.assign(options, DEFAULT_OPTIONS); parameterValues = Object.create(null);
+      screen.fresh();
+      return useConnection(id,{automatic:true});
+    },
+    restore:suspended.stop
+  };
+
+  function changeConnection() {
+    return confirmUnsaved(() => {
+      dirty = false; closeSqlEditor(); conn = null;
+      sqlWorkflow.reset(); session.visit(null);
+      if (!demoSession) prefs.rememberConnection(null);
+      display(); showStart(); screen.focusStart();
+    });
+  }
+
+  async function renameSource(from,to) {
+    const owner = sqlWorkflow.scope();
+    const r = await server.renameSource(conn.id,Design.designJson(q),from,to);
+    if (!owner.current() || owner.query !== q) return false;
+    if (!r.ok) { toast(messageOf(r)); return false; }
+    userEdit('renameSource',from,to,r.data.design);
+    return true;
+  }
+
+  const actions = {
+    async saveFromFile() {
+      await applyingSql;
+      if (sqlDraft()) return screen.saveHelp('draft');
+      if (hasQueryContent()) return save();
+      return screen.saveHelp(q.sources.length ? 'fields' : 'empty');
+    },
+    handleConnection, databaseList, resetHistory, dismissPrompt,changeConnection,
+    cancelOpening:() => { if (publishing) return false; connectionVisits.cancel(); return true; },
+    answer:session.answer,
+    addSource,edit:userEdit,loadCatalog,save,run,applySql,copySql,exportSql,
+    draft:() => { session.changed('draft'); sqlWorkflow.typing(() => applyEditedSql(true)); },
+    stopTyping:sqlWorkflow.stopTyping, parsed:() => applyingSql,
+    leaveTable:preview.leaveTable,
+    table:async table => {
+      const outcome = await preview.table(table);
+      if (outcome.status === 'failed') toast(messageOf(outcome.response));
+      return outcome.status === 'rows' ? freeze(outcome.data) : null;
+    },
+    compile:async () => (await compileNow())?.data?.columnHeadings,
+    importSql:file => track(importSql(file)),
+    importExample:() => {
+      const products = catalog.tables.find(t => t.name === 'Products').qualifiedName.map(p => '"' + p.replaceAll('"', '""') + '"').join('.');
+      return track(importSql(files.sqlFile('SELECT * FROM ' + products + ';', 'Product list.sql')));
+
+    },
+    history:() => track(history()),
+    open:(id,version) => confirmUnsaved(() => track(open(id,version))),
+    newQuery:mode => confirmUnsaved(() => {
+      if (mode === 'all') screen.closeTables();
+      if (mode === 'sql') { load(freshQuery()); screen.editQuerySql(); }
+      else newQuery();
+    }),
+    keepName:(id,name)=>track(keepName(id,name)),
+    deleteSaved:id=>track(deleteSaved(id)),
+    openRecent:id => readProject(JSON.stringify(recentProjects.find(item => item.id === id))),
+    showRecentProjects, createProject, importProject, saveProject, closeProject,
+    leave:() => leaveProject(closeProject),
+    preferences:() => ({panels:prefs.panels(), collapsed:prefs.collapsed(), zoom:prefs.zoom()}),
+    panels:sizes => { if (!demoSession) prefs.savePanels(sizes); }, collapse:value=>{ if (!demoSession) prefs.collapse(value); },
+    zoom:values=>{ if (!demoSession) prefs.saveZoom(values); },
+    options:values=>{
+      Object.assign(options,values);
+      if (project) projectChanged(); else if (!demoSession) prefs.saveOptions(options);
+      display();
+    },
+    copy:text=>files.clipboard.writeText(text), paste:()=>files.clipboard.readText(),
+    functions:async () => {
+      const source = conn;
+      const r = await server.functions(source.id);
+      return source === conn && r.ok ? freeze(r.data) : [];
+    },
+    renameSource,
+    shouldWarn:() => dirty || sqlDraft() || project?.changed || project?.downloadPending || demoSession?.unsaved,
+    pageHidden:() => {
+      const active = project || demoSession?.project;
+      if (active && !active.downloadPending && !active.changed) serverFor(active.workspace).closeProject();
+    },
+    picked:Design.isPicked, all:alias=>Design.selectAll(q,alias).fields,
+    pickedWith:Design.pickedWith, select:(picked,alias,field,mods)=>Design.clickField(q,picked,alias,field,mods),
+    oneEnd:j=>Design.oneEnd(q,j), resultProps:count=>Design.resultProps(q,count),
+    fieldKind:c=>Design.fieldType(q,c), fieldChoices:c=>Design.fieldChoices(q,c),
+    show:id=>Design.canShow(q,q.columns.find(c=>c.id===id)) || Design.WHERE_SHOWN,
+    top:()=>Design.topValuesText(q), headings:()=>Design.columnHeadingsText(q),
+    parseTop:Design.readTopValues, parseHeadings:Design.readColumnHeadings,
+    gridKey:Design.moveInGrid, letter:Design.itemByLetter, placeholder:Design.placeholderAt,
+    elements:()=>Design.builderElements(q),categories:(functions,element)=>Design.builderCategories(q,functions,element),
+    values:Design.builderValues,insert:Design.builderInsert,
+    tableKey, sameName:Design.sameName,tableName:Design.tableName
+  };
+  session.onDispose(() => {
+    services.dispose(); connectionVisits.cancel(); sqlWorkflow.reset(); screen.dispose();
+  });
+  return {start:bootstrap,tour,dispatch:({type,args})=>actions[type](...args)};
+}

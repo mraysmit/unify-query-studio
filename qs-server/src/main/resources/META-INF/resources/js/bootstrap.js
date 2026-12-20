@@ -1,13 +1,23 @@
-import {browserServices} from './adapters/browser.js';
+import {browserServices,browserLifetime,installDemo} from './adapters/browser.js';
 import {createSession} from './application/session.js';
-import {mountDesigner} from './legacy-controller.js';
+import {createWorkspace} from './application/workspace.js';
+import {mountWorkbench} from './ui/workbench.js';
+import * as markup from './presenters/view.js';
+import {createDemo} from './tour/driver.js';
 
 let mounted;
 export function boot() {
   mounted?.dispose();
   const session = createSession();
-  const ready = mountDesigner(session, browserServices());
-  mounted = {ready, dispose: session.dispose};
+  const services = browserServices();
+  const lifetime = browserLifetime(services);
+  const screen = mountWorkbench(intent=>workspace.dispatch(intent),services.listen,markup,
+    {panels:services.preferences.panels(),collapsed:services.preferences.collapsed()}, lifetime.closeTour);
+  const workspace = createWorkspace(session,services,screen);
+  installDemo(createDemo(workspace.tour,services.schedule),services.signal);
+  lifetime.bind(workspace.dispatch,screen.resize);
+  session.onDispose(lifetime.release);
+  mounted = {ready:workspace.start(),dispose:session.dispose};
   return mounted;
 }
 

@@ -1,4 +1,4 @@
-import {createServer} from './http.js';
+import {createServer,parameterError,messageOf} from './http.js';
 import {preferences, parameterRecall} from './preferences.js';
 import * as files from './files.js';
 
@@ -9,9 +9,39 @@ export function browserServices() {
   const listen = (target, event, handler, capture = false) =>
     target.addEventListener(event, handler, {capture, signal});
   return {
-    signal, listen, dispose: () => controller.abort(),
+    signal, listen,parameterError,messageOf, dispose: () => controller.abort(),
     uuid, files, preferences: preferences(), recall: parameterRecall(),
     schedule: (fn, ms) => setTimeout(fn, ms), cancel: id => clearTimeout(id),
     server: scope => createServer((path, options) => fetch(path, {...options, signal}), scope)
   };
+}
+
+export function browserLifetime({listen}) {
+  const initial = document.body.cloneNode(true);
+  return {
+    closeTour:()=>window.QueryStudioDemo.close(),
+    bind(dispatch, resize) {
+      listen(window,'beforeunload',event=>{
+        if (dispatch({type:'shouldWarn',args:[]})) { event.preventDefault(); event.returnValue = ''; }
+      });
+      listen(window,'pagehide',event=>{ if (!event.persisted) dispatch({type:'pageHidden',args:[]}); });
+      listen(window,'resize',resize);
+    },
+    release() {
+      window.QueryStudioDemo.close();
+      delete window.QueryStudioDemo;
+      document.body.replaceWith(initial);
+    }
+  };
+}
+
+export function installDemo(driver, signal) {
+  const {open, close, run, scenarios, intercept} = driver;
+  document.querySelector('#demoButton').onclick = open;
+  // While the demo drives the page, the keyboard belongs to the panel: keys elsewhere do nothing (the shield takes clicks).
+  // The demo's own keys are not the user's, so they pass.
+  for (const type of ['keydown', 'keypress', 'keyup', 'beforeinput', 'paste', 'drop']) {
+    window.addEventListener(type, intercept, {capture: true, signal});
+  }
+  window.QueryStudioDemo = {open, close, run, scenarios: scenarios.map(({id, title}) => ({id, title}))};
 }

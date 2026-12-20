@@ -1,23 +1,24 @@
+import {mountPanel} from './panel.js';
+import {register} from './scenarios.js';
+import {play,STOP} from './coordinator.js';
 // The automated demo, as Unify's mockup has one: a panel whose scenarios drive the designer through its own controls
 // with a visible pointer, narrate each step, and check what the designer shows against answers known from the
 // Northstar sample's data. Each scenario starts from a new query on the sample; afterwards the page puts back what
 // was open. The page is asked only for that (`page`: connections, busy, keep, fresh and restore); every step is a
 // click, double-click, right-click, key or typing on the page's own controls.
 
-const STOP = new Error('Demo stopped');
 const KNOWN_STATUSES = ['Cancelled', 'Completed', 'Processing', 'Shipped'];
 
-export function createDemo(page) {
+export function createDemo(page,schedule) {
   const demo = {running: false, paused: false, stop: false, speed: 1, results: []};
   let panel = null, pointer = null, shield = null, raisedOver = null;
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
-  const esc = s => String(s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'})[c]);
 
   // ---- Pointer, narration and actions.
   /** One step of waiting, of at most 40 ms: Stop ends it, and it counts as no time while the demo is paused. */
   async function tick(ms) {
     if (demo.stop) throw STOP;
-    await new Promise(r => setTimeout(r, Math.min(40, ms)));
+    await new Promise(r => schedule(r, Math.min(40, ms)));
     return demo.paused ? 0 : Math.min(40, ms);
   }
   /** Waits ms at the chosen speed. */
@@ -60,13 +61,13 @@ export function createDemo(page) {
     const r = e.getBoundingClientRect(), x = r.left + Math.min(r.width / 2, 36), y = r.top + Math.min(r.height / 2, 18),
       duration = Math.max(40, 450 * demo.speed);
     pointer.style.transition = `left ${duration}ms ease, top ${duration}ms ease`;
-    pointer.classList.toggle('flip', x > window.innerWidth - 320);
+    pointer.classList.toggle('flip', x > innerWidth - 320);
     pointer.style.left = x + 'px';
     pointer.style.top = y + 'px';
     await wait(duration / demo.speed + 40);
     const now = await find(target, what); // drawn again while the pointer moved, it is the new one that is acted on
     now.classList.add('demo-target');
-    setTimeout(() => now.classList.remove('demo-target'), Math.max(250, 900 * demo.speed));
+    schedule(() => now.classList.remove('demo-target'), Math.max(250, 900 * demo.speed));
     pointer.classList.remove('clicking');
     void pointer.offsetWidth; // restarts the click's ring
     pointer.classList.add('clicking');
@@ -215,9 +216,9 @@ export function createDemo(page) {
   }
 
   // ---- Scenarios: each starts from a new, empty query on the Northstar sample.
-  const SCENARIOS = [
-    {
-      id: 'tables', title: 'Add tables and see their relationships', run: async () => {
+
+  const steps = {
+    tables: async () => {
         await say('A new query opens in Design view on the Northstar sample. Add Tables lists its tables.');
         await addTables('Customers', 'Orders');
         check('Customers and Orders have field lists in the upper pane', () => $$('#cards .table-card').length === 2);
@@ -229,10 +230,8 @@ export function createDemo(page) {
           () => /Customers\.customer_id → Orders\.customer_id, one to many/.test($('#dialogBody').textContent));
         await look('One foreign key joins them: a customer has many orders.');
         await click('#dialogFoot [data-close]', 'OK');
-      },
     },
-    {
-      id: 'fields', title: 'Choose fields and read the SQL', run: async () => {
+    fields: async () => {
         await addTables('Customers', 'Orders');
         await say('A double-click on a field adds it to the grid.');
         await addFields('Customers', 'name', 'city');
@@ -245,10 +244,8 @@ export function createDemo(page) {
           () => /^SELECT\b.*"name".*"city".*"total".*\bFROM\b.*"Customers".*\bJOIN\b.*"Orders"/s.test($('#sqlCode').textContent));
         await look('The three fields, from Customers joined to Orders on the foreign key.');
         await view('Design View');
-      },
     },
-    {
-      id: 'databases', title: 'Switch databases and keep your edits', run: async () => {
+    databases: async () => {
         const home = $('#databaseName').textContent;
         await say('Save a list of customer names, then add City without saving again.');
         await addTables('Customers');
@@ -320,10 +317,8 @@ export function createDemo(page) {
         check('The saved query includes the new city field', () => $('#databaseName').textContent === home
           && directory().classList.contains('active') && fields().join() === 'name,city');
         await look('Back in ' + home + ', the saved query now has both Name and City.');
-      },
     },
-    {
-      id: 'criteria', title: 'Filter with criteria and run', run: async () => {
+    criteria: async () => {
         await addTables('Customers', 'Orders');
         await addFields('Customers', 'name');
         await addFields('Orders', 'status', 'total');
@@ -336,10 +331,8 @@ export function createDemo(page) {
         check('12 orders are completed', () => rows().length === 12);
         check('Every row\'s status is Completed', () => rows().every(r => value(r, 1) === 'Completed'));
         await look('The 12 completed orders, in Datasheet view.');
-      },
     },
-    {
-      id: 'top', title: 'Sort, and keep the top values', run: async () => {
+    top: async () => {
         await addTables('Customers', 'Orders');
         await addFields('Customers', 'name');
         await addFields('Orders', 'total');
@@ -356,10 +349,8 @@ export function createDemo(page) {
           return totals[0] === 437 && totals.every((t, i) => i === 0 || t <= totals[i - 1]);
         });
         await look('The five largest orders, largest first.');
-      },
     },
-    {
-      id: 'totals', title: 'Group and total', run: async () => {
+    totals: async () => {
         await addTables('Customers', 'Orders');
         await addFields('Customers', 'country');
         await addFields('Orders', 'total');
@@ -374,10 +365,8 @@ export function createDemo(page) {
         check('One row for each of the 5 countries with orders', () => rows().length === 5);
         check('The USA\'s orders total 1806', () => rows().some(r => value(r, 0) === 'USA' && number(value(r, 1)) === 1806));
         await look('Each country with its orders\' total.');
-      },
     },
-    {
-      id: 'crosstab', title: 'Turn it into a crosstab', run: async () => {
+    crosstab: async () => {
         await buildCrosstab();
         await showSql(/\bCASE WHEN\b/, 'a SUM(CASE WHEN …) column for each status, grouped by country',
           s => KNOWN_STATUSES.every(status => s.includes(`"Orders"."status" = '${status}' THEN "Orders"."total"`))
@@ -387,10 +376,8 @@ export function createDemo(page) {
         check('A column for each status', () => KNOWN_STATUSES.every(s => heads().includes(s)));
         check('A row for each of the 5 countries with orders', () => rows().length === 5);
         await look('A row for each country, a column for each status, and the totals where they meet.');
-      },
     },
-    {
-      id: 'headings', title: 'Choose a crosstab\'s columns', run: async () => {
+    headings: async () => {
         await buildCrosstab();
         const property = () => $('#propColumnHeadings'), inData = KNOWN_STATUSES.map(s => `'${s}'`).join(', ');
         await say('Which columns does it have? The Property Sheet\'s Column Headings says.');
@@ -410,10 +397,8 @@ export function createDemo(page) {
         await runQuery();
         check('The columns are country, Shipped and Completed', () => heads().join() === 'country,Shipped,Completed');
         await look('Only the two columns asked for, in that order.');
-      },
     },
-    {
-      id: 'parameters', title: 'Ask for a value when it runs', run: async () => {
+    parameters: async () => {
         await addTables('Orders');
         await addFields('Orders', 'order_id', 'total');
         await say('A parameter in the criteria is asked for each time the query runs.');
@@ -428,10 +413,8 @@ export function createDemo(page) {
         await until(() => /^\d+$/.test($('#resultCount').textContent), 'the results');
         check('9 orders are of 200 or more', () => rows().length === 9 && rows().every(r => number(value(r, 1)) >= 200));
         await look('The 9 orders of 200 or more.');
-      },
     },
-    {
-      id: 'calculated', title: 'Write a calculated field', run: async () => {
+    calculated: async () => {
         await addTables('Orders');
         await addFields('Orders', 'order_id', 'total');
         await say('Typing Name: expression in the grid\'s empty column adds a calculated field.');
@@ -443,10 +426,8 @@ export function createDemo(page) {
         check('The results have a With tax column', () => heads().includes('With tax'));
         check('Each With tax is its total times 1.2', () => rows().every(r => Math.abs(number(value(r, 2)) - 1.2 * number(value(r, 1))) < 0.01));
         await look('Each order\'s total, and its total with tax.');
-      },
     },
-    {
-      id: 'sql', title: 'Edit the SQL, and the design follows', run: async () => {
+    sql: async () => {
         await addTables('Customers');
         await addFields('Customers', 'name', 'city');
         await say('SQL view\'s text can be edited; the design is rebuilt from it.');
@@ -458,10 +439,8 @@ export function createDemo(page) {
         await until(() => fields().includes('country'), 'the grid to follow the SQL');
         check('The grid shows country where city was', () => fields().join() === 'name,country');
         await look('The grid now shows country where city was.');
-      },
     },
-    {
-      id: 'saving', title: 'Save, rename and delete a query', run: async () => {
+    saving: async () => {
         await addTables('Customers');
         await addFields('Customers', 'name', 'city');
         await say('Save keeps the query on the server, with each version.');
@@ -482,10 +461,8 @@ export function createDemo(page) {
         await click('#confirmDelete', 'Yes');
         await until(() => !row(), 'the query to go');
         check('It is deleted', () => !row());
-      },
     },
-    {
-      id: 'table', title: 'Open a table read-only', run: async () => {
+    table: async () => {
         await say('A double-click on a table in the Navigation Pane opens it: its rows, read-only, under its own tab.');
         await dblclick('#catalog [data-table=Products]', 'Products');
         await until(() => !$('#tableView').hidden && $('#tableTabs .active .doc-name')?.textContent.trim() === 'Products'
@@ -495,10 +472,8 @@ export function createDemo(page) {
         await look('The 10 products, read-only.');
         await click('#tableTabs .doc-close', 'Close Products');
         check('Closing it returns to the query', () => $('#tableView').hidden && !$('#designView').hidden);
-      },
     },
-    {
-      id: 'draft', title: 'Protect an unfinished SQL draft', run: async () => {
+    draft: async () => {
         await view('SQL View');
         await click('#sqlCode', 'Edit SQL');
         const draft = 'SELECT name FROM Customers WHERE';
@@ -523,10 +498,8 @@ export function createDemo(page) {
         await click('#startDesign', 'Design view');
         await click('#discardContinue', 'Discard this demonstration query');
         check('Discard starts an empty query', () => !columns().length && shown($('#addTables')));
-      },
     },
-    {
-      id: 'import', title: 'Import a SQL file and explore results', run: async () => {
+    import: async () => {
         await say('Import SQL reads a local file. The demo supplies Product list.sql with SELECT * FROM "Products".');
         await click('#importSql', 'Import SQL');
         await until(() => columns().length === 1, 'the imported design');
@@ -544,20 +517,16 @@ export function createDemo(page) {
         await click('#dialogFoot [data-close]', 'Close');
         check('The result columns are visible again', () => !$('#resultsView th[hidden]'));
         await look('These changes affect only the preview.');
-      },
     },
-    {
-      id: 'expression', title: 'Calculate without a table', run: async () => {
+    expression: async () => {
         await say('Start in the empty Field cell. A calculation can run without a table.');
         await type('#designGrid [data-blank]', 'Answer: 6 * 7', 'Field');
         await showSql(/"Answer"/, 'a calculation without FROM', s => /6 \* 7/.test(s) && !/FROM/.test(s), 'Six times seven gives a single value named Answer.');
         await runQuery();
         check('One row contains the answer 42', () => rows().length === 1 && heads()[0] === 'Answer' && number(value(rows()[0], 0)) === 42);
         await look('One expression, one row.');
-      },
     },
-    {
-      id: 'joins', title: 'Build a manual outer join', run: async () => {
+    joins: async () => {
         await addTables('Customers', 'Orders');
         await say('Replace the automatic relationship by choosing both fields yourself.');
         await dblclick('#connections .join-label', 'Join Properties');
@@ -577,10 +546,8 @@ export function createDemo(page) {
         await runQuery();
         check('The preview includes all twenty orders', () => rows().filter(r => number(value(r, 1)) > 0).length === 20);
         await look('Each order is shown beside its customer.');
-      },
     },
-    {
-      id: 'grid', title: 'Fix criteria and combine filters', run: async () => {
+    grid: async () => {
         await addTables('Orders');
         await addFields('Orders', 'order_id', 'status', 'total');
         await type(cell(2, 'c0'), '>= (', 'Incomplete criterion');
@@ -598,10 +565,8 @@ export function createDemo(page) {
         check('Only the two visible fields and matching statuses remain', () => heads().join() === 'order_id,status' && rows().length > 0
           && rows().every(r => ['Completed', 'Shipped'].includes(value(r, 1))));
         await look('The total filters rows without appearing in the results.');
-      },
     },
-    {
-      id: 'properties', title: 'Choose distinct values and a percentage', run: async () => {
+    properties: async () => {
         await addTables('Orders');
         await addFields('Orders', 'order_id', 'total');
         await choose(cell(1, 'sort'), 'DESC', 'Largest first');
@@ -616,10 +581,8 @@ export function createDemo(page) {
         await runQuery();
         check('A quarter of twenty orders gives five rows', () => rows().length === 5);
         await look('The five highest totals.');
-      },
     },
-    {
-      id: 'builder', title: 'Build and format an expression', run: async () => {
+    builder: async () => {
         await addTables('Orders');
         await say('Use Builder to write a formula, then format its results in Field Properties.');
         await click('#designGrid [data-blank]', 'Empty Field');
@@ -639,10 +602,8 @@ export function createDemo(page) {
         check('The heading displays the caption', () => $('#resultsView th[data-name=Gross]').textContent === 'Including tax');
         check('Twenty amounts have two decimal places', () => rows().length === 20 && rows().every(r => /[.,]\d{2}$/.test(value(r, 0))));
         await look('The datasheet uses the chosen caption and number format.');
-      },
     },
-    {
-      id: 'typed', title: 'Declare and supply parameters', run: async () => {
+    typed: async () => {
         await addTables('Orders');
         await addFields('Orders', 'order_id', 'total');
         await type(cell(1, 'c0'), '>= :Low AND <= :High', 'Range');
@@ -660,10 +621,8 @@ export function createDemo(page) {
         await until(() => rows().length, 'the matching orders');
         check('All shown totals are between 100 and 300', () => rows().every(r => number(value(r, 1)) >= 100 && number(value(r, 1)) <= 300));
         await look('Only orders in the requested range appear.');
-      },
     },
-    {
-      id: 'union', title: 'Run a SQL-only query', run: async () => {
+    union: async () => {
         await view('SQL View');
         await click('#sqlCode', 'Edit SQL');
         await type('#sqlEditor', 'SELECT "name" FROM ' + tableName('Customers') + ' UNION SELECT "name" FROM ' + tableName('Products'), 'Union');
@@ -674,10 +633,8 @@ export function createDemo(page) {
         await runQuery();
         check('Customer and product names share one column', () => heads().join() === 'name' && rows().length === 22);
         await look('One list contains all twelve customers and ten products.');
-      },
     },
-    {
-      id: 'history', title: 'Reopen and restore a saved version', run: async () => {
+    history: async () => {
         await addTables('Customers');
         await addFields('Customers', 'name');
         await click('#canvasViewport', 'Query background');
@@ -711,10 +668,8 @@ export function createDemo(page) {
         check('All three versions are available', () => $$('#dialog [data-version]').length === 3);
         await look('Saving the old design created version three and kept both earlier versions.');
         await click('#dialogFoot [data-close]', 'Close History');
-      },
     },
-    {
-      id: 'sources', title: 'Use a saved query as a source', run: async () => {
+    sources: async () => {
         await addTables('Customers');
         await addFields('Customers', 'name', 'city');
         const id = await saveAs('City source (demo)');
@@ -732,10 +687,8 @@ export function createDemo(page) {
         await runQuery();
         check('Each customer supplies a city', () => heads().join() === 'city' && rows().length === 12);
         await look('Twelve cities from the saved query.');
-      },
     },
-    {
-      id: 'keyboard', title: 'Navigate the grid and shortcut menus', run: async () => {
+    keyboard: async () => {
         await addTables('Customers');
         await addFields('Customers', 'name', 'city');
         await say('F2 switches between editing and moving. Arrow keys then change cells.');
@@ -756,10 +709,8 @@ export function createDemo(page) {
           const names = $$('#catalog [data-table]').map(t => t.dataset.table);
           return names.length > 1 && names.every((n, i) => !i || names[i - 1].localeCompare(n) <= 0);
         });
-      },
     },
-    {
-      id: 'workspace', title: 'Explore the workspace and options', run: async () => {
+    workspace: async () => {
         await click('#helpButton', 'Quick guide');
         await say('The guide summarises the steps from adding a source to saving a query.');
         await click('#dialogFoot [data-close]', 'OK');
@@ -782,63 +733,16 @@ export function createDemo(page) {
         await click('#contextMenu [aria-label="SQL View"]', 'SQL View');
         check('The split View button opens SQL', () => shown($('#sqlView')));
         await look('The View menu switches between design, SQL and results.');
-      },
     },
-  ];
+  };
 
-  // ---- Panel and runner.
-  function renderResults() {
-    const box = panel.querySelector('#demo-results');
-    const total = demo.results.reduce((n, r) => n + r.checks.length, 0),
-      passed = demo.results.reduce((n, r) => n + r.checks.filter(c => c.pass).length, 0);
-    box.dataset.results = JSON.stringify(demo.results);
-    box.innerHTML = demo.results.map(r => `<div class="sc">${esc(r.title)}${r.error ? ' <span class="fail">(stopped)</span>' : ''}</div>${r.checks
-      .map(c => `<div class="${c.pass ? 'pass' : 'fail'}">${c.pass ? '✓' : '✗'} ${esc(c.label)}${c.note ? ' (' + esc(c.note) + ')' : ''}</div>`).join('')}${r.error ? `<div class="fail">✗ ${esc(r.error)}</div>` : ''}`).join('')
-      + (demo.running ? '' : `<div class="sum ${passed === total && !demo.results.some(r => r.error) ? 'pass' : 'fail'}">${passed} of ${total} checks passed. The designer is back as you left it.</div>`);
-  }
+  const SCENARIOS = register(steps);
+
+  const controls = mountPanel(SCENARIOS,demo,run);
+  const {renderResults} = controls;
   function openPanel() {
-    if (!panel) {
-      panel = document.createElement('div');
-      panel.className = 'demo-panel';
-      panel.popover = 'manual';
-      panel.setAttribute('role', 'dialog');
-      panel.setAttribute('aria-label', 'Automated demo');
-      panel.innerHTML = `<div class="demo-head"><strong>▶ Automated demo</strong><button type="button" data-demo="min" title="Minimise">–</button><button type="button" data-demo="close" title="Close">✕</button></div>
-<div class="demo-body"><div class="demo-pick"><span>${SCENARIOS.length} scenarios</span><button type="button" data-demo="all">All</button><button type="button" data-demo="none">None</button></div>
-<div class="demo-list">${SCENARIOS.map(s => `<label><input type="checkbox" value="${s.id}" checked> ${esc(s.title)}</label>`).join('')}</div>
-<div class="demo-controls"><select id="demo-speed" aria-label="Speed"><option value="1.6">Slow</option><option value="1" selected>Normal</option><option value="0.4">Fast</option><option value="0.03">Instant (test run)</option></select><button type="button" class="primary" data-demo="run">Run</button><button type="button" data-demo="pause" disabled>Pause</button><button type="button" data-demo="stop" disabled>Stop</button></div>
-<div class="demo-caption" id="demo-caption">Choose scenarios and press Run. Each starts from a new query on the Northstar sample, and what you have open is put back afterwards.</div>
-<div class="demo-results" id="demo-results"></div></div>`;
-      document.body.appendChild(panel);
-      pointer = document.createElement('div');
-      pointer.className = 'demo-pointer';
-      pointer.popover = 'manual';
-      pointer.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24" aria-hidden="true"><path d="M3 2l7 19 2.6-7.4L20 11z" fill="#fff" stroke="#16181d" stroke-width="1.6" stroke-linejoin="round"/></svg><div class="demo-bubble"></div>';
-      panel.addEventListener('click', event => {
-        const action = event.target.closest('[data-demo]')?.dataset.demo;
-        if (action === 'run') run();
-        if (action === 'pause') {
-          demo.paused = !demo.paused;
-          event.target.textContent = demo.paused ? 'Resume' : 'Pause';
-        }
-        if (action === 'stop') {
-          Object.assign(demo, {stop: true, paused: false});
-          demo.interrupt(false);
-        }
-        if (action === 'min') panel.classList.toggle('min');
-        if ((action === 'all' || action === 'none') && !demo.running) panel.querySelectorAll('.demo-list input').forEach(i => { i.checked = action === 'all'; });
-        if (action === 'close') closePanel();
-      });
-    }
-    panel.classList.remove('min');
-    panel.togglePopover(true);
+    ({panel,pointer} = controls.open());
     return panel;
-  }
-  /** The panel stays while a demo runs: the run reports into it. */
-  function closePanel() {
-    if (demo.running || !panel) return;
-    panel.remove();
-    panel = null;
   }
   async function run(options = {}) {
     if (demo.running) return demo.results;
@@ -872,29 +776,10 @@ export function createDemo(page) {
     panel.querySelectorAll('[data-demo=pause], [data-demo=stop]').forEach(b => { b.disabled = false; });
     panel.querySelector('[data-demo=run]').disabled = true;
     const helpers = {check, click, dblclick, rightClick, type, press, choose, say, until, wait};
-    const kept = await page.keep();
+
     try {
-      for (const scenario of chosen) {
-        demo.results.push({id: scenario.id, title: scenario.title, checks: [], error: ''});
-        renderResults();
-        try {
-          if (!await Promise.race([page.fresh(northstar.id), stopped])) {
-            if (demo.stop) throw STOP;
-            demo.results.at(-1).error = 'Northstar could not be opened. Check the sample connection and press Run to retry.';
-            break;
-          }
-          caption(scenario.title);
-          await wait(400);
-          await scenario.run(helpers);
-        } catch (error) {
-          demo.results.at(-1).error = error === STOP ? 'Stopped by you' : 'Step failed: ' + error.message;
-          if (error === STOP) break;
-        }
-      }
+      await play({page,chosen,demo,northstar,stopped,helpers,renderResults,caption});
     } finally {
-      const failures = await page.restore(kept);
-      for (const error of failures) demo.results.push({id: 'cleanup', title: 'Cleanup', checks: [], error});
-      demo.running = false;
       shield.remove();
       pointer.remove();
       pointer.style.left = '-100px';
@@ -913,16 +798,5 @@ export function createDemo(page) {
     event.preventDefault();
     event.stopImmediatePropagation();
   }
-  return {open: openPanel, close: closePanel, run, scenarios: SCENARIOS, intercept};
-}
-
-export function installDemo(page, signal) {
-  const {open, close, run, scenarios, intercept} = createDemo(page);
-  document.querySelector('#demoButton').onclick = open;
-  // While the demo drives the page, the keyboard belongs to the panel: keys elsewhere do nothing (the shield takes clicks).
-  // The demo's own keys are not the user's, so they pass.
-  for (const type of ['keydown', 'keypress', 'keyup', 'beforeinput', 'paste', 'drop']) {
-    window.addEventListener(type, intercept, {capture: true, signal});
-  }
-  window.QueryStudioDemo = {open, close, run, scenarios: scenarios.map(({id, title}) => ({id, title}))};
+  return {open: openPanel, close: controls.close, run, scenarios: SCENARIOS, intercept};
 }

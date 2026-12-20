@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {createDemo} from '../../main/resources/META-INF/resources/js/demo.js';
+import {createDemo} from '../../main/resources/META-INF/resources/js/tour/driver.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
 const spec = read('../../../../docs/ui-concept-specification.md').split('## Behaviour checklist')[1];
