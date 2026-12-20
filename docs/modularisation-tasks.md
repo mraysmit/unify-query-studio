@@ -168,10 +168,12 @@ The first report also matched only 1,086 executions. [UnifyStyleTest](../qs-serv
 
 **Depends on** M05–M07, M15, M16 · R3–R6
 
-- [ ] **Fail first.** Cancel at naming, unsaved SQL, query save, project save, reconnect and catalog load. Fail the second connection and an intermediate imported version. Interrupt download handoff and workspace cleanup separately. Keep a committed save and retain unsaved work for failed replacements.
-- [ ] Build one staged project workflow for create, open, copy, save, recent and close. Allow only the current candidate to commit. Retire callback chains. Distinguish a browser copy, a requested download and an observed failure. Clean up only the candidate on rollback.
-- [ ] With storage disabled, request a download and cancel at the browser. A request alone cannot authorize closing or deleting the only working copy. Require explicit confirmation or discard before release. Change an already captured query during export. Verify the complete library revision before accepting the snapshot or retry the capture.
+- [x] **Fail first.** Cancel at naming, unsaved SQL, query save, project save, reconnect and catalog load. Fail the second connection and an intermediate imported version. Interrupt download handoff and workspace cleanup separately. Keep a committed save and retain unsaved work for failed replacements.
+- [x] Build one staged project workflow for create, open, copy, save, recent and close. Allow only the current candidate to commit. Retire callback chains. Distinguish a browser copy, a requested download and an observed failure. Clean up only the candidate on rollback.
+- [x] With storage disabled, request a download and cancel at the browser. A request alone cannot authorize closing or deleting the only working copy. Require explicit confirmation or discard before release. Change an already captured query during export. Verify the complete library revision before accepting the snapshot or retry the capture.
 - [ ] **Done when** the real picker and actual downloaded bytes work in a fresh browser context after server working data is removed. Also restart a disposable server and reopen, reattaching SQLite and re-entering PostgreSQL credentials. Run dependent queries, switch targets, restore history and verify options. Repeat with storage disabled. Fail the last restore and verify no staged target or workspace was published.
+
+**TDD evidence.** `8e0deae` and `d559ee3` exposed partial snapshot acceptance and unsafe close on both pages. `9b34af3` passed all 25 targeted Java checks and 196 Node tests. A separate Java process replayed Sales, Forecast, Inventory and Shop.db on both pages from the first run's files using QS_RECOVERY_CAPTURE then QS_RECOVERY_REPLAY. PostgreSQL reconnection was tested after explicit removal. Repeat with a stable PostgreSQL address across processes for the final qualification.
 
 ## Editor and presentation
 
@@ -179,9 +181,11 @@ The first report also matched only 1,086 executions. [UnifyStyleTest](../qs-serv
 
 **Depends on** M03, M05, M08 · R7
 
-- [ ] **Fail first.** Exercise join type, visibility, sort, totals, crosstab, unique flags, field alias, criteria, column width, card position, format and name changes using frozen inputs. Check which changes require compilation, re-rendering, a dirty flag or result invalidation.
-- [ ] Move mutations from event handlers into editor operations. Separate grid navigation and selection, persisted layout, Access input conventions, type categories and wire conversion. Give each editor a deterministic ID source.
-- [ ] **Done when** an edit trace replays without a browser, column IDs still address the correct criteria after a round trip, metadata edits do not trigger unnecessary compilation and UI code cannot mutate the live query.
+- [x] **Fail first.** Exercise join type, visibility, sort, totals, crosstab, unique flags, field alias, criteria, column width, card position, format and name changes using frozen inputs. Check which changes require compilation, re-rendering, a dirty flag or result invalidation.
+- [x] Move mutations from event handlers into editor operations. Separate grid navigation and selection, persisted layout, Access input conventions, type categories and wire conversion. Give each editor a deterministic ID source.
+- [x] **Done when** an edit trace replays without a browser, column IDs still address the correct criteria after a round trip, metadata edits do not trigger unnecessary compilation and UI code cannot mutate the live query.
+
+**TDD evidence.** `431d33d` required a deterministic replay on frozen input. `8e4397b` passed 198 Node tests and all 232 Java checks in ProjectTest, CanvasTest, GridTest and GridSqlTest on both themes without retries. Roll back the module split and consumers together.
 
 ### M10 · Own SQL synchronization in one workflow
 
