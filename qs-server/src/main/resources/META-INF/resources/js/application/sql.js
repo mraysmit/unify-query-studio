@@ -50,7 +50,7 @@ export function createSql(read, schedule, cancel) {
       const request = table.length === 2 && table[0] === 'queries' ? {query:table[1]} : {table};
       const r = await api.addSource(connection,null,request);
       if (!wanted()) return {status:'stale'};
-      if (!r.ok && !target.drift.some(d => d.problem === 'TABLE_MISSING' && sameName(d.table,table))) {
+      if (!r.ok && r.status < 500 && !target.drift.some(d => d.problem === 'TABLE_MISSING' && sameName(d.table,table))) {
         return {status:'failed',response:r};
       }
       const old = places.get(s.alias);
