@@ -73,3 +73,11 @@ test('queued additions are serialized and never issued for the previous editor',
   await Promise.all([a,b]);
   assert.equal(calls,1);
 });
+
+test('a known dropped table remains a repairable card with no fields',async () => {
+  const {state,workflow:w,api,design} = fixture();
+  state.query.drift = [{problem:'TABLE_MISSING',table:['a.b','c']}];
+  api.addSource = () => ({ok:false,status:404});
+  const result = await w.parse('sql');
+  assert.deepEqual(result.query.sources[0].fields,[]);
+});
