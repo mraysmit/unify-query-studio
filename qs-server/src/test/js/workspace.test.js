@@ -3,10 +3,10 @@ import assert from 'node:assert/strict';
 import {createSession} from '../../main/resources/META-INF/resources/js/application/session.js';
 import {createWorkspace} from '../../main/resources/META-INF/resources/js/application/workspace.js';
 
-function harness() {
+function harness(api={}) {
   const writes = [], screen = {
     clearResults(text){ screen.cleared = text; },
-    form:{configure(){}}, showStart(){}, refreshRows(){}, update(model){ screen.model = model; },
+    mark(){}, showSql(){}, showCompiled(){}, syncTools(){}, form:{configure(){}}, showStart(){}, refreshRows(){}, update(model){ screen.model = model; },
     recent(rows){ screen.rows = rows; }, keepVisuals(){}, sqlDraft:()=>!!screen.draftPending,
     showProject(){}, tidy(){}, restoreVisuals(){}, dispose(){}
   };
@@ -15,6 +15,7 @@ function harness() {
     saveRecent:()=>writes.push('recent'),saveZoom:()=>writes.push('zoom')};
   const files = {recentProjects:async ()=>[{id:'p',name:'Private',queries:[{sql:'secret'}]}]};
   const server = () => ({
+    ...api,
     connections:async()=>({ok:true,data:[{id:'personal'},{id:'northstar'}]}),
     personal:async()=>({ok:true,data:{historyScope:'owner',enabled:true}})
   });
@@ -73,4 +74,27 @@ test('File Save requests the correct recovery view instead of handing policy to 
   screen.draftPending = true;
   await send('saveFromFile');
   assert.deepEqual(requested,['empty','draft']);
+});
+
+test('Fill from data requests fresh headings and cannot replace a newer edit',async()=>{
+  let next;
+  const {workspace,send,screen} = harness({
+    async compile(id,query,revision) {
+      assert.deepEqual(query.columnHeadings,[]);
+      const columnHeadings = await next;
+      return {ok:true,data:{columnHeadings,revision}};
+    }
+  });
+  await workspace.start();
+  send('edit','options',{outputAllFields:true,columnHeadings:['old']});
+  next = ['new'];
+  await send('fillHeadings');
+  assert.deepEqual(screen.model.q.columnHeadings,['new']);
+  let release;
+  next = new Promise(resolve=>{ release = resolve; });
+  const pending = send('fillHeadings');
+  send('edit','options',{columnHeadings:['manual']});
+  release(['late']);
+  await pending;
+  assert.deepEqual(screen.model.q.columnHeadings,['manual']);
 });
