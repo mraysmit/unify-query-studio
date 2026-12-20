@@ -34,7 +34,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * What Calcite 1.42 does when it turns a query into SQLite SQL. Each test pins one
- * behaviour the technical design relies on or works around (see docs/spike-results.md).
+ * behaviour the technical design relies on or works around (see docs/archive/spike-results.md).
  */
 class CalciteSqlGenerationLearningTest {
 

@@ -1,5 +1,7 @@
 # Security review, 2026-12-13
 
+> **Archived on 20 December 2026.** Open findings remain tracked in [P2 of the production plan](../production-implementation-plan.md#p2--qualify-multi-user-access).
+
 Phase 3's deferred gate: a review of `qs-server` (its endpoints, configuration and page) and of the code that decides what SQL reaches a database (`qs-compiler`, `qs-execution`, `qs-dialects`). It was done by reading the code; nothing was attacked in a running deployment. Each finding below says whether it has been fixed, and how it was confirmed.
 
 **Summary.** Nothing found can be exploited by a signed-in user today to reach another user's data or to change a database. Two items of sign-in configuration and the lack of per-user limits must be settled before other users are let in. One stored XSS, harmless while queries are private but serious once they are shared, has been fixed.

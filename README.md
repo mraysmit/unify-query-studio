@@ -195,18 +195,20 @@ Delivery phases 0 to 6 are complete: design sign-off, spikes, the Calcite core o
 
 Phase 6 (2026-12-12) added the 27 Access query designer behaviours that a comparison with Access found missing: shortcut menus read from Access itself, the grid's controls, Expression Builder, source aliases, one-at-a-time parameter prompts with declared types, column properties, designer options, Top Values as a percentage, Unique Records and crosstab queries. They are in the [UI concept specification](docs/ui-concept-specification.md)'s checklist; the [technical design](docs/technical-design.md) records how each is written in standard SQL.
 
-The [production implementation plan](docs/production-implementation-plan.md) covers the work after phase 6. It maps the [UX review](docs/ux-review-2026-12-19.md) to implementation tasks, tracks open [security findings](docs/security-review.md) and [accessibility checks](docs/accessibility-audit.md), and defines the proposed pilot, rollout and recovery criteria.
+The [production implementation plan](docs/production-implementation-plan.md) tracks open UX, security and accessibility work, along with pilot, rollout and recovery criteria.
 
 ## Documentation
 
 - [Technical design](docs/technical-design.md): architecture, the Calcite pipeline, the security model, the API and the delivery plan
 - [UI concept specification](docs/ui-concept-specification.md): what users see and do, and the behaviour checklist
 - [Access query designer reference](docs/access-reference.md): the Access behaviour the designer copies
-- [Spike results](docs/spike-results.md): findings from the Calcite and driver spikes
-- Handovers: [2026-12-01](docs/handover-2026-12-01.md), [2026-12-07](docs/handover-2026-12-07.md), [2026-12-12](docs/handover-2026-12-12.md)
+- [Query Studio projects](docs/projects.md) covers file storage and recovery.
+- [Documentation archive](docs/archive/) contains earlier handovers, spike results and dated reviews.
 
 ## Contributing
 
+- Work on `main` and push only when asked. Keep JavaScript line and within-line coverage at 100%.
+- Use Java 25 and test observable behaviour with real implementations or purpose-built fixtures. Mocking frameworks are prohibited.
 - Strict test-driven development: write a failing test first, then the code that makes it pass.
 - Use Calcite's own models and APIs. Don't write your own versions of them.
 - Grid cells hold standard SQL. The designer copies Access's workflow, not Access's SQL syntax.

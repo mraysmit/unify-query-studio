@@ -11,7 +11,7 @@
 
   <artifactId>learning-tests</artifactId>
   <name>Query Studio :: Learning tests</name>
-  <description>Pins the Calcite, SQLite, PostgreSQL and driver behaviour the design relies on (docs/spike-results.md).</description>
+  <description>Pins the Calcite, SQLite, PostgreSQL and driver behaviour the design relies on (docs/archive/spike-results.md).</description>
 
   <dependencies>
     <dependency>

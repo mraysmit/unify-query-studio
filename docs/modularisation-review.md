@@ -109,7 +109,7 @@ The page requests a download with an anchor click and immediately marks the docu
 | --- | --- |
 | `qs-design` and `qs-compiler` | `Canvas`, `CellSql`, `DesignToSql`, `SqlToDesign`, `DesignCompiler`, `QueryCompiler` and `SavedQuerySchema` already own semantic work. Preserve parameter naming, diagnostics, saved-source expansion and the independent meaning and round-trip properties. File size alone does not justify splitting these algorithms. |
 | `qs-catalog`, `qs-dialects`, `qs-execution` | Keep lazy metadata, dialect rendering, read-only connections, binding, typed rows, bounded reads and cancellation here. The scan found no Quarkus or JAX-RS dependency in these modules or the two above. |
-| Database and identity | V1–V6 preserve the library and separate physical keys from logical query IDs. Keep authenticated identity independent of file contents. Carry the [security review](security-review.md) and [accessibility audit](accessibility-audit.md) into release qualification. |
+| Database and identity | V1–V6 preserve the library and separate physical keys from logical query IDs. Keep authenticated identity independent of file contents. Carry the [security review](archive/security-review.md) and [accessibility audit](archive/accessibility-audit.md) into release qualification. |
 | Test assets | Keep learning probes, testkit, golden SQL for both dialects, fixed seeds, separate hunt, real JDBC, Quarkus and both route executions. The prototype and static delivery diagram supply context only. |
 
 The [design](modularisation-design.md) assigns each decision to one owner. The [task sequence](modularisation-tasks.md) specifies how to prove a boundary works before deleting the old path.

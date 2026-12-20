@@ -1,5 +1,7 @@
 # Accessibility audit: WCAG 2.1 AA, 2026-12-13
 
+> **Archived on 20 December 2026.** Manual checks remain tracked in [P3 of the production plan](../production-implementation-plan.md#p3--verify-the-rest-of-the-designer-against-the-designs).
+
 The designer page (`qs-server/src/main/resources/META-INF/resources/`) checked against every WCAG 2.1 level A and AA success criterion. The sign-in page belongs to the identity provider and is not covered.
 
 ## How it was checked

@@ -12,7 +12,7 @@ A person can open Northstar without finding a file on disk, build the pictured S
 
 A signed-in user can perform the same work against an authorised database. Another user cannot see or alter that work by changing accounts, reopening a browser or guessing a query ID. The team can operate, upgrade and recover the service with evidence from a production-like environment.
 
-The [original delivery plan](technical-design.md#delivery-plan) records a working implementation through phase 6. Keep the existing modules, both pages, migration history and executable tests. This plan identifies added work and how to qualify existing behavior. All milestones below are open. The [security review](security-review.md) and [accessibility audit](accessibility-audit.md) were performed, with open findings. Their dates alone do not establish release readiness.
+The [original delivery plan](technical-design.md#delivery-plan) records a working implementation through phase 6. Keep the existing modules, both pages, migration history and executable tests. This plan identifies added work and how to qualify existing behavior. All milestones below are open. The [security review](archive/security-review.md) and [accessibility audit](archive/accessibility-audit.md) were performed, with open findings. Their dates alone do not establish release readiness.
 
 ## Release sequence
 
@@ -42,7 +42,7 @@ Plan by completed milestones. Team size, deployment environment and the number o
 ### What governs the build
 
 1. Use the [technical requirements F1–F8 and N1–N5](technical-design.md#requirements) and [architecture](images/architecture.png) for system responsibilities. Use the latest [UI checklist](ui-concept-specification.md#behaviour-checklist) and [Access reference](access-reference.md) for interactions. Record a proposed behavior change in the checklist before implementing it.
-2. Use the [screen layout](images/ui-screen-layout.png) for the query window, the latest U10–U11 decisions for Unify styling, and the [illustrated UX review](ux-review-2026-12-19.md) for defects to reproduce. Its screenshots document the current problems. Use the [original HTML mockup](../query-studio.html) for design intent only. The later single-window views supersede its stacked output layout. Preserve standard SQL and Calcite semantics.
+2. Use the [screen layout](images/ui-screen-layout.png) for the query window, the latest U10–U11 decisions for Unify styling, and the [illustrated UX review](archive/ux-review-2026-12-19.md) for defects to reproduce. Its screenshots capture the 19 December build. Recheck each issue on the current pages. Use the [original HTML mockup](../query-studio.html) for design intent only. The later single-window views supersede its stacked output layout. Preserve standard SQL and Calcite semantics.
 3. The [demo coverage map](demo-coverage.md) assigns scenarios and browser-only cases. Keep private data, failure injection and destructive checks in isolated test fixtures. Update the map with every behavior change.
 
 ## P0 · Establish the baseline
@@ -88,7 +88,7 @@ Save as **Seattle orders**, edit, cancel a switch, then save and switch. The arc
 
 ## P2 · Qualify multi-user access
 
-Use the [open review findings](security-review.md#open-to-settle-before-other-users) as a tracking list. Recheck each against current code, including personal connections added after the review. Close each with a test, deployment evidence or an explicit restriction on who may use the release.
+Use the [archived review’s open findings](archive/security-review.md#open-to-settle-before-other-users) as a tracking list. Recheck each against current code, including personal connections added after the review. Close each with a test, deployment evidence or an explicit restriction on who may use the release.
 
 | Work | Implementation boundary | Evidence required before pilot |
 | --- | --- | --- |
@@ -114,7 +114,7 @@ This is the regression matrix for existing features. For any gap, add a failing 
 | K, L, M, D | Keyboard-only and pointer workflows, zoom, high contrast, dialog focus and demo isolation on both visual treatments. | Keyboard, Layout, Demo and DemoSafety suites plus manual evidence |
 | N5 | Warm median below 200 ms for typical design-to-SQL requests on SQLite and PostgreSQL and the large-catalog cases. Record end-to-end typing latency and tail latency separately. | `ResponsivenessTest` with the 1,000-table fixture and P2 load report |
 
-**Manual checks.** Finish the [accessibility audit follow-up](accessibility-audit.md#still-to-check-by-hand) with a screen reader, Windows contrast themes, text spacing, dialog focus and announced field errors. Include keyboard-only joining, editing, switching, conflict resolution and recovery from an invalid query. Retain the 320-pixel reflow checks for the relevant forms. Run the real Windows file chooser and a PostgreSQL login against a staging target. Record browser, viewport, zoom, input method, screenshots and unresolved defects.
+**Manual checks.** Finish the [accessibility audit follow-up](archive/accessibility-audit.md#still-to-check-by-hand) with a screen reader, Windows contrast themes, text spacing, dialog focus and announced field errors. Include keyboard-only joining, editing, switching, conflict resolution and recovery from an invalid query. Retain the 320-pixel reflow checks for the relevant forms. Run the real Windows file chooser and a PostgreSQL login against a staging target. Record browser, viewport, zoom, input method, screenshots and unresolved defects.
 
 **SQL handoff.** Verify a saved version recompiles to the expected parameterised target SQL, ordered bind metadata and target dialect. Recheck dynamic crosstab headings against the catalog and data at compile time. Agree a versioned example with the Unify consumer before promising integration. Keep canonical SQL, generated SQL and the limited preview distinct. Any new transport or publishing endpoint needs a separate contract.
 

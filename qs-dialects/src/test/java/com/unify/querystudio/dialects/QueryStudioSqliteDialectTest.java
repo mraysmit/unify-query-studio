@@ -14,7 +14,7 @@ import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Corrections to Calcite's SqliteSqlDialect found in phase 1 (docs/spike-results.md). */
+/** Corrections to Calcite's SqliteSqlDialect found in phase 1 (docs/archive/spike-results.md). */
 class QueryStudioSqliteDialectTest {
 
     final SqlDialect dialect = QueryStudioSqliteDialect.INSTANCE;

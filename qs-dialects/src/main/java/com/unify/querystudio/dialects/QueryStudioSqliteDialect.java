@@ -27,7 +27,7 @@ import org.apache.calcite.sql.validate.SqlDelegatingConformance;
  *   <li>AVG is declared supported (SQLite has it; Calcite's dialect lists only COUNT, SUM, MIN and
  *       MAX), so the compiler rewrites only the aggregates SQLite really lacks: STDDEV and VAR.</li>
  * </ul>
- * And those found in phase 6 (docs/spike-results.md):
+ * And those found in phase 6 (docs/archive/spike-results.md):
  * <ul>
  *   <li>a cast to a text type is written {@code CAST(x AS TEXT)}: Calcite writes VARCHAR with its
  *       character set, which SQLite cannot parse, and rewrites COALESCE on text into such a cast;</li>
