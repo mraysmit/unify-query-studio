@@ -54,9 +54,25 @@ public abstract class ProjectCases extends BrowserTest {
         open();
         signIn();
         assertThat(page.locator("#startCard [data-recent-project]")).hasCount(0);
+        var restores = new java.util.ArrayList<String>();
+        page.onRequest(request -> {
+            if (request.url().endsWith("/api/queries/restore")) restores.add(request.url());
+        });
+        String exported = Files.readString(files.resolve("Forecast.qstudio"));
+        int lastReferences = exported.lastIndexOf("\"references\"");
+        org.assertj.core.api.Assertions.assertThat(lastReferences).isPositive();
+        String damaged = exported.substring(0, lastReferences)
+                + exported.substring(lastReferences).replace("\"references\"", "\"missing\"");
+        page.locator("#projectFile").setInputFiles(new FilePayload("damaged.qstudio", "application/json",
+                damaged.getBytes(java.nio.charset.StandardCharsets.UTF_8)));
+        assertThat(page.locator("#dialogBody")).containsText("valid Query Studio project");
+        assertThat(page.locator("#startCard [data-recent-project]")).hasCount(0);
+        org.assertj.core.api.Assertions.assertThat(restores).isEmpty();
+        page.keyboard().press("Escape");
         page.waitForFileChooser(() -> page.locator("#startCard [data-open-project]").click())
                 .setFiles(files.resolve("Forecast.qstudio"));
         assertThat(page.locator("#projectTitle")).containsText("Forecast");
+        org.assertj.core.api.Assertions.assertThat(restores).hasSize(3);
         runAnswer("95");
         fromFile("historyButton");
         assertThat(page.locator("#dialogBody .version")).hasCount(3);

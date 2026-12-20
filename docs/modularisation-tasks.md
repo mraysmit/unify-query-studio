@@ -2,7 +2,7 @@
 
 20 December 2026 · In progress · [Design](modularisation-design.md) · [Review findings](modularisation-review.md) · [Source ranges](modularisation-inventory.csv)
 
-**M02 passed. M03 is next.** Both pages now run the same designer and browser cases. Stage 2 continues with session ownership and command routing in M03, then HTTP and browser adapters in M04. The first presentation-only component is the connection chooser in M06.
+**Stage 4 in progress.** Both pages use one session per mount and the shared connection chooser. Project validation, query persistence and safe database registration precede the query and project workflows. The legacy controller still coordinates the unextracted surfaces.
 
 The inventory assigns a primary task to each range. Later tasks can touch the same range. Existing production milestones P0–P5 still apply. Coordinate the switch protocol with P1 and access policy with P2.
 
@@ -117,33 +117,41 @@ The first report also matched only 1,086 executions. [UnifyStyleTest](../qs-serv
 
 **Depends on** M02 · R3–R4
 
-- [ ] **Fail first.** Instantiate two sessions without a document object. Give both the same connection ID. Change one, deliver the other session's stale completion and assert independent state.
-- [ ] Define command payloads, display models, prompt IDs and final outcomes. Introduce one boot/dispose path, a transition owner for each state slice, operation tokens and an adapter for unmigrated actions. Track draft, edit, semantic and project revisions separately.
-- [ ] **Done when** a repeated response, a dismissal followed by an answer and a double click each cause at most one transition. Unmount/remount leaves one active listener set. The composition root contains wiring only.
+- [x] **Fail first.** Instantiate two sessions without a document object. Give both the same connection ID. Change one, deliver the other session's stale completion and assert independent state.
+- [x] Define command payloads, display models, prompt IDs and final outcomes. Introduce one boot/dispose path, a transition owner for each state slice, operation tokens and an adapter for unmigrated actions. Track draft, edit, semantic and project revisions separately.
+- [x] **Done when** a repeated response, a dismissal followed by an answer and a double click each cause at most one transition. Unmount/remount leaves one active listener set. The composition root contains wiring only.
+
+**TDD evidence.** Session tests in `3ef52f6` failed on the missing owner and passed in `607b612`. Both routes lacked the boot entry in `995bdeb`. The `24cf4c1` run passed 165 Node tests and 19 Java checks including remounting, unsaved prompts, switching and File downloads. Run the [session tests](../qs-server/src/test/js/session.test.js) and C1, C11, C13, Q3 and F1. The temporary mount adapter is removed in M13. Revert the two pairs together for rollback.
 
 ### M04 · Extract HTTP and browser adapters
 
 **Depends on** M03 · R6–R8
 
-- [ ] **Fail first.** Supply HTTP 200 HTML, malformed JSON, a rejected body read, empty 204, upload 202, conflict 409 and a 422 containing a usable design. Assert typed outcomes and preservation of diagnostics. Feed malformed preferences and disabled IndexedDB at startup.
-- [ ] Move paths, encoding, request headers, response validation and error decoding into the transport adapter. Bind workspace and expected reconnect ID to the operation. Split preferences, parameter recall, recent files, project snapshots, file input, clipboard, download, ID and timer ports. Preserve native user gestures.
-- [ ] **Done when** no renderer calls these services, passwords do not enter snapshots or logs, browser storage failure does not block a download and account changes cannot inherit another user's inputs. Verify cleanup of temporary URLs and timers.
+- [x] **Fail first.** Supply HTTP 200 HTML, malformed JSON, a rejected body read, empty 204, upload 202, conflict 409 and a 422 containing a usable design. Assert typed outcomes and preservation of diagnostics. Feed malformed preferences and disabled IndexedDB at startup.
+- [x] Move paths, encoding, request headers, response validation and error decoding into the transport adapter. Bind workspace and expected reconnect ID to the operation. Split preferences, parameter recall, recent files, project snapshots, file input, clipboard, download, ID and timer ports. Preserve native user gestures.
+- [x] **Done when** no renderer calls these services, passwords do not enter snapshots or logs, browser storage failure does not block a download and account changes cannot inherit another user's inputs. Verify cleanup of temporary URLs and timers.
+
+**TDD evidence.** In `478ee38` all ten transport scenarios failed and the storage adapters were absent. The `e5204ef` run passed 178 Node tests and 57 Java checks including both routes' configured and personal targets, project downloads, reconnects and parameter recall. Parameter values stay in memory. Revert the service wiring with the adapter move. The remaining controller calls the ports until the corresponding workflow extractions.
 
 ### M05 · Establish the project and layout codecs
 
-**Depends on** M06 · R6–R7 · [Current format implementation](../qs-server/src/main/resources/META-INF/resources/js/project.js)
+**Depends on** M06 · R6–R7 · [Current format implementation](../qs-server/src/main/resources/META-INF/resources/js/projects/v1.js)
 
-- [ ] **Fail first.** Use [Northstar](../samples/Northstar.qstudio) and a real downloaded project. Try missing references, extra nested fields, bad coordinates, duplicate IDs, a missing target, broken version order, an unsupported format and a version exceeding the restore request limit. Assert zero remote calls and cache writes for invalid input.
-- [ ] Extract pure read/write functions for project v1 and persisted layout. Document accepted optional fields. Construct allowed values explicitly. Preserve logical IDs, saved-query SQL, history order, declared parameter types, SQL view, headings behavior and column properties. Do not infer file identity from a filename.
-- [ ] **Done when** valid existing files round-trip by meaning in Node, a normalized file satisfies the actual restore contract and no secrets, raw parameter values, database bytes or runtime handles appear.
+- [x] **Fail first.** Use [Northstar](../samples/Northstar.qstudio) and a real downloaded project. Try missing references, extra nested fields, bad coordinates, duplicate IDs, a missing target, broken version order, an unsupported format and a version exceeding the restore request limit. Assert zero remote calls and cache writes for invalid input.
+- [x] Extract pure read/write functions for project v1 and persisted layout. Document accepted optional fields. Construct allowed values explicitly. Preserve logical IDs, saved-query SQL, history order, declared parameter types, SQL view, headings behavior and column properties. Do not infer file identity from a filename.
+- [x] **Done when** valid existing files round-trip by meaning in Node, a normalized file satisfies the actual restore contract and no secrets, raw parameter values, database bytes or runtime handles appear.
+
+**TDD evidence.** The `2a0982e` tests exposed partial restore and nested data leakage. The codecs in `3216e54` passed 184 Node tests. All 16 project cases passed in the M15 test run, including recovery from a damaged copy with no requests or recent-file changes followed by three successful version restores. [Version 1 validation](projects.md#version-1-validation) applies before restore and when exporting. Roll back the reader and writer as a pair without editing saved files.
 
 ### M06 · Deliver a presentation-only connection chooser
 
 **Depends on** M03–M04 · R4–R5 and R7 · First end-to-end component
 
-- [ ] **Fail first.** Render fixed rows with deliberately conflicting IDs and enabled flags. Verify the component follows its input, emits only the selected key and cannot access fetch or storage. Hold catalog and library requests, cancel, start another visit and release the old requests last.
-- [ ] Move policy, sample exclusion, ten-entry recent order, allowed types, expected identity, upload sequencing, forget and connection selection into projections and workflows. Use one path for startup, File, title, reconnect and recent items. Separate open, clear history, forget and cancel commands.
-- [ ] **Done when** both themes pass Connecting, ChoosingADatabase, NewConnection and applicable demo tests. No sample shortcuts appear on startup. A wrong SQLite file stays in the reconnect dialog and creates no entry. The original design survives failed reads. Track staged registration separately under M16.
+- [x] **Fail first.** Render fixed rows with deliberately conflicting IDs and enabled flags. Verify the component follows its input, emits only the selected key and cannot access fetch or storage. Hold catalog and library requests, cancel, start another visit and release the old requests last.
+- [x] Move policy, sample exclusion, ten-entry recent order, allowed types, expected identity, upload sequencing, forget and connection selection into projections and workflows. Use one path for startup, File, title, reconnect and recent items. Separate open, clear history, forget and cancel commands.
+- [x] **Done when** both themes pass Connecting, ChoosingADatabase, NewConnection and applicable demo tests. No sample shortcuts appear on startup. A wrong SQLite file stays in the reconnect dialog and creates no entry. The original design survives failed reads. Track staged registration separately under M16.
+
+**TDD evidence.** The [chooser tests](../qs-server/src/test/js/connections.test.js) in `64c02e0` required independent mounts, supplied permissions, cancellation and bounded uploads. In `0fba5b9` 182 Node tests and all 145 targeted Java checks passed. The Java run included both pages on SQLite and PostgreSQL, the mixed-target chooser, file and project operations and demo isolation with retries disabled. Registration ordering remains unchanged until M16. Revert the row and form mounts with their controller wiring.
 
 ### M07 · Extract query and history commands
 

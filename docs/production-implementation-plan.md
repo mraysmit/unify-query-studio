@@ -68,7 +68,7 @@ Work in the following order. Each row is an independently testable change. The I
 
 ### Switch and upload contract
 
-Extend `PersonalResource`, `PersonalConnections` and the shared connections workflow. At M02, `api.js` and `legacy-controller.js` handle switching for both pages. M04 and M06 move those responsibilities to the HTTP adapter and application layer. Agree request and response examples plus compatibility tests before changing endpoints.
+Extend `PersonalResource`, `PersonalConnections` and the shared connections workflow. Both pages use the shared HTTP adapter and connection chooser. Agree request and response examples plus compatibility tests before changing endpoints.
 
 1. **Choose locally.** Collect the intended destination. Resolve unsaved work before sending a new file or credentials. A successful Save is durable even if switching later fails. Discard takes effect only after the replacement workspace is ready.
 2. **Prepare privately.** For new personal connections, stage chunks or PostgreSQL validation under an expiring opaque attempt ID bound to the signed-in owner. Keep the 64 MiB file cap, 192 KiB chunks and 256 KiB request limit. Bound total staged bytes and attempts. Return safe display metadata and enough information to resolve an existing connection without overwriting it.

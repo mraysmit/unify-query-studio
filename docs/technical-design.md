@@ -519,15 +519,15 @@ Three findings from building it:
 
 Built since, test-first, each with a checklist item (2026-12-07): selecting a card's fields by double-clicking its header and dragging the selection onto the grid (V14; double-clicking a header used to add every field at once), dragging grid columns by the header (G17), the Zoom box on Shift+F2 (G18), and F6 between the panes (K1). Each runs on SQLite and PostgreSQL; the clean build has 617 tests green. The WCAG 2.1 AA audit was done on 2026-12-13 ([accessibility-audit.md](archive/accessibility-audit.md)); it added checklist items K6–K11.
 
-**Page modules (2026-12-20).** `index.html` loads `js/main.js` and `unify.html` loads `unify/js/main.js`. Each entry imports the same controller once. The pages retain their own markup and styles and use native ES modules without a frontend build step.
+**Page modules (2026-12-20).** `index.html` loads `js/main.js` and `unify.html` loads `unify/js/main.js`. Each entry loads the same bootstrap module once. It mounts a session, browser services and a temporary controller. The pages retain their own markup and styles and use native ES modules without a frontend build step.
 
 | Module | Holds | Tested by |
 | --- | --- | --- |
 | `design.js` | The query model: every edit the designer makes (columns, Field cells read as Access reads them, totals, criteria rows, sources, joins, card places, field selection) and the design to and from the API | Unit tests |
 | `view.js` | The markup for each part of the page, from the data it shows | Unit tests |
-| `api.js` | One function per API endpoint, over a `fetch` passed in | Unit tests with a fake `fetch` |
+| `adapters/http.js` | One function per API endpoint, over a `fetch` passed in | Unit tests with a fake `fetch` |
 | `text.js` | Escaping, type badges, SQL colouring, drift messages | Unit tests |
-| `project.js` | Project format, recent files and browser file operations | Unit tests and File menu workflows |
+| `projects/v1.js`, `projects/layout.js`, `project.js`, `adapters/files.js` | Project format, snapshots, restore and file operations | Unit tests and File menu workflows |
 | `demo.js` | Walkthrough registry, controls and tour execution | Checklist assignments and browser walkthroughs |
 | `legacy-controller.js` | Open query, selection, workflows, events, dialogs, dragging and focus during migration | [Shared browser cases](../qs-server/src/test/java/com/unify/querystudio/server/browser) executed separately on each page |
 

@@ -37,7 +37,7 @@ Arrows represent source dependencies or implemented contracts. The boot module w
 
 ## Browser layout
 
-At M02 both page entries import [one controller](../qs-server/src/main/resources/META-INF/resources/js/legacy-controller.js). It still owns state, browser events and workflows. M03 will route the entries through `js/bootstrap.js` and introduce a session. M13 retires the remaining controller code.
+Both page entries import [the composition root](../qs-server/src/main/resources/META-INF/resources/js/bootstrap.js). It creates a session and browser adapters and mounts the [temporary controller](../qs-server/src/main/resources/META-INF/resources/js/legacy-controller.js). The connection chooser renders supplied rows and reports intents. Other surfaces still rely on the controller until M13.
 
 Target paths under [the web root](../qs-server/src/main/resources/META-INF/resources) define the following boundaries. Keep related files together until a second consumer or distinct responsibility justifies another module.
 
@@ -229,6 +229,13 @@ Use packages within `qs-server` first. Keep external paths, JSON, authorization,
 Use `RequestScope(owner, workspace)` as a value, distinct from CDI scope. Construct it from the signed-in identity and the validated optional workspace UUID. Absence selects the existing library. Malformed input fails closed. Keep ownership predicates in every SQL path, including update, deletion, references, history and saved-query resolution. A workspace ID never grants access. Check authorization separately from owner lookup. Preserve the 404 and 403 distinction, optimistic base versions, conflict responses, transaction rollback and existing run audit fields.
 
 Remove the pool dependency cycle by injecting a pool factory into both the configured target provider and the personal registry. Pass the same scoped repository to catalog expansion and run resolution. Keep direct SQL limited to the existing application-store adapter and approved database access boundaries. The [production plan](production-implementation-plan.md) still governs principal migration, target revocation, operational limits, retention and recovery.
+
+### Compatibility decisions for the library and connection changes
+
+* M15 retains the current owner policy. An owner can list, export historical versions and delete their own stored queries after losing access to the target. Opening the live query, expanding sources, restoring, writing and running still require current permissions. Workspace headers select only a partition of the authenticated owner's data. Revocation of history access requires a separate P2 decision.
+* Clients can send a UUID in `X-Query-Studio-Write` with a create or update. A retry of the same write returns the original ID and version. A different payload under that ID conflicts. `GET /api/queries/writes/{id}` looks up the outcome within the same scope. `GET /api/queries/revision` returns a revision for comparing the library before and after an export. Existing clients can omit the write ID.
+* M16 keeps the existing registration endpoints for compatibility. A client preparing one or more targets sends a fresh UUID in `X-Query-Studio-Attempt` on registration and candidate reads. The server binds that attempt to the authenticated owner. For example a SQLite chunk still returns 202 until complete. The last chunk returns the candidate's display metadata. Other requests continue to see the previous pool.
+* Use `POST /api/personal/attempts/{id}/commit`, `DELETE /api/personal/attempts/{id}` and `GET /api/personal/attempts/{id}` for commit, cancellation and outcome lookup. A successful commit returns `{"status":"committed"}`. A cancelled attempt returns `{"status":"cancelled"}`. Repeating either terminal operation must report the winning outcome. No URL, password or file contents appear in the outcome.
 
 ## Enforcement and acceptance
 
