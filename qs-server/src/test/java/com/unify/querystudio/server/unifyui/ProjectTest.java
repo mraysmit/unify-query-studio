@@ -106,6 +106,90 @@ class ProjectTest extends BrowserTest {
     }
 
     @Test
+    void addPostgresToASqliteProjectThenRestoreSettingsAndReconnectWithoutAPassword() throws Exception {
+        emptyDesign();
+        fromFile("newProject");
+        name("Combined");
+        fromFile("optionsButton");
+        page.locator("#optAutoJoin").uncheck();
+        page.locator("#saveOptions").click();
+        fromFile("openItem");
+        page.locator("#openPage [data-new-connection]").click();
+        page.locator("#connectionType").selectOption("postgresql");
+        var db = java.net.URI.create(org.eclipse.microprofile.config.ConfigProvider.getConfig()
+                .getValue("qs.connections.northstar-pg.jdbc-url", String.class).substring(5));
+        var credentials = java.util.Arrays.stream(db.getQuery().split("&")).map(s -> s.split("=", 2))
+                .collect(java.util.stream.Collectors.toMap(parts -> parts[0], parts -> parts[1]));
+        page.locator("#connectionName").fill("Project PG");
+        page.locator("#connectionHost").fill(db.getHost());
+        page.locator("#connectionPort").fill(Integer.toString(db.getPort()));
+        page.locator("#connectionDatabase").fill(db.getPath().substring(1));
+        page.locator("#connectionUser").fill(credentials.get("user"));
+        page.locator("#connectionPassword").fill(credentials.get("password"));
+        page.locator("#connectDatabase").click();
+        assertThat(page.locator("#databaseName")).hasText("Project PG");
+        var downloaded = page.waitForDownload(() -> fromFile("saveProject"));
+        var text = Files.readString(downloaded.path());
+        org.assertj.core.api.Assertions.assertThat(text).contains("northstar", "Project PG", db.getHost(), "username")
+                .doesNotContain("\"password\"", "jdbc:");
+        fromFile("closeProject");
+        page.locator("#startCard [aria-label='Forget Project PG']").click();
+        page.locator("#confirmForget").click();
+        assertThat(page.locator("#connectionList")).not().containsText("Project PG");
+        var open = page.waitForFileChooser(() -> page.locator("#startCard [data-open-project]").click());
+        open.setFiles(new FilePayload("Combined.qstudio", "application/json", text.getBytes()));
+        assertThat(page.locator("#connectionPassword")).hasValue("");
+        assertThat(page.locator("#connectionUser")).hasValue(credentials.get("user"));
+        assertThat(page.locator("#connectionHost")).hasValue(db.getHost());
+        page.locator("#cancelConnection").click();
+        page.locator("#startCard [data-recent-project]").first().click();
+        page.locator("#connectionPassword").fill(credentials.get("password"));
+        page.locator("#connectDatabase").click();
+        assertThat(page.locator("#databaseName")).hasText("Project PG");
+        fromFile("optionsButton");
+        assertThat(page.locator("#optAutoJoin")).not().isChecked();
+        page.keyboard().press("Escape");
+        fromFile("openItem");
+        openSample("northstar");
+        assertThat(page.locator("#databaseName")).hasText("Northstar sample");
+        fromFile("closeProject");
+        page.waitForDownload(() -> page.locator("#keepProject").click());
+        page.locator("#startCard [data-clear-projects]").click();
+        assertThat(page.locator("#startCard [data-recent-project]")).hasCount(0);
+    }
+
+    @Test
+    void saveStandaloneLibraryAndFailAnImportWithoutReplacingIt() throws Exception {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        String title = unique("Standalone");
+        SavingTest.saveAs(page, title);
+        fromFile("saveProject");
+        page.locator("#projectName").fill("bad/name");
+        page.locator("#projectName").press("Enter");
+        assertThat(page.locator("#projectError")).containsText("valid");
+        page.locator("#projectName").fill("Library");
+        var download = page.waitForDownload(() -> page.locator("#projectName").press("Enter"));
+        assertThat(page.locator("#projectTitle")).containsText("Library");
+        var input = new FilePayload("Library.qstudio", "application/json", Files.readAllBytes(download.path()));
+        answer("**/api/queries/restore", 503, "{}");
+        page.locator("#projectFile").setInputFiles(input);
+        assertThat(page.locator("#dialogBody")).containsText("Could not open");
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#queryName")).hasText(title);
+        assertThat(card("Customers")).isVisible();
+        answer("**/api/queries", 503, "{}");
+        fromFile("saveProject");
+        assertThat(page.locator("#dialogBody")).containsText("Could not save");
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#queryName")).hasText(title);
+        fromFile("closeProject");
+        openSample("northstar");
+        assertThat(page.locator("#savedQueries")).containsText(title);
+    }
+
+    @Test
     void brokenFilesAndCancelledCloseKeepTheCurrentProject() {
         emptyDesign();
         fromFile("newProject");
