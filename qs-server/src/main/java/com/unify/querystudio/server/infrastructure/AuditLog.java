@@ -24,7 +24,7 @@ import java.util.UUID;
  * auto-committed statement, so a failed run is still recorded.
  */
 @ApplicationScoped
-public class AuditLog implements com.unify.querystudio.server.application.preview.AuditLog {
+public class AuditLog implements com.unify.querystudio.server.application.execution.AuditLog {
     @Inject
     AgroalDataSource db;
 

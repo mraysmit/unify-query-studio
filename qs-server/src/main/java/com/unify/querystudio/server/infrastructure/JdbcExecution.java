@@ -5,7 +5,7 @@ import com.unify.querystudio.execution.QueryRunner;
 import com.unify.querystudio.execution.RunHandle;
 import com.unify.querystudio.execution.RunResult;
 import com.unify.querystudio.server.application.connections.Targets;
-import com.unify.querystudio.server.application.preview.Execution;
+import com.unify.querystudio.server.application.execution.Execution;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 

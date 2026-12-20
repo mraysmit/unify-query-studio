@@ -1,4 +1,4 @@
-package com.unify.querystudio.server.application.preview;
+package com.unify.querystudio.server.application.execution;
 
 import com.unify.querystudio.compiler.CompiledQuery;
 import com.unify.querystudio.execution.RunHandle;

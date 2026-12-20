@@ -1,4 +1,4 @@
-package com.unify.querystudio.server.application.preview;
+package com.unify.querystudio.server.application.execution;
 
 import java.time.Duration;
 import java.util.UUID;

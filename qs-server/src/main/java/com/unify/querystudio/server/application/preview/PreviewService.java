@@ -1,5 +1,7 @@
 package com.unify.querystudio.server.application.preview;
 
+import com.unify.querystudio.server.application.execution.AuditLog;
+import com.unify.querystudio.server.application.execution.Execution;
 import com.unify.querystudio.server.application.library.QueryLibrary;
 import com.unify.querystudio.server.application.library.QueryLibrary.QueryView;
 import com.unify.querystudio.compiler.CompilationException;
