@@ -8,8 +8,8 @@ import {violations} from './architecture.mjs';
 
 const web = new URL('../../main/resources/META-INF/resources/', import.meta.url);
 
-test('the two entries delegate once to the same controller and contain no feature logic', () => {
-  const controller = new URL('js/legacy-controller.js', web);
+test('the two entries delegate once to the same bootstrap and contain no feature logic', () => {
+  const controller = new URL('js/bootstrap.js', web);
   for (const path of ['js/main.js', 'unify/js/main.js']) {
     const entry = new URL(path, web);
     const {body} = parse(readFileSync(entry, 'utf8'), {sourceType: 'module', ecmaVersion: 'latest'});

@@ -17,6 +17,15 @@ public abstract class ConnectingCases extends BrowserTest {
                 () => performance.getEntriesByType('resource')
                     .filter(entry => new URL(entry.name).pathname === '/js/legacy-controller.js').length
                 """)).as("shared controller loads per document").isEqualTo(1);
+        page.evaluate("""
+                async () => {
+                    const {boot} = await import('/js/bootstrap.js');
+                    const mounted = boot();
+                    await mounted.ready;
+                    mounted.dispose();
+                    await boot().ready;
+                }
+                """);
         assertThat(page.locator("#startCard .connection, #startCard [data-open-demo]")).hasCount(0);
         assertThat(page.locator("#startCard")).not().containsText("Northstar");
         assertThat(page.locator("#startCard [data-new-connection]")).hasText("Open database");
