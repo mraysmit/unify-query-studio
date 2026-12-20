@@ -398,5 +398,13 @@ public abstract class ProjectCases extends BrowserTest {
         fromFile("closeProject");
         page.locator("#discardProject").click();
         assertThat(page.locator("#startCard")).isVisible();
+        page.locator("#startCard [data-new-project]").click();
+        page.locator("#projectName").fill("Cancelled");
+        page.locator("#confirmProject").click();
+        assertThat(page.locator("#startProjectName")).hasText("Cancelled.qstudio");
+        page.locator("#cancelProject").click();
+        assertThat(page.locator("#projectStart")).isVisible();
+        assertThat(page.locator("#startProjectName")).hasText("Get started");
+        assertThat(page.locator("#cancelProject")).isHidden();
     }
 }

@@ -36,7 +36,13 @@ public abstract class NewConnectionCases extends BrowserTest {
         addConnection("#startCard");
         page.locator("#connectionFile").setInputFiles(file);
         assertThat(page.locator("#connectionName")).hasValue("Books");
+        hold("/commit");
         page.locator("#connectDatabase").click();
+        waitUntilHeld();
+        assertThat(page.locator("#openingDatabase button")).isDisabled();
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#openingDatabase")).isVisible();
+        release();
         assertThat(page.locator("#databaseName")).hasText("Books");
         assertThat(page.locator("#catalog [data-table=Books]")).isVisible();
         page.keyboard().press("Escape");
@@ -102,7 +108,13 @@ public abstract class NewConnectionCases extends BrowserTest {
         }
         reload();
         assertThat(start.locator("strong")).hasText(new String[]{"Beta", "Alpha"});
-        start.locator(".connection").last().click();
+        start.locator("[data-clear-recent]").click();
+        assertThat(start).containsText("No recent files");
+        assertThat(page.locator("#connectionList .connection")).hasCount(2);
+        page.locator("#connectionList .connection").getByText("Beta").click();
+        assertThat(page.locator("#catalog [data-table=Beta]")).isVisible();
+        fromFile("changeConnection");
+        page.locator("#connectionList .connection").getByText("Alpha").click();
         assertThat(page.locator("#catalog [data-table=Alpha]")).isVisible();
         page.keyboard().press("Escape");
         addTable("Alpha");
