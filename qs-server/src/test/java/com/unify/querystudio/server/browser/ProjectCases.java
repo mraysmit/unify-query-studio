@@ -138,7 +138,8 @@ public abstract class ProjectCases extends BrowserTest {
         Path inventory = dir.resolve("Inventory.qstudio");
         download.saveAs(inventory);
         db = recovery(db);
-        page.waitForFileChooser(() -> page.locator("#startCard [data-open-project]").click()).setFiles(recovery(inventory));
+        inventory = recovery(inventory);
+        page.waitForFileChooser(() -> page.locator("#startCard [data-open-project]").click()).setFiles(inventory);
         Path other = dir.resolve("Other.db");
         try (var connection = DriverManager.getConnection("jdbc:sqlite:" + other); var sql = connection.createStatement()) {
             sql.execute("CREATE TABLE Other (value TEXT)");
@@ -148,8 +149,32 @@ public abstract class ProjectCases extends BrowserTest {
         page.locator("#connectDatabase").click();
         assertThat(page.locator("#connectionError")).containsText("does not match");
         assertThat(page.locator("#newConnection")).isVisible();
+        // Abort the last restore after the first query has really been staged. Neither the
+        // candidate target nor the partially restored library may escape that attempt.
+        var restores = new java.util.ArrayList<String>();
+        page.route("**/api/queries/restore", route -> {
+            restores.add(route.request().headers().get("x-query-studio-project"));
+            if (restores.size() == 2) {
+                route.fulfill(new com.microsoft.playwright.Route.FulfillOptions().setStatus(503).setBody("{}"));
+            } else route.resume();
+        }, new com.microsoft.playwright.Page.RouteOptions().setTimes(2));
         page.locator("#connectionFile").setInputFiles(db);
         page.locator("#connectDatabase").click();
+        assertThat(page.locator("#dialogBody")).containsText("Could not open");
+        org.assertj.core.api.Assertions.assertThat(restores).hasSize(2).doesNotContainNull().containsOnly(restores.getFirst());
+        org.assertj.core.api.Assertions.assertThat(page.evaluate("""
+                async workspace => {
+                  const targets = await (await fetch('api/connections')).json();
+                  const library = await (await fetch('api/queries', {headers:{'X-Query-Studio-Project':workspace}})).json();
+                  return !targets.some(c=>c.name==='Shop') && library.length === 0;
+                }""", restores.getFirst())).isEqualTo(true);
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#startCard")).isVisible();
+        page.waitForFileChooser(() -> page.locator("#startCard [data-open-project]").click()).setFiles(inventory);
+        assertThat(page.locator("#newConnection")).isVisible();
+        page.locator("#connectionFile").setInputFiles(db);
+        page.locator("#connectDatabase").click();
+        assertThat(page.locator("#startCard")).isHidden();
         page.locator("#savedQueries .saved-query").getByText("Report").dblclick();
         assertThat(card("Titles")).isVisible();
         page.locator("#runQuery").click();
@@ -160,7 +185,7 @@ public abstract class ProjectCases extends BrowserTest {
     }
 
     @Test
-    protected void f3_addPostgresToASqliteProjectThenRestoreSettingsAndReconnectWithoutAPassword() throws Exception {
+    protected void f3_addPostgresToASqliteProjectThenRestoreSettingsAndReconnectWithoutAPassword(@TempDir Path dir) throws Exception {
         emptyDesign();
         fromFile("newProject");
         name("Combined");
@@ -172,6 +197,12 @@ public abstract class ProjectCases extends BrowserTest {
         page.locator("#connectionType").selectOption("postgresql");
         var db = java.net.URI.create(org.eclipse.microprofile.config.ConfigProvider.getConfig()
                 .getValue("qs.connections.northstar-pg.jdbc-url", String.class).substring(5));
+        // Restart runs keep a disposable loopback PostgreSQL server alive across both Maven invocations.
+        String port = System.getenv("QS_RECOVERY_PG_PORT");
+        if (port != null) {
+            db = java.net.URI.create("postgresql://127.0.0.1:" + Integer.parseInt(port)
+                    + "/postgres?user=postgres&password=" + System.getenv("QS_RECOVERY_PG_PASSWORD"));
+        }
         var credentials = java.util.Arrays.stream(db.getQuery().split("&")).map(s -> s.split("=", 2))
                 .collect(java.util.stream.Collectors.toMap(parts -> parts[0], parts -> parts[1]));
         page.locator("#connectionName").fill("Project PG");
@@ -182,8 +213,16 @@ public abstract class ProjectCases extends BrowserTest {
         page.locator("#connectionPassword").fill(credentials.get("password"));
         page.locator("#connectDatabase").click();
         assertThat(page.locator("#databaseName")).hasText("Project PG");
+        page.keyboard().press("Escape");
+        fromFile("newQuery");
+        page.locator("#startSql").click();
+        page.locator("#sqlEditor").fill("SELECT 101 AS answer");
+        SavingCases.saveAs(page, "Answer");
         var downloaded = page.waitForDownload(() -> fromFile("saveProject"));
-        var text = Files.readString(downloaded.path());
+        var combined = dir.resolve("Combined.qstudio");
+        downloaded.saveAs(combined);
+        if (port != null) combined = recovery(combined);
+        var text = Files.readString(combined);
         org.assertj.core.api.Assertions.assertThat(text).contains("northstar", "Project PG", db.getHost(), "username")
                 .doesNotContain("\"password\"", "jdbc:");
         fromFile("closeProject");
@@ -191,15 +230,20 @@ public abstract class ProjectCases extends BrowserTest {
         page.locator("#confirmForget").click();
         assertThat(page.locator("#connectionList")).not().containsText("Project PG");
         var open = page.waitForFileChooser(() -> page.locator("#startCard [data-open-project]").click());
-        open.setFiles(new FilePayload("Combined.qstudio", "application/json", text.getBytes()));
+        open.setFiles(combined);
         assertThat(page.locator("#connectionPassword")).hasValue("");
         assertThat(page.locator("#connectionUser")).hasValue(credentials.get("user"));
         assertThat(page.locator("#connectionHost")).hasValue(db.getHost());
         page.locator("#cancelConnection").click();
-        page.locator("#startCard [data-recent-project]").first().click();
+        boolean blocked = System.getenv("QS_RECOVERY_REPLAY") != null;
+        if (blocked) {
+            page.evaluate("Object.defineProperty(window, 'indexedDB', {get() { throw new DOMException('Blocked'); }})");
+            page.waitForFileChooser(() -> page.locator("#startCard [data-open-project]").click()).setFiles(combined);
+        } else page.locator("#startCard [data-recent-project]").first().click();
         page.locator("#connectionPassword").fill(credentials.get("password"));
         page.locator("#connectDatabase").click();
         assertThat(page.locator("#databaseName")).hasText("Project PG");
+        runAnswer("101");
         fromFile("optionsButton");
         assertThat(page.locator("#optAutoJoin")).not().isChecked();
         page.keyboard().press("Escape");
@@ -208,8 +252,11 @@ public abstract class ProjectCases extends BrowserTest {
         assertThat(page.locator("#databaseName")).hasText("Northstar sample");
         fromFile("closeProject");
         page.waitForDownload(() -> page.locator("#keepProject").click());
-        page.locator("#startCard [data-clear-projects]").click();
-        assertThat(page.locator("#startCard [data-recent-project]")).hasCount(0);
+        if (blocked) page.locator("#confirmDownload").click();
+        else {
+            page.locator("#startCard [data-clear-projects]").click();
+            assertThat(page.locator("#startCard [data-recent-project]")).hasCount(0);
+        }
         forgetPersonal("Project PG");
     }
 

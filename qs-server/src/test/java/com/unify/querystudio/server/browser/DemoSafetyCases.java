@@ -1,9 +1,12 @@
 package com.unify.querystudio.server.browser;
 
 import com.microsoft.playwright.Page;
+import com.unify.querystudio.testkit.NorthstarDatabase;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -342,5 +345,135 @@ public abstract class DemoSafetyCases extends BrowserTest {
         passed();
         assertThat(card("Customers")).isVisible();
         assertThat(warnsBeforeLeaving()).isTrue();
+    }
+
+    @Test
+    protected void p1_seattleOnSqliteAndBackFromPostgres() throws Exception {
+        seattle("northstar", "northstar-secondary", false);
+    }
+
+    @Test
+    protected void p1_seattleOnPostgresAndBackFromSqlite() throws Exception {
+        seattle("northstar-secondary", "northstar", false);
+    }
+
+    @TempDir Path samples;
+
+    @Test
+    protected void p1_seattleByChoosingBothRealFiles() throws Exception {
+        NorthstarDatabase.main(new String[]{samples.toString()});
+        seattle("northstar", "northstar-secondary", true);
+    }
+
+    private void choose(String id, boolean upload) {
+        if (!upload) {
+            openSample(id);
+            return;
+        }
+        page.locator("[data-new-connection]:visible").click();
+        page.waitForFileChooser(() -> page.locator("#connectionFile").click())
+                .setFiles(samples.resolve(id + ".db").toAbsolutePath());
+        page.locator("#connectDatabase").click();
+    }
+
+    private String targetName(String id, boolean upload) {
+        return upload ? id : id.equals("northstar") ? "Northstar sample" : "Second Northstar sample";
+    }
+
+    private List<String> reference(String url, String sql) throws Exception {
+        var rows = new ArrayList<String>();
+        try (var db = java.sql.DriverManager.getConnection(url);
+             var query = db.createStatement(); var result = query.executeQuery(sql)) {
+            while (result.next()) {
+                rows.add(String.join("|", result.getString(1), result.getString(2), result.getString(3),
+                        result.getBigDecimal(4).stripTrailingZeros().toPlainString()));
+            }
+        }
+        return rows;
+    }
+
+    private void verifySeattle(List<String> expected) {
+        long start = System.nanoTime();
+        page.locator("#runQuery").click();
+        var rows = page.locator("#resultsView tbody tr");
+        assertThat(rows).hasCount(4);
+        System.out.printf("Seattle %s %s, Run to four rows %.1f ms%n", designerPath(),
+                page.locator("#databaseName").textContent(), (System.nanoTime() - start) / 1e6);
+        var actual = rows.all().stream().map(row -> {
+            var values = row.locator("td:not(.row-index)").allTextContents();
+            return String.join("|", values.subList(0, 3)) + "|"
+                    + new java.math.BigDecimal(values.get(3)).stripTrailingZeros().toPlainString();
+        }).toList();
+        assertThat(actual).containsExactlyInAnyOrderElementsOf(expected);
+        view("Design View");
+    }
+
+    private void seattle(String source, String other, boolean upload) throws Exception {
+        var expected = List.of("Amelia Chen|Seattle|2026-10-03|248", "Amelia Chen|Seattle|2026-10-18|69",
+                "Mia Johnson|Seattle|2026-10-25|218", "Mia Johnson|Seattle|2026-11-12|199");
+        signIn();
+        choose(source, upload);
+        assertThat(page.locator("#databaseName")).hasText(targetName(source, upload));
+        page.keyboard().press("Escape");
+        fromFile("newProject");
+        page.locator("#projectName").fill("Seattle");
+        page.locator("#confirmProject").click();
+        assertThat(page.locator("#projectTitle")).containsText("Seattle.qstudio");
+        addTable("Customers");
+        addTable("Orders");
+        assertThat(page.locator("#connections .join")).hasCount(1);
+        addField("Customers", "name");
+        addField("Customers", "city");
+        addField("Orders", "order_date");
+        addField("Orders", "total");
+        page.locator("#toggleTotals").click();
+        for (int i = 0; i < 4; i++) assertThat(cell(i, "total").locator("select")).hasValue("GROUP_BY");
+        cell(1, "c0").locator("input").fill("'Seattle'");
+        assertThat(sql()).containsText("Seattle");
+        String url = upload ? "jdbc:sqlite:" + samples.resolve(source + ".db").toAbsolutePath()
+                : org.eclipse.microprofile.config.ConfigProvider.getConfig()
+                .getValue("qs.connections." + source + ".jdbc-url", String.class);
+        assertThat(reference(url, """
+                SELECT c.name, c.city, o.order_date, o.total FROM "Customers" c
+                JOIN "Orders" o ON c.customer_id = o.customer_id WHERE c.city = 'Seattle'
+                GROUP BY c.name, c.city, o.order_date, o.total
+                """)).containsExactlyInAnyOrderElementsOf(expected);
+        assertThat(reference(url, sql().textContent())).containsExactlyInAnyOrderElementsOf(expected);
+        verifySeattle(expected);
+        SavingCases.saveAs(page, "Seattle orders");
+        card("Orders").locator(".table-head").press("ArrowDown");
+        String moved = card("Orders").getAttribute("style");
+        fromFile("openItem");
+        choose(other, upload);
+        page.locator("#dialogFoot [data-close]").click();
+        assertThat(page.locator("#databaseName")).hasText(targetName(source, upload));
+        assertThat(card("Orders")).hasAttribute("style", moved);
+        fromFile("openItem");
+        choose(other, upload);
+        page.locator("#saveContinue").click();
+        assertThat(page.locator("#databaseName")).hasText(targetName(other, upload));
+        assertThat(page.locator("#savedQueries")).not().containsText("Seattle orders");
+        fromFile("openItem");
+        if (upload) page.locator("#openDatabases").getByText(source,
+                new com.microsoft.playwright.Locator.GetByTextOptions().setExact(true)).click();
+        else openSample(source);
+        assertThat(page.locator("#databaseName")).hasText(targetName(source, upload));
+        page.keyboard().press("Escape");
+        page.locator("#savedQueries .saved-query").getByText("Seattle orders").dblclick();
+        assertThat(card("Orders")).hasAttribute("style", moved);
+        assertThat(cell(1, "c0").locator("input")).hasValue("'Seattle'");
+        verifySeattle(expected);
+        fromFile("historyButton");
+        assertThat(page.locator("#dialogBody .version")).hasCount(2);
+        page.keyboard().press("Escape");
+        fromFile("closeProject");
+        page.locator("#discardProject").click();
+        if (upload) {
+            for (String id : List.of(source, other)) {
+                page.locator("#startCard [aria-label='Forget " + id + "']").click();
+                page.locator("#confirmForget").click();
+                assertThat(page.locator("#startCard [aria-label='Forget " + id + "']")).hasCount(0);
+            }
+        }
     }
 }

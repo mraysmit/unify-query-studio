@@ -303,3 +303,6 @@ V6	both	OnPostgresql:CanvasOnPostgresqlTest,default:CanvasTest	v6c_aSelectedJoin
 V7	both	OnPostgresql:CanvasOnPostgresqlTest,default:CanvasTest	v7_joiningFieldsOfDifferentTypesIsRefused
 V8	both	OnPostgresql:CanvasOnPostgresqlTest,default:CanvasTest	v8_ambiguousOuterJoinsAreReportedInAccessWords
 V9	both	OnPostgresql:CanvasOnPostgresqlTest,default:CanvasTest	v9_arrowKeysOnACardHeaderMoveItTenPixels
+-	both	Samples:DemoSafetyTest	p1_seattleOnSqliteAndBackFromPostgres
+-	both	Samples:DemoSafetyTest	p1_seattleOnPostgresAndBackFromSqlite
+-	both	Samples:DemoSafetyTest	p1_seattleByChoosingBothRealFiles
