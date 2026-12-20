@@ -1,7 +1,7 @@
 // Reports how much of the page's script modules the tests ran, from V8's precise coverage: the browser
 // tests' (Chromium) and, if given, the unit tests' (Node), counted together.
 //
-//   mvn -pl qs-server test -Dtest='com.unify.querystudio.server.ui.*Test' -Dui.js-coverage=target/js-coverage
+//   mvn -pl qs-server test -Dtest='com.unify.querystudio.server.ui.*Test,com.unify.querystudio.server.unifyui.*Test' -Dui.js-coverage=target/js-coverage
 //   node src/test/js/unit-coverage.mjs target/js-unit-coverage
 //   node src/test/js/browser-coverage.mjs target/js-coverage target/js-unit-coverage [--parts] [--check]
 //
@@ -9,24 +9,34 @@
 // ran it; a line counts as run if any of its code ran. Lines no test ran are listed by file; --parts lists
 // the code no test ran on lines that ran in part, and --check fails unless every module is fully run.
 import {readdirSync, readFileSync} from 'node:fs';
-import {join} from 'node:path';
+import {join, relative, sep} from 'node:path';
+import {fileURLToPath} from 'node:url';
 
 // The page's modules by their path under the served root: js/… for the page at /, unify/js/… for /unify.html.
-const MODULES = new URL('../../main/resources/META-INF/resources/', import.meta.url);
+const root = fileURLToPath(new URL('../../main/resources/META-INF/resources/', import.meta.url));
 const dirs = process.argv.slice(2).filter(a => !a.startsWith('--'));
 if (!dirs.length) { console.error('Usage: node browser-coverage.mjs <coverage directory>... [--parts] [--check]'); process.exit(2); }
 
-const files = new Map(); // module name -> {source, covered: boolean[]}
+// Derive the denominator from disk. V8 never reports a module that no test loaded.
+const files = new Map();
+for (const path of readdirSync(root, {recursive: true})) {
+  if (!path.endsWith('.js')) continue;
+  // Preserve the original line endings so the offsets match Chromium and Node.
+  const source = readFileSync(join(root, path), 'utf8');
+  files.set(path.split(sep).join('/'), {source, covered: new Array(source.length).fill(false)});
+}
+
+function moduleName(url) {
+  if (/^https?:\/\//.test(url)) return decodeURIComponent(new URL(url).pathname.slice(1));
+  if (url.startsWith('file:')) return relative(root, fileURLToPath(url)).split(sep).join('/');
+  if (/^(?:[A-Za-z]:)?[\\/]/.test(url)) return relative(root, url.replaceAll('\\', '/')).split(sep).join('/');
+}
+
 for (const name of dirs.flatMap(dir => readdirSync(dir).filter(n => n.endsWith('.json')).map(n => join(dir, n)))) {
   for (const script of JSON.parse(readFileSync(name, 'utf8')).result) {
-    const module = script.url.match(/\/((?:unify\/)?js\/[\w-]+\.js)$/)?.[1];
-    if (!module) continue;
-    if (!files.has(module)) {
-      // As served, line endings and all, so V8's offsets fall where they should; a \r counts as white space.
-      const source = readFileSync(new URL(module, MODULES), 'utf8');
-      files.set(module, {source, covered: new Array(source.length).fill(false)});
-    }
-    const {source, covered} = files.get(module);
+    const file = files.get(moduleName(script.url));
+    if (!file) continue;
+    const {source, covered} = file;
     const counts = new Array(source.length).fill(0);
     // Ranges nest, and an inner range comes after the one around it, so later ones win.
     for (const fn of script.functions) {
