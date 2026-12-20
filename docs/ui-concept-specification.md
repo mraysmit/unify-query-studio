@@ -571,6 +571,17 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - Q14. Clicking the saved query list outside a query opens nothing.
 - Q15. A query saved while its SQL is being edited stays in SQL view, and opens again in SQL view with the editor on its SQL; saved from the design, it opens in the design, as Access queries reopen in the view they were saved in.
 
+**Project files**
+
+- F1. File › New project starts an empty library. Save 42, edit to 73 and save the project. Save As a separate project, change to 95 and save again. Reopen both downloads and run them. The original returns 73 with two versions and the copy returns 95 with three.
+- F2. After forgetting a personal SQLite target, reconnect the original file and run a dependent saved query.
+- F3. Reopen a project with SQLite and PostgreSQL, restoring options and reconnecting without a stored password.
+- F4. Saving a standalone library as a project preserves the original. Failed import and export leave the current design open.
+- F5. Open the Northstar project through the file picker, run it, save with Ctrl+S and reopen it from Recent projects.
+- F6. An unavailable target, failed catalog read or failed restore leaves the previous design available.
+- F7. With browser history storage blocked, Save still downloads the project and reports that recent projects are unavailable.
+- F8. A malformed project and cancelling Close leave the project open. Explicit discard returns to the start screen.
+
 **Keyboard and accessibility** (`KeyboardTest`)
 
 - K1. In Design view, F6 moves the focus between the upper pane and the grid, Shift+F6 too; each pane gets back the element that last had focus in it. With no cards, F6 goes to the upper pane itself; from outside the panes, Shift+F6 goes to the grid. In SQL view and Datasheet view F6 does nothing.

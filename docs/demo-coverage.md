@@ -39,6 +39,7 @@ Both pages run every scenario against SQLite and PostgreSQL. The two-sample test
 | `browser` | S4, S5, S9 | OutputTest covers clipboard, downloads and naming |
 | `browser` | R2, R4, R5, R6, R8, R9, R12, R14 | OutputTest covers limits, invalid, empty and null results, cancellation, reruns and typed output |
 | `browser` | Q4, Q5, Q8, Q9, Q10, Q11, Q12, Q13, Q14, Q15 | SavingTest covers conflicts, schema drift, rejected saves, slow and unavailable versions, unloading and SQL view persistence |
+| `browser` | F1, F2, F3, F4, F5, F6, F7, F8 | ProjectTest covers File commands, independent downloads and versions, reconnecting, recovery, recent projects and close |
 | `browser` | K2, K3, K4, K6, K7, K8, K9, K10, K11, K12, K13 | KeyboardTest covers contrast, focus, reflow, shortcuts and overtype |
 | `browser` | L1, L2, L3, L13 | LayoutTest covers panel resizing, positioning and extra grid rows |
 | `browser` | U10, U11 | UnifyStyleTest checks the two layouts, branding and icons |
