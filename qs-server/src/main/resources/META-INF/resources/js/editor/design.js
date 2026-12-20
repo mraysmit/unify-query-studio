@@ -1,16 +1,15 @@
-// The query model: a design (sources, joins, grid columns, criteria and query options) and every edit
-// the designer makes to it. Each function changes the query it is given and nothing else: no DOM and no
-// server, so all of it is unit-tested in src/test/js. main.js keeps the open query and draws it.
-import {NUMERIC} from './text.js';
+import {newColumn, isEmpty} from './columns.js';
+export {isEmpty};
+export * from './wire.js';
+export * from './layout.js';
+export * from './navigation.js';
+export * from './input.js';
+import {NUMERIC} from '../contracts/types.js';
 
 export const TOTALS = [['GROUP_BY', 'Group By'], ['SUM', 'Sum'], ['AVG', 'Avg'], ['MIN', 'Min'], ['MAX', 'Max'], ['COUNT', 'Count'],
   ['STDEV', 'StDev'], ['VAR', 'Var'], ['EXPRESSION', 'Expression'], ['WHERE', 'Where']];
 const NUMBERS_ONLY = new Set(['SUM', 'AVG', 'STDEV', 'VAR']);
 export const WHERE_SHOWN = "Query Studio can't display the field for which you entered Where in the Total row. To show the field, add it to the grid a second time.";
-
-let nextId = 1;
-/** A column id unique on this page; the server's ids are replaced by these when a design comes back. */
-function columnId() { return 'k' + (nextId++); }
 
 export function blank() {
   return {id: null, version: null, name: 'Untitled query', description: '', sources: [], joins: [], columns: [], criteria: [{}, {}],
@@ -27,25 +26,20 @@ export function tableName(name, schema) { return schema ? [schema, name] : [name
 
 // ---- Grid columns
 
-function newColumn(props) {
-  return {id: columnId(), table: null, field: null, expression: null, alias: '', total: 'GROUP_BY', sort: '', show: true, crosstab: '', ...props};
-}
 /** Adds a column for each of a source's fields, before a column (as a field dropped on it is) or at the end; returns them. */
 export function addColumns(q, alias, fields, beforeId = null) {
-  const added = fields.map(field => newColumn({table: alias, field}));
+  const added = fields.map(field => newColumn(q, {table: alias, field}));
   const at = q.columns.findIndex(c => c.id === beforeId);
   q.columns.splice(at < 0 ? q.columns.length : at, 0, ...added);
   return added;
 }
 /** Adds an empty column before a column, or at the end, as Access's Insert Columns does; returns it. */
 export function insertColumn(q, beforeId) {
-  const c = newColumn({}), at = q.columns.findIndex(x => x.id === beforeId);
+  const c = newColumn(q, {}), at = q.columns.findIndex(x => x.id === beforeId);
   q.columns.splice(at < 0 ? q.columns.length : at, 0, c);
   return c;
 }
 /** A column with nothing in its Field cell yet; Access leaves such columns out of the query. */
-export function isEmpty(c) { return !c.field && c.expression == null; }
-/** Whether the grid has a column with a field or an expression. */
 export function hasFields(q) { return q.columns.some(c => !isEmpty(c)); }
 /** A grid column's width, set at its header's edge; between 60 and 1000 px. */
 export function setColumnWidth(c, width) { c.width = Math.round(Math.min(1000, Math.max(60, width))); }
@@ -97,7 +91,7 @@ export function setField(q, c, text) {
 export function addTypedColumn(q, text) {
   if (!text.trim()) return null;
   const f = readField(q, text);
-  const c = newColumn({table: f.table, field: f.field, expression: f.expression, alias: f.alias || ''});
+  const c = newColumn(q, {table: f.table, field: f.field, expression: f.expression, alias: f.alias || ''});
   q.columns.push(c);
   return c;
 }
@@ -204,40 +198,6 @@ export function addJoin(q, left, right, type = 'INNER') {
 export function removeJoin(q, index) { q.joins.splice(index, 1); }
 /** Lays the cards out in rows of three. */
 export function arrange(q) { q.sources.forEach((s, i) => Object.assign(s, defaultPlace(i))); }
-/**
- * Each card's place, and its size once resized, by alias; and the grid's column widths once one is set, by
- * position among the columns that are saved (empty ones are not), as saved with the query.
- */
-export function layout(q, view) {
-  const saved = {sources: Object.fromEntries(q.sources.map(s => [s.alias, s.w ? {x: s.x, y: s.y, w: s.w, h: s.h} : {x: s.x, y: s.y}]))};
-  const columns = q.columns.filter(c => !isEmpty(c));
-  if (columns.some(c => c.width)) saved.columns = columns.map(c => c.width ?? null);
-  if (Object.keys(q.parameterTypes).length) saved.parameters = {...q.parameterTypes};
-  if (columns.some(c => c.props)) saved.columnProps = columns.map(c => c.props ?? null);
-  if (view === 'sql') saved.view = view; // saved in SQL view, it opens in SQL view, as in Access
-  // Its SQL names the headings read when it was saved; opened, the crosstab reads them from the data again.
-  if (q.crosstab && !q.columnHeadings.length) saved.headingsFromData = true;
-  return saved;
-}
-/**
- * Puts cards back where a saved layout has them, at their saved size, and the grid's columns at their widths. A crosstab
- * saved with its headings read from the data has them read again: the ones its SQL names are cleared.
- */
-export function placeCards(q, saved) {
-  // A layout is data the page did not make: only finite numbers are taken, as they go into the markup.
-  const number = v => v !== null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : undefined;
-  for (const s of q.sources) {
-    const p = saved?.sources?.[s.alias]; if (!p) continue;
-    const [x, y, w, h] = [p.x, p.y, p.w, p.h].map(number);
-    if (x !== undefined) s.x = x;
-    if (y !== undefined) s.y = y;
-    if (w !== undefined && h !== undefined) Object.assign(s, {w, h});
-  }
-  q.columns.forEach((c, i) => { const w = number(saved?.columns?.[i]); if (w) c.width = w; const p = saved?.columnProps?.[i]; if (p) c.props = {...p}; });
-  if (saved?.parameters) q.parameterTypes = {...saved.parameters};
-  if (saved?.headingsFromData === true && q.crosstab) q.columnHeadings = [];
-}
-/** The Parameters dialog declared a type for a parameter, as Access's Query Parameters does; '' is as used. */
 export function declareParameter(q, name, type) {
   if (type) q.parameterTypes[name] = type; else delete q.parameterTypes[name];
 }
@@ -251,49 +211,6 @@ export function sizeToFit(q, alias) {
   const s = q.sources.find(x => x.alias === alias);
   delete s.w; delete s.h;
 }
-
-// ---- Selecting fields on a card
-
-/** Every field of a source, as double-clicking its header selects them. */
-export function selectAll(q, alias) { return {source: alias, fields: q.sources.find(s => s.alias === alias).fields.map(f => f.name)}; }
-export function isPicked(picked, alias, field) { return picked?.source === alias && picked.fields.includes(field); }
-/** What a field brings to the grid: the whole selection if it is part of it, otherwise the field alone. */
-export function pickedWith(picked, alias, field) { return isPicked(picked, alias, field) ? picked.fields : [field]; }
-
-/**
- * The selection after a click on a field, as in Access's field lists: a click selects the field alone,
- * Ctrl-click adds it or takes it out, and Shift-click selects the range from the last field clicked
- * (the anchor). A selection belongs to one source and keeps the card's order; none is left as null.
- */
-export function clickField(q, picked, alias, field, {ctrl = false, shift = false} = {}) {
-  const order = q.sources.find(s => s.alias === alias).fields.map(f => f.name);
-  const same = picked?.source === alias;
-  if (shift && same && picked.anchor) {
-    const [a, b] = [order.indexOf(picked.anchor), order.indexOf(field)].sort((x, y) => x - y);
-    return {source: alias, fields: order.slice(a, b + 1), anchor: picked.anchor};
-  }
-  if (ctrl && same) {
-    const fields = picked.fields.includes(field) ? picked.fields.filter(f => f !== field) : [...picked.fields, field];
-    return fields.length ? {source: alias, fields: order.filter(f => fields.includes(f)), anchor: field} : null;
-  }
-  return {source: alias, fields: [field], anchor: field};
-}
-
-// ---- Top Values: a number of rows or, as in Access, a percentage (G30)
-
-/**
- * Top Values as typed, as Access reads its Return box: a whole number of rows; a percentage such as 25%; a
- * decimal between 0 and 1, which is a percentage too; or nothing, 0 or All for every row. null if it is none of these.
- */
-export function readTopValues(text) {
-  const t = text.trim(), all = {topValues: null, topPercent: null};
-  if (t === '' || t === '0' || t === 'All') return all;
-  if (/^\d+$/.test(t)) return {topValues: Number(t), topPercent: null};
-  const percent = /^(\d+(?:\.\d+)?)\s*%$/.exec(t)?.[1] ?? (/^0?\.\d+$/.test(t) ? String(Number((Number(t) * 100).toPrecision(12))) : null);
-  return percent && Number(percent) > 0 && Number(percent) <= 100 ? {topValues: null, topPercent: Number(percent)} : null;
-}
-/** Top Values as the Return box shows it. */
-export function topValuesText(q) { return q.topPercent != null ? q.topPercent + '%' : q.topValues == null ? '' : String(q.topValues); }
 
 // ---- A column's properties, as Access's field properties in a query: Description, Format, Decimal Places, Caption
 
@@ -377,45 +294,6 @@ export function setTable(q, c, alias) {
   Object.assign(c, {table: alias, field: keeps ? c.field : null});
 }
 
-// ---- Moving between grid cells
-
-const STEPS = {ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1]};
-/**
- * The grid cell a key moves to, as in Access's design grid: an arrow key to the next cell that way, Tab along
- * the row and on to the next row, Shift+Tab back. `cells[col][row]` says whether a cell can take the focus;
- * null when there is nowhere to go.
- */
-/** The item a letter chooses in a grid list: the next that starts with it, round from the last, as in a Windows list; -1 for none. */
-export function itemByLetter(labels, current, letter) {
-  for (let i = 1; i <= labels.length; i++) {
-    const at = (current + i) % labels.length;
-    if (labels[at].toLowerCase().startsWith(letter.toLowerCase())) return at;
-  }
-  return -1;
-}
-export function moveInGrid(cells, at, key) {
-  if (key === 'Tab' || key === 'Shift+Tab') {
-    const rows = cells[0].length, order = [];
-    for (let row = 0; row < rows; row++) for (let col = 0; col < cells.length; col++) order.push({col, row});
-    const step = key === 'Tab' ? 1 : -1;
-    for (let i = order.findIndex(p => p.col === at.col && p.row === at.row) + step; i >= 0 && i < order.length; i += step) {
-      if (cells[order[i].col][order[i].row]) return order[i];
-    }
-    return null;
-  }
-  if (key === 'Ctrl+ArrowUp' || key === 'Ctrl+ArrowDown') {
-    const rows = cells[at.col].map((cell, row) => cell ? row : -1).filter(row => row >= 0);
-    const row = key === 'Ctrl+ArrowUp' ? rows[0] : rows.at(-1);
-    return row === at.row ? null : {col: at.col, row};
-  }
-  const [dc, dr] = STEPS[key] ?? [0, 0];
-  if (!dc && !dr) return null;
-  for (let col = at.col + dc, row = at.row + dr; cells[col]?.[row] !== undefined; col += dc, row += dr) {
-    if (cells[col][row]) return {col, row};
-  }
-  return null;
-}
-
 // ---- To and from the server
 
 /** Unique Values; setting it clears Unique Records, as in Access. */
@@ -427,37 +305,4 @@ export function setUniqueValues(q, on) {
 export function setUniqueRecords(q, on) {
   q.uniqueRecords = on;
   if (on) q.uniqueValues = false;
-}
-/** The design as the API takes it: no card places, Total only in a totals query, empty aliases as null. */
-export function designJson(q) {
-  return {
-    sources: q.sources.map(s => ({alias: s.alias, table: s.table})),
-    joins: q.joins.map(j => ({type: j.type, left: j.left, right: j.right})),
-    columns: q.columns.filter(c => !isEmpty(c)).map(c => ({id: c.id, table: c.table ?? null, field: c.field ?? null, expression: c.expression ?? null,
-      alias: c.alias || null, total: q.totals ? (c.total || 'GROUP_BY') : null, sort: c.sort || null, show: c.show,
-      crosstab: q.crosstab && c.crosstab || null})),
-    criteria: q.criteria.map(row => Object.fromEntries(Object.entries(row).filter(([id]) => !isEmpty(q.columns.find(c => c.id === id) ?? {})))),
-    totals: q.totals, uniqueValues: q.uniqueValues, uniqueRecords: q.uniqueRecords, topValues: q.topValues, topPercent: q.topPercent, outputAllFields: q.outputAllFields,
-    parameterTypes: q.parameterTypes, crosstab: q.crosstab, columnHeadings: q.columnHeadings
-  };
-}
-/**
- * Replaces the query's design with one from the server, its sources already made into cards. Columns get
- * new ids and the criteria follow them; there are always at least two criteria rows.
- */
-export function applyDesign(q, view, sources) {
-  q.sources = sources;
-  q.joins = view.joins.map(j => ({type: j.type, left: j.left, right: j.right}));
-  const ids = new Map();
-  q.columns = view.columns.map(c => {
-    const column = newColumn({table: c.table, field: c.field, expression: c.expression ?? null, alias: c.alias || '', total: c.total || 'GROUP_BY',
-      sort: c.sort || '', show: c.show !== false, crosstab: c.crosstab || ''});
-    ids.set(c.id, column.id);
-    return column;
-  });
-  q.criteria = (view.criteria || []).map(row => Object.fromEntries(Object.entries(row).map(([k, v]) => [ids.get(k), v])));
-  while (q.criteria.length < 2) q.criteria.push({});
-  q.totals = !!view.totals; q.uniqueValues = !!view.uniqueValues; q.uniqueRecords = !!view.uniqueRecords; q.crosstab = !!view.crosstab;
-  q.columnHeadings = view.columnHeadings || []; q.topValues = view.topValues ?? null; q.topPercent = view.topPercent ?? null; q.outputAllFields = !!view.outputAllFields;
-  q.sqlOnly = null;
 }

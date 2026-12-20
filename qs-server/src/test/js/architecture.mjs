@@ -24,11 +24,10 @@ for (const entry of ['js/main.js', 'unify/js/main.js']) {
 }
 const add = (name, task, imports, globals) => legacy.set('js/' + name + '.js',
   {task, imports: imports.map(n => 'js/' + n + '.js'), globals: globals.split(' ')});
-add('text', 'M13', ['ui/markup'], 'navigator');
-add('design', 'M09', ['text'], '');
-add('view', 'M13', ['design', 'text', 'ui/markup'], '');
+add('text', 'M13', ['ui/markup', 'contracts/types'], 'navigator');
+add('view', 'M13', ['editor/design', 'text', 'ui/markup'], '');
 add('demo', 'M14', [], 'CSS Event KeyboardEvent MouseEvent Node document setTimeout window');
-add('legacy-controller', 'M13', ['adapters/http', 'ui/connections', 'application/connections', 'application/library', 'application/projections/connections', 'demo', 'design', 'text', 'view', 'application/documents'],
+add('legacy-controller', 'M13', ['adapters/http', 'ui/connections', 'application/connections', 'application/library', 'application/projections/connections', 'demo', 'editor/design', 'text', 'view', 'application/documents', 'editor/transition'],
   'CSS Event Option document getComputedStyle getSelection innerHeight innerWidth requestAnimationFrame window');
 
 function layer(path) {

@@ -1,7 +1,8 @@
 // Query Studio designer. The server owns the catalog, the design-to-SQL mapping, validation and
 // running; this page only edits a design and shows what the server answers. No framework, no build.
 import {esc, colorSql, driftMessage, formatKind, FORMATS, overtypeEnd, sqlOfFile, queryNameOfFile} from './text.js';
-import * as Design from './design.js';
+import {transition} from './editor/transition.js';
+import * as Design from './editor/design.js';
 import {messageOf} from './adapters/http.js';
 import {mountRows, mountConnectionForm} from './ui/connections.js';
 import {chooserOptions, connectionList, formModel, isSample, recentIds} from './application/projections/connections.js';
@@ -290,6 +291,11 @@ function syncTools() {
   $('toggleTableNames').setAttribute('aria-pressed', String(tableNames)); $('toggleTableNames').classList.toggle('on', tableNames); $('propTopValues').value = Design.topValuesText(q);
 }
 /** The design changed: results are stale, and the SQL is compiled again. `redraw` re-renders the canvas and grid. */
+function edit(kind,...args) {
+  const next = transition(q,kind,...args);
+  q = next.query;
+  return next.value;
+}
 function markEdited(kind = 'layout') {
   session.changed(kind);
   dirty = true;
@@ -380,13 +386,13 @@ function underline(input, start, end) {
 let queue = Promise.resolve();
 function serial(task) { queue = queue.then(task, task); return queue; }
 function addSource(request, position) {
-  const target = q, database = conn;
+  const target = session.snapshot().editor, database = conn;
   return serial(async () => {
-    const r = await server.addSource(database.id, Design.designJson(target), {...request, autoJoin: options.autoJoin});
-    if (target !== q) return;
+    const r = await server.addSource(database.id, Design.designJson(q), {...request, autoJoin: options.autoJoin});
+    if (target !== session.snapshot().editor) return;
     if (!r.ok) { toast(messageOf(r)); return; }
     const {source, joins, fields} = r.data;
-    Design.addSource(q, source, fields, joins, position, catalogTable(source)?.type);
+    edit('addSource', source, fields, joins, position, catalogTable(source)?.type);
     changed();
   });
 }
@@ -400,7 +406,7 @@ async function fieldsOf(table, database) {
 function removeSource(alias) {
   if (picked?.source === alias) picked = null;
   if (selectedSource === alias) selectedSource = null;
-  Design.removeSource(q, alias);
+  edit('removeSource', alias);
   selectedJoin = null; changed();
 }
 function renderCards() {
@@ -457,7 +463,7 @@ function drawJoins() {
   }).join('');
 }
 function addJoin(left, right, type) {
-  const problem = Design.addJoin(q, left, right, type);
+  const problem = edit('addJoin', left, right, type);
   if (problem) { toast(problem); return; }
   changed();
 }
@@ -471,8 +477,8 @@ function showJoinProperties(index) {
   const j = q.joins[index];
   dialog('Join Properties', `<div class="form-row"><label>Left table<b>${esc(j.left.source)}</b></label><label>Right table<b>${esc(j.right.source)}</b></label></div><div class="form-row"><label>Left column<b>${esc(j.left.column)}</b></label><label>Right column<b>${esc(j.right.column)}</b></label></div>${joinOptions(j, j.left.source, j.right.source)}`,
     '<button class="btn danger" id="removeJoin">Remove join</button><button class="btn" id="newJoin">New…</button><button class="btn" data-close>Cancel</button><button class="btn primary" id="applyJoin">OK</button>');
-  $('applyJoin').onclick = () => { j.type = document.querySelector('#dialog input[name=joinType]:checked').value; closeDialog(); changed(); };
-  $('removeJoin').onclick = () => { Design.removeJoin(q, index); selectedJoin = null; closeDialog(); changed(); };
+  $('applyJoin').onclick = () => { edit('joinType',index,document.querySelector('#dialog input[name=joinType]:checked').value); closeDialog(); changed(); };
+  $('removeJoin').onclick = () => { edit('removeJoin', index); selectedJoin = null; closeDialog(); changed(); };
   // As Access's New button: another join, from this join's sources; a second pair of fields makes a compound join.
   $('newJoin').onclick = () => { closeDialog(); showNewJoin(j.left.source, j.right.source); };
 }
@@ -494,7 +500,7 @@ function showNewJoin(left = q.sources[0]?.alias, right = q.sources[1]?.alias) {
 function addColumn(alias, field, beforeId) { addColumns(alias, [field], beforeId); }
 /** Adds fields before a column (as a drop on it does), or at the end, which the grid then scrolls to. */
 function addColumns(alias, fields, beforeId = null) {
-  Design.addColumns(q, alias, fields, beforeId);
+  edit('addColumns', alias, fields, beforeId);
   changed();
   if (!beforeId) requestAnimationFrame(() => { $('gridScroll').scrollLeft = $('gridScroll').scrollWidth; });
 }
@@ -551,7 +557,7 @@ async function applyEditedSql() {
     diagnostics = r.data?.diagnostics || [{element: 'sql', message: messageOf(r)}]; mark(); return;
   }
   closeSqlEditor();
-  if (r.data.representable) await fromDesign(r.data.design); else { q.sqlOnly = {sql, reason: r.data.reason}; }
+  if (r.data.representable) await fromDesign(r.data.design); else { edit('options',{sqlOnly:{sql,reason:r.data.reason}}); }
   changed();
 }
 /**
@@ -589,7 +595,8 @@ async function fromDesign(view, {wanted = () => true, target = q, database = con
     sources.push(Design.sourceOf(s, fields, sources.length, old ? {x: old.x, y: old.y} : null, catalogTable(s)?.type));
   }
   if (!wanted()) return false;
-  Design.applyDesign(target, view, sources);
+  if (target === q) edit('applyDesign',view,sources);
+  else Design.applyDesign(target, view, sources);
   return true;
 }
 function currentSql() { return q.sqlOnly ? q.sqlOnly.sql : compiled?.targetSql; }
@@ -617,7 +624,7 @@ async function importSql(file) {
   if (!r.ok && !r.data?.design) { toast(`${file.name} could not be read as a query: ${messageOf(r)}`); return; }
   await confirmUnsaved(async () => {
     q = {...freshQuery(), name: queryNameOfFile(file.name)};
-    if (r.data.representable) await fromDesign(r.data.design); else q.sqlOnly = {sql, reason: r.data.reason};
+    if (r.data.representable) await fromDesign(r.data.design); else edit('options',{sqlOnly:{sql,reason:r.data.reason}});
     load(q);
     markEdited(); // not saved until Save
   });
@@ -758,20 +765,20 @@ function save(then) {
   return saving;
 }
 async function saveQuery(then) {
-  const target = q;
+  const target = session.snapshot().editor;
   const view = shownView === 'sql' ? 'sql' : null;
   const sql = await savableSql();
-  if (sql == null || q !== target) return false;
+  if (sql == null || session.snapshot().editor !== target) return false;
   if (!q.id) return askName(sql, then, view);
   return persist(q.id, sql, q.name, then, view);
 }
 /** An acknowledgement advances only its own document and never clears a newer edit. */
 async function persist(id, sql, name, then, view) {
-  const owner = demoSession, target = q, originalName = q.name;
+  const owner = demoSession, target = session.snapshot().editor, originalName = q.name;
   const result = await library.write(id, {name, connectionId:conn.id, sql, layout:Design.layout(q, view),
     description:q.description, ...(id ? {baseVersion:q.version} : {})});
   if (!id && result.id) owner?.owned.add(result.id);
-  if (!result.current || q !== target) return false;
+  if (!result.current || session.snapshot().editor !== target) return false;
   if (result.status === 'unknown') {
     toast('Save not confirmed. Save again to check the original request.');
     return false;
@@ -782,12 +789,10 @@ async function persist(id, sql, name, then, view) {
     else toast(messageOf(r));
     return false;
   }
-  q.id = result.id;
-  q.version = result.version;
-  if (q.name === originalName) q.name = result.name;
+  edit('metadata',{id:result.id, version:result.version, name:q.name === originalName ? result.name : q.name});
   dirty = result.dirty;
   await loadSaved();
-  if (q !== target || dirty || sqlDraft()) return false;
+  if (session.snapshot().editor !== target || dirty || sqlDraft()) return false;
   if (!id) render();
   toast(id ? 'Saved version ' + q.version + '.' : 'Saved ' + q.name + '.');
   stayIn(view);
@@ -1132,7 +1137,7 @@ function showParameters() {
   dialog('Query Parameters', params.length
     ? `<p>Values are asked for when the query runs. As used, a parameter has the type the criteria give it; declare one to have Run refuse a value of another type.</p><table class="result-table"><thead><tr><th>Parameter</th><th>Type now</th><th>Declared</th></tr></thead><tbody>${params.map(p => `<tr><td>:${esc(p.name)}</td><td>${esc(p.type)}</td><td>${choice(p)}</td></tr>`).join('')}</tbody></table>`
     : '<p>This query has no parameters. Write one as <b>:name</b> in a criteria cell, for example <b>&gt;= :MinTotal</b>.</p>');
-  $('dialogBody').onchange = e => { Design.declareParameter(q, e.target.dataset.paramType, e.target.value); changed(false); };
+  $('dialogBody').onchange = e => { edit('declareParameter', e.target.dataset.paramType, e.target.value); changed(false); };
 }
 function toggleSheet(show = $('propertySheet').hidden) {
   $('propertySheet').hidden = !show;
@@ -1227,16 +1232,15 @@ $('cards').addEventListener('keydown', e => {
   } else if (head && e.target === head && ['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) {
     e.preventDefault();
     const s = q.sources.find(x => x.alias === head.closest('[data-alias]').dataset.alias);
-    s.x = Math.max(0, s.x + (e.key === 'ArrowLeft' ? -10 : e.key === 'ArrowRight' ? 10 : 0));
-    s.y = Math.max(0, s.y + (e.key === 'ArrowUp' ? -10 : e.key === 'ArrowDown' ? 10 : 0));
-    head.parentElement.style.left = s.x + 'px'; head.parentElement.style.top = s.y + 'px';
+    const moved = edit('position',s.alias,s.x + (e.key === 'ArrowLeft' ? -10 : e.key === 'ArrowRight' ? 10 : 0),s.y + (e.key === 'ArrowUp' ? -10 : e.key === 'ArrowDown' ? 10 : 0));
+    head.parentElement.style.left = moved.x + 'px'; head.parentElement.style.top = moved.y + 'px';
     updateCanvasSize(); drawJoins(); mark(); markEdited();
   }
 });
 /** Resizes a card by its handles or Shift+arrow keys, as Access's field lists are resized. */
 function resizeCard(card, w, h) {
+  edit('resizeCard', card.dataset.alias, w, h);
   const s = q.sources.find(x => x.alias === card.dataset.alias);
-  Design.resizeCard(q, s.alias, w, h);
   card.style.width = s.w + 'px'; card.style.height = s.h + 'px';
   updateCanvasSize(); drawJoins();
 }
@@ -1250,7 +1254,7 @@ $('cards').addEventListener('pointerdown', e => {
   }
   const head = e.target.closest('.table-head'); if (!head || e.target.closest('button') || e.button !== 0) return;
   const card = head.parentElement, s = q.sources.find(x => x.alias === card.dataset.alias);
-  moving = {card, s, x: e.clientX, y: e.clientY, ox: s.x, oy: s.y}; head.setPointerCapture(e.pointerId); card.style.zIndex = 3;
+  moving = {card, s:{alias:s.alias,x:s.x,y:s.y}, x: e.clientX, y: e.clientY, ox: s.x, oy: s.y}; head.setPointerCapture(e.pointerId); card.style.zIndex = 3;
 });
 $('cards').addEventListener('pointermove', e => {
   if (sizing) {
@@ -1263,7 +1267,7 @@ $('cards').addEventListener('pointermove', e => {
 });
 function endMove() {
   if (sizing) { if (sizing.moved) markEdited(); sizing = null; return; }
-  if (!moving) return; moving.card.style.zIndex = ''; if (moving.s.x !== moving.ox || moving.s.y !== moving.oy) markEdited(); moving = null; mark(); }
+  if (!moving) return; moving.card.style.zIndex = ''; if (moving.s.x !== moving.ox || moving.s.y !== moving.oy) { edit('position', moving.s.alias,moving.s.x,moving.s.y); markEdited(); } moving = null; mark(); }
 $('cards').addEventListener('pointerup', endMove); $('cards').addEventListener('pointercancel', endMove);
 $('cards').addEventListener('dragstart', e => {
   const row = e.target.closest('.table-field'); if (!row) return;
@@ -1297,7 +1301,7 @@ $('designGrid').addEventListener('dragover', e => {
   dropTarget(types.includes('application/x-qs-column') ? e.target.closest('.grid-column') : null);
 });
 $('designGrid').addEventListener('dragleave', e => { if (!$('designGrid').contains(e.relatedTarget)) dropTarget(null); });
-function moveColumn(id, target) { if (Design.moveColumn(q, id, target?.dataset.column || null)) changed(); }
+function moveColumn(id, target) { if (edit('moveColumn', id, target?.dataset.column || null)) changed(); }
 $('designGrid').addEventListener('drop', e => {
   e.preventDefault(); dropTarget(null);
   const moved = e.dataTransfer.getData('application/x-qs-column');
@@ -1364,20 +1368,20 @@ $('designGrid').addEventListener('input', e => {
   e.target.parentElement?.querySelector('.cell-fault-layer')?.remove(); // its range is for the text before this edit
   const el = e.target; const col = el.closest('[data-column]'); if (!col) return;
   const c = q.columns.find(x => x.id === col.dataset.column);
-  if (el.dataset.criteria != null) { Design.setCriteria(q, Number(el.dataset.criteria), c.id, el.value); changed(false); }
+  if (el.dataset.criteria != null) { edit('setCriteria', Number(el.dataset.criteria), c.id, el.value); changed(false); }
 });
 $('designGrid').addEventListener('change', e => {
   const el = e.target;
   if (el.dataset.blank != null) { addTyped(el); return; }
   const c = q.columns.find(x => x.id === el.closest('[data-column]').dataset.column); // every other input is a column's
-  if (el.dataset.prop === 'field') { Design.setField(q, c, el.value); changed(); }
-  if (el.dataset.prop === 'table') { Design.setTable(q, c, el.value); changed(); }
-  if (el.dataset.prop === 'total') { Design.setTotal(c, el.value); changed(); }
-  if (el.dataset.prop === 'sort') { c.sort = el.value; changed(false); }
-  if (el.dataset.prop === 'crosstab') { c.crosstab = el.value; changed(false); }
+  if (el.dataset.prop === 'field') { edit('field',c.id,el.value); changed(); }
+  if (el.dataset.prop === 'table') { edit('table',c.id,el.value); changed(); }
+  if (el.dataset.prop === 'total') { edit('total',c.id,el.value); changed(); }
+  if (el.dataset.prop === 'sort') { edit('column',c.id,'sort',el.value); changed(false); }
+  if (el.dataset.prop === 'crosstab') { edit('column',c.id,'crosstab',el.value); changed(false); }
   if (el.dataset.prop === 'show') {
     if (el.checked && !Design.canShow(q, c)) { el.checked = false; toast(Design.WHERE_SHOWN); return; }
-    c.show = el.checked; changed(false);
+    edit('column',c.id,'show',el.checked); changed(false);
   }
 });
 $('designGrid').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.blank != null) { e.preventDefault(); addTyped(e.target); } });
@@ -1426,7 +1430,7 @@ function menuFor(target) {
   const join = target.closest('#connections .join');
   if (join) {
     const i = Number(join.dataset.join);
-    return [[['Join Properties', () => showJoinProperties(i)], ['Delete', () => { Design.removeJoin(q, i); selectedJoin = null; changed(); }, {key: 'Del', keys: 'Delete'}]], join.querySelector('.join-label')];
+    return [[['Join Properties', () => showJoinProperties(i)], ['Delete', () => { edit('removeJoin', i); selectedJoin = null; changed(); }, {key: 'Del', keys: 'Delete'}]], join.querySelector('.join-label')];
   }
   const card = target.closest('#cards .table-card');
   if (card) return [fieldListMenu(card.dataset.alias), target.closest('.table-field') || card.querySelector('.table-head')];
@@ -1530,7 +1534,7 @@ async function keepName(id, name) {
   const u = await library.rename(id, name);
   if (!u) return;
   if (!u.ok) { renderSidebar(); toast(messageOf(u)); return; }
-  if (q.id === id) { q.name = name; q.version = u.data.version; $('queryName').textContent = name; }
+  if (q.id === id) { edit('metadata',{name, version:u.data.version}); $('queryName').textContent = name; }
   await loadSaved(); toast(`Renamed ${name}.`);
 }
 /** Access's Delete: asked first, in Access's words; an open query is not deleted, as Access will not delete an open object. */
@@ -1591,7 +1595,7 @@ function fieldListMenu(alias) {
   const s = q.sources.find(x => x.alias === alias), saved = s.kind === 'query';
   const openSaved = run => confirmUnsaved(async () => { await open(s.table[1]); if (run) VIEWS.datasheet(); });
   return [['Open', () => saved ? openSaved(true) : openTable(s.table)], ['Design View', () => openSaved(false), saved ? {} : GREY],
-    ['Size to Fit', () => { Design.sizeToFit(q, alias); markEdited(); renderCards(); }], ['Remove Table', () => removeSource(alias)], '|',
+    ['Size to Fit', () => { edit('sizeToFit', alias); markEdited(); renderCards(); }], ['Remove Table', () => removeSource(alias)], '|',
     ['Properties…', () => { selectedSource = alias; selectedJoin = null; selectedColumn = null; markSelection(); toggleSheet(true); }]];
 }
 /**
@@ -1601,11 +1605,11 @@ function fieldListMenu(alias) {
 function gridMenu(control) {
   const column = control.closest('[data-column]')?.dataset.column ?? null, text = isText(control) ? {} : GREY;
   return [
-    ['Totals', () => { Design.toggleTotals(q); changed(); }, {checked: q.totals}], ['Table Names', () => { tableNames = !tableNames; syncTools(); renderGrid(); }, {checked: tableNames}], '|',
+    ['Totals', () => { edit('toggleTotals'); changed(); }, {checked: q.totals}], ['Table Names', () => { tableNames = !tableNames; syncTools(); renderGrid(); }, {checked: tableNames}], '|',
     ['Cut', () => clipCell(control, true), text], ['Copy', () => clipCell(control, false), text], ['Paste', () => pasteCell(control), text], '|',
     ['Build…', () => openBuilder(control), text], ['Zoom…', () => zoom(control), text], '|',
     ['Properties…', () => toggleSheet(true)],
-    ...(column ? ['|', ['Move Column Left', () => { Design.moveColumnBy(q, column, -1); changed(); }], ['Move Column Right', () => { Design.moveColumnBy(q, column, 1); changed(); }]] : [])
+    ...(column ? ['|', ['Move Column Left', () => { edit('moveColumnBy', column, -1); changed(); }], ['Move Column Right', () => { edit('moveColumnBy', column, 1); changed(); }]] : [])
   ];
 }
 function setCell(input, text) {
@@ -1766,7 +1770,7 @@ listen(document, 'beforeinput', e => {
 // A grid column is resized at its header's edge, by dragging or the arrow keys; a double-click fits it to its text, as in Access.
 const measure = document.createElement('canvas').getContext('2d');
 function sizeGridColumn(id, width) {
-  Design.setColumnWidth(q.columns.find(c => c.id === id), width);
+  edit('width',id,width);
   $('designGrid').style.gridTemplateColumns = gridTemplate(q); markEdited();
 }
 function fitGridColumn(col) {
@@ -1803,7 +1807,7 @@ $('designGrid').addEventListener('keydown', e => {
 function addTyped(input) {
   const text = input.value;
   input.value = '';
-  if (!Design.addTypedColumn(q, text)) return;
+  if (!edit('addTypedColumn', text)) return;
   changed();
   requestAnimationFrame(() => document.querySelector('.grid-column.blank input')?.focus());
 }
@@ -1925,29 +1929,29 @@ for (const bar of document.querySelectorAll('.splitter')) {
     e.preventDefault(); setPanelHeight(bar, panelHeight(bar) + (e.key === 'ArrowDown' ? 10 : -10)); keepPanelSizes();
   });
 }
-$('insertRow').onclick = () => { Design.insertCriteriaRow(q, criteriaRow); changed(); };
-$('insertColumn').onclick = () => { Design.insertColumn(q, selectedColumn); changed(); };
-$('deleteColumn').onclick = () => { Design.removeColumn(q, selectedColumn); selectedColumn = null; changed(); };
-$('deleteRow').onclick = () => { criteriaRow = Design.deleteCriteriaRow(q, criteriaRow); changed(); };
-$('toggleTotals').onclick = () => { Design.toggleTotals(q); changed(); };
-$('toggleCrosstab').onclick = () => { Design.toggleCrosstab(q); changed(); };
-$('selectType').onclick = () => { if (q.crosstab) { Design.toggleCrosstab(q); changed(); } };
-$('topValues').onchange = () => { Object.assign(q, Design.readTopValues($('topValues').value)); changed(false); };
+$('insertRow').onclick = () => { edit('insertCriteriaRow', criteriaRow); changed(); };
+$('insertColumn').onclick = () => { edit('insertColumn', selectedColumn); changed(); };
+$('deleteColumn').onclick = () => { edit('removeColumn', selectedColumn); selectedColumn = null; changed(); };
+$('deleteRow').onclick = () => { criteriaRow = edit('deleteCriteriaRow', criteriaRow); changed(); };
+$('toggleTotals').onclick = () => { edit('toggleTotals'); changed(); };
+$('toggleCrosstab').onclick = () => { edit('toggleCrosstab'); changed(); };
+$('selectType').onclick = () => { if (q.crosstab) { edit('toggleCrosstab'); changed(); } };
+$('topValues').onchange = () => { edit('options', Design.readTopValues($('topValues').value)); changed(false); };
 $('propTopValues').onchange = () => {
   const top = Design.readTopValues($('propTopValues').value);
   if (!top) { toast('Top Values is a number of rows, a percentage such as 25%, or All.'); $('propTopValues').value = Design.topValuesText(q); return; }
-  Object.assign(q, top); changed(false);
+  edit('options', top); changed(false);
 };
-$('propUnique').onchange = () => { Design.setUniqueValues(q, $('propUnique').value === 'yes'); changed(false); };
-$('propUniqueRecords').onchange = () => { Design.setUniqueRecords(q, $('propUniqueRecords').value === 'yes'); changed(false); };
-$('propColumnHeadings').onchange = () => { q.columnHeadings = Design.readColumnHeadings($('propColumnHeadings').value); changed(false); };
+$('propUnique').onchange = () => { edit('setUniqueValues', $('propUnique').value === 'yes'); changed(false); };
+$('propUniqueRecords').onchange = () => { edit('setUniqueRecords', $('propUniqueRecords').value === 'yes'); changed(false); };
+$('propColumnHeadings').onchange = () => { edit('options',{columnHeadings:Design.readColumnHeadings($('propColumnHeadings').value)}); changed(false); };
 // Fill from data puts the headings read from the data in the property, to be edited: they are read again first.
 $('fillHeadings').onclick = async () => {
-  q.columnHeadings = []; changed(false);
+  edit('options',{columnHeadings:[]}); changed(false);
   const r = await compileNow();
-  if (r?.ok && r.data.columnHeadings) { q.columnHeadings = r.data.columnHeadings; changed(false); }
+  if (r?.ok && r.data.columnHeadings) { edit('options',{columnHeadings:r.data.columnHeadings}); changed(false); }
 };
-$('propOutputAll').onchange = () => { q.outputAllFields = $('propOutputAll').value === 'yes'; changed(false); };
+$('propOutputAll').onchange = () => { edit('options',{outputAllFields:$('propOutputAll').value === 'yes'}); changed(false); };
 // Double-clicking a value with a drop-down list moves it to the list's next value, as in Access's property sheet.
 for (const list of document.querySelectorAll('#propertySheet select')) {
   list.addEventListener('dblclick', () => {
@@ -1956,11 +1960,11 @@ for (const list of document.querySelectorAll('#propertySheet select')) {
   });
 }
 $('toggleTableNames').onclick = () => { tableNames = !tableNames; syncTools(); renderGrid(); };
-$('propDescription').oninput = () => { q.description = $('propDescription').value; markEdited(); };
+$('propDescription').oninput = () => { edit('metadata',{description:$('propDescription').value}); markEdited(); };
 $('propertiesButton').onclick = () => toggleSheet(); $('closeSheet').onclick = () => toggleSheet(false);
 $('parametersButton').onclick = () => track(compileNow().then(showParameters));
 $('addTable').onclick = showAddTables; $('addJoin').onclick = () => showNewJoin();
-$('resetLayout').onclick = () => { Design.arrange(q); markEdited(); renderCards(); };
+$('resetLayout').onclick = () => { edit('arrange'); markEdited(); renderCards(); };
 $('importSql').onclick = () => {
   if (demoSession) {
     const products = catalog.tables.find(t => t.name === 'Products').qualifiedName.map(p => '"' + p.replaceAll('"', '""') + '"').join('.');
@@ -1993,7 +1997,7 @@ $('optionsButton').onclick = showOptions;
 // A column's properties change how the results show it, not the SQL: the results are drawn again at once.
 for (const [id, key, read] of [['propCaption', 'caption', v => v], ['propColumnDescription', 'description', v => v], ['propFormat', 'format', v => v],
   ['propDecimals', 'decimals', v => v === '' ? '' : Number(v)]]) {
-  $(id).onchange = () => { Design.setColumnProp(q.columns.find(c => c.id === selectedColumn), key, read($(id).value)); markEdited(); if (result) showResult(); };
+  $(id).onchange = () => { edit('property',selectedColumn,key, read($(id).value)); markEdited(); if (result) showResult(); };
 }
 // The toolbar's Builder works on the grid cell last used, if it is still there, or else the empty column.
 $('designGrid').addEventListener('focusin', e => { if (zoomable(e.target)) lastGridInput = e.target; });
@@ -2003,7 +2007,7 @@ $('propSourceAlias').onchange = async () => {
   const from = selectedSource, to = $('propSourceAlias').value;
   const r = await server.renameSource(conn.id, Design.designJson(q), from, to);
   if (!r.ok) { toast(messageOf(r)); $('propSourceAlias').value = from; return; }
-  Design.renameSource(q, from, to, r.data.design);
+  edit('renameSource', from, to, r.data.design);
   selectedSource = to; picked = null; changed();
 };
 $('historyButton').onclick = () => track(history());
@@ -2146,7 +2150,7 @@ $('sqlEditor').addEventListener('input', () => { session.changed('draft'); cance
 $('sqlEditor').addEventListener('blur', e => { if (editingSql && !e.relatedTarget?.closest('#contextMenu')) applySql(); });
 $('copySql').onclick = copySql; $('exportSql').onclick = exportSql;
 $('helpButton').onclick = help;
-$('queryName').addEventListener('input', () => { q.name = $('queryName').textContent.trim().slice(0, 200) || 'Untitled query'; markEdited(); });
+$('queryName').addEventListener('input', () => { edit('metadata',{name:$('queryName').textContent.trim().slice(0, 200) || 'Untitled query'}); markEdited(); });
 $('queryName').addEventListener('blur', () => { $('queryName').textContent = q.name; });
 $('queryName').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); } });
 $('dialog').addEventListener('click', e => { if (e.target.closest('[data-close]')) closeDialog(); });
@@ -2175,8 +2179,8 @@ listen(document, 'keydown', e => {
   else if (e.key === 'F6' && !modal) { e.preventDefault(); nextPane(e.shiftKey ? -1 : 1); }
   else if (e.key === 'Escape' && picked && !modal) pick(null, []);
   else if (e.key === 'Delete' && !typing && !modal) {
-    if (selectedJoin != null) { Design.removeJoin(q, selectedJoin); selectedJoin = null; changed(); }
-    else if (selectedColumn) { Design.removeColumn(q, selectedColumn); selectedColumn = null; changed(); }
+    if (selectedJoin != null) { edit('removeJoin', selectedJoin); selectedJoin = null; changed(); }
+    else if (selectedColumn) { edit('removeColumn', selectedColumn); selectedColumn = null; changed(); }
     else if (selectedSource) removeSource(selectedSource);
   }
 });
