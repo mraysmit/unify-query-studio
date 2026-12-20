@@ -158,8 +158,8 @@ class RunsResourceTest {
 
     @Test
     void aMissingOrWrongParameterValueIsRefusedWithItsName() {
-        runWith(Map.of()).statusCode(422).body("message", containsString(":MinTotal"));
-        runWith(Map.of("MinTotal", "lots")).statusCode(422).body("message", containsString("number"));
+        runWith(Map.of()).statusCode(422).body("message", containsString(":MinTotal")).body("parameter", equalTo("MinTotal"));
+        runWith(Map.of("MinTotal", "lots")).statusCode(422).body("message", containsString("number")).body("parameter", equalTo("MinTotal"));
     }
     @Test
     void aDeclaredTypeRefusesAValueOfAnotherType_whereTheUndeclaredParameterIsText() {

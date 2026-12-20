@@ -91,6 +91,32 @@ class AuditLogTest {
     }
 
     @Test
+    void malformedAndDuplicateRequestsAreAuditedAndCannotReplaceTheRegisteredRun() throws Exception {
+        String id = UUID.randomUUID().toString();
+        RunsResourceTest.as("malformed").body(java.util.Map.of("runId", id))
+                .post("/api/connections/northstar/runs").then().statusCode(400);
+        assertThat(lastOf("malformed").get(1)).isEqualTo("INVALID");
+        String key = UUID.randomUUID().toString();
+        var concurrent = java.util.concurrent.CompletableFuture.supplyAsync(() ->
+                RunsResourceTest.run("original", key, RunsResourceTest.SLOW, 10).extract().statusCode());
+        try {
+            long deadline = System.nanoTime() + java.time.Duration.ofSeconds(6).toNanos();
+            int status;
+            do {
+                Thread.sleep(100);
+                status = RunsResourceTest.run("duplicate", key, "SELECT 1", 1).extract().statusCode();
+            } while (status == 200 && System.nanoTime() < deadline);
+            assertThat(status).isEqualTo(409);
+            assertThat(lastOf("duplicate").get(1)).isEqualTo("INVALID");
+            RunsResourceTest.awaitCancel("duplicate", key, 404);
+        } finally {
+            RunsResourceTest.awaitCancel("original", key, 204);
+        }
+        assertThat(concurrent.get()).isEqualTo(409);
+        RunsResourceTest.run("replacement", key, "SELECT 1", 1).statusCode(200);
+    }
+
+    @Test
     void aCancelledRunIsAuditedAsCancelled() throws Exception {
         String runId = UUID.randomUUID().toString();
         var status = java.util.concurrent.CompletableFuture.supplyAsync(
