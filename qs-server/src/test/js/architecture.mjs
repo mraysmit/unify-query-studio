@@ -17,21 +17,20 @@ const allowed = {
   bootstrap: ['contracts', 'application', 'adapters', 'presenters', 'ui', 'tour']
 };
 
-// Freeze the existing flat paths and their imports. M02 removes the Unify copies.
-// Each surviving exception expires when its owner is extracted.
+// Each legacy exception expires when its owner is extracted.
 const legacy = new Map();
-for (const prefix of ['js/', 'unify/js/']) {
-  const add = (name, task, imports, globals) => legacy.set(prefix + name + '.js',
-    {task, imports: imports.map(n => prefix + n + '.js'), globals: globals.split(' ')});
-  add('api', 'M04', [], 'Blob URLSearchParams');
-  add('text', 'M13', [], 'navigator');
-  add('design', 'M09', ['text'], '');
-  add('view', 'M13', ['design', 'text'], '');
-  add('demo', 'M14', [], 'CSS Event KeyboardEvent MouseEvent Node document setTimeout window');
-  add('main', 'M13', ['api', 'demo', 'design', 'text', 'view'],
-    'Blob CSS Event File Option URL clearTimeout document fetch getComputedStyle getSelection globalThis innerHeight innerWidth localStorage navigator requestAnimationFrame sessionStorage setTimeout window');
-  legacy.get(prefix + 'main.js').imports.push('js/project.js', 'js/bootstrap.js');
+for (const entry of ['js/main.js', 'unify/js/main.js']) {
+  legacy.set(entry, {task: 'M03', imports: ['js/legacy-controller.js'], globals: []});
 }
+const add = (name, task, imports, globals) => legacy.set('js/' + name + '.js',
+  {task, imports: imports.map(n => 'js/' + n + '.js'), globals: globals.split(' ')});
+add('api', 'M04', [], 'Blob URLSearchParams');
+add('text', 'M13', [], 'navigator');
+add('design', 'M09', ['text'], '');
+add('view', 'M13', ['design', 'text'], '');
+add('demo', 'M14', [], 'CSS Event KeyboardEvent MouseEvent Node document setTimeout window');
+add('legacy-controller', 'M13', ['api', 'demo', 'design', 'text', 'view', 'project'],
+  'Blob CSS Event File Option URL clearTimeout document fetch getComputedStyle getSelection globalThis innerHeight innerWidth localStorage navigator requestAnimationFrame sessionStorage setTimeout window');
 legacy.set('js/project.js', {task: 'M08', imports: [], globals: ['Blob', 'URL', 'document', 'indexedDB', 'setTimeout']});
 
 function layer(path) {
