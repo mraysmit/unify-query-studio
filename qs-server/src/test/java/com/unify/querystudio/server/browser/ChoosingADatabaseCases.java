@@ -248,6 +248,10 @@ public abstract class ChoosingADatabaseCases extends BrowserTest {
         assertThat(page.locator("#databaseName")).isFocused();
 
         // With an empty library, the last database is the last control in File.
+        fromFile("newProject");
+        page.locator("#projectName").fill("Empty library");
+        page.locator("#confirmProject").click();
+        assertThat(page.locator("#projectTitle")).containsText("Empty library");
         page.locator("#databaseName").click();
         assertThat(queries).hasCount(0);
         databases().last().focus();
