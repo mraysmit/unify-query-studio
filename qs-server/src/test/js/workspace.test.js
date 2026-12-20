@@ -5,6 +5,7 @@ import {createWorkspace} from '../../main/resources/META-INF/resources/js/applic
 
 function harness() {
   const writes = [], screen = {
+    clearResults(text){ screen.cleared = text; },
     form:{configure(){}}, showStart(){}, refreshRows(){}, update(model){ screen.model = model; },
     recent(rows){ screen.rows = rows; }, keepVisuals(){}, sqlDraft:()=>false,
     showProject(){}, tidy(){}, restoreVisuals(){}, dispose(){}
@@ -18,7 +19,7 @@ function harness() {
     personal:async()=>({ok:true,data:{historyScope:'owner',enabled:true}})
   });
   const session = createSession();
-  const workspace = createWorkspace(session,{preferences:prefs,files,server,cancel(){},signal:{},dispose(){}},screen);
+  const workspace = createWorkspace(session,{preferences:prefs,files,server,schedule(fn,ms){ screen.delay = ms; },cancel(){},signal:{},dispose(){}},screen);
   const send = (type,...args)=>workspace.dispatch({type,args});
   return {workspace,session,send,writes,screen};
 }
@@ -44,4 +45,21 @@ test('tour commands cannot write personal preferences even when sent directly',a
   assert.deepEqual(writes,[]);
   await workspace.tour.restore();
   session.dispose();
+});
+
+test('a single editor intent marks and invalidates only the affected revisions, without UI follow-up',async()=>{
+  const {workspace,session,send,screen} = harness();
+  await workspace.start();
+  send('edit','metadata',{description:'private note'});
+  assert.equal(screen.model.dirty,true);
+  assert.equal(session.snapshot().edit,1);
+  assert.equal(session.snapshot().semantic,0);
+  assert.equal(screen.delay,undefined);
+  send('edit','addTypedColumn','');
+  assert.equal(session.snapshot().edit,1);
+  send('edit','toggleTotals');
+  assert.equal(session.snapshot().edit,2);
+  assert.equal(session.snapshot().semantic,1);
+  assert.match(screen.cleared,/refresh/);
+  assert.equal(screen.delay,120);
 });
