@@ -489,7 +489,7 @@ class LayoutTest extends BrowserTest {
         BoundingBox b = backstage.boundingBox();
         org.assertj.core.api.Assertions.assertThat(b.width).isCloseTo(1440, within(1.0));
         org.assertj.core.api.Assertions.assertThat(b.height).isCloseTo(900, within(1.0));
-        assertThat(backstage.locator(".backstage-nav button")).hasText(new String[] {"", "Query info", "Open", "New query", "Save query", "Close database", "Options"});
+        assertThat(backstage.locator(".backstage-nav button:visible")).hasText(new String[] {"", "Query info", "New project", "Open", "Save project", "New query", "Save query", "Close database", "Options"});
         assertThat(page.locator("#backstageBack")).hasAccessibleName("Back");
         // It opens on Info: the query's name, its connection, and its versions.
         assertThat(page.locator("#infoPage")).isVisible();

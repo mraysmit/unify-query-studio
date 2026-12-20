@@ -51,6 +51,31 @@ class SavedQueriesTest {
     }
 
     @Test
+    void projectQueriesKeepTheirIdsAcrossCopiesAndArePrivateToTheProjectAndOwner() {
+        String scope = java.util.UUID.randomUUID().toString(), copy = java.util.UUID.randomUUID().toString();
+        String header = "X-Query-Studio-Project";
+        String id = as("alice").header(header, scope).body(query("Order IDs", SQL_1, null))
+                .post("/api/queries").then().statusCode(201).extract().path("id");
+        String path = "/api/queries/" + id;
+        as("alice").get("/api/queries").then().body("id", not(hasItem(id)));
+        as("alice").header(header, copy).get(path).then().statusCode(404);
+        as("bob").header(header, scope).get(path).then().statusCode(404);
+        as("alice").header(header, copy).delete(path).then().statusCode(404);
+        as("alice").header(header, copy).body(query("New", SQL_2, 1)).put(path).then().statusCode(404);
+        var version = as("alice").header(header, scope).get(path + "/versions").then()
+                .statusCode(200).extract().jsonPath().getMap("[0]");
+        as("alice").body(version).post("/api/queries/restore").then().statusCode(400);
+        as("alice").header(header, copy).body(version).post("/api/queries/restore").then().statusCode(204);
+        as("alice").header(header, copy).body(version).post("/api/queries/restore").then().statusCode(409);
+        as("alice").header(header, copy).body(query("New", SQL_2, 1)).put(path).then().statusCode(200);
+        as("alice").header(header, copy).get(path).then().body("sql", equalTo(SQL_2));
+        as("alice").header(header, scope).get(path).then().body("sql", equalTo(SQL_1));
+        as("alice").header(header, copy).delete("/api/queries/project").then().statusCode(204);
+        as("alice").header(header, copy).get(path).then().statusCode(404);
+        as("alice").header(header, scope).get(path).then().statusCode(200);
+    }
+
+    @Test
     void aSavedQueryKeepsItsSqlLayoutAuthorAndVersion() {
         String id = save("alice", "Order IDs", SQL_1);
         as("alice").get("/api/queries/" + id).then().statusCode(200)
