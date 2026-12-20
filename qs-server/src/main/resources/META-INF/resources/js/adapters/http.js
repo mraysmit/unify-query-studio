@@ -5,12 +5,13 @@
  * The server, reached through `fetch` with the page's session cookie. `unreachable` is told when a call
  * cannot reach it at all (the network is down, or the session has ended and the sign-in page answered).
  */
-export function createServer(fetch, {unreachable = () => {}, workspace, expectedId} = {}) {
+export function createServer(fetch, {unreachable = () => {}, workspace, expectedId, attempt} = {}) {
   async function request(method, path, body) {
     let response, text;
     try {
       const binary = body instanceof Blob;
       const headers = body === undefined ? {} : {'Content-Type': binary ? 'application/octet-stream' : 'application/json'};
+      if (attempt) headers['X-Query-Studio-Attempt'] = attempt;
       if (workspace) headers['X-Query-Studio-Project'] = workspace;
       if (expectedId && method === 'POST' && path.startsWith('api/personal/')) {
         headers['X-Query-Studio-Reconnect'] = expectedId;
@@ -44,6 +45,9 @@ export function createServer(fetch, {unreachable = () => {}, workspace, expected
   const savedQuery = (id, path = '') => `api/queries/${encodeURIComponent(id)}${path}`;
   return {
     connections: () => request('GET', 'api/connections'),
+    commit: id => request('POST', 'api/personal/attempts/' + encodeURIComponent(id) + '/commit'),
+    abort: id => request('DELETE', 'api/personal/attempts/' + encodeURIComponent(id)),
+    outcome: id => request('GET', 'api/personal/attempts/' + encodeURIComponent(id)),
     personal: () => request('GET', 'api/personal'),
     postgres: details => request('POST', 'api/personal/postgresql', details),
     sqlite: (name, upload, offset, total, part) => request('POST',

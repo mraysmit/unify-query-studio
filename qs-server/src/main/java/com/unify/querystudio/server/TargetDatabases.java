@@ -2,9 +2,6 @@ package com.unify.querystudio.server;
 
 import com.unify.querystudio.dialects.DialectSupport;
 import io.agroal.api.AgroalDataSource;
-import io.agroal.api.security.NamePrincipal;
-import io.agroal.api.security.SimplePassword;
-import io.agroal.api.configuration.supplier.AgroalDataSourceConfigurationSupplier;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
@@ -33,6 +30,9 @@ public class TargetDatabases {
 
     @Inject
     QueryStudioConfig config;
+
+    @Inject
+    com.unify.querystudio.server.infrastructure.PoolFactory factory;
 
     @Inject
     PersonalConnections personal;
@@ -93,32 +93,13 @@ public class TargetDatabases {
         if (target.config() instanceof PersonalConnections.Entry entry) return entry.source().getConnection();
         return pools.computeIfAbsent(target.id(), id -> {
             try {
-                return pool(target.config().jdbcUrl(), target.dialect(), Map.of());
+                return factory.create(config.pool().maxSize(), config.pool().acquisitionTimeout(), target.config().jdbcUrl(), target.dialect(), Map.of());
             } catch (SQLException e) {
                 throw new IllegalStateException("Could not create the connection pool for " + id, e);
             }
         }).getConnection();
     }
 
-    AgroalDataSource pool(String url, DialectSupport dialect, Map<String, String> properties) throws SQLException {
-        return AgroalDataSource.from(new AgroalDataSourceConfigurationSupplier()
-                .connectionPoolConfiguration(pool -> pool
-                        .maxSize(config.pool().maxSize())
-                        .acquisitionTimeout(config.pool().acquisitionTimeout())
-                        .connectionFactoryConfiguration(factory -> {
-                            factory.jdbcUrl(url);
-                            properties.forEach((key, value) -> {
-                                switch (key) {
-                                    case "user" -> factory.principal(new NamePrincipal(value));
-                                    case "password" -> factory.credential(new SimplePassword(value));
-                                    default -> factory.jdbcProperty(key, value);
-                                }
-                            });
-                            dialect.readOnly().forEach((key, value) ->
-                                    factory.jdbcProperty(key.toString(), value.toString()));
-                            return factory;
-                        })));
-    }
     @PreDestroy
     void closePools() {
         pools.values().forEach(AgroalDataSource::close);

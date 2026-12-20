@@ -34,3 +34,10 @@ export async function sendFile(api, name, file, newId, progress) {
   }
   return {ok:false, data:{message:'The SQLite upload did not complete.'}};
 }
+
+export async function finishRegistration(api, id) {
+  let result = await api.commit(id);
+  if (!result.ok) result = await api.outcome(id);
+  if (!result.ok) return 'unknown';
+  return result.data.status;
+}

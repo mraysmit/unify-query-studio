@@ -52,6 +52,26 @@ public class PersonalResource {
         return result == null ? Response.accepted().build() : Response.ok(result).build();
     }
 
+    public record Outcome(String status) {}
+
+    @POST
+    @Path("/attempts/{id}/commit")
+    public Outcome commit(@PathParam("id") UUID id) {
+        return new Outcome(personal.commit(id));
+    }
+
+    @GET
+    @Path("/attempts/{id}")
+    public Outcome status(@PathParam("id") UUID id) {
+        return new Outcome(personal.outcome(id));
+    }
+
+    @DELETE
+    @Path("/attempts/{id}")
+    public Outcome cancel(@PathParam("id") UUID id) {
+        return new Outcome(personal.cancel(id));
+    }
+
     @DELETE
     @Path("/{id}")
     public void forget(@PathParam("id") String id) {

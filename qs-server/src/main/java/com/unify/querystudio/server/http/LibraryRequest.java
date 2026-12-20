@@ -20,7 +20,7 @@ public class LibraryRequest {
     @Inject RoutingContext context;
     @Inject ObjectMapper json;
 
-    private UUID header(String name) {
+    UUID header(String name) {
         var values = context.request().headers().getAll(name);
         if (values.isEmpty()) return null;
         String value = values.getFirst();

@@ -100,10 +100,10 @@ class ServerArchitectureTest {
             Map.entry("ConnectionsResource", "PersonalConnections QueryStudioConfig TargetDatabases jakarta.ws.rs"),
             Map.entry("DevSignIn", "QueryStudioConfig io.vertx"),
             Map.entry("SignInTenants", "io.vertx"),
-            Map.entry("PersonalConnections", "ConnectionsResource PersonalResource QueryStudioConfig TargetDatabases io.agroal jakarta.ws.rs java.sql javax.sql"),
+            Map.entry("PersonalConnections", "ConnectionsResource PersonalResource QueryStudioConfig http.ConnectionRequest infrastructure.PoolFactory io.agroal java.sql javax.sql"),
             Map.entry("PersonalResource", "ConnectionsResource PersonalConnections jakarta.ws.rs"),
             Map.entry("QueryStudioConfig", ""),
-            Map.entry("TargetDatabases", "PersonalConnections QueryStudioConfig io.agroal jakarta.ws.rs java.sql"),
+            Map.entry("TargetDatabases", "PersonalConnections QueryStudioConfig infrastructure.PoolFactory io.agroal jakarta.ws.rs java.sql"),
             // M17: design and catalog
             Map.entry("CatalogResource", "Catalogs TargetDatabases jakarta.ws.rs java.sql"),
             Map.entry("Catalogs", "http.LibraryRequest TargetDatabases java.sql"),

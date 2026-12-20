@@ -3,14 +3,16 @@ package com.unify.querystudio.server;
 import com.unify.querystudio.catalog.CatalogReader;
 import com.unify.querystudio.dialects.DialectSupport;
 import io.agroal.api.AgroalDataSource;
-import io.quarkus.security.identity.SecurityIdentity;
+import com.unify.querystudio.server.application.connections.TargetRegistry;
+import com.unify.querystudio.server.http.ConnectionRequest;
+import com.unify.querystudio.server.infrastructure.PoolFactory;
+import jakarta.annotation.PostConstruct;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 import jakarta.annotation.PreDestroy;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.ForbiddenException;
-import jakarta.ws.rs.NotFoundException;
-import jakarta.ws.rs.WebApplicationException;
-import jakarta.ws.rs.core.Response;
 
 import java.io.IOException;
 import java.io.OutputStream;
@@ -23,7 +25,6 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.sql.SQLException;
 import java.util.Arrays;
-import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.Map;
 import java.util.Optional;
@@ -35,7 +36,6 @@ import java.util.concurrent.ConcurrentHashMap;
 @ApplicationScoped
 public class PersonalConnections {
     private static final long MAX_BYTES = 64L * 1024 * 1024;
-    private static final int MAX_TARGETS = 8;
     private static final byte[] HEADER = "SQLite format 3\0".getBytes(StandardCharsets.US_ASCII);
 
     record Entry(String name, String dialect, String jdbcUrl, Optional<Set<String>> runRoles,
@@ -51,25 +51,39 @@ public class PersonalConnections {
         }
     }
 
-    private record Upload(UUID id, long total, Path file, MessageDigest digest) {}
+    private record Upload(UUID id, long total, Path file, MessageDigest digest, UUID attempt, long started) {}
 
     private static final class Workspace {
-        final Map<String, Entry> entries = new ConcurrentHashMap<>();
+        final TargetRegistry<Entry> entries = new TargetRegistry<>(System::currentTimeMillis, Entry::close);
         Upload upload;
     }
 
     private final Map<String, Workspace> workspaces = new ConcurrentHashMap<>();
 
-    @Inject SecurityIdentity identity;
+    @Inject ConnectionRequest request;
     @Inject QueryStudioConfig config;
-    @Inject TargetDatabases databases;
+    @Inject PoolFactory factory;
+    private final ScheduledExecutorService expiry = Executors.newSingleThreadScheduledExecutor();
+
+    @PostConstruct
+    void scheduleExpiry() {
+        expiry.scheduleWithFixedDelay(() -> workspaces.values().forEach(space -> {
+            synchronized (space) {
+                space.entries.expire();
+                if (space.upload != null && System.currentTimeMillis() - space.upload.started() > 600_000) {
+                    discard(space.upload.file());
+                    space.upload = null;
+                }
+            }
+        }), 1, 1, TimeUnit.MINUTES);
+    }
 
     boolean enabled() {
-        return config.personal().roles().orElse(Set.of()).stream().anyMatch(identity::hasRole);
+        return request.permitted(config.personal().roles().orElse(Set.of()));
     }
 
     private String owner() {
-        return identity.getPrincipal().getName();
+        return request.owner();
     }
 
     /** Stable browser storage namespace, including for users with only configured databases. */
@@ -78,31 +92,49 @@ public class PersonalConnections {
     }
 
     private Workspace workspace() {
-        if (!enabled()) throw new ForbiddenException();
+        if (!enabled()) throw failure(403, "Not permitted.");
         return workspaces.computeIfAbsent(owner(), key -> new Workspace());
     }
 
     Entry find(String id) {
         Workspace space = workspaces.get(owner());
-        return space != null && enabled() ? space.entries.get(id) : null;
+        return space != null && enabled() ? space.entries.find(request.attempt(), id) : null;
     }
 
     Set<String> ids() {
         Workspace space = workspaces.get(owner());
-        return space != null && enabled() ? Set.copyOf(space.entries.keySet()) : Set.of();
+        return space != null && enabled() ? space.entries.ids() : Set.of();
     }
 
     void forget(String id) {
+        workspace().entries.forget(id);
+    }
+
+    String commit(UUID attempt) {
         Workspace space = workspace();
         synchronized (space) {
-            Entry entry = space.entries.remove(id);
-            if (entry == null) throw new NotFoundException();
-            entry.close();
+            if (space.upload != null && attempt.equals(space.upload.attempt())) throw failure(409, "Upload in progress.");
+            return space.entries.commit(attempt);
         }
     }
 
-    private static WebApplicationException failure(int status, String message) {
-        return new WebApplicationException(Response.status(status).entity(Map.of("message", message)).build());
+    String cancel(UUID attempt) {
+        Workspace space = workspace();
+        synchronized (space) {
+            if (space.upload != null && attempt.equals(space.upload.attempt())) {
+                discard(space.upload.file());
+                space.upload = null;
+            }
+            return space.entries.cancel(attempt);
+        }
+    }
+
+    String outcome(UUID attempt) {
+        return workspace().entries.status(attempt);
+    }
+
+    private static TargetRegistry.Problem failure(int status, String message) {
+        return new TargetRegistry.Problem(status, message);
     }
 
     private static void checkName(String name) {
@@ -132,6 +164,7 @@ public class PersonalConnections {
                 "sslmode", local ? "prefer" : "verify-full", "connectTimeout", "5", "loginTimeout", "8");
         // Credentials are driver properties. Neither the display name nor password is part of the stable identity.
         String id = key((url + "\0" + input.username()).getBytes(StandardCharsets.UTF_8), "postgresql");
+        space.entries.begin(request.attempt());
         return register(space, id, input.name(), "postgresql", url, properties, null,
                 new ConnectionsResource.PostgresTarget(host, input.port(), input.database(), input.username()), expected);
     }
@@ -140,7 +173,7 @@ public class PersonalConnections {
     ConnectionsResource.ConnectionInfo sqlite(String name, UUID upload, long offset, long total, byte[] part, String expected) throws IOException {
         Workspace space = workspace();
         checkName(name);
-        if (upload == null || part == null || part.length == 0 || total < HEADER.length || total > MAX_BYTES
+        if (upload == null || part == null || part.length == 0 || part.length > 192 * 1024 || total < HEADER.length || total > MAX_BYTES
                 || offset < 0 || offset > total - part.length) {
             throw failure(400, "Choose a SQLite database up to 64 MiB.");
         }
@@ -150,11 +183,12 @@ public class PersonalConnections {
                 if (!Arrays.equals(HEADER, Arrays.copyOf(part, HEADER.length))) {
                     throw failure(400, "Choose a valid SQLite database file.");
                 }
+                space.entries.begin(request.attempt());
                 if (space.upload != null) discard(space.upload.file());
-                space.upload = new Upload(upload, total, Files.createTempFile("query-studio-", ".db"), digest());
+                space.upload = new Upload(upload, total, Files.createTempFile("query-studio-", ".db"), digest(), request.attempt(), System.currentTimeMillis());
             }
             current = space.upload;
-            if (current == null || !current.id().equals(upload) || total != current.total() || Files.size(current.file()) != offset) {
+            if (current == null || !current.id().equals(upload) || !java.util.Objects.equals(current.attempt(), request.attempt()) || total != current.total() || Files.size(current.file()) != offset) {
                 throw failure(400, "The SQLite upload was interrupted. Choose the file again.");
             }
             try (OutputStream out = new DigestOutputStream(Files.newOutputStream(current.file(), StandardOpenOption.APPEND), current.digest())) {
@@ -177,17 +211,13 @@ public class PersonalConnections {
                 throw failure(409, "That database does not match the project connection. Check the original database and try again.");
             }
             DialectSupport support = DialectSupport.forId(dialect);
-            source = databases.pool(url, support, properties);
+            source = factory.create(config.pool().maxSize(), config.pool().acquisitionTimeout(), url, support, properties);
             CatalogReader.read(source::getConnection, support);
             Entry entry = new Entry(name.strip(), dialect, url, config.personal().roles(), source, file, postgres);
             synchronized (space) {
                 if (config.connections().containsKey(id)) throw failure(409, "This connection ID is reserved.");
-                if (space.entries.size() >= MAX_TARGETS && !space.entries.containsKey(id)) {
-                    throw failure(409, "Forget a personal connection before adding another. The limit is eight.");
-                }
-                Entry old = space.entries.put(id, entry);
+                space.entries.stage(request.attempt(), id, entry);
                 published = true;
-                if (old != null) old.close();
             }
             return ConnectionsResource.ConnectionInfo.of(id, entry);
         } catch (SQLException e) {
@@ -227,8 +257,9 @@ public class PersonalConnections {
 
     @PreDestroy
     void close() {
+        expiry.shutdownNow();
         for (Workspace space : workspaces.values()) {
-            space.entries.values().forEach(Entry::close);
+            space.entries.close();
             if (space.upload != null) discard(space.upload.file());
         }
         workspaces.clear();

@@ -5,7 +5,7 @@ import * as Design from './design.js';
 import {messageOf} from './adapters/http.js';
 import {mountRows, mountConnectionForm} from './ui/connections.js';
 import {chooserOptions, connectionList, formModel, isSample, recentIds} from './application/projections/connections.js';
-import {visits, sendFile} from './application/connections.js';
+import {visits, sendFile, finishRegistration} from './application/connections.js';
 import {ico, catalogHtml, savedQueriesHtml, cardsHtml, gridHtml, gridTemplate, resultsHtml, picksHtml} from './view.js';
 import {installDemo} from './demo.js';
 import * as Projects from './project.js';
@@ -27,8 +27,8 @@ function toast(message) { $('toast').textContent = message; $('toast').classList
 for (const type of ['keydown', 'pointerdown']) listen(document, type, () => $('toast').classList.remove('visible'), true);
 
 // ---- Talking to the server ----
-function serverFor(workspace, expectedId) {
-  return services.server({workspace, expectedId, unreachable: () => {
+function serverFor(workspace, expectedId, attempt) {
+  return services.server({workspace, expectedId, attempt, unreachable: () => {
     if (!signal.aborted) toast('The server could not be reached, or your session has ended. Reload the page to sign in again.');
   }});
 }
@@ -111,25 +111,36 @@ async function submitConnection({key, name, postgres}) {
     form.close();
     return chooseConnection(key);
   }
-  form.progress('Checking the connection…');
-  const registration = serverFor(project?.workspace, reconnect?.id);
-  const response = await (choice.sqlite
-    ? sendFile(registration, name, files.selectedFile($('connectionFile')), uuid,
-      percent => form.progress('Uploading SQLite file… ' + percent + '%'))
-    : registration.postgres({name, ...postgres}));
-  if (signal.aborted) return;
-  form.progress('');
-  if (!response.ok) return form.error(messageOf(response));
-  const added = response.data;
-  connections = connections.filter(c => c.id !== added.id).concat(added);
-  if (reconnect) {
-    const resume = reconnect.resolve;
-    reconnect = null;
-    form.close(() => resume(added));
-    return;
-  }
-  form.close();
-  return chooseConnection(added.id);
+  const candidate = reconnect;
+  const file = choice.sqlite && files.selectedFile($('connectionFile'));
+  const prepare = async () => {
+    form.progress('Checking the connection…');
+    const attempt = candidate?.attempt || uuid();
+    const registration = serverFor(candidate?.workspace || project?.workspace, candidate?.id, attempt);
+    const response = await (choice.sqlite
+      ? sendFile(registration, name, file, uuid, percent => form.progress('Uploading SQLite file… ' + percent + '%'))
+      : registration.postgres({name, ...postgres}));
+    if (signal.aborted) return;
+    form.progress('');
+    if (!response.ok) {
+      form.error(messageOf(response));
+      if (!candidate) await registration.abort(attempt);
+      return;
+    }
+    const added = response.data;
+    if (candidate) {
+      reconnect = null;
+      form.close(() => candidate.resolve(added));
+      return;
+    }
+    form.close();
+    closeBackstage();
+    const available = connections.filter(c => c.id !== added.id).concat(added);
+    if (!await useConnection(added.id, {available, attempt})) await registration.abort(attempt);
+  };
+  if (candidate || !conn) return prepare();
+  const outcome = await confirmUnsaved(prepare);
+  if (outcome?.status === 'cancelled') { form.close(); closeBackstage(); }
 }
 
 function askForget(id) {
@@ -146,16 +157,36 @@ function askForget(id) {
   };
 }
 // Cancel immediately, before the dialog's asynchronous close event can race a retry.
-$('openingDatabase').oncancel = connectionVisits.cancel;
-$('openingDatabase').querySelector('form').onsubmit = connectionVisits.cancel;
-async function useConnection(id, {automatic = false, destination = project} = {}) {
-  const next = connections.find(c => c.id === id), progress = $('openingDatabase');
+let publishing = false;
+function cancelOpening(event) {
+  if (publishing) event.preventDefault();
+  else connectionVisits.cancel();
+}
+$('openingDatabase').oncancel = cancelOpening;
+$('openingDatabase').querySelector('form').onsubmit = cancelOpening;
+async function useConnection(id, {automatic = false, destination = project, available = connections, attempt} = {}) {
+  const next = available.find(c => c.id === id), progress = $('openingDatabase');
   $('openingName').textContent = next.name;
   // During the tour the shield blocks the designer, while the panel must still receive Stop.
   if (demoSession) progress.show(); else progress.showModal();
-  const api = destination === project ? server : serverFor(destination.workspace);
+  const api = attempt ? serverFor(destination?.workspace, null, attempt) : destination === project ? server : serverFor(destination.workspace);
   const outcome = await connectionVisits.open(api, id);
   if (outcome.status === 'cancelled' || !progress.open) return;
+  if (attempt && outcome.status === 'opened') {
+    publishing = true;
+    progress.querySelector('button').disabled = true;
+    try {
+      const status = await finishRegistration(api, attempt);
+      if (status !== 'committed') {
+        progress.close();
+        toast(status === 'unknown' ? 'Could not confirm registration. Reload before trying again.' : 'The connection was not opened.');
+        return;
+      }
+    } finally {
+      publishing = false;
+      progress.querySelector('button').disabled = false;
+    }
+  }
   progress.close();
   if (outcome.status === 'failed') {
     const {failure} = outcome;
@@ -164,6 +195,7 @@ async function useConnection(id, {automatic = false, destination = project} = {}
     return;
   }
   // Commit only after both reads succeeded. Give each visit its own identity, even on returning to the same database.
+  connections = available;
   session.visit(id);
   conn = {...next};
   if (!demoSession) {
@@ -995,41 +1027,49 @@ function readProject(text) {
 
 // Reconnecting always requires a user action. The server checks the actual target and derives its ID
 // from the signed-in user and the SQLite content or PostgreSQL address, database and user.
-function reconnectProject(c) {
+function reconnectProject(c, attempt, workspace) {
   form.reconnect(c);
-  return new Promise(resolve => { reconnect = {resolve, id: c.id}; });
+  return new Promise(resolve => { reconnect = {resolve, id: c.id, attempt, workspace}; });
 }
 
 async function openProject(file) {
-  const workspace = uuid(), api = serverFor(workspace);
+  const workspace = uuid();
+  let attempt, committed = false, api;
   try {
-    const available = await server.connections();
-    if (!available.ok) throw Error();
-    connections = available.data;
-    const targets = [];
+    const response = await server.connections();
+    if (!response.ok) throw Error();
+    const available = [...response.data], targets = [];
     for (const c of file.connections) {
-      let target = connections.find(t => t.id === c.id && t.dialect === c.dialect);
+      let target = available.find(t => t.id === c.id && t.dialect === c.dialect);
       if (!target) {
-        if (!canAdd || !c.personal || !['sqlite', 'postgresql'].includes(c.dialect)) {
+        if (!canAdd || !c.personal) {
           projectError('Project connection unavailable — ' + c.name); return;
         }
-        target = await reconnectProject(c);
+        attempt ??= uuid();
+        target = await reconnectProject(c, attempt, workspace);
         if (!target) return;
+        available.push(target);
       }
       targets.push(target);
     }
     busyProject('Opening project…');
+    api = serverFor(workspace, null, attempt);
+    for (const target of targets) {
+      if (target.id !== file.activeConnection && !(await api.catalog(target.id)).ok) throw Error();
+    }
     await Projects.restore(api, file);
     projectProgress.close();
     const destination = {id: file.id, name: file.name, settings: file.settings, activeConnection: file.activeConnection,
       connections: targets, workspace, changed: false};
-    if (!await useConnection(file.activeConnection, {destination, automatic: true})) {
-      api.closeProject(); return;
-    }
-    await showRecentProjects(file);
+    committed = await useConnection(file.activeConnection, {destination, automatic: true, available, attempt});
+    if (committed) await showRecentProjects(file);
   } catch {
-    api.closeProject();
     projectError('Could not open the project. Check the file and database connections.');
+  } finally {
+    if (!committed) {
+      if (attempt) await server.abort(attempt);
+      if (api) await api.closeProject();
+    }
   }
 }
 
