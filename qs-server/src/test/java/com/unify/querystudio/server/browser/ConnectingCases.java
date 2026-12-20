@@ -13,10 +13,16 @@ public abstract class ConnectingCases extends BrowserTest {
     protected void c1_openDatabaseOffersAuthorisedSamplesWithoutStartPageShortcuts() {
         signIn();
         org.assertj.core.api.Assertions.assertThat(page.evaluate("location.pathname")).isEqualTo(designerPath());
+        for (String module : java.util.List.of("bootstrap", "application/workspace", "ui/workbench")) {
+            org.assertj.core.api.Assertions.assertThat(page.evaluate("""
+                    path => performance.getEntriesByType('resource')
+                        .filter(entry => new URL(entry.name).pathname === path).length
+                    """, "/js/" + module + ".js")).as("%s loads once per document", module).isEqualTo(1);
+        }
         org.assertj.core.api.Assertions.assertThat(page.evaluate("""
                 () => performance.getEntriesByType('resource')
-                    .filter(entry => new URL(entry.name).pathname === '/js/legacy-controller.js').length
-                """)).as("shared controller loads per document").isEqualTo(1);
+                    .some(entry => new URL(entry.name).pathname === '/js/legacy-controller.js')
+                """)).as("retired controller is absent").isEqualTo(false);
         page.evaluate("""
                 async () => {
                     const {boot} = await import('/js/bootstrap.js');
