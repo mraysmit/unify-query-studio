@@ -95,7 +95,16 @@ class ProjectTest extends BrowserTest {
         page.locator("#startCard [aria-label='Forget Shop']").click();
         page.locator("#confirmForget").click();
         assertThat(page.locator("#connectionList")).not().containsText("Shop");
-        page.locator("#projectFile").setInputFiles(new FilePayload("Inventory.qstudio", "application/json", Files.readAllBytes(download.path())));
+        var projectFile = new FilePayload("Inventory.qstudio", "application/json", Files.readAllBytes(download.path()));
+        page.locator("#projectFile").setInputFiles(projectFile);
+        Path other = dir.resolve("Other.db");
+        try (var connection = DriverManager.getConnection("jdbc:sqlite:" + other); var sql = connection.createStatement()) {
+            sql.execute("CREATE TABLE Other (value TEXT)");
+        }
+        assertThat(page.locator("#newConnection")).isVisible();
+        page.locator("#connectionFile").setInputFiles(other);
+        page.locator("#connectDatabase").click();
+        assertThat(page.locator("#connectionError")).containsText("does not match");
         assertThat(page.locator("#newConnection")).isVisible();
         page.locator("#connectionFile").setInputFiles(db);
         page.locator("#connectDatabase").click();
@@ -103,6 +112,9 @@ class ProjectTest extends BrowserTest {
         assertThat(card("Titles")).isVisible();
         page.locator("#runQuery").click();
         assertThat(page.locator("#resultsView")).containsText("A new database");
+        fromFile("closeProject");
+        assertThat(page.locator("#startCard [aria-label='Forget Other']")).hasCount(0);
+        forgetPersonal("Shop");
     }
 
     @Test
@@ -156,6 +168,7 @@ class ProjectTest extends BrowserTest {
         page.waitForDownload(() -> page.locator("#keepProject").click());
         page.locator("#startCard [data-clear-projects]").click();
         assertThat(page.locator("#startCard [data-recent-project]")).hasCount(0);
+        forgetPersonal("Project PG");
     }
 
     @Test
@@ -187,6 +200,90 @@ class ProjectTest extends BrowserTest {
         fromFile("closeProject");
         openSample("northstar");
         assertThat(page.locator("#savedQueries")).containsText(title);
+    }
+
+    void forgetPersonal(String name) {
+        page.locator("#startCard [aria-label='Forget " + name + "']").click();
+        page.locator("#confirmForget").click();
+        assertThat(page.locator("#startCard [aria-label='Forget " + name + "']")).hasCount(0);
+    }
+
+    @Test
+    void openExampleThroughThePickerAndRunItsDesign() {
+        signIn();
+        var chooser = page.waitForFileChooser(() -> page.locator("#startCard [data-open-project]").click());
+        hold("api/queries/restore");
+        chooser.setFiles(Path.of("..", "samples", "Northstar.qstudio").toAbsolutePath());
+        waitUntilHeld();
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#projectProgress")).isVisible();
+        release();
+        page.locator("#savedQueries .saved-query").getByText("Seattle customers").dblclick();
+        assertThat(card("Customers")).isVisible();
+        page.locator("#runQuery").click();
+        assertThat(page.locator("#resultsView tbody tr")).hasCount(2);
+        assertThat(page.locator("#resultsView")).containsText("Amelia Chen");
+        assertThat(page.locator("#resultsView")).containsText("Mia Johnson");
+        page.waitForDownload(() -> page.keyboard().press("Control+s"));
+        reload();
+        assertThat(page.locator("#startCard")).isVisible();
+        page.locator("#startCard [data-recent-project]").first().click();
+        assertThat(page.locator("#projectTitle")).hasText("Northstar.qstudio");
+        page.evaluate("() => QueryStudioDemo.run({speed: 0.03, ids: ['saving']})");
+        assertThat(page.locator("#projectTitle")).hasText("Northstar.qstudio");
+        assertThat(page.locator("#savedQueries .saved-query")).hasCount(1);
+        fromFile("optionsButton");
+        page.locator("#optAutoJoin").uncheck();
+        page.locator("#saveOptions").click();
+        org.assertj.core.api.Assertions.assertThat(page.evaluate(
+                "() => !window.dispatchEvent(new Event('beforeunload', {cancelable:true}))")).isEqualTo(true);
+        fromFile("closeProject");
+        page.locator("#discardProject").click();
+    }
+
+    @Test
+    void missingOrUnavailableConnectionsDoNotReplaceAnOpenDesign() throws Exception {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        SavingTest.saveAs(page, unique("Keep me"));
+        var input = page.locator("#projectFile");
+        String text = Files.readString(Path.of("..", "samples", "Northstar.qstudio"));
+        var good = new FilePayload("Northstar.qstudio", "application/json", text.getBytes());
+        input.setInputFiles(new FilePayload("Missing.qstudio", "application/json", text.replace("northstar", "missing").getBytes()));
+        assertThat(page.locator("#dialogBody")).containsText("unavailable");
+        page.keyboard().press("Escape");
+        answer("**/api/connections", 503, "{}");
+        input.setInputFiles(good);
+        assertThat(page.locator("#dialogBody")).containsText("Could not open");
+        page.keyboard().press("Escape");
+        answer("**/api/connections/northstar/catalog", 503, "{\"message\":\"Offline\"}");
+        input.setInputFiles(good);
+        assertThat(toast()).containsText("Offline");
+        assertThat(card("Customers")).isVisible();
+        answer("**/api/queries/restore", 503, "{}");
+        fromFile("saveProject");
+        page.locator("#confirmProject").click();
+        assertThat(page.locator("#dialogBody")).containsText("Could not save");
+        page.keyboard().press("Escape");
+        assertThat(card("Customers")).isVisible();
+    }
+
+    @Test
+    void browserStorageUnavailableStillAllowsAnActualFileDownload() {
+        emptyDesign();
+        fromFile("newProject");
+        name("Portable");
+        // Simulate a browser policy denying IndexedDB access, with normal downloads still available.
+        page.evaluate("Object.defineProperty(window, 'indexedDB', {get() { throw new DOMException('Blocked'); }})");
+        var download = page.waitForDownload(() -> fromFile("saveProject"));
+        org.assertj.core.api.Assertions.assertThat(download.suggestedFilename()).isEqualTo("Portable.qstudio");
+        assertThat(toast()).containsText("Recent projects unavailable");
+        // Clearing the picker delivers no file.
+        page.locator("#projectFile").setInputFiles(new Path[0]);
+        assertThat(page.locator("#dialogBody")).containsText("Could not read");
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#projectTitle")).hasText("Portable.qstudio");
     }
 
     @Test
