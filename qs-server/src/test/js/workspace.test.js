@@ -7,6 +7,7 @@ import {createWorkspace} from '../../main/resources/META-INF/resources/js/applic
 function harness(api={}) {
   const notices = [];
   const writes = [], screen = {
+    projectError: text=>{screen.error=text;}, busyProject:()=>{},
     toast: message=>notices.push(message), view:()=> 'design', editing:()=>false,
     askName:async()=> 'Report', closeBackstage(){}, closeSqlEditor(){}, render(){}, renderSidebar(){},
     opening(){}, opened(){}, isOpening:()=>true, connected(){}, tableNames(){},
@@ -24,13 +25,13 @@ function harness(api={}) {
   const server = () => ({
     queries: async()=>({ok:true,data:[]}),catalog:async()=>({ok:true,data:{tables:[]}}),
     ...api,
-    connections:async()=>({ok:true,data:[{id:'personal'},{id:'northstar'}]}),
+    connections:async()=>({ok:true,data:[{id:'personal'},{id:'northstar',name:'Northstar',dialect:'sqlite'}]}),
     personal:async()=>({ok:true,data:{historyScope:'owner',enabled:true}})
   });
   const session = createSession();
   const controller = new AbortController();
   const services = {
-    uuid:()=> 'write-1', recall:()=>({}), messageOf,parameterError,
+    uuid:()=> '00000000-0000-4000-8000-000000000001', recall:()=>({}), messageOf,parameterError,
     preferences:prefs, files, server, schedule(fn,ms){ screen.delay = ms; },cancel(){},
     signal:controller.signal,dispose:()=>controller.abort()
   };
@@ -52,7 +53,7 @@ test('tour commands cannot write personal preferences even when sent directly',a
   const {workspace,send,writes,session} = harness();
   await workspace.start();
   await workspace.tour.keep();
-  assert.deepEqual(workspace.tour.connections(),[{id:'northstar'}]);
+  assert.deepEqual(workspace.tour.connections(),[{id:'northstar',name:'Northstar',dialect:'sqlite'}]);
   send('options',{autoJoin:false});
   send('panels',{});
   send('zoom',{});
@@ -126,12 +127,12 @@ test('a lost save and receipt keep the editor dirty, then reconcile without a se
   const {send,notices,screen} = await connected({
     createQuery(body,key) {
       assert.equal(body.sql,'select 1');
-      assert.equal(key,'write-1');
+      assert.equal(key,'00000000-0000-4000-8000-000000000001');
       created++;
       return {ok:false,status:0};
     },
     receipt:key=>{
-      assert.equal(key,'write-1');
+      assert.equal(key,'00000000-0000-4000-8000-000000000001');
       return ++checked === 1 ? {ok:false,status:503} : {ok:true,data:{id:'doc',version:1}};
     }
   });
@@ -211,5 +212,98 @@ test('a rejected connection commit cannot be cancelled mid-publication or replac
   assert.equal(screen.committing,false);
   assert.equal(session.snapshot().connectionId,'northstar');
   assert.match(notices.at(-1),/Could not confirm registration/);
-  assert.deepEqual(aborted,['write-1']);
+  assert.deepEqual(aborted,['00000000-0000-4000-8000-000000000001']);
+});
+
+test('a disposed designer ignores a registration response even when transport finishes',async()=>{
+  const response = Promise.withResolvers(), progress = [];
+  const {session,send,screen} = await connected({postgres:()=>response.promise});
+  screen.form.progress = x=>progress.push(x);
+  const attempt=send('handleConnection',{type:'connection.submit',key:'postgresql',postgres:{},name:'Orders'});
+  session.dispose();
+  response.resolve({ok:true,data:{id:'added'}});
+  await attempt;
+  assert.equal(screen.model.conn.id,'northstar');
+  assert.deepEqual(progress,['Checking the connection…']);
+});
+
+test('late refresh and rename replies cannot cross a database switch, even back to the same ID',async()=>{
+  const deferred = Promise.withResolvers();
+  let first = true;
+  const {send,screen,notices} = await connected({
+    catalog:()=>first ? {ok:true,data:{tables:[]}} : deferred.promise,
+    queries:()=>({ok:true,data:[{id:'q',name:'Old',connectionId:'northstar'}]}),
+    query:()=>deferred.promise,
+    renameSource:()=>deferred.promise
+  });
+  first=false;
+  const refresh = send('loadCatalog');
+  const rename = send('keepName','q','New');
+  const alias = send('renameSource','T','U');
+  first=true;
+  await send('handleConnection',{type:'connection.openRequested',key:'personal'});
+  await send('handleConnection',{type:'connection.openRequested',key:'northstar'});
+  deferred.resolve({ok:false,data:{message:'Old target'}});
+  assert.equal(await refresh,false);
+  assert.equal(await alias,false);
+  await rename;
+  assert.equal(screen.model.saved[0].name,'Old');
+  assert.deepEqual(notices,[]);
+});
+
+test('an old import cannot replace an editor changed during read, parse or unsaved decision',async()=>{
+  for(const phase of ['read','parse','confirm']){
+    const started = Promise.withResolvers(), done = Promise.withResolvers();
+    const pause = async response=>{ started.resolve();await done.promise;return response; };
+    const {session,send,screen,files} = await connected({
+      parse:()=>{ const value={ok:true,data:{representable:false,reason:'SQL only'}};
+        return phase==='parse' ? pause(value) : value; }
+    });
+    files.readText = ()=>phase==='read'?pause('select 1'):'select 1';
+    screen.unsaved = ()=>started.resolve();
+    send('edit','metadata',{name:'Work'});
+    const importing=send('importSql',{name:'Other.sql'});
+    await started.promise;
+    session.replaceEditor();
+    if(phase==='confirm') send('answer',session.snapshot().prompt.id,'discard');
+    done.resolve();
+    await importing;
+    assert.equal(screen.model.q.name,'Work');
+  }
+});
+
+test('cancelling a project name, or a required query save, keeps the document in place',async()=>{
+  const {send,screen,session} = await connected({});
+  screen.nameProject = async()=>null;
+  await send('createProject');
+  assert.equal(screen.model.project,null);
+  send('edit','options',{sqlOnly:{sql:'select 3'}});
+  screen.askName = async()=>null;
+  await send('saveProject');
+  assert.equal(screen.model.dirty,true);
+  screen.unsaved = (draft,allowed,id)=>send('answer',id,'save');
+  await send('newQuery');
+  assert.equal(session.snapshot().prompt,null);
+  assert.equal(screen.model.q.sqlOnly.sql,'select 3');
+});
+
+test('unsuccessful candidate release is reported on both save failure and project close',async()=>{
+  const api = {
+    revision:()=>({ok:true,data:{revision:1}}),closeProject:()=>({ok:false})
+  };
+  const {send,screen,files,notices} = await connected(api);
+  screen.nameProject = async()=> 'Work';
+  files.download=()=>{ throw Error('refused'); };
+  await send('saveProject');
+  assert.match(screen.error,/Could not save/);
+  assert.match(notices.at(-1),/temporary project/);
+  const start=harness(api);
+  start.screen.nameProject=screen.nameProject;
+  await start.workspace.start();
+  await start.send('createProject');
+  assert.equal(start.screen.model.project.name,'Work');
+  start.send('closeProject');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(start.screen.model.project,null);
+  assert.match(start.notices.at(-1),/temporary project/);
 });
