@@ -19,6 +19,8 @@ if (!dirs.length) { console.error('Usage: node browser-coverage.mjs <coverage di
 
 // Derive the denominator from disk. V8 never reports a module that no test loaded.
 const files = new Map();
+const entries = new Map([['js/main.js', '/'], ['unify/js/main.js', '/unify.html']]);
+const browserEntries = new Set();
 for (const path of readdirSync(root, {recursive: true})) {
   if (!path.endsWith('.js')) continue;
   // Preserve the original line endings so the offsets match Chromium and Node.
@@ -34,7 +36,8 @@ function moduleName(url) {
 
 for (const name of dirs.flatMap(dir => readdirSync(dir).filter(n => n.endsWith('.json')).map(n => join(dir, n)))) {
   for (const script of JSON.parse(readFileSync(name, 'utf8')).result) {
-    const file = files.get(moduleName(script.url));
+    const module = moduleName(script.url);
+    const file = files.get(module);
     if (!file) continue;
     const {source, covered} = file;
     const counts = new Array(source.length).fill(0);
@@ -42,11 +45,20 @@ for (const name of dirs.flatMap(dir => readdirSync(dir).filter(n => n.endsWith('
     for (const fn of script.functions) {
       for (const r of fn.ranges) counts.fill(r.count, r.startOffset, Math.min(r.endOffset, source.length));
     }
+    if (entries.has(module) && /^https?:\/\//.test(script.url) && counts.some(c => c > 0)) {
+      browserEntries.add(module);
+    }
     counts.forEach((c, i) => { if (c > 0) covered[i] = true; });
   }
 }
 
 let full = true;
+for (const [module, route] of entries) {
+  if (!files.has(module)) console.error('Missing page entry: ' + module);
+  const ran = browserEntries.has(module);
+  console.log('Browser entry ' + route + ': ' + (ran ? 'executed' : 'missing'));
+  if (!ran) full = false;
+}
 for (const [module, {source, covered}] of [...files].sort()) {
   const lines = source.split('\n');
   let offset = 0, codeLines = 0, runLines = 0, codeChars = 0, runChars = 0;
