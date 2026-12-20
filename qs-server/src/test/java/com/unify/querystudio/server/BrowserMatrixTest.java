@@ -71,6 +71,22 @@ class BrowserMatrixTest {
         }
 
         assertThat(routes.keySet()).containsExactly("/", "/unify.html");
+        var discovered = new TreeSet<String>();
+        routes.forEach((route, rows) -> rows.forEach(row -> {
+            String[] fields = row.split("\t");
+            discovered.add(route + " " + fields[0] + ":" + fields[1] + " " + fields[2]);
+        }));
+        var baseline = Files.readAllLines(Path.of("src/test/resources/browser-baseline.tsv"));
+        for (String line : baseline.subList(1, baseline.size())) {
+            String[] fields = line.split("\t");
+            var pages = fields[1].equals("both") ? routes.keySet() : java.util.Set.of(fields[1]);
+            for (String page : pages) {
+                for (String suite : fields[2].split(",")) {
+                    String key = page + " " + suite + " " + fields[3];
+                    assertThat(discovered.contains(key)).as("Missing M00 case %s", key).isTrue();
+                }
+            }
+        }
         var access = routes.get("/");
         var unify = routes.get("/unify.html");
         assertThat(unify.removeIf(row -> row.contains("\tUnifyStyleTest\t"))).isTrue();
