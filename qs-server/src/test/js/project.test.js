@@ -54,3 +54,44 @@ test('whitelist PostgreSQL fields, exclude other connections and detect partial 
   await assert.rejects(restore({restore: async () => ({ok: false})}, opened), /failed/);
   assert.deepEqual(await recentProjects(null, file), []);
 });
+
+test('validate the entire project before staging even the first version', async () => {
+  for (const damage of [
+    v => delete v.references,
+    v => v.references = [{table: 'Orders', column: 'id', type:'INTEGER'}],
+    v => v.layout.sources.Customers.x = '3px',
+    v => v.layout.sources.Customers.w = -1,
+    v => v.layout.parameters = {who:'not a type'},
+    v => v.layout.columnProps = [{decimals:-1}],
+    v => v.savedAt = '2026',
+    v => v.sql = 'é'.repeat(132000)
+  ]) {
+    const file = sample();
+    damage(file.queries[0].versions[1]);
+    let requests = 0;
+    await assert.rejects(restore({restore: async () => { requests++; return {ok:true}; }}, file));
+    assert.equal(requests, 0);
+    assert.throws(() => readProject(JSON.stringify(file)));
+  }
+});
+
+test('read and write reconstruct only portable data, including SQL view and declared parameter types', async () => {
+  const file = sample(), q = file.queries[0], v = q.versions[0];
+  const layout = {sources: {Customers:{x:0,y:9,w:220,h:180}}, parameters:{city:'VARCHAR'},
+    columns:[null,150], columnProps:[{caption:'City',description:'X',format:'Fixed',decimals:2},null],
+    view:'sql', headingsFromData:true};
+  const references = [{table:['odd.schema','Cities'],column:'city',type:'VARCHAR'}];
+  Object.assign(v, {layout:structuredClone(layout), references:structuredClone(references)});
+  for (const obj of [file, file.settings, q, v, v.layout, v.layout.sources.Customers, v.layout.columnProps[0], v.references[0]]) {
+    Object.assign(obj, {password:'hidden', parameterValues:{city:'hidden'}, handle:'hidden'});
+  }
+  const normalized = readProject(JSON.stringify(file));
+  const saved = normalized.queries[0].versions[0];
+  assert.deepEqual(saved.layout, layout);
+  assert.deepEqual(saved.references, references);
+  assert.doesNotMatch(JSON.stringify(normalized), /hidden/);
+  assert.deepEqual(readProject(JSON.stringify(normalized)), normalized);
+  const server = {queries: async () => ({ok:true, data:[{...q, version:2}]}),
+    versions: async () => ({ok:true, data:[...q.versions].reverse()})};
+  assert.deepEqual(await snapshot(server, file, 'northstar', file.settings), normalized);
+});
