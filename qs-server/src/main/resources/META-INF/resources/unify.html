@@ -289,6 +289,18 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
 .nav-pane .catalog-notices p{color:#a7b1c6}
 .nav-pane .sidebar-empty{color:#a3aec2}
 .nav-pane.shut .shut-label{color:#c4cbdc}
+.project-actions{display:flex;gap:8px;margin:15px 0 10px;flex-wrap:wrap}
+.project-actions .btn{flex:1 1 auto;width:auto}
+.project-list:empty{display:none}
+.project-list{margin:12px 0;max-height:168px;overflow:auto}
+.project-list button{padding:8px 4px;text-align:left;color:var(--accent);overflow-wrap:anywhere}
+.project-list [data-recent-project]{display:block;width:100%}
+.project-list button:hover{text-decoration:underline}
+.project-list h3,.project-list small{font-size:13px;margin:0;color:var(--muted)}
+.project-list [data-clear-projects]{float:right;font-size:13px;padding:0 4px}
+#projectInfo,#startProjectName{overflow-wrap:anywhere}
+#projectTitle:not(:empty)::before{content:' · '}
+#projectTitle{font-weight:600}
 </style>
 </head>
 <body>
@@ -336,7 +348,7 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
   <header class="title-bar">
     <div class="brand"><span class="brand-mark"><svg viewBox="0 0 30 32" fill="none" aria-hidden="true"><path d="M3 5v13c0 7 5 11 12 11s12-4 12-11V5" stroke="currentColor" stroke-width="5"/><path d="M10 2v15c0 3 2 5 5 5s5-2 5-5V2" stroke="#fff" stroke-width="3"/></svg></span><span>unify</span></div>
     <div class="qat" role="toolbar" aria-label="Quick Access Toolbar"><button class="qat-button" id="saveQuery" title="Save (Ctrl+S)" aria-label="Save"><svg class="icon"><use href="#i-save"/></svg></button></div>
-    <div class="title-text"><span class="app-name">Query Studio</span><span class="title-sep" aria-hidden="true">·</span><button class="title-connection" id="databaseName" aria-controls="backstage" title="Choose a database (File › Open)">No connection</button></div>
+    <div class="title-text"><span class="app-name">Query Studio</span><span class="title-sep" aria-hidden="true">·</span><button class="title-connection" id="databaseName" aria-controls="backstage" title="Choose a database (File › Open)">No connection</button><span id="projectTitle"></span></div>
     <button class="title-demo" id="demoButton" data-open-demo title="Watch an automated demo of the designer"><svg class="icon"><use href="#i-play"/></svg>Run demo</button><button class="title-help" id="helpButton" aria-label="Quick guide" title="Quick guide">?</button>
   </header>
   <nav class="ribbon" id="ribbon" aria-label="Ribbon">
@@ -405,13 +417,18 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
   <nav class="backstage-nav" aria-label="File">
     <button id="backstageBack" aria-label="Back" title="Back (Esc)"><svg class="icon"><use href="#i-back"/></svg></button>
     <button class="bs-item" data-page="infoPage" aria-controls="infoPage" id="infoItem">Query info</button>
+    <button class="bs-item" id="newProject" data-new-project>New project</button>
     <button class="bs-item" data-page="openPage" aria-controls="openPage" id="openItem">Open</button>
+    <button class="bs-item" id="saveProject">Save project</button>
+    <button class="bs-item" id="saveProjectAs" hidden>Save project as…</button>
+    <button class="bs-item" id="closeProject" hidden>Close project</button>
     <button class="bs-item bs-action-start" id="newQuery">New query</button>
     <button class="bs-item" id="backstageSave" aria-describedby="fileSaveStatus">Save query</button>
     <button class="bs-item" id="changeConnection">Close database</button>
     <button class="bs-item bs-last" id="optionsButton">Options</button>
   </nav>
   <div class="backstage-page" id="infoPage">
+    <p class="bs-path" id="projectInfo" hidden></p>
     <h1>Query info</h1>
     <h2 id="infoName"></h2>
     <p class="bs-path" id="infoConnection"></p>
@@ -422,9 +439,19 @@ button:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{ou
       <div><strong>Saved versions</strong><p>Open a previous version and save it to restore it.</p></div>
     </div>
   </div>
-  <div class="backstage-page" id="openPage" hidden><h1>Open</h1><h2 class="bs-section">Databases</h2><button type="button" class="btn primary new-connection" data-new-connection hidden>Open database</button><div class="connection-list open-databases" id="openDatabases"></div><h2 class="bs-section">Queries</h2><div class="open-list" id="openList"></div></div>
+  <div class="backstage-page" id="openPage" hidden><h1>Open</h1><button class="btn primary" data-open-project>Open project…</button><div class="project-list"></div><h2 class="bs-section">Databases</h2><button type="button" class="btn primary new-connection" data-new-connection hidden>Open database</button><div class="connection-list open-databases" id="openDatabases"></div><h2 class="bs-section">Queries</h2><div class="open-list" id="openList"></div></div>
 </section>
-<div class="loader" id="startCard" hidden><div class="load-card"><div class="brand"><div class="brand-logo"><span class="brand-mark"><svg viewBox="0 0 30 32" fill="none" aria-hidden="true"><path d="M3 5v13c0 7 5 11 12 11s12-4 12-11V5" stroke="currentColor" stroke-width="5"/><path d="M10 2v15c0 3 2 5 5 5s5-2 5-5V2" stroke="#fff" stroke-width="3"/></svg></span><span>unify</span></div><span class="brand-product">Query Studio</span></div><h2>Choose a database.</h2><p>Open a database to see its tables, views and saved queries.</p><button type="button" class="btn primary new-connection" data-new-connection hidden>Open database</button><div class="connection-list" id="connectionList"></div><div class="loader-error" id="startError" role="alert"></div></div></div>
+<input type="file" id="projectFile" accept=".qstudio" hidden>
+<dialog id="projectProgress" aria-label="Project"><p role="status"></p></dialog>
+<div class="loader" id="startCard" hidden><div class="load-card"><div class="brand"><div class="brand-logo"><span class="brand-mark"><svg viewBox="0 0 30 32" fill="none" aria-hidden="true"><path d="M3 5v13c0 7 5 11 12 11s12-4 12-11V5" stroke="currentColor" stroke-width="5"/><path d="M10 2v15c0 3 2 5 5 5s5-2 5-5V2" stroke="#fff" stroke-width="3"/></svg></span><span>unify</span></div><span class="brand-product">Query Studio</span></div>
+  <h2 id="startProjectName">Get started</h2>
+  <div id="projectStart">
+    <div class="project-actions"><button class="btn primary" data-new-project>New project</button><button class="btn" data-open-project>Open project…</button></div>
+    <div class="project-list"></div>
+  </div>
+  <button class="btn" id="cancelProject" hidden>Cancel new project</button>
+  <p id="databaseHint">Open a database to see its tables, views and saved queries.</p>
+  <button type="button" class="btn primary new-connection" data-new-connection hidden>Open database</button><div class="connection-list" id="connectionList"></div><div class="loader-error" id="startError" role="alert"></div></div></div>
 
 <dialog id="newConnection" aria-labelledby="newConnectionTitle">
   <form id="connectionForm" autocomplete="off">

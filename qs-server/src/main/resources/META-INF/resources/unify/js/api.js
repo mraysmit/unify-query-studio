@@ -11,6 +11,7 @@ export function createServer(fetch, {unreachable = () => {}} = {}) {
     try {
       const binary = body instanceof Blob;
       response = await fetch(path, {method, credentials: 'same-origin',
+        ...(path === 'api/queries/project' ? {keepalive: true} : {}),
         headers: body === undefined ? {} : {'Content-Type': binary ? 'application/octet-stream' : 'application/json'},
         body: binary ? body : JSON.stringify(body)});
     } catch {
@@ -46,6 +47,8 @@ export function createServer(fetch, {unreachable = () => {}} = {}) {
     run: (connectionId, run) => request('POST', connection(connectionId, 'runs'), run),
     cancel: runId => request('DELETE', `api/runs/${encodeURIComponent(runId)}`),
     queries: () => request('GET', 'api/queries'),
+    restore: version => request('POST', 'api/queries/restore', version),
+    closeProject: () => request('DELETE', 'api/queries/project'),
     query: id => request('GET', savedQuery(id)),
     versions: id => request('GET', savedQuery(id, '/versions')),
     createQuery: body => request('POST', 'api/queries', body),

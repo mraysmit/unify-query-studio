@@ -3,6 +3,7 @@ package com.unify.querystudio.server;
 import com.unify.querystudio.compiler.CompilationException;
 import com.unify.querystudio.compiler.CompiledQuery;
 import com.unify.querystudio.compiler.Drift;
+import com.unify.querystudio.compiler.FieldReference;
 import com.unify.querystudio.compiler.QueryCompiler;
 import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.inject.Inject;
@@ -46,10 +47,11 @@ public class SavedQueriesResource {
      * uses have changed since it was saved; null in version lists.
      */
     public record QueryView(String id, String name, String description, String connectionId, int version, String sql,
-                            Map<String, Object> layout, String author, Instant savedAt, List<Drift.Change> drift) {
+                            Map<String, Object> layout, String author, Instant savedAt, List<Drift.Change> drift,
+                            List<FieldReference> references) {
 
         QueryView withDrift(List<Drift.Change> drift) {
-            return new QueryView(id, name, description, connectionId, version, sql, layout, author, savedAt, drift);
+            return new QueryView(id, name, description, connectionId, version, sql, layout, author, savedAt, drift, references);
         }
     }
 
@@ -91,7 +93,7 @@ public class SavedQueriesResource {
         UUID uuid = uuid(id);
         QueryView view = store.latest(uuid, me()).orElseThrow(NotFoundException::new);
         TargetDatabases.Target target = databases.target(view.connectionId());
-        return view.withDrift(Drift.check(store.latestReferences(uuid, me()), catalogs.withSavedQueries(target)));
+        return view.withDrift(Drift.check(view.references(), catalogs.withSavedQueries(target)));
     }
 
     @PUT
@@ -131,6 +133,25 @@ public class SavedQueriesResource {
             throw new NotFoundException();
         }
         return versions;
+    }
+
+    @POST
+    @Path("restore")
+    public void restore(QueryView view) throws SQLException {
+        if (store.workspace().isEmpty() || view == null || view.id() == null || view.version() < 1
+                || view.savedAt() == null || view.name() == null || view.name().isBlank() || view.name().length() > 255
+                || view.connectionId() == null || view.sql() == null || view.sql().isBlank() || view.references() == null
+                || view.references().stream().anyMatch(r -> r == null || r.table() == null || r.column() == null || r.type() == null)) {
+            throw new BadRequestException("Invalid project version.");
+        }
+        databases.target(view.connectionId());
+        store.restore(me(), uuid(view.id()), view);
+    }
+
+    @DELETE
+    @Path("project")
+    public void closeProject() throws SQLException {
+        store.closeProject(me());
     }
 
     private void require(SaveRequest request) {

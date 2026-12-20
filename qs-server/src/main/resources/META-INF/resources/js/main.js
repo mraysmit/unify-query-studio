@@ -5,6 +5,7 @@ import * as Design from './design.js';
 import {createServer, messageOf} from './api.js';
 import {ico, isSample, connectionsHtml, catalogHtml, savedQueriesHtml, cardsHtml, gridHtml, gridTemplate, resultsHtml, picksHtml} from './view.js';
 import {installDemo} from './demo.js';
+import * as Projects from './project.js';
 const $ = id => document.getElementById(id);
 const uuid = () => globalThis.crypto?.randomUUID?.() || 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3 | 8)).toString(16); });
 
@@ -20,8 +21,16 @@ function toast(message) { $('toast').textContent = message; $('toast').classList
 for (const type of ['keydown', 'pointerdown']) document.addEventListener(type, () => $('toast').classList.remove('visible'), true);
 
 // ---- Talking to the server ----
-const server = createServer((path, options) => fetch(path, options),
-  {unreachable: () => toast('The server could not be reached, or your session has ended. Reload the page to sign in again.')});
+function serverFor(workspace) {
+  return createServer((path, options) => {
+    if (workspace) options.headers['X-Query-Studio-Project'] = workspace;
+    if (reconnect && options.method === 'POST' && path.startsWith('api/personal/')) {
+      options.headers['X-Query-Studio-Reconnect'] = reconnect.id;
+    }
+    return fetch(path, options);
+  }, {unreachable: () => toast('The server could not be reached, or your session has ended. Reload the page to sign in again.')});
+}
+let project = null, server = serverFor(null), reconnect = null;
 
 // ---- Connections ----
 const databaseChoice = $('connectionType');
@@ -66,6 +75,11 @@ async function bootstrap() {
 }
 function showStart() {
   document.querySelector('.app').inert = true;
+  $('projectStart').hidden = !!project;
+  $('cancelProject').hidden = !project;
+  $('startProjectName').textContent = project ? project.name + '.qstudio' : 'Get started';
+  $('databaseHint').textContent = project ? 'Choose the first database for your project.' : 'Or open a database without a project.';
+  showRecentProjects();
   $('connectionList').innerHTML = databaseList(null);
   $('startCard').hidden = false;
 }
@@ -97,7 +111,12 @@ for (const button of document.querySelectorAll('[data-new-connection]')) {
   };
 }
 $('cancelConnection').onclick = () => connectionDialog.close();
-connectionDialog.onclose = () => connectionForm.reset();
+connectionDialog.onclose = () => {
+  connectionForm.reset();
+  databaseChoice.disabled = false;
+  $('newConnectionTitle').textContent = 'Open database';
+  if (reconnect) { reconnect.resolve(null); reconnect = null; }
+};
 connectionDialog.oncancel = event => { if ($('connectionFields').disabled) event.preventDefault(); };
 
 // Keep each request below the server's normal 256 KiB limit. Only the selected file's bytes leave the browser.
@@ -139,6 +158,13 @@ connectionForm.onsubmit = async event => {
   }
   const added = response.data;
   connections = connections.filter(c => c.id !== added.id).concat(added);
+  if (reconnect) {
+    const resume = reconnect.resolve;
+    reconnect = null;
+    connectionDialog.addEventListener('close', () => resume(added), {once: true});
+    connectionDialog.close();
+    return;
+  }
   connectionDialog.close();
   closeBackstage();
   confirmUnsaved(() => useConnection(added.id));
@@ -173,12 +199,13 @@ for (const list of [$('connectionList'), $('openDatabases')]) {
 // The dialog keeps the current design untouched while opening. Cancel closes it immediately, and a retry
 // has its own number so a late answer cannot close the new dialog or replace the workspace.
 let opening = 0;
-async function useConnection(id, {automatic = false} = {}) {
+async function useConnection(id, {automatic = false, destination = project} = {}) {
   const attempt = ++opening, next = connections.find(c => c.id === id), progress = $('openingDatabase');
   $('openingName').textContent = next.name;
   // During the tour the shield blocks the designer, while the panel must still receive Stop.
   if (demoSession) progress.show(); else progress.showModal();
-  const [tables, queries] = await Promise.all([server.catalog(id), server.queries()]);
+  const api = destination === project ? server : serverFor(destination.workspace);
+  const [tables, queries] = await Promise.all([api.catalog(id), api.queries()]);
   if (attempt !== opening || !progress.open) return;
   progress.close();
   const failure = !tables.ok ? tables : !queries.ok ? queries : null;
@@ -190,7 +217,11 @@ async function useConnection(id, {automatic = false} = {}) {
   // Commit only after both reads succeeded. Give each visit its own identity, even on returning to the same database.
   conn = {...next};
   if (!demoSession) {
-    localStorage.setItem('qs.connection', id);
+    if (destination !== project) activate(destination);
+    if (project) {
+      if (!project.connections.some(c => c.id === id)) project.connections.push(conn);
+      if (project.activeConnection !== id) { project.activeConnection = id; projectChanged(); }
+    } else localStorage.setItem('qs.connection', id);
     if (!automatic && !isSample(conn)) rememberFile(id);
   }
   $('startCard').hidden = true;
@@ -226,6 +257,7 @@ async function loadCatalog() {
   return true;
 }
 async function loadSaved() {
+  projectChanged();
   const r = await server.queries();
   saved = r.ok ? visibleQueries(r.data) : [];
   renderSidebar();
@@ -846,8 +878,208 @@ function showOptions() {
     '<button class="btn" data-close>Cancel</button><button class="btn primary" id="saveOptions">OK</button>');
   $('saveOptions').onclick = () => {
     Object.assign(options, {showTableNames: $('optShowTableNames').checked, autoJoin: $('optAutoJoin').checked, outputAllFields: $('optOutputAll').checked});
-    localStorage.setItem('qs.options', JSON.stringify(options)); closeDialog();
+    if (project) projectChanged();
+    else localStorage.setItem('qs.options', JSON.stringify(options));
+    closeDialog();
   };
+}
+
+// ---- Project documents ----
+function showProject() {
+  const title = project ? project.name + '.qstudio' : '';
+  $('projectTitle').textContent = title + (project?.changed ? ' *' : '');
+  $('saveProjectAs').hidden = $('closeProject').hidden = $('projectInfo').hidden = !project;
+  $('changeConnection').hidden = !!project;
+  $('projectInfo').textContent = project ? title + (project.changed ? ' · Save project to keep changes' : ' · Saved') : '';
+  $('saveQuery').title = project ? 'Save query in project' : 'Save (Ctrl+S)';
+}
+function projectChanged() {
+  if (project) { project.changed = true; showProject(); }
+}
+function activate(next) {
+  if (project && project.workspace !== next?.workspace) server.closeProject();
+  project = next;
+  server = serverFor(project?.workspace);
+  localStorage.removeItem('qs.connection');
+  Object.assign(options, DEFAULT_OPTIONS, project?.settings || JSON.parse(localStorage.getItem('qs.options') || '{}'));
+  showProject();
+}
+function newDocument(name) {
+  return {id: uuid(), name, workspace: uuid(), changed: true, settings: {...options},
+    activeConnection: conn?.id, connections: conn ? [conn] : []};
+}
+
+const projectProgress = $('projectProgress');
+projectProgress.oncancel = e => e.preventDefault();
+function busyProject(text) {
+  projectProgress.firstElementChild.textContent = text;
+  projectProgress.showModal();
+}
+function projectError(message) {
+  projectProgress.close();
+  dialog('Query Studio project', '<p>' + esc(message) + '</p>');
+}
+function nameProject(createNew, action) {
+  const prompt = createNew ? (conn ? 'Start with an empty query list on ' + esc(conn.name) + '.' : 'Choose a database next.')
+    : 'Download a .qstudio file with connection details, queries and version history. Database contents and passwords stay separate.';
+  dialog(createNew ? 'New project' : 'Save project as', '<p>' + prompt + '</p><label class="prop">Project name<input id="projectName" maxlength="100" autocomplete="off"></label><p id="projectError" role="alert"></p>',
+    '<button class="btn" data-close>Cancel</button><button class="btn primary" id="confirmProject">' + (createNew ? 'Create' : 'Save') + '</button>');
+  const input = $('projectName');
+  if (!createNew) input.value = project ? project.name + ' copy' : conn.name;
+  input.focus(); input.select();
+  input.onkeydown = e => { if (e.key === 'Enter') { e.preventDefault(); $('confirmProject').click(); } };
+  $('confirmProject').onclick = () => {
+    const name = input.value.trim().replace(/\.qstudio$/i, '').trim();
+    if (!name || /[\\/:*?"<>|]/.test(name)) {
+      $('projectError').textContent = 'Enter a valid project file name.'; input.focus(); return;
+    }
+    closeDialog();
+    action(name);
+  };
+}
+
+function leaveProject(action) {
+  confirmUnsaved(() => {
+    if (!project?.changed) return action();
+    dialog('Save project?', '<p>Save changes to ' + esc(project.name) + '.qstudio before closing?</p>',
+      '<button class="btn" data-close>Cancel</button><button class="btn" id="discardProject">Discard project changes</button><button class="btn primary" id="keepProject">Save project</button>');
+    $('discardProject').onclick = () => { closeDialog(); action(); };
+    $('keepProject').onclick = () => { closeDialog(); writeProject(project, action); };
+  });
+}
+for (const button of document.querySelectorAll('[data-new-project]')) button.onclick = () => {
+  closeBackstage();
+  leaveProject(() => nameProject(true, name => {
+    const next = newDocument(name);
+    if (conn) useConnection(conn.id, {destination: next, automatic: true});
+    else { activate(next); showStart(); }
+  }));
+};
+function closeProject() {
+  activate(null);
+  dirty = false; closeSqlEditor(); conn = null; saved = []; q = Design.blank();
+  showStart();
+}
+$('cancelProject').onclick = closeProject;
+$('closeProject').onclick = () => { closeBackstage(); leaveProject(closeProject); };
+
+// Save an edited query first. A cancelled naming prompt or invalid SQL leaves the document untouched.
+async function saveProject(copy = false) {
+  closeBackstage();
+  await Promise.all([...pending, applyingSql]);
+  const finish = () => {
+    if (project && !copy) return writeProject(project);
+    nameProject(false, name => writeProject(project ? {...project, id: uuid(), name} : newDocument(name)));
+  };
+  if (dirty || sqlDraft()) save(finish);
+  else finish();
+}
+$('saveProject').onclick = () => saveProject();
+$('saveProjectAs').onclick = () => saveProject(true);
+async function writeProject(next, then) {
+  busyProject('Saving project…');
+  try {
+    const file = await Projects.snapshot(server, next, conn.id, options);
+    // Saving the standalone database as a project copies its library, leaving the originals alone.
+    if (!project) await Projects.restore(serverFor(next.workspace), file);
+    const remembered = await showRecentProjects(file);
+    Projects.download(file);
+    activate({...next, settings: file.settings, changed: false});
+    projectProgress.close();
+    stayIn(shownView);
+    toast('Downloaded ' + next.name + '.qstudio.' + (remembered ? '' : ' Recent projects unavailable.'));
+    then?.();
+  } catch {
+    if (!project) serverFor(next.workspace).closeProject();
+    projectError('Could not save the project. Your work is still open.');
+  }
+}
+
+let recentRequest = 0;
+async function showRecentProjects(file) {
+  const request = ++recentRequest;
+  const files = await Projects.recentProjects(recentKey, file).catch(() => null);
+  if (request !== recentRequest) return false;
+  for (const list of document.querySelectorAll('.project-list')) {
+    list.replaceChildren();
+    if (!files?.length || demoSession) continue;
+    list.innerHTML = '<button data-clear-projects>Clear list</button><h3>Recent projects</h3><small>Copies saved in this browser</small>';
+    list.firstElementChild.onclick = () => showRecentProjects(null);
+    for (const item of files) {
+      const button = document.createElement('button');
+      button.dataset.recentProject = item.id;
+      button.textContent = item.name + '.qstudio';
+      button.onclick = () => readProject(JSON.stringify(item));
+      list.append(button);
+    }
+  }
+  return !!files;
+}
+for (const button of document.querySelectorAll('[data-open-project]')) button.onclick = () => $('projectFile').click();
+$('projectFile').onchange = async () => {
+  const file = $('projectFile').files[0];
+  $('projectFile').value = '';
+  try { readProject(await file.text()); }
+  catch { projectError('Could not read the project file.'); }
+};
+function readProject(text) {
+  closeBackstage();
+  let file;
+  try { file = Projects.readProject(text); }
+  catch { projectError('Choose a valid Query Studio project (.qstudio version 1).'); return; }
+  leaveProject(() => openProject(file));
+}
+
+// Reconnecting always requires a user action. The server checks the actual target and derives its ID
+// from the signed-in user and the SQLite content or PostgreSQL address, database and user.
+function reconnectProject(c) {
+  connectionForm.reset();
+  databaseChoice.value = c.dialect;
+  databaseChoice.disabled = true;
+  connectionType();
+  $('newConnectionTitle').textContent = 'Reconnect ' + c.name;
+  $('connectionName').value = c.name;
+  if (c.postgres) {
+    $('connectionHost').value = c.postgres.host;
+    $('connectionPort').value = c.postgres.port;
+    $('connectionDatabase').value = c.postgres.database;
+    $('connectionUser').value = c.postgres.username;
+  }
+  connectionDialog.showModal();
+  return new Promise(resolve => { reconnect = {resolve, id: c.id}; });
+}
+
+async function openProject(file) {
+  const workspace = uuid(), api = serverFor(workspace);
+  try {
+    const available = await server.connections();
+    if (!available.ok) throw Error();
+    connections = available.data;
+    const targets = [];
+    for (const c of file.connections) {
+      let target = connections.find(t => t.id === c.id && t.dialect === c.dialect);
+      if (!target) {
+        if (!canAdd || !c.personal || !['sqlite', 'postgresql'].includes(c.dialect)) {
+          projectError('Project connection unavailable — ' + c.name); return;
+        }
+        target = await reconnectProject(c);
+        if (!target) return;
+      }
+      targets.push(target);
+    }
+    busyProject('Opening project…');
+    await Projects.restore(api, file);
+    projectProgress.close();
+    const destination = {id: file.id, name: file.name, settings: file.settings, activeConnection: file.activeConnection,
+      connections: targets, workspace, changed: false};
+    if (!await useConnection(file.activeConnection, {destination, automatic: true})) {
+      api.closeProject(); return;
+    }
+    await showRecentProjects(file);
+  } catch {
+    api.closeProject();
+    projectError('Could not open the project. Check the file and database connections.');
+  }
 }
 
 // ---- Dialogs ----
@@ -899,7 +1131,7 @@ $('changeConnection').onclick = () => confirmUnsaved(() => {
   dirty = false; closeSqlEditor(); conn = null;
   if (!demoSession) localStorage.removeItem('qs.connection');
   showStart();
-  $('startCard').querySelector('button:not([hidden])').focus();
+  $('startCard').querySelector('[data-new-connection]:not([hidden]), [data-connection]')?.focus();
 });
 $('refreshCatalog').onclick = async () => { if (await loadCatalog()) toast('Catalog read again.'); };
 $('tableSearch').addEventListener('input', renderSidebar);
@@ -1824,6 +2056,7 @@ function closeBackstage() {
 }
 function backstagePage(id) {
   resetHistory();
+  showRecentProjects();
   for (const b of document.querySelectorAll('.bs-item[data-page]')) { const on = b.dataset.page === id; b.setAttribute('aria-current', on ? 'page' : 'false'); $(b.dataset.page).hidden = !on; }
   $('infoName').textContent = q.name; $('infoConnection').textContent = `${conn.name} · ${conn.dialect}`; $('infoDescription').textContent = q.description || '';
   $('historyCard').hidden = !q.id;
@@ -1924,11 +2157,11 @@ $('cards').addEventListener('scroll', drawJoins, true);
 document.addEventListener('keydown', e => {
   if (!conn) return;
   const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
-  if ($('openingDatabase').open) return;
+  if ($('openingDatabase').open || projectProgress.open) return;
   if (connectionDialog.open) return;
   const modal = $('dialog').open;
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !modal) { e.preventDefault(); run(); }
-  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !modal) { e.preventDefault(); save(); }
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's' && !modal) { e.preventDefault(); if (project) saveProject(); else save(); }
   else if (e.key === 'F4') { e.preventDefault(); toggleSheet(); }
   else if (e.key === 'F2' && e.shiftKey && !modal && zoomable(e.target)) { e.preventDefault(); zoom(e.target); }
   else if (e.key === 'F2' && e.ctrlKey && !modal && zoomable(e.target)) { e.preventDefault(); openBuilder(e.target); }
@@ -1967,7 +2200,8 @@ async function keepWorkspace() {
     options: {...options}, parameters: {...parameterValues}, widths: resultWidths, hidden: hiddenColumns,
     contents: ['queryStatus', 'resultsView', 'resultCount', 'resultLimit', 'sqlCode', 'sqlLines', 'tableRows']
       .map(id => [id, [...$(id).childNodes]])};
-  demoSession = {owned: new Set(), unsaved: dirty || sqlDraft()};
+  demoSession = {owned: new Set(), unsaved: dirty || sqlDraft(), project};
+  project = null; server = serverFor(null); showProject();
   connections = connections.filter(isSample);
   return kept;
 }
@@ -1986,7 +2220,8 @@ async function restoreWorkspace(kept) {
     const r = await server.deleteQuery(id);
     if (!r.ok) failures.push('Could not remove demo query ' + id + '.');
   }
-  demoSession = null;
+  project = demoSession.project; server = serverFor(project?.workspace);
+  demoSession = null; showProject();
   ({connections, conn, saved, q, dirty, tableNames, result, selectedJoin, selectedColumn, selectedSource, picked,
     criteriaRow, paneSort, sheetTab, movingInGrid, openTables, pickTab, widths: resultWidths, hidden: hiddenColumns} = kept);
   Object.assign(options, kept.options); resetParameters(kept.parameters);
@@ -2019,6 +2254,10 @@ installDemo({
   },
   restore: restoreWorkspace,
 });
-window.addEventListener('beforeunload', e => { if (dirty || sqlDraft() || demoSession?.unsaved) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', e => { if (dirty || sqlDraft() || project?.changed || demoSession?.unsaved) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('pagehide', e => {
+  const active = project || demoSession?.project;
+  if (active && !e.persisted) serverFor(active.workspace).closeProject();
+});
 window.addEventListener('resize', () => { if (conn) { updateCanvasSize(); drawJoins(); mark(); } });
 bootstrap();

@@ -1,0 +1,35 @@
+# Query Studio projects
+
+## What gets saved
+
+A `.qstudio` file is a versioned UTF-8 JSON document. [Northstar.qstudio](../samples/Northstar.qstudio) is a runnable example. Open it through **Open project** on a server with the configured `northstar` SQLite connection.
+
+| Field | Meaning |
+| --- | --- |
+| `format`, `version` | `Query Studio` and integer `1` |
+| `id`, `name` | Stable document UUID and the base name suggested for downloads |
+| `activeConnection`, `connections` | The last database used and the list of database references |
+| `settings` | Show Table Names, AutoJoin and Output All Fields for new queries |
+| `queries` | Logical query ID, connection ID, name, description and versions in ascending order |
+| `versions` | Version number, SQL, layout including parameter declarations, save time, author and catalog references for detecting schema changes |
+
+The SQL for a query may refer to another query by UUID in the `queries` schema. Opening an independent copy preserves those logical IDs. Save As assigns a new document ID. Imported versions retain their timestamps and are attributed to the signed-in importer on the server. The file's author field carries no authority.
+
+**Save query** adds a version to the open workspace. An asterisk beside the project name means that the workspace has changes pending. **Save project** saves an edited query first, asks for a query name if necessary and downloads a new snapshot. The browser handles the location and duplicate filenames. Confirm that the download completed before discarding work. The page cannot verify that a download reached disk.
+
+**Recent projects** stores up to ten snapshots per account in the browser's IndexedDB database `qs.projects`. Both designers share the list on the same origin. The list can be cleared independently of downloads and database history. Browser storage may be cleared or disabled. Treat the project as sensitive because SQL literals, saved history and connection metadata can contain private information.
+
+## Connection behavior
+
+* Configured databases use server-defined IDs and the account's current permissions. JDBC URLs and server credentials stay on the server.
+* A personal SQLite reference contains its display name and a stable, account-specific ID derived from the uploaded bytes. Keep the original file. If the server no longer has the upload, choose the same file when prompted. A different file, including a modified copy, has a different identity.
+* Personal PostgreSQL definitions include the host, port, database and username. Reconnecting requires an explicit submission and the server's existing allowlist checks. Passwords and entered parameter values are excluded from serialization.
+* Opening a project resolves each connection before installing its queries. All referenced targets must be available to the same account. Opening a document never runs its saved SQL automatically.
+
+## Server storage and recovery
+
+Migration V6 keeps existing library queries in the empty workspace. Each open document uses a fresh UUID sent in `X-Query-Studio-Project`. The authenticated principal and workspace together scope query lists, version reads, writes, deletes, saved-query sources and runs. A physical query row ID keeps version rows separate between copies. The project file contains no workspace token.
+
+On open, the browser posts each version to `/api/queries/restore` in a new workspace. Version insertion checks ownership, target access and ordering. Importing a historical version does not require its original schema to still exist. Normal compilation and run permissions apply on use. Failed imports leave the existing design open. The normal 256 KiB request limit applies to each restored version.
+
+Closing or replacing a project sends `DELETE /api/queries/project` for its working copy, including all versions. Cleanup when leaving a page is best effort. A crash or network failure can leave unreachable working rows on the server. Production deployments need retention and cleanup for abandoned workspaces. The browser file is the recovery copy after a server reset. Edits since the last project save can be lost.

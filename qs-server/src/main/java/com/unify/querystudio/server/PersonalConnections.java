@@ -39,7 +39,7 @@ public class PersonalConnections {
     private static final byte[] HEADER = "SQLite format 3\0".getBytes(StandardCharsets.US_ASCII);
 
     record Entry(String name, String dialect, String jdbcUrl, Optional<Set<String>> runRoles,
-                 AgroalDataSource source, Path file) implements QueryStudioConfig.Connection {
+                 AgroalDataSource source, Path file, ConnectionsResource.PostgresTarget postgres) implements QueryStudioConfig.Connection {
         @Override
         public Optional<Set<String>> useRoles() {
             return runRoles;
@@ -111,7 +111,7 @@ public class PersonalConnections {
         }
     }
 
-    ConnectionsResource.ConnectionInfo postgres(PersonalResource.Postgres input) {
+    ConnectionsResource.ConnectionInfo postgres(PersonalResource.Postgres input, String expected) {
         Workspace space = workspace();
         if (input == null || input.host() == null || !input.host().matches("[A-Za-z0-9][A-Za-z0-9.-]{0,252}")
                 || input.port() < 1 || input.port() > 65535) throw failure(400, "Check the server and port.");
@@ -132,11 +132,12 @@ public class PersonalConnections {
                 "sslmode", local ? "prefer" : "verify-full", "connectTimeout", "5", "loginTimeout", "8");
         // Credentials are driver properties. Neither the display name nor password is part of the stable identity.
         String id = key((url + "\0" + input.username()).getBytes(StandardCharsets.UTF_8), "postgresql");
-        return register(space, id, input.name(), "postgresql", url, properties, null);
+        return register(space, id, input.name(), "postgresql", url, properties, null,
+                new ConnectionsResource.PostgresTarget(host, input.port(), input.database(), input.username()), expected);
     }
 
     /** One bounded, sequential transfer per owner. No client path is ever resolved on the server. */
-    ConnectionsResource.ConnectionInfo sqlite(String name, UUID upload, long offset, long total, byte[] part) throws IOException {
+    ConnectionsResource.ConnectionInfo sqlite(String name, UUID upload, long offset, long total, byte[] part, String expected) throws IOException {
         Workspace space = workspace();
         checkName(name);
         if (upload == null || part == null || part.length == 0 || total < HEADER.length || total > MAX_BYTES
@@ -163,18 +164,22 @@ public class PersonalConnections {
             space.upload = null;
         }
         String id = key(current.digest().digest(), "sqlite");
-        return register(space, id, name, "sqlite", "jdbc:sqlite:" + current.file(), Map.of(), current.file());
+        return register(space, id, name, "sqlite", "jdbc:sqlite:" + current.file(), Map.of(), current.file(), null, expected);
     }
 
     private ConnectionsResource.ConnectionInfo register(Workspace space, String id, String name, String dialect,
-                                                         String url, Map<String, String> properties, Path file) {
+                                                         String url, Map<String, String> properties, Path file,
+                                                         ConnectionsResource.PostgresTarget postgres, String expected) {
         AgroalDataSource source = null;
         boolean published = false;
         try {
+            if (expected != null && !expected.equals(id)) {
+                throw failure(409, "That database does not match the project connection. Check the original database and try again.");
+            }
             DialectSupport support = DialectSupport.forId(dialect);
             source = databases.pool(url, support, properties);
             CatalogReader.read(source::getConnection, support);
-            Entry entry = new Entry(name.strip(), dialect, url, config.personal().roles(), source, file);
+            Entry entry = new Entry(name.strip(), dialect, url, config.personal().roles(), source, file, postgres);
             synchronized (space) {
                 if (config.connections().containsKey(id)) throw failure(409, "This connection ID is reserved.");
                 if (space.entries.size() >= MAX_TARGETS && !space.entries.containsKey(id)) {

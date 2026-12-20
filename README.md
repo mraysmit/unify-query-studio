@@ -17,6 +17,17 @@ Query Studio is a designer, not a query tool. What it produces is a valid SQL st
 - **Audit log.** Records who ran what SQL, on which connection, when, and how many rows came back.
 - **Supported databases:** SQLite and PostgreSQL. A new database is added as a Calcite `SqlDialect` plus type and binding rules, without changes to the core.
 
+## Working with .qstudio projects
+
+Choose **New project** on the start screen, give it a name and open a database. From the designer, **File → New project** starts an empty query list on the current database. To bring in the current database's existing library instead, choose **File → Save project** while working without a project.
+
+* **Save query** records a version in the open workspace. **File → Save project** or **Ctrl+S** includes the edited query and downloads the project. Each download creates a file through the browser. **Save project as** gives the copy a new name and its own recent entry.
+* **File → Open** opens another project or switches databases. Each project keeps the connections it has used, the active database, designer options and all its saved query versions. The navigation pane shows the current database's queries.
+* **Close project** returns to the start screen. **Recent projects** holds the last ten opened or saved snapshots in this browser for this account. Clear the list to remove those browser copies. Opening from disk reads the selected file.
+* To try the example with the locally configured Northstar database, open [samples/Northstar.qstudio](samples/Northstar.qstudio), double-click **Seattle customers** and choose **Run**. Version 1 lists all cities.
+
+Keep the downloaded file and any original SQLite databases. The project is readable JSON and can contain business data in SQL, descriptions and connection details. Database contents, connection passwords and entered parameter values stay outside it. Reconnecting requires the same account and SQLite file contents or the PostgreSQL sign-in. See [project storage](docs/projects.md) for details.
+
 ## Architecture
 
 ![Architecture: browser to API to the Calcite compiler to the target database](docs/images/architecture.png)
@@ -119,7 +130,7 @@ cd qs-server && npm run browser-coverage
 
 3. Open <http://localhost:8080>.
 
-In dev mode every request is signed in as the user `dev` with the role `user`, so no login page appears. To use the real sign-in through the Dev Services Keycloak, set `-Dqs.dev.sign-in.enabled=false`. Its users are `alice`/`alice` and `bob`/`bob`. Saved queries are kept in the Dev Services database, so they are lost when dev mode stops.
+In dev mode every request is signed in as the user `dev` with the role `user`, so no login page appears. To use the real sign-in through the Dev Services Keycloak, set `-Dqs.dev.sign-in.enabled=false`. Its users are `alice`/`alice` and `bob`/`bob`. The Dev Services database is temporary. Save a .qstudio project before stopping dev mode to keep your work.
 
 ### Opening your own database
 

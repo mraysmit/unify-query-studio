@@ -1,0 +1,60 @@
+{
+  "format": "Query Studio",
+  "version": 1,
+  "id": "af687b7e-ef06-48d6-80c9-388fb46b3486",
+  "name": "Northstar",
+  "activeConnection": "northstar",
+  "connections": [
+    {
+      "id": "northstar",
+      "name": "Northstar sample",
+      "dialect": "sqlite",
+      "personal": false
+    }
+  ],
+  "settings": {
+    "showTableNames": true,
+    "autoJoin": true,
+    "outputAllFields": false
+  },
+  "queries": [
+    {
+      "id": "2bbd05b5-e1da-45ae-8adb-8dd0c47f0b0e",
+      "name": "Seattle customers",
+      "connectionId": "northstar",
+      "description": "Customers in Seattle, ordered by name. Version 1 shows every city.",
+      "versions": [
+        {
+          "version": 1,
+          "sql": "SELECT \"Customers\".\"name\", \"Customers\".\"city\" FROM \"Customers\" ORDER BY \"Customers\".\"name\"",
+          "layout": {
+            "sources": {
+              "Customers": {
+                "x": 40,
+                "y": 32
+              }
+            }
+          },
+          "author": "Query Studio",
+          "savedAt": "2026-12-20T00:01:00Z",
+          "references": []
+        },
+        {
+          "version": 2,
+          "sql": "SELECT \"Customers\".\"name\", \"Customers\".\"city\" FROM \"Customers\" WHERE \"Customers\".\"city\" = 'Seattle' ORDER BY \"Customers\".\"name\"",
+          "layout": {
+            "sources": {
+              "Customers": {
+                "x": 40,
+                "y": 32
+              }
+            }
+          },
+          "author": "Query Studio",
+          "savedAt": "2026-12-20T00:02:00Z",
+          "references": []
+        }
+      ]
+    }
+  ]
+}
