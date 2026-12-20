@@ -2,6 +2,8 @@
 
 19 December 2026 · Proposed work after phases 0–6 · Baseline `52c9a12`
 
+**20 December 2026 sequencing update** — Start the [modularisation tasks](modularisation-tasks.md) with M00–M01 before reorganising the two designers. Use M06 for the shared chooser and M16 for the P1 switch protocol. The [design](modularisation-design.md) also covers the new [project lifecycle](projects.md). The production milestones and release checks below remain open.
+
 **First deliverable**
 
 A person can open Northstar without finding a file on disk, build the pictured Seattle query, save it, switch to the archive and find the original query again. Canceling at any point leaves the current work intact. Ship this journey on both designer pages before broadening access.
@@ -145,6 +147,6 @@ Require every applicable test to pass and 100% line and within-line JavaScript c
 3. **Release decision.** Product confirms the shipped scope and deferred capabilities. Engineering confirms test evidence, identity migration and access isolation. Operations confirms capacity, recovery rehearsal and rollback owner. Hold rollout for wrong-database results, lost edits, unauthorised access, missing required audit records, blocked core keyboard paths or failed recovery.
 4. **Expand or roll back.** Increase access in cohorts after each review. On a stop condition, pause expansion, restrict the affected feature or targets, preserve evidence and invoke the rehearsed recovery path. Recheck saved versions, permissions and the Seattle journey before resuming.
 
-### First change to pick up
+### First product change after the shared baseline
 
-Start with **1A** after the baseline. Extend both `NewConnectionTest` suites to prove the authorised source choices are discoverable without opening a dropdown or a native file picker. Keep C1 and D4 passing. Commit that failing test first. Implement the choices in the two pages, check keyboard navigation and update the database-switching walkthrough and demo coverage map together. This change can ship for local evaluation while P2 is underway.
+Start **1A** after the M06 chooser extraction. Extend `NewConnectionTest` for both routes to prove the authorised source choices are discoverable without opening a dropdown or a native file picker. Keep C1 and D4 passing. Commit that failing test first. Implement the choices in the shared chooser, check keyboard navigation and update the database-switching walkthrough and demo coverage map together. This change can ship for local evaluation while P2 is underway.

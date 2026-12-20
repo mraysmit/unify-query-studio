@@ -1,0 +1,384 @@
+Path,First line,Last line,Task,Area,Review disposition
+docs/images/delivery-plan.html,1,37,M00,Reference only,Exclude prototype logic and static diagrams from live runtime
+learning-tests/pom.xml,1,54,M01,Build,Check module graph and test discovery before moves
+learning-tests/src/test/java/learning/CalciteCrosstabLearningTest.java,1,104,M00,Learning suite,Keep independent semantic and driver evidence
+learning-tests/src/test/java/learning/CalciteFunctionsLearningTest.java,1,84,M00,Learning suite,Keep independent semantic and driver evidence
+learning-tests/src/test/java/learning/CalciteParameterTypingLearningTest.java,1,58,M00,Learning suite,Keep independent semantic and driver evidence
+learning-tests/src/test/java/learning/CalciteParserLearningTest.java,1,80,M00,Learning suite,Keep independent semantic and driver evidence
+learning-tests/src/test/java/learning/CalcitePositionsLearningTest.java,1,62,M00,Learning suite,Keep independent semantic and driver evidence
+learning-tests/src/test/java/learning/CalcitePostgresqlLearningTest.java,1,132,M00,Learning suite,Keep independent semantic and driver evidence
+learning-tests/src/test/java/learning/CalciteSqlGenerationLearningTest.java,1,238,M00,Learning suite,Keep independent semantic and driver evidence
+learning-tests/src/test/java/learning/CalciteTopPercentLearningTest.java,1,82,M00,Learning suite,Keep independent semantic and driver evidence
+learning-tests/src/test/java/learning/CalciteUniqueRecordsLearningTest.java,1,64,M00,Learning suite,Keep independent semantic and driver evidence
+learning-tests/src/test/java/learning/CalciteViewParametersLearningTest.java,1,115,M00,Learning suite,Keep independent semantic and driver evidence
+learning-tests/src/test/java/learning/Fixture.java,1,180,M00,Learning suite,Keep independent semantic and driver evidence
+learning-tests/src/test/java/learning/PostgresDriverLearningTest.java,1,107,M00,Learning suite,Keep independent semantic and driver evidence
+learning-tests/src/test/java/learning/PostgresFixture.java,1,115,M00,Learning suite,Keep independent semantic and driver evidence
+learning-tests/src/test/java/learning/SqliteDriverLearningTest.java,1,61,M00,Learning suite,Keep independent semantic and driver evidence
+learning-tests/src/test/resources/northstar.json,1,158,M00,Learning suite,Keep independent semantic and driver evidence
+pom.xml,1,162,M01,Build,Check module graph and test discovery before moves
+qs-catalog/pom.xml,1,52,M01,Build,Check module graph and test discovery before moves
+qs-catalog/src/main/java/com/unify/querystudio/catalog/CatalogReader.java,1,210,M16,Catalog,Preserve lazy metadata and JDBC boundaries
+qs-catalog/src/main/java/com/unify/querystudio/catalog/CatalogTable.java,1,141,M16,Catalog,Preserve lazy metadata and JDBC boundaries
+qs-catalog/src/test/java/com/unify/querystudio/catalog/CatalogReaderTest.java,1,125,M16,Catalog,Keep independent semantic and driver evidence
+qs-catalog/src/test/java/com/unify/querystudio/catalog/LazyCatalogTest.java,1,129,M16,Catalog,Keep independent semantic and driver evidence
+qs-catalog/src/test/java/com/unify/querystudio/catalog/PostgresCatalogTest.java,1,122,M16,Catalog,Keep independent semantic and driver evidence
+qs-compiler/pom.xml,1,57,M01,Build,Check module graph and test discovery before moves
+qs-compiler/src/main/java/com/unify/querystudio/compiler/AverageTypeSystem.java,1,29,M17,Compiler,"Keep SQL semantics, parameters and validation in the compiler"
+qs-compiler/src/main/java/com/unify/querystudio/compiler/BoundValue.java,1,17,M17,Compiler,"Keep SQL semantics, parameters and validation in the compiler"
+qs-compiler/src/main/java/com/unify/querystudio/compiler/CompilationException.java,1,18,M17,Compiler,"Keep SQL semantics, parameters and validation in the compiler"
+qs-compiler/src/main/java/com/unify/querystudio/compiler/CompiledQuery.java,1,58,M17,Compiler,"Keep SQL semantics, parameters and validation in the compiler"
+qs-compiler/src/main/java/com/unify/querystudio/compiler/Diagnostic.java,1,12,M17,Compiler,"Keep SQL semantics, parameters and validation in the compiler"
+qs-compiler/src/main/java/com/unify/querystudio/compiler/Drift.java,1,68,M17,Compiler,"Keep SQL semantics, parameters and validation in the compiler"
+qs-compiler/src/main/java/com/unify/querystudio/compiler/FieldReference.java,1,18,M17,Compiler,"Keep SQL semantics, parameters and validation in the compiler"
+qs-compiler/src/main/java/com/unify/querystudio/compiler/NamedParameters.java,1,197,M17,Compiler,"Keep SQL semantics, parameters and validation in the compiler"
+qs-compiler/src/main/java/com/unify/querystudio/compiler/ParameterException.java,1,9,M17,Compiler,"Keep SQL semantics, parameters and validation in the compiler"
+qs-compiler/src/main/java/com/unify/querystudio/compiler/ParameterNames.java,1,38,M17,Compiler,"Keep SQL semantics, parameters and validation in the compiler"
+qs-compiler/src/main/java/com/unify/querystudio/compiler/QueryCompiler.java,1,557,M17,Compiler,"Keep SQL semantics, parameters and validation in the compiler"
+qs-compiler/src/main/java/com/unify/querystudio/compiler/QueryParameter.java,1,59,M17,Compiler,"Keep SQL semantics, parameters and validation in the compiler"
+qs-compiler/src/main/java/com/unify/querystudio/compiler/ResultColumn.java,1,7,M17,Compiler,"Keep SQL semantics, parameters and validation in the compiler"
+qs-compiler/src/main/java/com/unify/querystudio/compiler/SampleAggregates.java,1,61,M17,Compiler,"Keep SQL semantics, parameters and validation in the compiler"
+qs-compiler/src/main/java/com/unify/querystudio/compiler/SavedQuerySchema.java,1,194,M17,Compiler,"Keep SQL semantics, parameters and validation in the compiler"
+qs-compiler/src/main/java/com/unify/querystudio/compiler/SubqueryNames.java,1,175,M17,Compiler,"Keep SQL semantics, parameters and validation in the compiler"
+qs-compiler/src/test/java/com/unify/querystudio/compiler/DriftTest.java,1,82,M17,Compiler,Keep independent semantic and driver evidence
+qs-compiler/src/test/java/com/unify/querystudio/compiler/FunctionsTest.java,1,97,M17,Compiler,Keep independent semantic and driver evidence
+qs-compiler/src/test/java/com/unify/querystudio/compiler/NamedParametersTest.java,1,232,M17,Compiler,Keep independent semantic and driver evidence
+qs-compiler/src/test/java/com/unify/querystudio/compiler/QueryCompilerTest.java,1,357,M17,Compiler,Keep independent semantic and driver evidence
+qs-compiler/src/test/java/com/unify/querystudio/compiler/SavedQuerySchemaTest.java,1,144,M17,Compiler,Keep independent semantic and driver evidence
+qs-compiler/src/test/java/com/unify/querystudio/compiler/SharedSuiteTest.java,1,315,M17,Compiler,Keep independent semantic and driver evidence
+qs-compiler/src/test/resources/golden/postgresql/average-and-variance.sql,1,4,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/postgresql/between-like-and-quotes.sql,1,4,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/postgresql/booleans.sql,1,4,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/postgresql/calculated-field-across-four-tables.sql,1,8,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/postgresql/completed-orders.sql,1,5,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/postgresql/crosstab.sql,1,5,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/postgresql/customers-without-orders.sql,1,4,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/postgresql/dates-and-in-lists.sql,1,4,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/postgresql/functions-in-cells.sql,1,4,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/postgresql/parameters.sql,1,4,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/postgresql/right-join.sql,1,3,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/postgresql/sales-by-country.sql,1,5,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/postgresql/sort-on-a-hidden-aggregate.sql,1,5,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/postgresql/top-values-percent.sql,1,5,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/postgresql/top-values.sql,1,6,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/postgresql/unique-records.sql,1,7,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/postgresql/unique-values.sql,1,4,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/postgresql/where-and-having.sql,1,7,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/postgresql/without-from.sql,1,1,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/sqlite/average-and-variance.sql,1,4,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/sqlite/between-like-and-quotes.sql,1,4,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/sqlite/booleans.sql,1,4,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/sqlite/calculated-field-across-four-tables.sql,1,8,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/sqlite/completed-orders.sql,1,5,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/sqlite/crosstab.sql,1,5,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/sqlite/customers-without-orders.sql,1,4,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/sqlite/dates-and-in-lists.sql,1,4,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/sqlite/functions-in-cells.sql,1,4,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/sqlite/parameters.sql,1,4,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/sqlite/right-join.sql,1,3,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/sqlite/sales-by-country.sql,1,5,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/sqlite/sort-on-a-hidden-aggregate.sql,1,5,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/sqlite/top-values-percent.sql,1,5,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/sqlite/top-values.sql,1,6,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/sqlite/unique-records.sql,1,7,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/sqlite/unique-values.sql,1,4,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/sqlite/where-and-having.sql,1,7,M17,Compiler,Preserve dialect-specific golden SQL
+qs-compiler/src/test/resources/golden/sqlite/without-from.sql,1,1,M17,Compiler,Preserve dialect-specific golden SQL
+qs-design/pom.xml,1,104,M01,Build,Check module graph and test discovery before moves
+qs-design/src/main/java/com/unify/querystudio/design/AmbiguousJoinException.java,1,21,M17,Design,Preserve Calcite design mapping and diagnostic positions
+qs-design/src/main/java/com/unify/querystudio/design/Canvas.java,1,234,M17,Design,Preserve Calcite design mapping and diagnostic positions
+qs-design/src/main/java/com/unify/querystudio/design/CellRange.java,1,14,M17,Design,Preserve Calcite design mapping and diagnostic positions
+qs-design/src/main/java/com/unify/querystudio/design/CellSql.java,1,437,M17,Design,Preserve Calcite design mapping and diagnostic positions
+qs-design/src/main/java/com/unify/querystudio/design/ColumnHeadings.java,1,70,M17,Design,Preserve Calcite design mapping and diagnostic positions
+qs-design/src/main/java/com/unify/querystudio/design/CriteriaException.java,1,28,M17,Design,Preserve Calcite design mapping and diagnostic positions
+qs-design/src/main/java/com/unify/querystudio/design/Crosstab.java,1,14,M17,Design,Preserve Calcite design mapping and diagnostic positions
+qs-design/src/main/java/com/unify/querystudio/design/DesignCompiler.java,1,235,M17,Design,Preserve Calcite design mapping and diagnostic positions
+qs-design/src/main/java/com/unify/querystudio/design/DesignException.java,1,79,M17,Design,Preserve Calcite design mapping and diagnostic positions
+qs-design/src/main/java/com/unify/querystudio/design/DesignToSql.java,1,449,M17,Design,Preserve Calcite design mapping and diagnostic positions
+qs-design/src/main/java/com/unify/querystudio/design/DesignView.java,1,119,M17,Design,Preserve Calcite design mapping and diagnostic positions
+qs-design/src/main/java/com/unify/querystudio/design/GridColumn.java,1,72,M17,Design,Preserve Calcite design mapping and diagnostic positions
+qs-design/src/main/java/com/unify/querystudio/design/JoinLine.java,1,39,M17,Design,Preserve Calcite design mapping and diagnostic positions
+qs-design/src/main/java/com/unify/querystudio/design/JoinTree.java,1,139,M17,Design,Preserve Calcite design mapping and diagnostic positions
+qs-design/src/main/java/com/unify/querystudio/design/Source.java,1,31,M17,Design,Preserve Calcite design mapping and diagnostic positions
+qs-design/src/main/java/com/unify/querystudio/design/SqlToDesign.java,1,791,M17,Design,Preserve Calcite design mapping and diagnostic positions
+qs-design/src/main/java/com/unify/querystudio/design/Total.java,1,60,M17,Design,Preserve Calcite design mapping and diagnostic positions
+qs-design/src/test/java/com/unify/querystudio/design/CanvasTest.java,1,227,M17,Design,Keep independent semantic and driver evidence
+qs-design/src/test/java/com/unify/querystudio/design/CellSqlTest.java,1,234,M17,Design,Keep independent semantic and driver evidence
+qs-design/src/test/java/com/unify/querystudio/design/ColumnHeadingsTest.java,1,95,M17,Design,Keep independent semantic and driver evidence
+qs-design/src/test/java/com/unify/querystudio/design/DesignCompilerTest.java,1,200,M17,Design,Keep independent semantic and driver evidence
+qs-design/src/test/java/com/unify/querystudio/design/DesignMeaningProperties.java,1,366,M17,Design,Keep independent semantic and driver evidence
+qs-design/src/test/java/com/unify/querystudio/design/DesignRoundTripProperties.java,1,103,M17,Design,Keep independent semantic and driver evidence
+qs-design/src/test/java/com/unify/querystudio/design/DesignToSqlTest.java,1,653,M17,Design,Keep independent semantic and driver evidence
+qs-design/src/test/java/com/unify/querystudio/design/GridMeaning.java,1,713,M17,Design,Keep independent semantic and driver evidence
+qs-design/src/test/java/com/unify/querystudio/design/Hunt.java,1,56,M17,Design,Keep independent semantic and driver evidence
+qs-design/src/test/java/com/unify/querystudio/design/HuntTest.java,1,42,M17,Design,Keep independent semantic and driver evidence
+qs-design/src/test/java/com/unify/querystudio/design/JoinTreeTest.java,1,121,M17,Design,Keep independent semantic and driver evidence
+qs-design/src/test/java/com/unify/querystudio/design/NorthstarDesigns.java,1,465,M17,Design,Keep independent semantic and driver evidence
+qs-design/src/test/java/com/unify/querystudio/design/PostgresCanvasTest.java,1,102,M17,Design,Keep independent semantic and driver evidence
+qs-design/src/test/java/com/unify/querystudio/design/SqlToDesignTest.java,1,613,M17,Design,Keep independent semantic and driver evidence
+qs-dialects/pom.xml,1,47,M01,Build,Check module graph and test discovery before moves
+qs-dialects/src/main/java/com/unify/querystudio/dialects/ColumnTypeResolver.java,1,14,M17,Dialects,"Keep type, binding and rendering rules in the dialect layer"
+qs-dialects/src/main/java/com/unify/querystudio/dialects/DialectSupport.java,1,100,M17,Dialects,"Keep type, binding and rendering rules in the dialect layer"
+qs-dialects/src/main/java/com/unify/querystudio/dialects/Functions.java,1,50,M17,Dialects,"Keep type, binding and rendering rules in the dialect layer"
+qs-dialects/src/main/java/com/unify/querystudio/dialects/JdbcColumn.java,1,13,M17,Dialects,"Keep type, binding and rendering rules in the dialect layer"
+qs-dialects/src/main/java/com/unify/querystudio/dialects/ParameterBinder.java,1,17,M17,Dialects,"Keep type, binding and rendering rules in the dialect layer"
+qs-dialects/src/main/java/com/unify/querystudio/dialects/PostgresqlColumnTypeResolver.java,1,57,M17,Dialects,"Keep type, binding and rendering rules in the dialect layer"
+qs-dialects/src/main/java/com/unify/querystudio/dialects/PostgresqlParameterBinder.java,1,53,M17,Dialects,"Keep type, binding and rendering rules in the dialect layer"
+qs-dialects/src/main/java/com/unify/querystudio/dialects/QueryStudioPostgresqlDialect.java,1,52,M17,Dialects,"Keep type, binding and rendering rules in the dialect layer"
+qs-dialects/src/main/java/com/unify/querystudio/dialects/QueryStudioSqliteDialect.java,1,139,M17,Dialects,"Keep type, binding and rendering rules in the dialect layer"
+qs-dialects/src/main/java/com/unify/querystudio/dialects/SqliteColumnTypeResolver.java,1,56,M17,Dialects,"Keep type, binding and rendering rules in the dialect layer"
+qs-dialects/src/main/java/com/unify/querystudio/dialects/SqliteParameterBinder.java,1,45,M17,Dialects,"Keep type, binding and rendering rules in the dialect layer"
+qs-dialects/src/test/java/com/unify/querystudio/dialects/DialectSupportTest.java,1,63,M17,Dialects,Keep independent semantic and driver evidence
+qs-dialects/src/test/java/com/unify/querystudio/dialects/PostgresqlColumnTypeResolverTest.java,1,99,M17,Dialects,Keep independent semantic and driver evidence
+qs-dialects/src/test/java/com/unify/querystudio/dialects/PostgresqlParameterBinderTest.java,1,101,M17,Dialects,Keep independent semantic and driver evidence
+qs-dialects/src/test/java/com/unify/querystudio/dialects/QueryStudioPostgresqlDialectTest.java,1,58,M17,Dialects,Keep independent semantic and driver evidence
+qs-dialects/src/test/java/com/unify/querystudio/dialects/QueryStudioSqliteDialectTest.java,1,106,M17,Dialects,Keep independent semantic and driver evidence
+qs-dialects/src/test/java/com/unify/querystudio/dialects/ReadOnlyConnectionTest.java,1,74,M17,Dialects,Keep independent semantic and driver evidence
+qs-dialects/src/test/java/com/unify/querystudio/dialects/SqliteColumnTypeResolverTest.java,1,84,M17,Dialects,Keep independent semantic and driver evidence
+qs-dialects/src/test/java/com/unify/querystudio/dialects/SqliteParameterBinderTest.java,1,82,M17,Dialects,Keep independent semantic and driver evidence
+qs-execution/pom.xml,1,53,M01,Build,Check module graph and test discovery before moves
+qs-execution/src/main/java/com/unify/querystudio/execution/QueryCancelledException.java,1,9,M18,Execution,"Keep typed row conversion, deadlines, cancellation and cleanup"
+qs-execution/src/main/java/com/unify/querystudio/execution/QueryFailedException.java,1,11,M18,Execution,"Keep typed row conversion, deadlines, cancellation and cleanup"
+qs-execution/src/main/java/com/unify/querystudio/execution/QueryRunner.java,1,50,M18,Execution,"Keep typed row conversion, deadlines, cancellation and cleanup"
+qs-execution/src/main/java/com/unify/querystudio/execution/QueryTimeoutException.java,1,11,M18,Execution,"Keep typed row conversion, deadlines, cancellation and cleanup"
+qs-execution/src/main/java/com/unify/querystudio/execution/RunHandle.java,1,90,M18,Execution,"Keep typed row conversion, deadlines, cancellation and cleanup"
+qs-execution/src/main/java/com/unify/querystudio/execution/RunResult.java,1,21,M18,Execution,"Keep typed row conversion, deadlines, cancellation and cleanup"
+qs-execution/src/main/java/com/unify/querystudio/execution/Values.java,1,76,M18,Execution,"Keep typed row conversion, deadlines, cancellation and cleanup"
+qs-execution/src/test/java/com/unify/querystudio/execution/QueryRunnerTest.java,1,150,M18,Execution,Keep independent semantic and driver evidence
+qs-execution/src/test/java/com/unify/querystudio/execution/ValuesTest.java,1,160,M18,Execution,Keep independent semantic and driver evidence
+qs-server/package.json,1,11,M01,Build,Check module graph and test discovery before moves
+qs-server/pom.xml,1,172,M01,Build,Check module graph and test discovery before moves
+qs-server/src/main/java/com/unify/querystudio/server/AuditLog.java,1,95,M18,Preview and audit,Isolate delivery types and keep the existing HTTP and driver contracts
+qs-server/src/main/java/com/unify/querystudio/server/CatalogResource.java,1,76,M17,Design and catalog,Isolate delivery types and keep the existing HTTP and driver contracts
+qs-server/src/main/java/com/unify/querystudio/server/Catalogs.java,1,69,M15,Scoped library,Isolate delivery types and keep the existing HTTP and driver contracts
+qs-server/src/main/java/com/unify/querystudio/server/ConnectionsResource.java,1,32,M16,Identity and targets,Isolate delivery types and keep the existing HTTP and driver contracts
+qs-server/src/main/java/com/unify/querystudio/server/DatabaseErrors.java,1,23,M16,Identity and targets,Isolate delivery types and keep the existing HTTP and driver contracts
+qs-server/src/main/java/com/unify/querystudio/server/DesignJson.java,1,148,M17,Design and catalog,Isolate delivery types and keep the existing HTTP and driver contracts
+qs-server/src/main/java/com/unify/querystudio/server/DesignResource.java,1,114,M17,Design HTTP,Map wire records and diagnostics
+qs-server/src/main/java/com/unify/querystudio/server/DesignResource.java,115,183,M18,Heading preview,Use authorized bounded audited execution
+qs-server/src/main/java/com/unify/querystudio/server/DesignResource.java,184,403,M17,Design application,"Coordinate compile, rename, source addition and metadata"
+qs-server/src/main/java/com/unify/querystudio/server/DevSignIn.java,1,69,M16,Identity and targets,Isolate delivery types and keep the existing HTTP and driver contracts
+qs-server/src/main/java/com/unify/querystudio/server/DiagnosticJson.java,1,40,M17,Design and catalog,Isolate delivery types and keep the existing HTTP and driver contracts
+qs-server/src/main/java/com/unify/querystudio/server/FunctionsResource.java,1,25,M17,Design and catalog,Isolate delivery types and keep the existing HTTP and driver contracts
+qs-server/src/main/java/com/unify/querystudio/server/JsonValues.java,1,28,M18,Preview and audit,Isolate delivery types and keep the existing HTTP and driver contracts
+qs-server/src/main/java/com/unify/querystudio/server/PersonalConnections.java,1,113,M16,Personal targets,Separate owner registry and lifecycle from HTTP
+qs-server/src/main/java/com/unify/querystudio/server/PersonalConnections.java,114,236,M16,Target adapters,"Validate before publish. Manage uploads, pools and cleanup"
+qs-server/src/main/java/com/unify/querystudio/server/PersonalResource.java,1,60,M16,Identity and targets,Isolate delivery types and keep the existing HTTP and driver contracts
+qs-server/src/main/java/com/unify/querystudio/server/QueryStudioConfig.java,1,97,M16,Identity and targets,Isolate delivery types and keep the existing HTTP and driver contracts
+qs-server/src/main/java/com/unify/querystudio/server/RunCancelResource.java,1,28,M18,Preview and audit,Isolate delivery types and keep the existing HTTP and driver contracts
+qs-server/src/main/java/com/unify/querystudio/server/Runs.java,1,36,M18,Preview and audit,Isolate delivery types and keep the existing HTTP and driver contracts
+qs-server/src/main/java/com/unify/querystudio/server/RunsResource.java,1,80,M18,Run HTTP,Separate contracts and response mapping
+qs-server/src/main/java/com/unify/querystudio/server/RunsResource.java,81,191,M18,Preview application,"Keep authorization, compile, binding, bounds, cancel and audit together"
+qs-server/src/main/java/com/unify/querystudio/server/SavedQueriesResource.java,1,187,M15,Scoped library,Isolate delivery types and keep the existing HTTP and driver contracts
+qs-server/src/main/java/com/unify/querystudio/server/SavedQueryStore.java,1,86,M15,Saved queries,Remove request and REST model dependencies
+qs-server/src/main/java/com/unify/querystudio/server/SavedQueryStore.java,87,234,M15,Saved queries,"Scoped inserts, restore, close and history reads"
+qs-server/src/main/java/com/unify/querystudio/server/SavedQueryStore.java,235,348,M15,Saved queries,"Keep locks, version checks and transaction rollback in JDBC"
+qs-server/src/main/java/com/unify/querystudio/server/SignInTenants.java,1,31,M16,Identity and targets,Isolate delivery types and keep the existing HTTP and driver contracts
+qs-server/src/main/java/com/unify/querystudio/server/SqlResource.java,1,57,M17,Design and catalog,Isolate delivery types and keep the existing HTTP and driver contracts
+qs-server/src/main/java/com/unify/querystudio/server/TargetDatabases.java,1,127,M16,Identity and targets,Isolate delivery types and keep the existing HTTP and driver contracts
+qs-server/src/main/resources/META-INF/resources/index.html,1,250,M12,Shell,Move styles to shared structural CSS and Access theme
+qs-server/src/main/resources/META-INF/resources/index.html,251,360,M12,Shell,"Retain landmarks, controls, icons and selector contracts"
+qs-server/src/main/resources/META-INF/resources/index.html,361,435,M12,Dialogs,"Preserve File, startup and dialogs. Use one entry per route"
+qs-server/src/main/resources/META-INF/resources/js/api.js,1,59,M04,HTTP,Transport only. Decode typed outcomes and supply explicit scope
+qs-server/src/main/resources/META-INF/resources/js/api.js,60,63,M12,Messages,Map structured errors into user text
+qs-server/src/main/resources/META-INF/resources/js/demo.js,1,217,M14,Tour driver,"Keep visual timing, interaction and assertions outside production UI"
+qs-server/src/main/resources/META-INF/resources/js/demo.js,218,789,M14,Scenarios,"Keep the same scripted controls, scenario IDs and checks"
+qs-server/src/main/resources/META-INF/resources/js/demo.js,790,922,M14,Tour,"Separate report rendering, orchestration and restoration"
+qs-server/src/main/resources/META-INF/resources/js/design.js,1,163,M09,Editor model,Move labels to presentation. Own IDs and editing rules
+qs-server/src/main/resources/META-INF/resources/js/design.js,164,210,M09,Sources and layout,Separate geometry defaults from source and relationship edits
+qs-server/src/main/resources/META-INF/resources/js/design.js,211,240,M05,Layout codec,Extract versioned layout mapping and validation
+qs-server/src/main/resources/META-INF/resources/js/design.js,241,431,M09,Editor model,"Separate declaration, selection, property, builder and navigation rules"
+qs-server/src/main/resources/META-INF/resources/js/design.js,432,463,M10,Design mapping,Map transport payloads and preserve column criteria identities
+qs-server/src/main/resources/META-INF/resources/js/main.js,1,34,M03,Bootstrap,Compose ports and session. Move globals into owners
+qs-server/src/main/resources/META-INF/resources/js/main.js,35,85,M06,Connections,"Separate chooser state, recent IDs and bootstrap"
+qs-server/src/main/resources/META-INF/resources/js/main.js,86,241,M06,Connections,"Move upload, credentials, reconnect, forget and switch to workflows"
+qs-server/src/main/resources/META-INF/resources/js/main.js,242,266,M07,Library,Scope catalog and library reads to visits
+qs-server/src/main/resources/META-INF/resources/js/main.js,267,303,M12,Shell,Project sidebar and current document without resetting state in render
+qs-server/src/main/resources/META-INF/resources/js/main.js,304,385,M10,SQL sync,Schedule compilation outside views. Render diagnostics only
+qs-server/src/main/resources/META-INF/resources/js/main.js,386,412,M09,Editing,Serialize source changes and hydrate fields
+qs-server/src/main/resources/META-INF/resources/js/main.js,413,507,M13,Canvas,"Retain geometry. Dispatch selection, join and field edits"
+qs-server/src/main/resources/META-INF/resources/js/main.js,508,533,M13,Grid,Render prepared cells and drift markers
+qs-server/src/main/resources/META-INF/resources/js/main.js,534,633,M10,SQL sync,"Own draft, parsing, hydration, copy, file import and export"
+qs-server/src/main/resources/META-INF/resources/js/main.js,634,714,M11,Preview,"Move compile barrier, prompts, retry, execution and cancellation"
+qs-server/src/main/resources/META-INF/resources/js/main.js,715,753,M13,Datasheet,Keep transient widths and pointer capture local
+qs-server/src/main/resources/META-INF/resources/js/main.js,754,864,M07,Library,"Versioning, naming, conflict, dirty transition and history"
+qs-server/src/main/resources/META-INF/resources/js/main.js,865,886,M08,Projects,Separate document options and browser defaults
+qs-server/src/main/resources/META-INF/resources/js/main.js,887,1083,M08,Projects,Move project lifecycle and recents out of dialogs
+qs-server/src/main/resources/META-INF/resources/js/main.js,1084,1127,M12,Shell,Bind prepared dialogs and controls to typed answers
+qs-server/src/main/resources/META-INF/resources/js/main.js,1128,1144,M06,Connections,One close and refresh path
+qs-server/src/main/resources/META-INF/resources/js/main.js,1145,1177,M11,Preview,Table preview uses structured identifiers and row data
+qs-server/src/main/resources/META-INF/resources/js/main.js,1178,1373,M13,Canvas and grid,Gesture mapping only. Dispatch all document changes
+qs-server/src/main/resources/META-INF/resources/js/main.js,1374,1501,M12,Commands,Context menus render command descriptors
+qs-server/src/main/resources/META-INF/resources/js/main.js,1502,1534,M07,Library,Rename and delete through versioned commands
+qs-server/src/main/resources/META-INF/resources/js/main.js,1535,1642,M12,Commands,Menu actions and clipboard port
+qs-server/src/main/resources/META-INF/resources/js/main.js,1643,1786,M13,Grid,"Keyboard navigation, editing, width and field chooser"
+qs-server/src/main/resources/META-INF/resources/js/main.js,1787,1870,M13,Inspector,"Expression builder, function reads and zoom"
+qs-server/src/main/resources/META-INF/resources/js/main.js,1871,1911,M12,Shell,Pane focus and resize. Persist through preferences
+qs-server/src/main/resources/META-INF/resources/js/main.js,1912,1994,M09,Editing,Remove direct editor writes and duplicate toolbar policies
+qs-server/src/main/resources/META-INF/resources/js/main.js,1995,2131,M12,Shell,Ribbon and File emit the same commands as shortcuts
+qs-server/src/main/resources/META-INF/resources/js/main.js,2132,2175,M12,Shell,"Normalize SQL, picker, dialog and shortcut events"
+qs-server/src/main/resources/META-INF/resources/js/main.js,2176,2256,M14,Walkthrough,"Split session suspension, visual memento and cleanup"
+qs-server/src/main/resources/META-INF/resources/js/main.js,2257,2263,M03,Bootstrap,Own lifecycle and teardown once
+qs-server/src/main/resources/META-INF/resources/js/project.js,1,45,M05,Project format,Whitelist version 1 data and validate incoming files
+qs-server/src/main/resources/META-INF/resources/js/project.js,46,74,M08,Projects,Move snapshot and restore into the application
+qs-server/src/main/resources/META-INF/resources/js/project.js,75,84,M04,Browser files,Serialize and request a download
+qs-server/src/main/resources/META-INF/resources/js/project.js,85,112,M04,Browser storage,Keep IndexedDB transactions atomic and scoped
+qs-server/src/main/resources/META-INF/resources/js/text.js,1,81,M12,Presentation,"Escape text, color SQL and format messages. Extract type classification"
+qs-server/src/main/resources/META-INF/resources/js/text.js,82,89,M13,Grid,Keep caret calculations with editing controls
+qs-server/src/main/resources/META-INF/resources/js/text.js,90,97,M10,SQL files,Extract file conventions
+qs-server/src/main/resources/META-INF/resources/js/view.js,1,8,M12,Presentation,Keep icons
+qs-server/src/main/resources/META-INF/resources/js/view.js,9,29,M06,Connection list,Project eligibility and order outside rendering
+qs-server/src/main/resources/META-INF/resources/js/view.js,30,54,M13,Navigation,Project searchable tables and saved queries
+qs-server/src/main/resources/META-INF/resources/js/view.js,55,114,M13,Canvas and grid,"Render prepared cards, row labels, choices and flags"
+qs-server/src/main/resources/META-INF/resources/js/view.js,115,132,M13,Results and picks,Format data and render prefiltered choices
+qs-server/src/main/resources/META-INF/resources/unify.html,1,304,M12,Shell,Move styles to shared structural CSS and Unify theme
+qs-server/src/main/resources/META-INF/resources/unify.html,305,415,M12,Shell,"Keep brand, icons and equivalent control semantics"
+qs-server/src/main/resources/META-INF/resources/unify.html,416,490,M12,Dialogs,"Preserve File, startup and dialogs. Use one entry per route"
+qs-server/src/main/resources/META-INF/resources/unify/js/api.js,1,59,M04,HTTP,Transport only. Decode typed outcomes and supply explicit scope
+qs-server/src/main/resources/META-INF/resources/unify/js/api.js,60,63,M12,Messages,Map structured errors into user text
+qs-server/src/main/resources/META-INF/resources/unify/js/demo.js,1,217,M14,Tour driver,"Keep visual timing, interaction and assertions outside production UI"
+qs-server/src/main/resources/META-INF/resources/unify/js/demo.js,218,789,M14,Scenarios,"Keep the same scripted controls, scenario IDs and checks"
+qs-server/src/main/resources/META-INF/resources/unify/js/demo.js,790,922,M14,Tour,"Separate report rendering, orchestration and restoration"
+qs-server/src/main/resources/META-INF/resources/unify/js/design.js,1,163,M09,Editor model,Move labels to presentation. Own IDs and editing rules
+qs-server/src/main/resources/META-INF/resources/unify/js/design.js,164,210,M09,Sources and layout,Separate geometry defaults from source and relationship edits
+qs-server/src/main/resources/META-INF/resources/unify/js/design.js,211,240,M05,Layout codec,Extract versioned layout mapping and validation
+qs-server/src/main/resources/META-INF/resources/unify/js/design.js,241,431,M09,Editor model,"Separate declaration, selection, property, builder and navigation rules"
+qs-server/src/main/resources/META-INF/resources/unify/js/design.js,432,463,M10,Design mapping,Map transport payloads and preserve column criteria identities
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,1,34,M03,Bootstrap,Compose ports and session. Move globals into owners
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,35,85,M06,Connections,"Separate chooser state, recent IDs and bootstrap"
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,86,241,M06,Connections,"Move upload, credentials, reconnect, forget and switch to workflows"
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,242,266,M07,Library,Scope catalog and library reads to visits
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,267,303,M12,Shell,Project sidebar and current document without resetting state in render
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,304,385,M10,SQL sync,Schedule compilation outside views. Render diagnostics only
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,386,412,M09,Editing,Serialize source changes and hydrate fields
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,413,507,M13,Canvas,"Retain geometry. Dispatch selection, join and field edits"
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,508,533,M13,Grid,Render prepared cells and drift markers
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,534,633,M10,SQL sync,"Own draft, parsing, hydration, copy, file import and export"
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,634,714,M11,Preview,"Move compile barrier, prompts, retry, execution and cancellation"
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,715,753,M13,Datasheet,Keep transient widths and pointer capture local
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,754,864,M07,Library,"Versioning, naming, conflict, dirty transition and history"
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,865,886,M08,Projects,Separate document options and browser defaults
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,887,1083,M08,Projects,Move project lifecycle and recents out of dialogs
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,1084,1127,M12,Shell,Bind prepared dialogs and controls to typed answers
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,1128,1144,M06,Connections,One close and refresh path
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,1145,1177,M11,Preview,Table preview uses structured identifiers and row data
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,1178,1373,M13,Canvas and grid,Gesture mapping only. Dispatch all document changes
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,1374,1501,M12,Commands,Context menus render command descriptors
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,1502,1534,M07,Library,Rename and delete through versioned commands
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,1535,1642,M12,Commands,Menu actions and clipboard port
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,1643,1786,M13,Grid,"Keyboard navigation, editing, width and field chooser"
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,1787,1870,M13,Inspector,"Expression builder, function reads and zoom"
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,1871,1911,M12,Shell,Pane focus and resize. Persist through preferences
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,1912,1994,M09,Editing,Remove direct editor writes and duplicate toolbar policies
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,1995,2131,M12,Shell,Ribbon and File emit the same commands as shortcuts
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,2132,2175,M12,Shell,"Normalize SQL, picker, dialog and shortcut events"
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,2176,2256,M14,Walkthrough,"Split session suspension, visual memento and cleanup"
+qs-server/src/main/resources/META-INF/resources/unify/js/main.js,2257,2263,M03,Bootstrap,Own lifecycle and teardown once
+qs-server/src/main/resources/META-INF/resources/unify/js/text.js,1,81,M12,Presentation,"Escape text, color SQL and format messages. Extract type classification"
+qs-server/src/main/resources/META-INF/resources/unify/js/text.js,82,89,M13,Grid,Keep caret calculations with editing controls
+qs-server/src/main/resources/META-INF/resources/unify/js/text.js,90,97,M10,SQL files,Extract file conventions
+qs-server/src/main/resources/META-INF/resources/unify/js/view.js,1,8,M12,Presentation,Keep icons
+qs-server/src/main/resources/META-INF/resources/unify/js/view.js,9,29,M06,Connection list,Project eligibility and order outside rendering
+qs-server/src/main/resources/META-INF/resources/unify/js/view.js,30,54,M13,Navigation,Project searchable tables and saved queries
+qs-server/src/main/resources/META-INF/resources/unify/js/view.js,55,114,M13,Canvas and grid,"Render prepared cards, row labels, choices and flags"
+qs-server/src/main/resources/META-INF/resources/unify/js/view.js,115,132,M13,Results and picks,Format data and render prefiltered choices
+qs-server/src/main/resources/application.properties,1,60,M16,Server configuration,"Preserve role, profile, HTTP and resource limits"
+qs-server/src/main/resources/db/migration/V1__saved_queries.sql,1,23,M15,Storage schema,Preserve applied migration. Use forward migration for changes
+qs-server/src/main/resources/db/migration/V2__audit_log.sql,1,18,M15,Storage schema,Preserve applied migration. Use forward migration for changes
+qs-server/src/main/resources/db/migration/V3__audit_saved_query.sql,1,3,M15,Storage schema,Preserve applied migration. Use forward migration for changes
+qs-server/src/main/resources/db/migration/V4__catalog_fingerprint.sql,1,2,M15,Storage schema,Preserve applied migration. Use forward migration for changes
+qs-server/src/main/resources/db/migration/V5__query_description.sql,1,2,M15,Storage schema,Preserve applied migration. Use forward migration for changes
+qs-server/src/main/resources/db/migration/V6__project_queries.sql,1,7,M15,Storage schema,Preserve applied migration. Use forward migration for changes
+qs-server/src/test/java/com/unify/querystudio/server/AuditLogTest.java,1,131,M18,Preview and audit,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/CatalogResourceTest.java,1,52,M17,Design and catalog,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/ConnectionsResourceTest.java,1,33,M16,Identity and targets,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/DesignResourceTest.java,1,440,M17,Design and catalog,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/DevSignInTest.java,1,63,M16,Identity and targets,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/DriftCheckTest.java,1,62,M15,Scoped library,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/LargeCatalog.java,1,42,M16,Identity and targets,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/NorthstarConnection.java,1,64,M16,Identity and targets,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/PermissionsTest.java,1,56,M16,Identity and targets,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/PersonalConnectionsTest.java,1,84,M16,Identity and targets,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/PostgresqlApiTest.java,1,153,M16,Identity and targets,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/ResponsivenessTest.java,1,90,M17,Design and catalog,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/RunBoundsTest.java,1,67,M18,Preview and audit,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/RunsResourceTest.java,1,178,M18,Preview and audit,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/SavedQueriesTest.java,1,157,M15,Scoped library,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/SavedQueryRunsTest.java,1,113,M15,Scoped library,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/SavedQuerySourcesTest.java,1,129,M15,Scoped library,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/SecurityHeadersTest.java,1,46,M16,Identity and targets,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/SqlResourceTest.java,1,95,M17,Design and catalog,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/TargetPoolTest.java,1,69,M16,Identity and targets,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/Users.java,1,21,M16,Identity and targets,"Retain integrated contract, fixture and failure checks"
+qs-server/src/test/java/com/unify/querystudio/server/ui/BrowserTest.java,1,278,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/CanvasOnPostgresqlTest.java,1,10,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/CanvasTest.java,1,797,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/ChoosingADatabaseTest.java,1,401,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/ConnectingOnPostgresqlTest.java,1,46,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/ConnectingTest.java,1,118,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/DemoOnPostgresqlTest.java,1,10,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/DemoSafetyTest.java,1,355,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/DemoTest.java,1,350,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/GridOnPostgresqlTest.java,1,10,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/GridSqlTest.java,1,248,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/GridTest.java,1,1418,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/KeyboardOnPostgresqlTest.java,1,10,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/KeyboardTest.java,1,550,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/LayoutOnPostgresqlTest.java,1,10,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/LayoutTest.java,1,831,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/MenuOnPostgresqlTest.java,1,10,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/MenuTest.java,1,548,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/NewConnectionTest.java,1,277,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/OnPostgresql.java,1,21,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/OutputOnPostgresqlTest.java,1,10,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/OutputTest.java,1,726,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/ProjectTest.java,1,306,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/SavingOnPostgresqlTest.java,1,10,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/ui/SavingTest.java,1,487,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/BrowserTest.java,1,280,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/CanvasOnPostgresqlTest.java,1,10,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/CanvasTest.java,1,797,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/ChoosingADatabaseTest.java,1,401,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/ConnectingOnPostgresqlTest.java,1,46,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/ConnectingTest.java,1,118,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/DemoOnPostgresqlTest.java,1,10,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/DemoSafetyTest.java,1,355,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/DemoTest.java,1,350,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/GridOnPostgresqlTest.java,1,10,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/GridSqlTest.java,1,248,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/GridTest.java,1,1418,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/KeyboardOnPostgresqlTest.java,1,10,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/KeyboardTest.java,1,550,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/LayoutOnPostgresqlTest.java,1,10,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/LayoutTest.java,1,831,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/MenuOnPostgresqlTest.java,1,10,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/MenuTest.java,1,548,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/NewConnectionTest.java,1,277,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/OnPostgresql.java,1,21,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/OutputOnPostgresqlTest.java,1,10,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/OutputTest.java,1,726,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/ProjectTest.java,1,306,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/SavingOnPostgresqlTest.java,1,10,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/SavingTest.java,1,487,M02,Browser matrix,Share behavior cases. Execute for each existing route and target combination
+qs-server/src/test/java/com/unify/querystudio/server/unifyui/UnifyStyleTest.java,1,113,M12,Theme tests,Retain Unify-specific presentation expectations
+qs-server/src/test/js/api.test.js,1,93,M02,Node tests,Retain assertions once per shared module
+qs-server/src/test/js/browser-coverage.mjs,1,83,M01,Evidence tooling,Discover nested modules and check scenario and suite mapping
+qs-server/src/test/js/demo-coverage.test.js,1,35,M01,Evidence tooling,Discover nested modules and check scenario and suite mapping
+qs-server/src/test/js/design.test.js,1,801,M02,Node tests,Retain assertions once per shared module
+qs-server/src/test/js/project.test.js,1,55,M05,Node tests,Retain assertions once per shared module
+qs-server/src/test/js/text.test.js,1,110,M02,Node tests,Retain assertions once per shared module
+qs-server/src/test/js/unify/api.test.js,1,93,M02,Node tests,Retain assertions once per shared module
+qs-server/src/test/js/unify/design.test.js,1,801,M02,Node tests,Retain assertions once per shared module
+qs-server/src/test/js/unify/text.test.js,1,110,M02,Node tests,Retain assertions once per shared module
+qs-server/src/test/js/unify/view.test.js,1,257,M02,Node tests,Retain assertions once per shared module
+qs-server/src/test/js/unit-coverage.mjs,1,14,M01,Evidence tooling,Discover nested modules and check scenario and suite mapping
+qs-server/src/test/js/view.test.js,1,257,M02,Node tests,Retain assertions once per shared module
+qs-testkit/pom.xml,1,44,M01,Build,Check module graph and test discovery before moves
+qs-testkit/src/main/java/com/unify/querystudio/testkit/NorthstarDatabase.java,1,187,M00,Fixtures,Keep deterministic test data outside runtime decisions
+qs-testkit/src/main/java/com/unify/querystudio/testkit/NorthstarPostgres.java,1,65,M00,Fixtures,Keep deterministic test data outside runtime decisions
+qs-testkit/src/main/resources/testkit/northstar.json,1,158,M00,Fixtures,Keep deterministic test data outside runtime decisions
+qs-testkit/src/test/java/com/unify/querystudio/testkit/NorthstarDatabaseTest.java,1,95,M00,Fixtures,Keep independent semantic and driver evidence
+qs-testkit/src/test/java/com/unify/querystudio/testkit/NorthstarPostgresTest.java,1,85,M00,Fixtures,Keep independent semantic and driver evidence
+query-studio.html,1,394,M00,Reference only,Exclude prototype logic and static diagrams from live runtime
+sample-data.json,1,158,M00,Reference only,Exclude prototype logic and static diagrams from live runtime
+samples/Northstar.qstudio,1,60,M08,File fixture,Reopen through both real file pickers and run both versions

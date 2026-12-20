@@ -6,6 +6,10 @@ Query Studio is a designer, not a query tool. What it produces is a valid SQL st
 
 ![Designer screen layout](docs/images/ui-screen-layout.png)
 
+## Next engineering phase
+
+The [source review](docs/modularisation-review.md) and [line inventory](docs/modularisation-inventory.csv) identify where the designers mix rendering with workflow decisions. The [modular design](docs/modularisation-design.md) defines component boundaries. The [implementation tasks](docs/modularisation-tasks.md) give the migration order and acceptance tests.
+
 ## Features
 
 - **Connections set up by an administrator.** Users choose a connection by name. They never see or type JDBC URLs. Groups are given access to each connection, for designing and for running queries separately.

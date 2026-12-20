@@ -2,6 +2,8 @@
 
 2026-11-28 · Exported from the [claude.ai document](https://claude.ai/artifact/79H6vGBVuQNCb1gPdFS71T). Companion documents: [Access query designer reference](access-reference.md) · [UI concept specification](ui-concept-specification.md)
 
+**20 December 2026 update** — See [project storage](projects.md) for the standalone library and portable file model. The [modular design](modularisation-design.md) proposes how to separate presentation, application workflows and infrastructure while preserving the Calcite core.
+
 ## Summary
 
 Query Studio is an Access-style visual query designer backed by Java middleware in which Apache Calcite is the semantic core: Calcite's schema, type system, parser, validator and relational algebra represent every query, and the target database's SQL is generated from them. The browser edits a design; the server owns the catalog, the canonical query, validation, SQL generation and execution.

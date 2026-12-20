@@ -1,0 +1,207 @@
+# Query Studio modularisation tasks
+
+20 December 2026 · Proposed work · [Design](modularisation-design.md) · [Review findings](modularisation-review.md) · [Source ranges](modularisation-inventory.csv)
+
+**Start with M00 and M01.** Capture the current execution matrix and prove that the coverage checker can see a nested module. The first visible implementation milestone is M06, where both pages use one presentation-only connection chooser. The next milestone is a complete project round trip without browser dependencies in the workflow.
+
+The tasks below describe implementation work. All remain open. The inventory assigns a primary task to each range. Later tasks can touch the same range. Existing production milestones P0–P5 still apply. Coordinate the switch protocol with P1 and access policy with P2.
+
+## Delivery rules
+
+* Work in small commits on `main`. For each change, establish a failing test for the intended behavior or boundary, record the failure, commit the test, implement the smallest fix and refactor while green. For existing behavior prove the characterization catches a deliberate local fault, then remove the fault. Keep mechanical moves and behavior changes independently reviewable.
+* Use actual implementations, protocol fixtures, real JDBC and Playwright. Use a small hand-written clock, deferred answer or intent recorder for deterministic boundaries. Do not use Mockito or any replacement mocking framework.
+* A temporary bridge can delegate to one implementation. Record its owner and removal task. Never dual-write a library, run a query twice, double-submit credentials or switch both controllers on at once.
+* For each task record the baseline, failing test and observed failure, implementation revision, affected routes and targets, verification command and report, remaining risks and rollback. Extend the [behavior checklist](ui-concept-specification.md#behaviour-checklist) and [demo map](demo-coverage.md) before changing user-visible behavior.
+
+| Delivery checkpoint | Work | Exit evidence |
+| --- | --- | --- |
+| Baseline and shared path | M00–M02 | A missing nested file fails the build. One implementation serves both routes with the same test matrix |
+| First complete component | M03, M04, M06 | A chooser rendered from fixed data can emit an intent without accessing services. Real switching still works |
+| Project lifecycle | M05, M07, M08 | A project saved through File opens in a fresh session with its connections, dependent queries and history |
+| Remaining designer | M09–M14 | All interaction surfaces use the same commands and a tour cannot modify user state |
+| Server boundaries | M15–M18 | Request scope, repositories, target pools, compiler coordination and execution have independent contracts |
+| Qualification | M19 | No temporary paths, clean full build, coverage and manual evidence |
+
+The server work can start after M01. M06 and M08 can extract existing behavior before the staged registration change in M16. M10 and M11 keep the current HTTP contract while M17 and M18 move server code. Dependencies below distinguish structural work from follow-up behavior changes.
+
+## Baseline and shared path
+
+### M00 · Capture observable behavior and the baseline
+
+**Depends on** none · R1–R3 · [Browser suites](../qs-server/src/test/java/com/unify/querystudio/server/ui) and [Unify suites](../qs-server/src/test/java/com/unify/querystudio/server/unifyui)
+
+- [ ] Record test discovery by route, class, method, profile and target. Record the two page shells, shared selectors, theme differences, walkthrough scenario IDs, request shapes, SQL fixtures and a real v1 project download. Distinguish the default SQLite profile, PostgreSQL subclasses and tests creating personal targets.
+- [ ] Add a regression case that fails when File Save is silently disconnected. A successful click alone cannot pass. Save 42, edit to 73, save the project, save a copy with 95, close, reopen both and execute each query. Assert the versions and distinct results.
+- [ ] **Done when** the baseline is reproducible and an omitted route, a dead action or a changed result is detected. Add project behaviors to the test assignment map without reusing retired IDs.
+
+### M01 · Make coverage and architecture checks trustworthy
+
+**Depends on** M00 · R1 · [Coverage](../qs-server/src/test/js/browser-coverage.mjs) and [demo checks](../qs-server/src/test/js/demo-coverage.test.js)
+
+- [ ] **Fail first.** Feed the reporter a nested module, a never-loaded file, two same-named files in different folders, a missing theme entry and a partial branch. Each incomplete case must fail for the intended reason. Include Node file URLs, browser URLs, query strings and Windows paths.
+- [ ] Enumerate production modules from disk, map coverage by canonical relative path and build revision, reject unmatched expected files and stale runs. Report each route's participation separately from combined shared-module coverage. Replace the hard-coded scenario source pattern with a tested registry and explicit behavior assignments.
+- [ ] Add dependency tests for imports, re-exports, dynamic imports, cycles, browser globals and reverse Java dependencies. Seed failures with forbidden examples. Permit existing exceptions only at enumerated legacy paths with a removal task. A new exception fails CI.
+- [ ] **Done when** no moved or unused script disappears from the denominator, a forbidden transitive edge fails and the original flat tree passes unchanged.
+
+### M02 · Share behavior before moving responsibilities
+
+**Depends on** M01 · R2
+
+- [ ] **Fail first.** Assert both shell URLs load the same behavior module exactly once. Assert that the same behavior suite runs on both URLs and each current PostgreSQL profile.
+- [ ] Keep two tiny entries. Initially delegate both to one shared legacy controller with one set of API, model, text, view and tour modules. Convert duplicate Node tests to shared tests. Share the Java behavior cases while retaining explicit per-route runs, the correct API base URL, unique coverage filenames and Unify style tests.
+- [ ] **Done when** the six paired production scripts and four paired Node suites each have a single implementation, no copied feature logic remains and all M00 behavior cases still execute. Compare discovery by behavior and target. Retire temporary forwarding imports by M19.
+
+## First component and project lifecycle
+
+### M03 · Introduce one session and command boundary
+
+**Depends on** M02 · R3–R4
+
+- [ ] **Fail first.** Instantiate two sessions without a document object. Give both the same connection ID. Change one, deliver the other session's stale completion and assert independent state.
+- [ ] Define command payloads, display models, prompt IDs and final outcomes. Introduce one boot/dispose path, a transition owner for each state slice, operation tokens and an adapter for unmigrated actions. Track draft, edit, semantic and project revisions separately.
+- [ ] **Done when** a repeated response, a dismissal followed by an answer and a double click each cause at most one transition. Unmount/remount leaves one active listener set. The composition root contains wiring only.
+
+### M04 · Extract HTTP and browser adapters
+
+**Depends on** M03 · R6–R8
+
+- [ ] **Fail first.** Supply HTTP 200 HTML, malformed JSON, a rejected body read, empty 204, upload 202, conflict 409 and a 422 containing a usable design. Assert typed outcomes and preservation of diagnostics. Feed malformed preferences and disabled IndexedDB at startup.
+- [ ] Move paths, encoding, request headers, response validation and error decoding into the transport adapter. Bind workspace and expected reconnect ID to the operation. Split preferences, parameter recall, recent files, project snapshots, file input, clipboard, download, ID and timer ports. Preserve native user gestures.
+- [ ] **Done when** no renderer calls these services, passwords do not enter snapshots or logs, browser storage failure does not block a download and account changes cannot inherit another user's inputs. Verify cleanup of temporary URLs and timers.
+
+### M05 · Establish the project and layout codecs
+
+**Depends on** M04 · R6–R7 · [Current format implementation](../qs-server/src/main/resources/META-INF/resources/js/project.js)
+
+- [ ] **Fail first.** Use [Northstar](../samples/Northstar.qstudio) and a real downloaded project. Try missing references, extra nested fields, bad coordinates, duplicate IDs, a missing target, broken version order, an unsupported format and a version exceeding the restore request limit. Assert zero remote calls and cache writes for invalid input.
+- [ ] Extract pure read/write functions for project v1 and persisted layout. Document accepted optional fields. Construct allowed values explicitly. Preserve logical IDs, saved-query SQL, history order, declared parameter types, SQL view, headings behavior and column properties. Do not infer file identity from a filename.
+- [ ] **Done when** valid existing files round-trip by meaning in Node, a normalized file satisfies the actual restore contract and no secrets, raw parameter values, database bytes or runtime handles appear.
+
+### M06 · Deliver a presentation-only connection chooser
+
+**Depends on** M03–M04 · R4–R5 and R7 · First end-to-end component
+
+- [ ] **Fail first.** Render fixed rows with deliberately conflicting IDs and enabled flags. Verify the component follows its input, emits only the selected key and cannot access fetch or storage. Hold catalog and library requests, cancel, start another visit and release the old requests last.
+- [ ] Move policy, sample exclusion, ten-entry recent order, allowed types, expected identity, upload sequencing, forget and connection selection into projections and workflows. Use one path for startup, File, title, reconnect and recent items. Separate open, clear history, forget and cancel commands.
+- [ ] **Done when** both themes pass Connecting, ChoosingADatabase, NewConnection and applicable demo tests. No sample shortcuts appear on startup. A wrong SQLite file stays in the reconnect dialog and creates no entry. The original design survives failed reads. Track staged registration separately under M16.
+
+### M07 · Extract query and history commands
+
+**Depends on** M03–M04, M06 · R3–R4
+
+- [ ] **Fail first.** Hold a save and edit again. Deliver a late create after another document opens. Reject a conflict-copy create. Resolve two versions in reverse order. In each case verify identity, name, latest base, dirty state, visible SQL and stored versions.
+- [ ] Bind New, Save, Save as copy, rename, delete, open and history to one library workflow. Capture inputs before awaiting. Use a narrow SQL synchronization interface until M10. Never treat a failed list as proof that a library is empty.
+- [ ] **Done when** File, quick actions, ribbon, context menu and shortcuts use the same eligibility and outcomes. Preserve mode-specific choices, actionable blank-query recovery, explicit overwrite conflict handling and Q1–Q15.
+
+### M08 · Extract project orchestration and safe replacement
+
+**Depends on** M05–M07 · R3–R6
+
+- [ ] **Fail first.** Cancel at naming, unsaved SQL, query save, project save, reconnect and catalog load. Fail the second connection and an intermediate imported version. Interrupt download handoff and workspace cleanup separately. Keep a committed save and retain unsaved work for failed replacements.
+- [ ] Build one staged project workflow for create, open, copy, save, recent and close. Allow only the current candidate to commit. Retire callback chains. Distinguish a browser copy, a requested download and an observed failure. Clean up only the candidate on rollback.
+- [ ] **Done when** the real picker and actual downloaded bytes work in a fresh browser context after server working data is removed. Also restart a disposable server and reopen, reattaching SQLite and re-entering PostgreSQL credentials. Run dependent queries, switch targets, restore history and verify options. Repeat with storage disabled. Connect server-side preparation once M16 is available.
+
+## Editor and presentation
+
+### M09 · Make editor transitions the only document writers
+
+**Depends on** M03, M05 · R7
+
+- [ ] **Fail first.** Exercise join type, visibility, sort, totals, crosstab, unique flags, field alias, criteria, column width, card position, format and name changes using frozen inputs. Check which changes require compilation, re-rendering, a dirty flag or result invalidation.
+- [ ] Move mutations from event handlers into editor operations. Separate grid navigation and selection, persisted layout, Access input conventions, type categories and wire conversion. Give each editor a deterministic ID source.
+- [ ] **Done when** an edit trace replays without a browser, column IDs still address the correct criteria after a round trip, metadata edits do not trigger unnecessary compilation and UI code cannot mutate the live query.
+
+### M10 · Own SQL synchronization in one workflow
+
+**Depends on** M04, M09 · R4 and R7
+
+- [ ] **Fail first.** Use a controlled clock around the 120 ms debounce. Deliver old responses during the delay, during hydration, after switching and after closing. Blur directly into Save and Run. Return 422 with a design, SQL-only success and a failed fields call.
+- [ ] Extract parse, apply, hydrate, compile and import/export. Use revision-aware outcomes for explicit Apply and live typing. Serialize source additions and verify the owner again after every await. Replace the M07 bridge.
+- [ ] **Done when** only matching answers update SQL or diagnostics. Invalid drafts survive, SQL view reopens as saved, target SQL is copied or exported, canonical SQL is saved, and Java still owns SQL semantics.
+
+### M11 · Separate preview from the datasheet
+
+**Depends on** M04, M10 · R4, R8
+
+- [ ] **Fail first.** Change the design during a run, cancel before completion, leave a table tab, retry an invalid parameter and switch accounts with the same parameter name. Include qualified names containing dots and quotes.
+- [ ] Move prompts, conversion intent, preview limits, run ID, retries and cancellation to the workflow. Store typed rows and identifier arrays. Localize legacy error decoding in the adapter pending M18. Keep formatting, focus and transient widths in presentation.
+- [ ] **Done when** stale rows cannot appear under another query, the active view never changes on a late reply, cancellation remains owner-restricted and table and query previews use bounded server execution.
+
+### M12 · Extract shell, dialogs, menus and command surfaces
+
+**Depends on** M06–M08, M10–M11 · R2–R3
+
+- [ ] **Fail first.** Render File and the ribbon from one capability snapshot. Assert precise command payloads for standalone versus project Ctrl+S, a direct design shortcut versus New query, disabled entries and Escape. Test keyboard-only navigation at narrow and desktop widths.
+- [ ] Extract the dialog host, title, ribbon, File, menus and shell. Share markup and structural CSS where semantics match. Retain theme tokens, icons, labels, landmarks, native controls and intentional branded differences. Remove programmatic clicks used to invoke business logic.
+- [ ] **Done when** components accept frozen display models, emit data-only intents, restore focus, support keyboard navigation and cannot call application services. Retain layout and Unify-specific browser assertions.
+
+### M13 · Extract editor surfaces and remove the legacy controller
+
+**Depends on** M09–M12 · R4, R7–R8
+
+- [ ] **Fail first.** Mount each surface independently with an intent recorder. Check dragging, grid edits, keyboard selection, native undo, focus after redraw, property changes, builder choices, result resizing and SQL diagnostics. Reject state mutation and direct requests.
+- [ ] Move navigation and tabs, then canvas, grid, inspector, SQL editor and results in separately reversible changes. For each, move policy into selectors before moving DOM code. Keep transient drag geometry private. Emit one committed layout edit. Replace rendered HTML caches with data.
+- [ ] **Done when** the remaining controller holds no designer state, UI components depend only on display contracts and helpers, and the canvas, grid, menu, keyboard, layout, output and saving matrix still passes. Move the final tour bridge in M14.
+
+### M14 · Isolate the guided demo
+
+**Depends on** M08, M13 · R8
+
+- [ ] **Fail first.** Start from an unsaved project with a pending query, preview and private connection. Stop during a create, make cleanup fail, deny the sample and take the original catalog offline. Compare application data and restored visual state independently.
+- [ ] Put control driving, scenario metadata, panel presentation and session ownership in separate modules. Keep real interactions and the public demo façade. Reject personal submissions and preference changes in the tour. Wait for known writes and remove only owned IDs.
+- [ ] **Done when** all 26 baseline scenarios and safety cases pass on both pages and applicable profiles, including the database switch. Report any cleanup failure. Prove that a same-named user query survives.
+
+## Server boundaries
+
+### M15 · Separate request scope from query persistence
+
+**Depends on** M01 · R6, R9
+
+- [ ] **Fail first.** Exercise the same logical ID across two owners, two workspaces and the standalone library. Include malformed headers, partial restore, close, revocation, stale base, saved-source expansion and direct saved-version runs.
+- [ ] Parse request context at the HTTP edge. Introduce application records and explicit scoped repository calls, including lazy catalog loads. Remove resource types, HTTP exceptions and Vert.x references from JDBC code. Preserve physical keys, owner predicates and locks. Document policy for revoked history before changing it.
+- [ ] **Done when** the repository can be called without a request against real PostgreSQL, existing V1–V6 installations work unchanged, cleanup cannot touch another scope and existing API results remain compatible.
+
+### M16 · Separate target policy, registration and pool management
+
+**Depends on** M01, M06 for staged UI integration · R5, R9
+
+- [ ] **Fail first.** Verify current role, allowlist, stable identity and cleanup rules. In a separate P1 test assert no upload before consent to leave dirty work, no publication on cancel, retry after a lost response and cleanup of expired or interrupted attempts.
+- [ ] Reconcile C21 explicitly. The current [NewConnectionTest](../qs-server/src/test/java/com/unify/querystudio/server/ui/NewConnectionTest.java#L142) expects the personal PostgreSQL entry to exist after cancelling the unsaved-work dialog. Preserve that test for extraction. In the separate protocol change, update both route expectations and the checklist to require no entry after cancellation. Keep the original design and cleared password assertions.
+- [ ] Break the registry/pool cycle. Move identity and HTTP translation to adapters. Keep validation and a bounded, owner-scoped registration lifecycle in the application. Agree the additive P1 staging contract before changing requests. Keep old clients compatible through rollout.
+- [ ] **Done when** real SQLite and PostgreSQL tests cover wrong targets, registration races, pool replacement, interruption and cleanup. Verify 64 MiB uploads, 192 KiB chunks, 256 KiB HTTP requests, and that cancelled switches leave the prior target usable. Finish M08 integration.
+
+### M17 · Extract design and catalog application services
+
+**Depends on** M15, target access contract from M16 · R9
+
+- [ ] **Fail first.** Assert status, diagnostics, cell ranges, revision echo, timing header, lazy fields, drift and alias behavior at the HTTP edge. Use golden SQL and real dialect fixtures for semantic comparisons.
+- [ ] Move coordination out of catalog, functions, SQL and design resources. Keep DTO mapping at the edge. Preserve recoverable 422 designs, saved-query visibility, heading reads and Calcite's authority. Use the M18 execution boundary for headings.
+- [ ] **Done when** contract tests pass with unchanged public payloads, both dialects preserve query meaning and the existing warm median checks remain below 200 ms, including the 1,000-table fixture. Record end-to-end interaction timing separately.
+
+### M18 · Extract preview execution, cancellation and audit
+
+**Depends on** M15, M16 · R8–R9
+
+- [ ] **Fail first.** Cover denied, malformed, duplicate ID, invalid parameter, cancellation, timeout, database failure, truncation and success. Assert required audit outcomes and cleanup for query, table and crosstab paths.
+- [ ] Move run coordination to an application service. Retain different heading and preview policies, owner-only cancellation and compile-before-run. Introduce a compatible structured parameter error and remove the browser wording dependency after both sides support it.
+- [ ] **Done when** real driver, registry, audit and owner tests prove bounded reads, released resources and stable error responses. Verify headings use the same authorization boundary with their own audit action. Finish M17 integration.
+
+## Completion criteria
+
+### M19 · Remove bridges and qualify both pages
+
+**Depends on** M00–M18
+
+- [ ] No duplicate designer logic, legacy exceptions, reverse imports, cyclic dependencies or shadow implementations. Inspect direct and indirect dependencies. Confirm no component receives a mutable domain object, database client or catch-all service bag.
+- [ ] Reconcile the original source inventory against final owners and record removals. Cross-reference updated project, technical, UI, demo and operational documentation. Keep the old inventory and its line numbers as the baseline.
+- [ ] Run the following from a clean disposable checkout with Java 25, Node and Docker. Run one Quarkus test process at a time. Require successful Java and Node tests and 100% line and within-line JavaScript coverage of the expected production modules. Check per-route execution against M00.
+
+```sh
+mvn install "-Dui.js-coverage=target/js-coverage"
+cd qs-server
+npm run browser-coverage
+```
+
+- [ ] Complete the [P1 Seattle journey](production-implementation-plan.md#switch-and-upload-contract) on both targets, plus the separate two-customer sample project. Save, restart, recover, switch, cancel, reopen both copies and compare values, versions and layouts. Record keyboard, focus, contrast and responsive evidence on both themes.
+- [ ] Restore the prior entry wiring in a disposable build and reopen a v1 project. Revert a failing extraction as a unit. Do not roll back working data or rewrite applied migrations. If an additive protocol has shipped, retain old-client compatibility until rollout closes.
+- [ ] Report remaining access, retention and operational risks against P2–P5. Passing this phase means the architectural boundary works. Production release still requires the separate rollout decision.
