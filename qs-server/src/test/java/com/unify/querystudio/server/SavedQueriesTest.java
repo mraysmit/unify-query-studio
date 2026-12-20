@@ -27,6 +27,28 @@ import static org.hamcrest.Matchers.notNullValue;
 @QuarkusTestResource(OidcWiremockTestResource.class)
 class SavedQueriesTest {
 
+    @jakarta.inject.Inject
+    com.unify.querystudio.server.application.library.QueryLibrary repository;
+
+    @Test
+    void aRepositoryCallNeedsOnlyTheExplicitScope() {
+        var workspace = java.util.UUID.randomUUID().toString();
+        var user = new com.unify.querystudio.server.application.library.RequestScope("owner", workspace);
+        var other = new com.unify.querystudio.server.application.library.RequestScope("other", workspace);
+        var standalone = new com.unify.querystudio.server.application.library.RequestScope("owner", "");
+        var id = repository.create(user, null, "Scoped", "", "northstar", SQL_1, Map.of(), java.util.List.of());
+        try {
+            org.assertj.core.api.Assertions.assertThat(repository.latest(id, user)).isPresent();
+            org.assertj.core.api.Assertions.assertThat(repository.latest(id, other)).isEmpty();
+            org.assertj.core.api.Assertions.assertThat(repository.latest(id, standalone)).isEmpty();
+            repository.closeProject(other);
+            org.assertj.core.api.Assertions.assertThat(repository.ids(user, "northstar")).containsExactly(id.toString());
+        } finally {
+            repository.closeProject(user);
+        }
+        org.assertj.core.api.Assertions.assertThat(repository.latest(id, user)).isEmpty();
+    }
+
     static RequestSpecification as(String user, String... groups) {
         return given().auth().oauth2(Users.token(user, groups.length == 0 ? new String[]{"user"} : groups))
                 .contentType(ContentType.JSON);
@@ -48,6 +70,42 @@ class SavedQueriesTest {
     static String save(String user, String name, String sql) {
         return as(user).body(query(name, sql, null)).post("/api/queries").then()
                 .statusCode(201).body("version", equalTo(1)).extract().path("id");
+    }
+
+    @Test
+    void retriesUseScopedReceiptsAndARevisionChangesOnlyForCommittedLibraryChanges() {
+        String project = java.util.UUID.randomUUID().toString();
+        String receipt = java.util.UUID.randomUUID().toString();
+        String scope = "X-Query-Studio-Project", key = "X-Query-Studio-Write";
+        String path = "/api/queries", revision = path + "/revision", outcome = path + "/writes/" + receipt;
+        var body = query("Shared name", SQL_1, null);
+        as("alice").header(scope, project).get(revision).then().statusCode(200).body("revision", equalTo(0));
+        String id = as("alice").header(scope, project).header(key, receipt).body(body)
+                .post(path).then().statusCode(201).extract().path("id");
+        as("alice").header(scope, project).body(body).post(path).then().statusCode(201).body("id", not(id));
+        as("alice").header(scope, project).header(key, receipt).body(body).post(path)
+                .then().statusCode(201).body("id", equalTo(id)).body("version", equalTo(1));
+        as("alice").header(scope, project).get(outcome).then().statusCode(200).body("id", equalTo(id));
+        as("bob").header(scope, project).get(outcome).then().statusCode(404);
+        as("alice").get(outcome).then().statusCode(404);
+        as("alice").header(scope, project).header(key, receipt).body(query("Different", SQL_2, null))
+                .post(path).then().statusCode(409);
+        String update = java.util.UUID.randomUUID().toString();
+        for (int i = 0; i < 2; i++) {
+            as("alice").header(scope, project).header(key, update).body(query("Edit", SQL_2, 1))
+                    .put(path + "/" + id).then().statusCode(200).body("version", equalTo(2));
+        }
+        as("alice").header(scope, project).get(path + "/" + id + "/versions").then().body("size()", equalTo(2));
+        as("alice").header(scope, project).get(revision).then().body("revision", equalTo(3));
+        as("alice").header(scope, project).delete(path + "/project").then().statusCode(204);
+        as("alice").header(scope, project).get(outcome).then().statusCode(404);
+    }
+
+    @Test
+    void rejectMalformedWorkspaceAndWriteIdsBeforeChangingData() {
+        as("alice").header("X-Query-Studio-Project", "1-2-3-4-5").get("/api/queries").then().statusCode(400);
+        as("alice").header("X-Query-Studio-Write", "bad").body(query("No", SQL_1, null))
+                .post("/api/queries").then().statusCode(400);
     }
 
     @Test

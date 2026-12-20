@@ -95,7 +95,7 @@ class ServerArchitectureTest {
     private static final Map<String, String> LEGACY = Map.ofEntries(
             // M15: request context and repository
             Map.entry("SavedQueriesResource", "Catalogs DiagnosticJson RunsResource SavedQueryStore TargetDatabases jakarta.ws.rs java.sql"),
-            Map.entry("SavedQueryStore", "SavedQueriesResource io.agroal io.vertx jakarta.ws.rs java.sql"),
+            Map.entry("SavedQueryStore", "io.agroal java.sql"),
             Map.entry("JsonValues", ""),
             // M16: connections, identity and pools
             Map.entry("ConnectionsResource", "PersonalConnections QueryStudioConfig TargetDatabases jakarta.ws.rs"),
