@@ -21,6 +21,18 @@ class ServerArchitectureTest {
     private static final String SERVER = "com.unify.querystudio.server.";
 
     @Test
+    void noServerCodeIsLeftOutsideTheApplicationHttpAndInfrastructurePackages() throws Exception {
+        Path root = Path.of("target/classes/com/unify/querystudio/server");
+        try (var classes = Files.list(root)) {
+            assertThat(classes.filter(Files::isRegularFile).map(path -> path.getFileName().toString())
+                    .filter(name -> name.endsWith(".class")).toList()).isEmpty();
+        }
+        for (String service : new String[]{"preview/PreviewService", "design/DesignService", "design/CatalogService", "design/SqlService"}) {
+            assertThat(root.resolve("application/" + service + ".class")).isRegularFile();
+        }
+    }
+
+    @Test
     void serverUsesOnlyDeclaredDependencies() {
         assertThat(violations(Path.of("target/classes/com/unify/querystudio/server"))).isEmpty();
     }
