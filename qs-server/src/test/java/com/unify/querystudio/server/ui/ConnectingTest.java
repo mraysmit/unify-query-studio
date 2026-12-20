@@ -19,6 +19,11 @@ class ConnectingTest extends BrowserTest {
     @Test
     void c1_openDatabaseOffersAuthorisedSamplesWithoutStartPageShortcuts() {
         signIn();
+        org.assertj.core.api.Assertions.assertThat(page.evaluate("location.pathname")).isEqualTo("/");
+        org.assertj.core.api.Assertions.assertThat(page.evaluate("""
+                () => performance.getEntriesByType('resource')
+                    .filter(entry => new URL(entry.name).pathname === '/js/legacy-controller.js').length
+                """)).as("shared controller loads per document").isEqualTo(1);
         assertThat(page.locator("#startCard .connection, #startCard [data-open-demo]")).hasCount(0);
         assertThat(page.locator("#startCard")).not().containsText("Northstar");
         assertThat(page.locator("#startCard [data-new-connection]")).hasText("Open database");

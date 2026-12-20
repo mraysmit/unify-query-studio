@@ -3,10 +3,31 @@ import assert from 'node:assert/strict';
 import {readdirSync, readFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {join, sep} from 'node:path';
+import {parse} from 'acorn';
 import {violations} from './architecture.mjs';
 
+const web = new URL('../../main/resources/META-INF/resources/', import.meta.url);
+
+test('the two entries delegate once to the same controller and contain no feature logic', () => {
+  const controller = new URL('js/legacy-controller.js', web);
+  for (const path of ['js/main.js', 'unify/js/main.js']) {
+    const entry = new URL(path, web);
+    const {body} = parse(readFileSync(entry, 'utf8'), {sourceType: 'module', ecmaVersion: 'latest'});
+    assert.equal(body.length, 1, path);
+    assert.equal(body[0].type, 'ImportDeclaration', path);
+    assert.equal(new URL(body[0].source.value, entry).href, controller.href);
+  }
+});
+
+test('Unify has no private copy of the modules or their Node suites', () => {
+  const scripts = readdirSync(new URL('unify/js/', web), {recursive: true});
+  assert.deepEqual(scripts.filter(path => path.endsWith('.js')), ['main.js']);
+  const suites = readdirSync(new URL('./', import.meta.url), {recursive: true});
+  assert.deepEqual(suites.filter(path => path.startsWith('unify' + sep) && path.endsWith('.test.js')), []);
+});
+
 test('the shipped browser modules respect their declared dependencies', () => {
-  const root = fileURLToPath(new URL('../../main/resources/META-INF/resources/', import.meta.url));
+  const root = fileURLToPath(web);
   const sources = Object.fromEntries(readdirSync(root, {recursive: true})
     .filter(path => path.endsWith('.js'))
     .map(path => [path.split(sep).join('/'), readFileSync(join(root, path), 'utf8')]));
