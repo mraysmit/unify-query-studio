@@ -95,3 +95,14 @@ test('read and write reconstruct only portable data, including SQL view and decl
     versions: async () => ({ok:true, data:[...q.versions].reverse()})};
   assert.deepEqual(await snapshot(server, file, 'northstar', file.settings), normalized);
 });
+
+test('a change to the library after history capture invalidates the complete snapshot', async () => {
+  const file = sample(), query = file.queries[0];
+  let revision = 0;
+  const server = {
+    revision: async () => ({ok:true, data:{revision}}),
+    queries: async () => ({ok:true, data:[{...query,version:2}]}),
+    versions: async () => { revision++; return {ok:true, data:query.versions.toReversed()}; }
+  };
+  await assert.rejects(snapshot(server, file, 'northstar', file.settings), /changed/);
+});
