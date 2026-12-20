@@ -82,3 +82,11 @@ test('a lost commit response is resolved using the outcome before publishing a t
   assert.equal(await finishRegistration({...api, outcome: async () => ({ok:false})}, 'second'), 'unknown');
   assert.equal(await finishRegistration({...api, commit: async () => ({ok:true,data:{status:'cancelled'}})}, 'third'), 'cancelled');
 });
+
+test('empty and oversized files are rejected before any slice or transport call',async()=>{
+  for(const file of [undefined,{size:0},{size:64*1024*1024+1}]) {
+    const result = await sendFile({},'Invalid',file,()=>assert.fail('allocated upload'),()=>assert.fail('progress'));
+    assert.equal(result.ok,false);
+    assert.match(result.data.message,/64 MiB/);
+  }
+});

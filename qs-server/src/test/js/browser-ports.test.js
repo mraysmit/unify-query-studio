@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {preferences, parameterRecall} from '../../main/resources/META-INF/resources/js/adapters/preferences.js';
-import {download, recentProjects} from '../../main/resources/META-INF/resources/js/adapters/files.js';
+import {download, recentProjects, selectedFile, sqlFile, readText} from '../../main/resources/META-INF/resources/js/adapters/files.js';
 
 test('unreadable and malformed preferences become defaults, unexpected properties are dropped', () => {
   const bad = preferences(() => { throw Error('disabled'); });
@@ -38,4 +38,26 @@ test('disabled storage does not block the synchronous download, cleanup also run
   assert.deepEqual(clicks, ['Test.qstudio', 'Copy.qstudio']);
   for (const task of tasks) task();
   assert.deepEqual(closed.sort(), ['blob:0', 'blob:1']);
+});
+
+test('SQL file handoff preserves the chosen name, statement and encoding',async()=>{
+  const sql = "SELECT 'Seattle ☔'";
+  const file = sqlFile(sql,'Orders.sql');
+  const chosen = selectedFile({files:[file]});
+  assert.equal(chosen.name,'Orders.sql');
+  assert.equal(await readText(chosen),sql);
+  assert.equal(selectedFile({files:[]}),undefined);
+});
+
+test('only supported options, font sizes and finite panel sizes are read back',()=>{
+  const values = new Map();
+  const prefs = preferences(()=>({getItem:key=>values.get(key),setItem:(k,v)=>values.set(k,v)}));
+  prefs.saveOptions({showTableNames:false,autoJoin:true,legacy:'unknown'});
+  assert.deepEqual(prefs.options(),{showTableNames:false,autoJoin:true});
+  prefs.saveZoom({family:'monospace',size:16});
+  assert.deepEqual(prefs.zoom(),{family:'monospace',size:16});
+  prefs.saveZoom({family:'serif',size:240});
+  assert.equal(prefs.zoom(),null);
+  prefs.savePanels({grid:230,tools:'NaN'});
+  assert.deepEqual(prefs.panels(),{grid:230});
 });

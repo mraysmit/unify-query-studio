@@ -75,3 +75,59 @@ test('a requested download without a local copy needs separate confirmation befo
   assert.equal(result.confirmRequired,true);
   assert.deepEqual(calls,['download']);
 });
+
+test('superseding a snapshot before and after download releases only the candidate',async()=>{
+  for (const phase of ['restore','remember']) {
+    const {file,ports,calls,api} = fixture();
+    const docs = createDocuments(ports);
+    if (phase === 'restore') api.restore = () => { docs.cancel();return {ok:true}; };
+    else ports.remember = () => { docs.cancel();return true; };
+    const result = await docs.save(api,{...file,workspace:'candidate'},'northstar',file.settings,true);
+    assert.equal(result.status,'failed');
+    assert.equal(calls.at(-1),'release');
+    assert.equal(calls.includes('download'),phase==='remember');
+  }
+});
+
+test('a rejected recent write still reports that download needs confirmation',async()=>{
+  const {file,ports,calls,api} = fixture();
+  ports.remember = async () => { throw Error('blocked'); };
+  const result = await createDocuments(ports).save(api,file,'northstar',file.settings,false);
+  assert.equal(result.status,'requested');
+  assert.equal(result.confirmRequired,true);
+  assert.deepEqual(calls,['download']);
+});
+
+test('supersession at reconnect, catalog or restore cannot publish a partially loaded document',async()=>{
+  for(const phase of ['reconnect','catalog','restore']) {
+    const {file,ports,api,calls} = fixture();
+    const docs = createDocuments(ports);
+    file.connections[0].personal = true;
+    file.connections.push({...file.connections[0],id:'another'});
+    const stop = target=>{ docs.cancel(); return target; };
+    if(phase==='reconnect') ports.reconnect = stop;
+    if(phase==='catalog') api.catalog = ()=>stop({ok:true,data:{}});
+    if(phase==='restore') api.restore = ()=>stop({ok:true});
+    const outcome = await docs.open(file,true);
+    assert.equal(outcome.status,'superseded');
+    assert.deepEqual(calls.filter(c=>!c.startsWith('catalog')),
+      phase==='reconnect'?['abort']:['abort','release']);
+  }
+});
+
+test('published projects survive cache failure and failed cleanup is reported separately',async()=>{
+  const {file,ports,api,calls} = fixture();
+  file.connections[0].personal = true;
+  const docs = createDocuments(ports);
+  ports.remember = async()=>{throw Error('disabled');};
+  const opened = await docs.open(file,true);
+  assert.equal(opened.status,'opened');
+  assert.ok(opened.recentFailed);
+  assert.deepEqual(calls,['restore 1','restore 2','publish']);
+  ports.publish = ()=>false;
+  api.abort = async()=>{throw Error('unreachable');};
+  api.closeProject = async()=>{throw Error('offline');};
+  const cancelled = await docs.open(file,true);
+  assert.equal(cancelled.status,'cancelled');
+  assert.equal(cancelled.cleanupFailed,true);
+});

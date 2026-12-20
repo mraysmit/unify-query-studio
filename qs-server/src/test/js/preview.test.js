@@ -61,3 +61,18 @@ test('a dismissed prompt and a changed account cannot submit recalled values',as
   assert.equal((await preview.query(request,()=>{state.owner++; return 'private';},()=>{})).status,'stale');
   assert.deepEqual(calls,[]);
 });
+
+test('cancelling while deciding a retry leaves no second prompt or request',async()=>{
+  const {api,calls,state,pending} = fixture();
+  const preview = createPreview(()=>state,()=> 'id',response=>{
+    preview.cancel();
+    return parameterError(response);
+  });
+  const prompts = [];
+  const run = preview.query({sql:'select :n',parameters:[{name:'n'}],types:{}},
+    p=>{ prompts.push(p.name);return 'bad'; },()=>{});
+  pending.resolve({ok:false,data:{message:'invalid',parameter:'n'}});
+  assert.equal((await run).status,'stale');
+  assert.deepEqual(prompts,['n']);
+  assert.equal(calls.length,1);
+});

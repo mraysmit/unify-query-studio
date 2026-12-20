@@ -81,3 +81,18 @@ test('disposing a session releases listeners, invalidates reads and settles prom
   assert.equal(n, 1);
   fresh.dispose();
 });
+
+test('replacement prompts cancel the old choice and failed commands release their key',async()=>{
+  const session = createSession();
+  const request = op => op.ask('save',['yes']);
+  session.cancel('unused');
+  const replaced = session.dispatch('first',request);
+  const active = session.dispatch('second',request);
+  assert.equal((await replaced).status,'cancelled');
+  session.answer(session.snapshot().prompt.id,'yes');
+  assert.equal((await active).value,'yes');
+  let expired;
+  await assert.rejects(session.dispatch('failed',op=>{expired=op;throw Error('broken');}),/broken/);
+  assert.equal(await request(expired),null);
+  assert.equal((await session.dispatch('failed',()=>42)).value,42);
+});

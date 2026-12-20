@@ -83,3 +83,12 @@ test('a known dropped table remains a repairable card with no fields',async () =
   const result = await w.parse('sql');
   assert.deepEqual(result.query.sources[0].fields,[]);
 });
+
+test('typing during the initial parse prevents old SQL from starting hydration',async()=>{
+  const {workflow,api,pending} = fixture();
+  api.parse = () => pending.promise;
+  const active = workflow.parse('select old', true);
+  workflow.typing(()=>{});
+  pending.resolve({ok:true,data:{representable:true}});
+  assert.equal((await active).status,'stale');
+});

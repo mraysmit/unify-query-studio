@@ -47,3 +47,13 @@ test('bind workspace and reconnect identity at creation and isolate them to the 
   assert.equal(await requests[0].text(), 'ab');
   assert.equal(new URL(requests[0].url).searchParams.get('name'), 'a+b');
 });
+
+test('registration outcome lookup is a read bound to the project and escaped attempt ID',async()=>{
+  const requests = [];
+  const client = createServer(async (url,options) => {
+    requests.push([url,options.method,options.headers]);
+    return new Response('{"status":"cancelled"}');
+  },{workspace:'project'});
+  assert.equal((await client.outcome('a/b')).data.status,'cancelled');
+  assert.deepEqual(requests,[['api/personal/attempts/a%2Fb','GET',{'X-Query-Studio-Project':'project'}]]);
+});

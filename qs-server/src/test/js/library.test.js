@@ -77,3 +77,21 @@ test('a missing receipt immediately after a lost delivery is unresolved, not a f
   const {library,body} = fixture({createQuery: () => ({ok:false,status:0}), receipt: () => ({ok:false,status:404})});
   assert.equal((await library.write(null,body)).status,'unknown');
 });
+
+test('failed and overtaken library requests cannot update the current editor',async()=>{
+  const api = {queries:async()=>({ok:false}),query:async()=>({ok:true,data:{version:3}})};
+  const {library,session} = fixture(api);
+  const stale = library.list();
+  const failed = library.list();
+  assert.equal((await stale).status,'superseded');
+  assert.equal((await failed).status,'failed');
+  const before = library.rename('id','renamed');
+  session.replaceEditor();
+  assert.equal(await before,null);
+  api.saveQuery = async () => { session.replaceEditor();return {ok:true}; };
+  assert.equal(await library.rename('id','renamed'),null);
+  api.versions = async()=>({ok:false});
+  assert.equal((await library.read('id',2)).status,'failed');
+  api.versions = async()=>({ok:true,data:[]});
+  assert.equal((await library.read('id',2)).status,'missing');
+});
