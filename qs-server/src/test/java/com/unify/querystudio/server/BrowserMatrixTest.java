@@ -32,7 +32,9 @@ class BrowserMatrixTest {
             for (var test : plan.getDescendants(root)) {
                 if (!test.isTest()) continue;
                 var source = (MethodSource) test.getSource().orElseThrow();
-                Class<?> suite = source.getJavaClass();
+                // Quarkus can discover each profile in a separate class loader. Read the annotations
+                // through the same loader as TestProfile so they keep their Java type identity.
+                Class<?> suite = Class.forName(source.getClassName(), false, getClass().getClassLoader());
                 Class<?> base = Class.forName(suite.getPackageName() + ".BrowserTest");
                 String route = base.getDeclaredField("root").getAnnotation(TestHTTPResource.class).value();
                 var annotation = suite.getAnnotation(TestProfile.class);
