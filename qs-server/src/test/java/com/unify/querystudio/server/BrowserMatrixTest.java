@@ -1,6 +1,6 @@
 package com.unify.querystudio.server;
 
-import io.quarkus.test.common.http.TestHTTPResource;
+import com.unify.querystudio.server.browser.DesignerPage;
 import io.quarkus.test.junit.TestProfile;
 import org.junit.jupiter.api.Test;
 import org.junit.platform.engine.support.descriptor.MethodSource;
@@ -54,8 +54,7 @@ class BrowserMatrixTest {
                 // Quarkus can discover each profile in a separate class loader. Read the annotations
                 // through the same loader as TestProfile so they keep their Java type identity.
                 Class<?> suite = Class.forName(source.getClassName(), false, getClass().getClassLoader());
-                Class<?> base = Class.forName(suite.getPackageName() + ".BrowserTest");
-                String route = base.getDeclaredField("root").getAnnotation(TestHTTPResource.class).value();
+                String route = suite.getAnnotation(DesignerPage.class).value();
                 var annotation = suite.getAnnotation(TestProfile.class);
                 String profile = annotation == null ? "default" : annotation.value().getSimpleName();
                 String row = String.join("\t", profile, suite.getSimpleName(), source.getMethodName(),

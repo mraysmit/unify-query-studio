@@ -1,4 +1,4 @@
-package com.unify.querystudio.server.unifyui;
+package com.unify.querystudio.server.browser;
 
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
@@ -17,6 +17,7 @@ import org.junit.jupiter.api.TestInfo;
 import com.google.gson.JsonObject;
 
 import java.io.IOException;
+import java.net.URI;
 import java.net.URL;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -29,18 +30,24 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
  * browser context, so no cookies or local storage carry over, and signs in through the test identity
  * provider's login page as a user would.
  */
-abstract class BrowserTest {
+public abstract class BrowserTest {
 
     static Playwright playwright;
     static Browser browser;
 
-    @TestHTTPResource("/") // the server, for the API
+    @TestHTTPResource("/")
     URL server;
-    @TestHTTPResource("/unify.html") // the Unify-styled page: the Access page's layout in Unify's styling
-    URL root;
+
+    String designerPath() {
+        return getClass().getAnnotation(DesignerPage.class).value();
+    }
+
+    String designerUrl() {
+        return URI.create(server.toString()).resolve(designerPath()).toString();
+    }
 
     BrowserContext context;
-    Page page;
+    protected Page page;
     /** Errors the page's scripts threw and did not catch: any fails the test. */
     final java.util.List<String> pageErrors = new java.util.ArrayList<>();
 
@@ -54,20 +61,20 @@ abstract class BrowserTest {
     final java.util.List<String> coverageBeforeReload = new java.util.ArrayList<>();
 
     @BeforeAll
-    static void launch() {
+    protected static void launch() {
         playwright = Playwright.create();
         browser = playwright.chromium().launch();
     }
 
     @AfterAll
-    static void close() {
+    protected static void close() {
         if (playwright != null) {
             playwright.close();
         }
     }
 
     @BeforeEach
-    void open() {
+    protected void open() {
         context = browser.newContext(new Browser.NewContextOptions().setViewportSize(1440, 1000)
                 .setPermissions(java.util.List.of("clipboard-read", "clipboard-write")));
         context.setDefaultTimeout(10_000);
@@ -84,10 +91,11 @@ abstract class BrowserTest {
     }
 
     @AfterEach
-    void closeContext(TestInfo test) throws IOException {
+    protected void closeContext(TestInfo test) throws IOException {
         if (coverage != null) {
             Path dir = com.unify.querystudio.server.CoverageRun.current();
-            String name = "Unify" + getClass().getSimpleName() + "-" + test.getTestMethod().orElseThrow().getName();
+            String prefix = designerPath().equals("/unify.html") ? "Unify" : "";
+            String name = prefix + getClass().getSimpleName() + "-" + test.getTestMethod().orElseThrow().getName();
             coverageBeforeReload.add(coverage.send("Profiler.takePreciseCoverage").toString());
             for (int i = 0; i < coverageBeforeReload.size(); i++) {
                 Files.writeString(dir.resolve(name + (i == 0 ? "" : "-" + i) + ".json"), coverageBeforeReload.get(i));
@@ -156,7 +164,7 @@ abstract class BrowserTest {
 
     /** Opens the designer and signs in on the identity provider's page; the start card shows. */
     void signIn() {
-        page.navigate(root.toString());
+        page.navigate(designerUrl());
         page.locator("#login").click();
         assertThat(page.locator("#startCard")).isVisible();
     }
@@ -175,14 +183,14 @@ abstract class BrowserTest {
     }
 
     /** Opens Northstar and closes the Add Tables pane, leaving an empty design. */
-    void emptyDesign() {
+    protected void emptyDesign() {
         openNorthstar();
         page.keyboard().press("Escape");
         assertThat(page.locator("#addTables")).isHidden();
     }
 
     /** Switches the query window to a view with the status bar's buttons: "Design View", "SQL View" or "Datasheet View". */
-    void view(String name) {
+    protected void view(String name) {
         page.locator("footer.statusbar [aria-label='" + name + "']").click();
     }
 
@@ -224,7 +232,7 @@ abstract class BrowserTest {
     }
 
     /** Adds a table with the Add Tables pane and waits for its card. */
-    Locator addTable(String table) {
+    protected Locator addTable(String table) {
         addSourceFromPane(table);
         Locator card = card(table);
         assertThat(card).isVisible();
@@ -240,7 +248,7 @@ abstract class BrowserTest {
     }
 
     /** Double-clicks a field so it becomes a grid column. */
-    void addField(String alias, String field) {
+    protected void addField(String alias, String field) {
         field(alias, field).dblclick();
     }
 

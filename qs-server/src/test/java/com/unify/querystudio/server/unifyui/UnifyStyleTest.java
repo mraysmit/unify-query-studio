@@ -2,6 +2,8 @@ package com.unify.querystudio.server.unifyui;
 
 import com.microsoft.playwright.Locator;
 import com.unify.querystudio.server.NorthstarConnection;
+import com.unify.querystudio.server.browser.BrowserTest;
+import com.unify.querystudio.server.browser.DesignerPage;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -20,6 +22,7 @@ import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertTha
  * rail, the blue accent, the soft page, Inter and Cascadia Code, its brand, and its folding groups' chevron.
  */
 @QuarkusTest
+@DesignerPage("/unify.html")
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
 class UnifyStyleTest extends BrowserTest {

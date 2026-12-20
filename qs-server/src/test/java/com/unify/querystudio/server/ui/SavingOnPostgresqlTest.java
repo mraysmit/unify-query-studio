@@ -1,5 +1,6 @@
 package com.unify.querystudio.server.ui;
 
+import com.unify.querystudio.server.browser.OnPostgresql;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 

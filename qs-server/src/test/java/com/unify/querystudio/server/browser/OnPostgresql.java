@@ -1,4 +1,4 @@
-package com.unify.querystudio.server.ui;
+package com.unify.querystudio.server.browser;
 
 import com.unify.querystudio.testkit.NorthstarPostgres;
 import io.quarkus.test.junit.QuarkusTestProfile;
