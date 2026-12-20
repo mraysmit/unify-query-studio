@@ -1,6 +1,7 @@
 // Query Studio designer. The server owns the catalog, the design-to-SQL mapping, validation and
 // running; this page only edits a design and shows what the server answers. No framework, no build.
 import {esc, colorSql, driftMessage, formatKind, FORMATS, overtypeEnd, sqlOfFile, queryNameOfFile} from './text.js';
+import {createSql, exportText} from './application/sql.js';
 import {transition} from './editor/transition.js';
 import * as Design from './editor/design.js';
 import {messageOf} from './adapters/http.js';
@@ -19,7 +20,7 @@ const $ = id => document.getElementById(id);
 
 let demoSession = null;
 let connections = [], conn = null, catalog = {tables: []}, saved = [];
-let q = Design.blank(), dirty = false, compiled = null, diagnostics = [], revision = 0, compileTimer = null, compiling = Promise.resolve();
+let q = Design.blank(), dirty = false, compiled = null, diagnostics = [], compiling = Promise.resolve();
 let result = null, running = null, selectedJoin = null, selectedColumn = null, selectedSource = null, picked = null, criteriaRow = 0, tableNames = true;
 let parameterValues = Object.create(null);
 
@@ -263,6 +264,7 @@ function renderSidebar() {
 
 // ---- The open query ----
 function load(query) {
+  sqlWorkflow.reset();
   session.replaceEditor();
   parameterValues = recall(demoSession ? 'demo' : recentKey, project?.workspace, conn?.id,
     query.id || session.snapshot().editor);
@@ -307,23 +309,21 @@ function changed(redraw = true) {
 }
 
 // ---- Compiling: the SQL tab and the marks on the design ----
-// The design's revision: one more at each change, and at each compile. A compile sends it and the server's answer
-// carries it back; an answer whose revision is not the design's now is for a design that has since changed, and is
-// dropped. A change counts at once, not when its compile starts 120 ms later, so an answer coming in between is dropped.
-function scheduleCompile() { revision++; cancel(compileTimer); compileTimer = schedule(compileNow, 120); }
-function compileNow() { cancel(compileTimer); compileTimer = null; compiling = compile(); return compiling; }
-/** Compiles the design as it is now. Settles with the server's answer, or null when there was none or it was dropped. */
+const sqlWorkflow = createSql(() => {
+  const {visit,editor,semantic} = session.snapshot();
+  return {api:server, connection:conn?.id, query:q, owner:visit + '/' + editor, semantic,
+    typeOf:source => catalogTable(source)?.type};
+}, schedule, cancel);
+function scheduleCompile() { sqlWorkflow.scheduleCompile(compileNow); }
+function compileNow() { compiling = compile(); return compiling; }
 async function compile() {
-  const asked = ++revision;
-  if (q.sqlOnly) { showCompiled(null, []); showSql(q.sqlOnly.sql); mark(); return null; }
-  if (!Design.hasFields(q) && !q.outputAllFields) {
+  const r = await sqlWorkflow.compile();
+  if (!r) return null;
+  if (r.empty) {
     showCompiled(null, []);
-    showSql(q.sources.length ? '-- Add fields to the grid: double-click a field on a card.' : '-- Add a table to begin your query, or click here and type SQL.');
+    showSql(q.sqlOnly?.sql ?? (q.sources.length ? '-- Add fields to the grid: double-click a field on a card.' : '-- Add a table to begin your query, or click here and type SQL.'));
     mark(); return null;
   }
-  // A crosstab without Column Headings is compiled with those read from the data, in the same call.
-  const r = await server.compile(conn.id, Design.designJson(q), asked);
-  if ((r.data?.revision ?? asked) !== revision) return null; // an error that never reached the compiler has no revision
   showCompiled(r.ok ? r.data : null, r.ok ? [] : (r.data?.diagnostics || [{element: 'design', message: messageOf(r)}]));
   showSql(r.ok ? r.data.targetSql : (r.data?.canonicalSql || '-- The design has a problem: see the marked elements.'));
   mark();
@@ -383,24 +383,13 @@ function underline(input, start, end) {
 }
 
 // ---- Sources and the canvas ----
-let queue = Promise.resolve();
-function serial(task) { queue = queue.then(task, task); return queue; }
 function addSource(request, position) {
-  const target = session.snapshot().editor, database = conn;
-  return serial(async () => {
-    const r = await server.addSource(database.id, Design.designJson(q), {...request, autoJoin: options.autoJoin});
-    if (target !== session.snapshot().editor) return;
+  return sqlWorkflow.add({...request,autoJoin:options.autoJoin}, r => {
     if (!r.ok) { toast(messageOf(r)); return; }
     const {source, joins, fields} = r.data;
     edit('addSource', source, fields, joins, position, catalogTable(source)?.type);
     changed();
   });
-}
-/** The fields of a source that came from SQL, from the server: the table list holds no fields (F2). */
-async function fieldsOf(table, database) {
-  const request = table.length === 2 && table[0] === 'queries' ? {query: table[1]} : {table};
-  const r = await server.addSource(database.id, null, request);
-  return r.ok ? r.data.fields : [];
 }
 /** Removes a source; its selected fields go with it, and so does its selection, if it had it. */
 function removeSource(alias) {
@@ -539,7 +528,7 @@ function openSqlEditor() {
   $('sqlEditor').dataset.original = $('sqlEditor').value;
   $('sqlCode').hidden = true; $('sqlLines').hidden = true; $('sqlEditor').hidden = false; $('sqlEditor').focus();
 }
-function closeSqlEditor() { editingSql = false; $('sqlEditor').hidden = true; $('sqlCode').hidden = false; $('sqlLines').hidden = false; }
+function closeSqlEditor() { sqlWorkflow.stopTyping(); editingSql = false; $('sqlEditor').hidden = true; $('sqlCode').hidden = false; $('sqlLines').hidden = false; }
 /**
  * Applies edited SQL: the canvas and grid are rebuilt from it, or the query becomes SQL only. While one
  * apply is under way, another call waits for it: leaving the editor for Run starts one, and Run waits.
@@ -548,69 +537,34 @@ function applySql() {
   applyingSql ??= applyEditedSql().finally(() => { applyingSql = null; });
   return applyingSql;
 }
-async function applyEditedSql() {
+async function applyEditedSql(live = false) {
   const sql = $('sqlEditor').value;
-  cancel(liveTimer); liveSeq++; // an explicit apply supersedes the one pending from typing
-  if (sql === $('sqlEditor').dataset.original) { closeSqlEditor(); return; }
-  const r = await server.parse(conn.id, sql);
-  if (!r.ok && !r.data?.design) {
-    diagnostics = r.data?.diagnostics || [{element: 'sql', message: messageOf(r)}]; mark(); return;
+  if (live && (!editingSql || applyingSql || !sql.trim())) return;
+  if (!live && sql === $('sqlEditor').dataset.original) { closeSqlEditor(); return; }
+  const outcome = await sqlWorkflow.parse(sql,live);
+  if (outcome.status === 'stale' || !editingSql || $('sqlEditor').value !== sql) return;
+  if (outcome.status === 'failed' || outcome.status === 'advice') {
+    const r = outcome.response;
+    diagnostics = r ? r.data?.diagnostics || [{element:'sql',message:messageOf(r)}]
+      : [{element:'sql',message:outcome.query.sqlOnly.reason + ' Press Ctrl+Enter to keep the query as SQL only.'}];
+    mark(); return;
   }
-  closeSqlEditor();
-  if (r.data.representable) await fromDesign(r.data.design); else { edit('options',{sqlOnly:{sql,reason:r.data.reason}}); }
+  if (live) $('sqlEditor').dataset.original = sql;
+  else closeSqlEditor();
+  q = outcome.query;
   changed();
 }
-/**
- * Typing in the SQL editor fills the design: after a pause, SQL the designer can show rebuilds the canvas
- * and grid while the editor keeps the focus; SQL it cannot read is reported and the design is left as it
- * was. SQL it cannot show becomes SQL only when applied (Ctrl+Enter or leaving the editor), not while typing.
- */
-let liveTimer = null, liveSeq = 0;
-async function liveSql() {
-  const sql = $('sqlEditor').value, seq = ++liveSeq;
-  if (!editingSql || applyingSql || !sql.trim()) return;
-  const r = await server.parse(conn.id, sql);
-  const current = () => seq === liveSeq && editingSql && !applyingSql && $('sqlEditor').value === sql;
-  if (!current()) return;
-  if (r.ok && r.data.representable) {
-    if (!await serial(() => fromDesign(r.data.design, {wanted: current}))) return;
-    $('sqlEditor').dataset.original = sql;
-    changed();
-  } else {
-    diagnostics = r.ok ? [{element: 'sql', message: `${r.data.reason} Press Ctrl+Enter to keep the query as SQL only.`}]
-      : (r.data?.diagnostics || [{element: 'sql', message: messageOf(r)}]);
-    mark();
-  }
-}
-/**
- * Replaces the canvas and grid with a design from the server; cards keep their places where they can.
- * Reading the sources' fields takes a while: if `wanted` then says the design is no longer wanted (the SQL
- * has changed meanwhile), nothing is replaced and the answer is false.
- */
-async function fromDesign(view, {wanted = () => true, target = q, database = conn} = {}) {
-  const places = new Map(target.sources.map(s => [s.alias, s]));
-  const sources = [];
-  for (const s of view.sources) {
-    const fields = await fieldsOf(s.table, database), old = places.get(s.alias);
-    sources.push(Design.sourceOf(s, fields, sources.length, old ? {x: old.x, y: old.y} : null, catalogTable(s)?.type));
-  }
-  if (!wanted()) return false;
-  if (target === q) edit('applyDesign',view,sources);
-  else Design.applyDesign(target, view, sources);
-  return true;
-}
-function currentSql() { return q.sqlOnly ? q.sqlOnly.sql : compiled?.targetSql; }
 async function copySql() {
   await compileNow();
-  const sql = currentSql();
+  const sql = exportText(q,compiled)?.text;
   if (!sql) { toast('There is no SQL yet: add fields, or fix the marked problems.'); return; }
   try { await files.clipboard.writeText(sql); toast('SQL copied to the clipboard.'); } catch { toast('The clipboard is not available here. Use Export to download the SQL.'); }
 }
 async function exportSql() {
   await compileNow();
-  const sql = currentSql();
-  if (!sql) { toast('There is no SQL yet: add fields, or fix the marked problems.'); return; }
-  files.download((q.name.replace(/[^A-Za-z0-9_-]+/g, '-').replace(/^-|-$/g, '') || 'query') + '.sql', sql + '\n', 'application/sql');
+  const file = exportText(q,compiled);
+  if (!file) { toast('There is no SQL yet: add fields, or fix the marked problems.'); return; }
+  files.download(file.name, file.text + '\n', 'application/sql');
 }
 /**
  * Import SQL, the way back from Export: a .sql file opens as a new query named after the file, once unsaved
@@ -618,15 +572,18 @@ async function exportSql() {
  * with no SQL, or SQL that cannot be read, says why before anything is asked, and the open query stays.
  */
 async function importSql(file) {
+  const owner = sqlWorkflow.scope();
   const sql = sqlOfFile(await files.readText(file));
+  if (!owner.current()) return;
   if (!sql) { toast(`${file.name} has no SQL.`); return; }
-  const r = await server.parse(conn.id, sql);
-  if (!r.ok && !r.data?.design) { toast(`${file.name} could not be read as a query: ${messageOf(r)}`); return; }
-  await confirmUnsaved(async () => {
-    q = {...freshQuery(), name: queryNameOfFile(file.name)};
-    if (r.data.representable) await fromDesign(r.data.design); else edit('options',{sqlOnly:{sql,reason:r.data.reason}});
-    load(q);
-    markEdited(); // not saved until Save
+  const candidate = {...freshQuery(),name:queryNameOfFile(file.name)};
+  const outcome = await sqlWorkflow.parse(sql,false,candidate);
+  if (outcome.status === 'stale') return;
+  if (outcome.status === 'failed') { toast(`${file.name} could not be read as a query: ${messageOf(outcome.response)}`); return; }
+  await confirmUnsaved(() => {
+    if (!owner.current()) return;
+    load(outcome.query);
+    markEdited();
   });
 }
 // ---- Running a preview ----
@@ -652,6 +609,7 @@ function showRunError(message) {
 async function run() {
   if (running) { await server.cancel(running); return; }
   if (editingSql) await applySql();
+  if (sqlDraft()) { toast('Fix the SQL before running.'); return; }
   await compileNow();
   const sql = q.sqlOnly ? q.sqlOnly.sql : compiled?.canonicalSql;
   const refused = diagnostics.length ? diagnostics.map(d => d.message).join(' ') : !sql ? 'Add fields to the grid first.' : null;
@@ -826,14 +784,18 @@ async function open(id, version) {
   if (read.status === 'failed') { toast(messageOf(read.response)); return; }
   if (read.status === 'missing') { toast('Version ' + version + ' is no longer available.'); return; }
   const view = read.view;
-  const query = {...Design.blank(), id: view.id, version: view.version, name: view.name, description: view.description || '', drift: view.drift};
+  let query = {...Design.blank(), id: view.id, version: view.version, name: view.name, description: view.description || '', drift: view.drift};
   const parsed = await read.api.parse(database.id, view.sql);
   if (!read.valid()) return;
-  if (parsed.data?.design) await fromDesign(parsed.data.design, {target: query, database});
+  if (parsed.data?.design) {
+    const outcome = await sqlWorkflow.hydrate(parsed.data.design,query,read.valid,sqlWorkflow.scope());
+    if (outcome.status === 'stale') return;
+    if (outcome.status === 'design') query = outcome.query;
+    else query.sqlOnly = {sql:view.sql,reason:messageOf(outcome.response)};
+  }
   else query.sqlOnly = {sql: view.sql, reason: parsed.data?.reason || messageOf(parsed)};
   if (database !== conn || !read.valid()) return;
-  Design.placeCards(query, view.layout);
-  load(query);
+  load(transition(query,'placeCards',view.layout).query);
   if (view.layout?.view === 'sql') { await compiling; openSqlEditor(); } // it opens in the view it was saved in
   if (version != null) { markEdited(); toast(`Version ${version} is open. Save to restore it as the newest version.`); }
 }
@@ -1012,6 +974,7 @@ for (const button of document.querySelectorAll('[data-new-project]')) button.onc
   }));
 };
 function closeProject() {
+  sqlWorkflow.reset(); session.replaceEditor();
   activate(null);
   dirty = false; closeSqlEditor(); conn = null; saved = []; q = Design.blank();
   showStart();
@@ -2145,7 +2108,7 @@ $('sqlEditor').addEventListener('keydown', e => {
   if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); e.stopPropagation(); applySql(); }
   if (e.key === 'Escape') { e.preventDefault(); closeSqlEditor(); }
 });
-$('sqlEditor').addEventListener('input', () => { session.changed('draft'); cancel(liveTimer); liveTimer = schedule(liveSql, 400); });
+$('sqlEditor').addEventListener('input', () => { session.changed('draft'); sqlWorkflow.typing(() => applyEditedSql(true)); });
 // Leaving the editor applies it; opening its shortcut menu does not leave it.
 $('sqlEditor').addEventListener('blur', e => { if (editingSql && !e.relatedTarget?.closest('#contextMenu')) applySql(); });
 $('copySql').onclick = copySql; $('exportSql').onclick = exportSql;
@@ -2189,17 +2152,17 @@ const paneGroups = () => [...document.querySelectorAll('.pane-group-head')];
 function tidy() {
   connectionVisits.cancel(); $('openingDatabase').close(); form.close(); closeBackstage(); closeDialog(); closeMenu(false); closeFieldList();
   toggleSheet(false); $('addTables').hidden = true; $('toast').classList.remove('visible');
-  cancel(liveTimer); liveSeq++; closeSqlEditor();
-  cancel(compileTimer); compileTimer = null; revision++; running = null;
+  closeSqlEditor();
+  sqlWorkflow.reset(); running = null;
 }
 
 async function keepWorkspace() {
   await applyingSql;
-  await queue;
+  await sqlWorkflow.idle();
   await compiling;
   // Keep the original model and rendered preview locally. Restoring must work even if the server is down.
   const editor = $('sqlEditor');
-  const kept = {needsCompile: !!compileTimer, connections, conn, catalog, saved, q, dirty, tableNames, compiled, diagnostics, result,
+  const kept = {needsCompile: sqlWorkflow.pending(), connections, conn, catalog, saved, q, dirty, tableNames, compiled, diagnostics, result,
     selectedJoin, selectedColumn, selectedSource, picked, criteriaRow, paneSort, sheetTab, movingInGrid,
     shownView, openTables, shownTable, pickTab, editingSql, draft: editor.value, original: editor.dataset.original,
     search: $('tableSearch').value, pickSearch: $('pickSearch').value, addHidden: $('addTables').hidden,
@@ -2271,8 +2234,7 @@ listen(window, 'resize', () => { if (conn) { updateCanvasSize(); drawJoins(); ma
 session.onDispose(() => {
   services.dispose();
   connectionVisits.cancel();
-  cancel(compileTimer);
-  cancel(liveTimer);
+  sqlWorkflow.reset();
   window.QueryStudioDemo.close();
   delete window.QueryStudioDemo;
   document.body.replaceWith(initial);
