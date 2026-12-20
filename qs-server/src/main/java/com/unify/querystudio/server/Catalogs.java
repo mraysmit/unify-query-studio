@@ -1,8 +1,10 @@
 package com.unify.querystudio.server;
 
+import com.unify.querystudio.server.application.library.QueryLibrary;
+import com.unify.querystudio.server.application.library.QueryLibrary.QueryView;
+import com.unify.querystudio.server.http.LibraryRequest;
 import com.unify.querystudio.catalog.CatalogReader;
 import com.unify.querystudio.compiler.SavedQuerySchema;
-import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import org.apache.calcite.schema.SchemaPlus;
@@ -20,10 +22,10 @@ public class Catalogs {
     TargetDatabases databases;
 
     @Inject
-    SavedQueryStore savedQueries;
+    LibraryRequest libraryRequest;
 
     @Inject
-    SecurityIdentity identity;
+    QueryLibrary savedQueries;
 
     /**
      * The database's tables and views only, as the table list shows them. Read lazily (requirement
@@ -40,27 +42,21 @@ public class Catalogs {
      */
     public SchemaPlus withSavedQueries(TargetDatabases.Target target) throws SQLException {
         SchemaPlus schema = schema(target);
-        String user = identity.getPrincipal().getName();
+        var scope = libraryRequest.scope();
         SavedQuerySchema.attach(schema, target.dialect(), new SavedQuerySchema.Source() {
             @Override
             public Set<String> ids() {
-                try {
-                    return savedQueries.ids(user, target.id());
-                } catch (SQLException e) {
-                    throw new IllegalStateException("Saved queries could not be read", e);
-                }
+                return savedQueries.ids(scope, target.id());
             }
 
             @Override
             public Optional<String> sql(String id) {
                 try {
-                    return savedQueries.version(UUID.fromString(id), user, null)
+                    return savedQueries.version(UUID.fromString(id), scope, null)
                             .filter(q -> q.connectionId().equals(target.id()))
-                            .map(SavedQueriesResource.QueryView::sql);
+                            .map(QueryView::sql);
                 } catch (IllegalArgumentException e) {
                     return Optional.empty();
-                } catch (SQLException e) {
-                    throw new IllegalStateException("Saved queries could not be read", e);
                 }
             }
         });

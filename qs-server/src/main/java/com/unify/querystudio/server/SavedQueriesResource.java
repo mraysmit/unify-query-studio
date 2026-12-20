@@ -1,11 +1,13 @@
 package com.unify.querystudio.server;
 
+import com.unify.querystudio.server.application.library.QueryLibrary;
+import com.unify.querystudio.server.application.library.QueryLibrary.QueryView;
+import com.unify.querystudio.server.http.LibraryRequest;
 import com.unify.querystudio.compiler.CompilationException;
 import com.unify.querystudio.compiler.CompiledQuery;
 import com.unify.querystudio.compiler.Drift;
-import com.unify.querystudio.compiler.FieldReference;
 import com.unify.querystudio.compiler.QueryCompiler;
-import io.quarkus.security.identity.SecurityIdentity;
+import com.unify.querystudio.server.application.library.QueryLibrary.Summary;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
 import jakarta.ws.rs.DELETE;
@@ -19,7 +21,6 @@ import jakarta.ws.rs.WebApplicationException;
 import jakarta.ws.rs.core.Response;
 
 import java.sql.SQLException;
-import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -42,27 +43,14 @@ public class SavedQueriesResource {
     public record Saved(String id, int version) {
     }
 
-    /**
-     * A saved version. {@code drift} is filled when a query is opened: how the tables and fields it
-     * uses have changed since it was saved; null in version lists.
-     */
-    public record QueryView(String id, String name, String description, String connectionId, int version, String sql,
-                            Map<String, Object> layout, String author, Instant savedAt, List<Drift.Change> drift,
-                            List<FieldReference> references) {
-
-        QueryView withDrift(List<Drift.Change> drift) {
-            return new QueryView(id, name, description, connectionId, version, sql, layout, author, savedAt, drift, references);
-        }
-    }
-
-    public record Summary(String id, String name, String description, String connectionId, int version) {
-    }
-
     public record Conflict(String message, QueryView current) {
     }
 
     @Inject
-    SavedQueryStore store;
+    LibraryRequest libraryRequest;
+
+    @Inject
+    QueryLibrary store;
 
     @Inject
     TargetDatabases databases;
@@ -70,28 +58,37 @@ public class SavedQueriesResource {
     @Inject
     Catalogs catalogs;
 
-    @Inject
-    SecurityIdentity identity;
+    @GET
+    @Path("revision")
+    public Map<String, Long> revision() {
+        return Map.of("revision", store.revision(libraryRequest.scope()));
+    }
+
+    @GET
+    @Path("writes/{id}")
+    public QueryLibrary.Receipt outcome(@PathParam("id") String id) {
+        return store.outcome(libraryRequest.scope(), uuid(id)).orElseThrow(NotFoundException::new);
+    }
 
     @POST
     public Response create(SaveRequest request) throws SQLException {
         require(request);
         CompiledQuery compiled = compile(request.connectionId(), request.sql());
-        UUID id = store.create(me(), request.name(), request.description(), request.connectionId(), request.sql(),
+        UUID id = store.create(libraryRequest.scope(), libraryRequest.write("create", request), request.name(), request.description(), request.connectionId(), request.sql(),
                 request.layout(), compiled.references());
         return Response.status(201).entity(new Saved(id.toString(), 1)).build();
     }
 
     @GET
     public List<Summary> list() throws SQLException {
-        return store.list(me());
+        return store.list(libraryRequest.scope());
     }
 
     @GET
     @Path("{id}")
     public QueryView get(@PathParam("id") String id) throws SQLException {
         UUID uuid = uuid(id);
-        QueryView view = store.latest(uuid, me()).orElseThrow(NotFoundException::new);
+        QueryView view = store.latest(uuid, libraryRequest.scope()).orElseThrow(NotFoundException::new);
         TargetDatabases.Target target = databases.target(view.connectionId());
         return view.withDrift(Drift.check(view.references(), catalogs.withSavedQueries(target)));
     }
@@ -100,18 +97,18 @@ public class SavedQueriesResource {
     @Path("{id}")
     public Response update(@PathParam("id") String id, SaveRequest request) throws SQLException {
         UUID uuid = uuid(id);
-        String connectionId = store.connectionOf(uuid, me()).orElseThrow(NotFoundException::new);
+        String connectionId = store.connectionOf(uuid, libraryRequest.scope()).orElseThrow(NotFoundException::new);
         require(request);
         if (request.baseVersion() == null) {
             throw new BadRequestException("baseVersion is required: the version this edit started from.");
         }
         CompiledQuery compiled = compile(connectionId, request.sql());
-        return switch (store.update(uuid, me(), request.baseVersion(), request.name(), request.description(),
+        return switch (store.update(uuid, libraryRequest.scope(), libraryRequest.write("update/" + uuid, request), request.baseVersion(), request.name(), request.description(),
                 request.sql(), request.layout(), compiled.references())) {
-            case SavedQueryStore.Saved s -> Response.ok(new Saved(id, s.version())).build();
-            case SavedQueryStore.Stale s -> Response.status(409).entity(
+            case QueryLibrary.Saved s -> Response.ok(new Saved(id, s.version())).build();
+            case QueryLibrary.Stale s -> Response.status(409).entity(
                     new Conflict("Someone saved a newer version since you opened this query.", s.current())).build();
-            case SavedQueryStore.NotFound n -> throw new NotFoundException();
+            case QueryLibrary.NotFound n -> throw new NotFoundException();
         };
     }
 
@@ -119,7 +116,7 @@ public class SavedQueriesResource {
     @DELETE
     @Path("{id}")
     public Response delete(@PathParam("id") String id) throws SQLException {
-        if (!store.delete(uuid(id), me())) {
+        if (!store.delete(uuid(id), libraryRequest.scope())) {
             throw new NotFoundException();
         }
         return Response.noContent().build();
@@ -128,7 +125,7 @@ public class SavedQueriesResource {
     @GET
     @Path("{id}/versions")
     public List<QueryView> versions(@PathParam("id") String id) throws SQLException {
-        List<QueryView> versions = store.versions(uuid(id), me());
+        List<QueryView> versions = store.versions(uuid(id), libraryRequest.scope());
         if (versions.isEmpty()) {
             throw new NotFoundException();
         }
@@ -138,20 +135,22 @@ public class SavedQueriesResource {
     @POST
     @Path("restore")
     public void restore(QueryView view) throws SQLException {
-        if (store.workspace().isEmpty() || view == null || view.id() == null || view.version() < 1
+        if (libraryRequest.scope().workspace().isEmpty() || view == null || view.id() == null || view.version() < 1
                 || view.savedAt() == null || view.name() == null || view.name().isBlank() || view.name().length() > 255
                 || view.connectionId() == null || view.sql() == null || view.sql().isBlank() || view.references() == null
                 || view.references().stream().anyMatch(r -> r == null || r.table() == null || r.column() == null || r.type() == null)) {
             throw new BadRequestException("Invalid project version.");
         }
         databases.target(view.connectionId());
-        store.restore(me(), uuid(view.id()), view);
+        store.restore(libraryRequest.scope(), uuid(view.id()), view);
     }
 
     @DELETE
     @Path("project")
     public void closeProject() throws SQLException {
-        store.closeProject(me());
+        var scope = libraryRequest.scope();
+        if (scope.workspace().isEmpty()) throw new BadRequestException();
+        store.closeProject(scope);
     }
 
     private void require(SaveRequest request) {
@@ -181,7 +180,4 @@ public class SavedQueriesResource {
         }
     }
 
-    private String me() {
-        return identity.getPrincipal().getName();
-    }
 }

@@ -1,5 +1,8 @@
 package com.unify.querystudio.server;
 
+import com.unify.querystudio.server.application.library.QueryLibrary;
+import com.unify.querystudio.server.application.library.QueryLibrary.QueryView;
+import com.unify.querystudio.server.http.LibraryRequest;
 import com.unify.querystudio.compiler.CompilationException;
 import com.unify.querystudio.compiler.CompiledQuery;
 import com.unify.querystudio.compiler.ParameterException;
@@ -76,7 +79,10 @@ public class RunsResource {
     AuditLog audit;
 
     @Inject
-    SavedQueryStore savedQueries;
+    LibraryRequest libraryRequest;
+
+    @Inject
+    QueryLibrary savedQueries;
 
     /** Every attempt is audited, whatever its outcome. */
     @POST
@@ -98,8 +104,8 @@ public class RunsResource {
         }
         if (request.queryId() != null) {
             // A saved query that is not the user's, not on this connection, or has no such version is not found.
-            Optional<SavedQueriesResource.QueryView> saved = queryId == null ? Optional.empty()
-                    : savedQueries.version(queryId, user, request.version()).filter(q -> q.connectionId().equals(id));
+            Optional<QueryView> saved = queryId == null ? Optional.empty()
+                    : savedQueries.version(queryId, libraryRequest.scope(), request.version()).filter(q -> q.connectionId().equals(id));
             if (saved.isEmpty()) {
                 audit.run(attempt, null, null, null, "DENIED", "Saved query not found");
                 throw new NotFoundException();

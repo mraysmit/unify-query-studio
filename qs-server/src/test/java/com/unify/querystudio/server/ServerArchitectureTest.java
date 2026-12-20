@@ -94,8 +94,7 @@ class ServerArchitectureTest {
     // The values list the existing server classes and restricted libraries each one may use.
     private static final Map<String, String> LEGACY = Map.ofEntries(
             // M15: request context and repository
-            Map.entry("SavedQueriesResource", "Catalogs DiagnosticJson RunsResource SavedQueryStore TargetDatabases jakarta.ws.rs java.sql"),
-            Map.entry("SavedQueryStore", "io.agroal java.sql"),
+            Map.entry("SavedQueriesResource", "Catalogs DiagnosticJson RunsResource http.LibraryRequest TargetDatabases jakarta.ws.rs java.sql"),
             Map.entry("JsonValues", ""),
             // M16: connections, identity and pools
             Map.entry("ConnectionsResource", "PersonalConnections QueryStudioConfig TargetDatabases jakarta.ws.rs"),
@@ -107,9 +106,9 @@ class ServerArchitectureTest {
             Map.entry("TargetDatabases", "PersonalConnections QueryStudioConfig io.agroal jakarta.ws.rs java.sql"),
             // M17: design and catalog
             Map.entry("CatalogResource", "Catalogs TargetDatabases jakarta.ws.rs java.sql"),
-            Map.entry("Catalogs", "SavedQueriesResource SavedQueryStore TargetDatabases java.sql"),
+            Map.entry("Catalogs", "http.LibraryRequest TargetDatabases java.sql"),
             Map.entry("DesignJson", ""),
-            Map.entry("DesignResource", "AuditLog Catalogs DesignJson DiagnosticJson QueryStudioConfig SavedQueriesResource SavedQueryStore TargetDatabases jakarta.ws.rs java.sql"),
+            Map.entry("DesignResource", "AuditLog Catalogs DesignJson DiagnosticJson QueryStudioConfig http.LibraryRequest TargetDatabases jakarta.ws.rs java.sql"),
             Map.entry("DiagnosticJson", ""),
             Map.entry("FunctionsResource", "TargetDatabases jakarta.ws.rs"),
             Map.entry("SqlResource", "Catalogs DesignJson DiagnosticJson TargetDatabases jakarta.ws.rs java.sql"),
@@ -118,7 +117,7 @@ class ServerArchitectureTest {
             Map.entry("DatabaseErrors", "RunsResource jakarta.ws.rs org.jboss.resteasy java.sql"),
             Map.entry("RunCancelResource", "Runs jakarta.ws.rs"),
             Map.entry("Runs", ""),
-            Map.entry("RunsResource", "AuditLog Catalogs DiagnosticJson JsonValues QueryStudioConfig Runs SavedQueriesResource SavedQueryStore TargetDatabases jakarta.ws.rs java.sql"));
+            Map.entry("RunsResource", "AuditLog Catalogs DiagnosticJson JsonValues QueryStudioConfig Runs http.LibraryRequest TargetDatabases jakarta.ws.rs java.sql"));
 
     private static final Set<String> JDBC = Set.of("java.sql", "javax.sql", "io.agroal", "org.postgresql", "org.sqlite");
     private static final Set<String> HTTP = Set.of("jakarta.ws.rs", "io.vertx", "org.jboss.resteasy");

@@ -1,5 +1,8 @@
 package com.unify.querystudio.server;
 
+import com.unify.querystudio.server.application.library.QueryLibrary;
+import com.unify.querystudio.server.application.library.QueryLibrary.QueryView;
+import com.unify.querystudio.server.http.LibraryRequest;
 import com.unify.querystudio.compiler.CompilationException;
 import com.unify.querystudio.compiler.QueryCompiler;
 import com.unify.querystudio.design.Canvas;
@@ -95,7 +98,10 @@ public class DesignResource {
     }
 
     @Inject
-    SavedQueryStore savedQueries;
+    LibraryRequest libraryRequest;
+
+    @Inject
+    QueryLibrary savedQueries;
 
     @Inject
     SecurityIdentity identity;
@@ -342,8 +348,8 @@ public class DesignResource {
     /** The user's saved query's name; a query that is not theirs is reported as missing. */
     private String savedQueryName(String id) throws SQLException {
         try {
-            return savedQueries.latest(UUID.fromString(id), identity.getPrincipal().getName())
-                    .map(SavedQueriesResource.QueryView::name)
+            return savedQueries.latest(UUID.fromString(id), libraryRequest.scope())
+                    .map(QueryView::name)
                     .orElseThrow(() -> new DesignException("There is no saved query with ID " + id + ".", null));
         } catch (IllegalArgumentException e) {
             throw new DesignException("There is no saved query with ID " + id + ".", null);

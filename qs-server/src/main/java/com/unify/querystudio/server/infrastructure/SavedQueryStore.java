@@ -1,14 +1,11 @@
-package com.unify.querystudio.server;
+package com.unify.querystudio.server.infrastructure;
 
 import com.unify.querystudio.compiler.FieldReference;
-import com.unify.querystudio.server.SavedQueriesResource.QueryView;
-import com.unify.querystudio.server.SavedQueriesResource.Summary;
+import com.unify.querystudio.server.application.library.QueryLibrary;
+import com.unify.querystudio.server.application.library.RequestScope;
 import io.agroal.api.AgroalDataSource;
-import io.vertx.ext.web.RoutingContext;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.BadRequestException;
-import jakarta.ws.rs.ClientErrorException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
@@ -31,21 +28,7 @@ import java.util.UUID;
  * method checks ownership in its own statements, so a query that is not the caller's is "not found".
  */
 @ApplicationScoped
-public class SavedQueryStore {
-
-    /** The outcome of saving a new version. */
-    public sealed interface Update {
-    }
-
-    public record Saved(int version) implements Update {
-    }
-
-    /** Someone saved a newer version since {@code baseVersion}. */
-    public record Stale(QueryView current) implements Update {
-    }
-
-    public record NotFound() implements Update {
-    }
+public class SavedQueryStore implements QueryLibrary {
 
     private static final TypeReference<Map<String, Object>> LAYOUT = new TypeReference<>() {
     };
@@ -64,89 +47,80 @@ public class SavedQueryStore {
     @Inject
     ObjectMapper json;
 
-    @Inject
-    RoutingContext request;
-
-    // The browser gives each open document a fresh workspace. It never supplies the owner.
-    String workspace() {
-        String value = request.request().getHeader("X-Query-Studio-Project");
-        if (value == null) return "";
-        try {
-            return UUID.fromString(value).toString();
-        } catch (IllegalArgumentException e) {
-            throw new BadRequestException("Invalid project workspace.");
-        }
-    }
-
-    private void identify(PreparedStatement s, UUID id, String owner) throws SQLException {
+    private void identify(PreparedStatement s, UUID id, RequestScope scope) throws SQLException {
         s.setObject(1, id);
-        s.setString(2, owner);
-        s.setString(3, workspace());
+        s.setString(2, scope.owner());
+        s.setString(3, scope.workspace());
     }
 
-    public UUID create(String owner, String name, String description, String connectionId, String sql,
-                       Map<String, Object> layout, List<FieldReference> references) throws SQLException {
-        UUID id = UUID.randomUUID();
-        inTransaction(c -> {
-            create(c, id, owner, name, description, connectionId, sql, layout, references, Instant.now());
-            return null;
+    public UUID create(RequestScope scope, Write write, String name, String description, String connectionId, String sql,
+                       Map<String, Object> layout, List<FieldReference> references) {
+        return inTransaction(scope, c -> {
+            var receipt = replay(c, scope, write);
+            if (receipt.isPresent()) return receipt.get().id();
+            UUID id = UUID.randomUUID();
+            create(c, id, scope, name, description, connectionId, sql, layout, references, Instant.now());
+            advance(c, scope);
+            recordWrite(c, scope, write, id, 1);
+            return id;
         });
-        return id;
     }
 
-    private void create(Connection c, UUID id, String owner, String name, String description, String connectionId,
+    private void create(Connection c, UUID id, RequestScope scope, String name, String description, String connectionId,
                         String sql, Map<String, Object> layout, List<FieldReference> refs, Instant at) throws SQLException {
-        UUID key = workspace().isEmpty() ? id : UUID.randomUUID();
+        UUID key = scope.workspace().isEmpty() ? id : UUID.randomUUID();
         try (PreparedStatement s = c.prepareStatement("""
                 INSERT INTO saved_query (logical_id, owner, workspace, name, connection_id, created_at, description, id, latest_version)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1) ON CONFLICT DO NOTHING""")) {
-            identify(s, id, owner);
+            identify(s, id, scope);
             s.setString(4, name);
             s.setString(5, connectionId);
             s.setTimestamp(6, Timestamp.from(at));
             s.setString(7, description);
             s.setObject(8, key);
-            if (s.executeUpdate() == 0) throw new ClientErrorException(409);
+            if (s.executeUpdate() == 0) throw new Conflict();
         }
-        insertVersion(c, key, 1, sql, layout, refs, owner, at);
+        insertVersion(c, key, 1, sql, layout, refs, scope.owner(), at);
     }
 
     // A historical version may reference a column that has since disappeared. Import is data
     // storage only. The usual catalog, compiler and run authorization apply when it is used.
-    void restore(String owner, UUID id, QueryView view) throws SQLException {
-        inTransaction(c -> {
+    public void restore(RequestScope scope, UUID id, QueryView view) {
+        inTransaction(scope, c -> {
             if (view.version() == 1) {
-                create(c, id, owner, view.name(), view.description(), view.connectionId(), view.sql(),
+                create(c, id, scope, view.name(), view.description(), view.connectionId(), view.sql(),
                         view.layout(), view.references(), view.savedAt());
             } else {
                 try (PreparedStatement s = c.prepareStatement("""
                         UPDATE saved_query SET latest_version = latest_version + 1
                         WHERE logical_id = ? AND owner = ? AND workspace = ? AND connection_id = ?
                         AND latest_version = ? RETURNING id""")) {
-                    identify(s, id, owner);
+                    identify(s, id, scope);
                     s.setString(4, view.connectionId());
                     s.setInt(5, view.version() - 1);
                     try (ResultSet r = s.executeQuery()) {
-                        if (!r.next()) throw new ClientErrorException(409);
+                        if (!r.next()) throw new Conflict();
                         insertVersion(c, r.getObject(1, UUID.class), view.version(), view.sql(), view.layout(),
-                                view.references(), owner, view.savedAt());
+                                view.references(), scope.owner(), view.savedAt());
                     }
                 }
             }
+            advance(c, scope);
             return null;
         });
     }
 
-    void closeProject(String owner) throws SQLException {
-        String scope = workspace();
-        if (scope.isEmpty()) throw new BadRequestException();
-        inTransaction(c -> {
+    public void closeProject(RequestScope scope) {
+        String workspace = scope.workspace();
+        if (workspace.isEmpty()) throw new IllegalArgumentException("Workspace required");
+        inTransaction(scope, c -> {
             for (String sql : List.of(
                     "DELETE FROM query_version WHERE query_id IN (SELECT id FROM saved_query WHERE owner = ? AND workspace = ?)",
-                    "DELETE FROM saved_query WHERE owner = ? AND workspace = ?")) {
+                    "DELETE FROM saved_query WHERE owner = ? AND workspace = ?",
+                    "DELETE FROM query_library WHERE owner = ? AND workspace = ?")) {
                 try (PreparedStatement s = c.prepareStatement(sql)) {
-                    s.setString(1, owner);
-                    s.setString(2, scope);
+                    s.setString(1, scope.owner());
+                    s.setString(2, workspace);
                     s.executeUpdate();
                 }
             }
@@ -154,13 +128,13 @@ public class SavedQueryStore {
         });
     }
 
-    public List<Summary> list(String owner) throws SQLException {
+    public List<Summary> list(RequestScope scope) {
         try (Connection c = db.getConnection();
              PreparedStatement s = c.prepareStatement("""
                      SELECT logical_id, name, description, connection_id, latest_version FROM saved_query
                      WHERE owner = ? AND workspace = ? ORDER BY name""")) {
-            s.setString(1, owner);
-            s.setString(2, workspace());
+            s.setString(1, scope.owner());
+            s.setString(2, scope.workspace());
             List<Summary> out = new ArrayList<>();
             try (ResultSet r = s.executeQuery()) {
                 while (r.next()) {
@@ -168,45 +142,53 @@ public class SavedQueryStore {
                 }
             }
             return out;
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
         }
     }
 
     /** The latest version, if the owner owns the query. */
-    public Optional<QueryView> latest(UUID id, String owner) throws SQLException {
+    public Optional<QueryView> latest(UUID id, RequestScope scope) {
         try (Connection c = db.getConnection()) {
-            return latest(c, id, owner);
+            return latest(c, id, scope);
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
         }
     }
 
     /** One version ({@code null} for the latest), if the owner owns the query and the version exists. */
-    public Optional<QueryView> version(UUID id, String owner, Integer version) throws SQLException {
+    public Optional<QueryView> version(UUID id, RequestScope scope, Integer version) {
         if (version == null) {
-            return latest(id, owner);
+            return latest(id, scope);
         }
         try (Connection c = db.getConnection();
              PreparedStatement s = c.prepareStatement(VIEW + "WHERE q.logical_id = ? AND q.owner = ? AND q.workspace = ? AND v.version = ?")) {
-            identify(s, id, owner);
+            identify(s, id, scope);
             s.setInt(4, version);
             return views(s).stream().findFirst();
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
         }
     }
 
     /** Every version, newest first; empty if the owner does not own the query. */
-    public List<QueryView> versions(UUID id, String owner) throws SQLException {
+    public List<QueryView> versions(UUID id, RequestScope scope) {
         try (Connection c = db.getConnection();
              PreparedStatement s = c.prepareStatement(VIEW + "WHERE q.logical_id = ? AND q.owner = ? AND q.workspace = ? ORDER BY v.version DESC")) {
-            identify(s, id, owner);
+            identify(s, id, scope);
             return views(s);
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
         }
     }
 
     /** The IDs of the owner's saved queries on one connection. */
-    public Set<String> ids(String owner, String connectionId) throws SQLException {
+    public Set<String> ids(RequestScope scope, String connectionId) {
         try (Connection c = db.getConnection();
              PreparedStatement s = c.prepareStatement("SELECT logical_id FROM saved_query WHERE owner = ? AND connection_id = ? AND workspace = ?")) {
-            s.setString(1, owner);
+            s.setString(1, scope.owner());
             s.setString(2, connectionId);
-            s.setString(3, workspace());
+            s.setString(3, scope.workspace());
             Set<String> ids = new HashSet<>();
             try (ResultSet r = s.executeQuery()) {
                 while (r.next()) {
@@ -214,17 +196,21 @@ public class SavedQueryStore {
                 }
             }
             return ids;
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
         }
     }
 
     /** The connection the query runs on, if the owner owns it. */
-    public Optional<String> connectionOf(UUID id, String owner) throws SQLException {
+    public Optional<String> connectionOf(UUID id, RequestScope scope) {
         try (Connection c = db.getConnection();
              PreparedStatement s = c.prepareStatement("SELECT connection_id FROM saved_query WHERE logical_id = ? AND owner = ? AND workspace = ?")) {
-            identify(s, id, owner);
+            identify(s, id, scope);
             try (ResultSet r = s.executeQuery()) {
                 return r.next() ? Optional.of(r.getString(1)) : Optional.empty();
             }
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
         }
     }
 
@@ -232,14 +218,16 @@ public class SavedQueryStore {
      * A new version, unless someone saved since {@code baseVersion}. The query row is locked
      * ({@code FOR UPDATE}) while the version is checked and written, so two saves cannot both pass.
      */
-    public Update update(UUID id, String owner, int baseVersion, String name, String description, String sql,
-                         Map<String, Object> layout, List<FieldReference> references) throws SQLException {
-        return inTransaction(c -> {
+    public Update update(UUID id, RequestScope scope, Write write, int baseVersion, String name, String description, String sql,
+                         Map<String, Object> layout, List<FieldReference> references) {
+        return inTransaction(scope, c -> {
+            var receipt = replay(c, scope, write);
+            if (receipt.isPresent()) return new Saved(receipt.get().version());
             int latest;
             UUID key;
             try (PreparedStatement s = c.prepareStatement(
                     "SELECT latest_version, id FROM saved_query WHERE logical_id = ? AND owner = ? AND workspace = ? FOR UPDATE")) {
-                identify(s, id, owner);
+                identify(s, id, scope);
                 try (ResultSet r = s.executeQuery()) {
                     if (!r.next()) {
                         return new NotFound();
@@ -249,7 +237,7 @@ public class SavedQueryStore {
                 }
             }
             if (latest != baseVersion) {
-                return new Stale(latest(c, id, owner).orElseThrow());
+                return new Stale(latest(c, id, scope).orElseThrow());
             }
             int version = latest + 1;
             try (PreparedStatement s = c.prepareStatement(
@@ -260,17 +248,19 @@ public class SavedQueryStore {
                 s.setObject(4, key);
                 s.executeUpdate();
             }
-            insertVersion(c, key, version, sql, layout, references, owner, Instant.now());
+            insertVersion(c, key, version, sql, layout, references, scope.owner(), Instant.now());
+            advance(c, scope);
+            recordWrite(c, scope, write, id, version);
             return new Saved(version);
         });
     }
 
     /** Deletes a query of the owner's with every version; false if the owner has no such query. */
-    public boolean delete(UUID id, String owner) throws SQLException {
-        return inTransaction(c -> {
+    public boolean delete(UUID id, RequestScope scope) {
+        return inTransaction(scope, c -> {
             UUID key;
             try (PreparedStatement s = c.prepareStatement("SELECT id FROM saved_query WHERE logical_id = ? AND owner = ? AND workspace = ? FOR UPDATE")) {
-                identify(s, id, owner);
+                identify(s, id, scope);
                 try (ResultSet r = s.executeQuery()) {
                     if (!r.next()) {
                         return false;
@@ -284,14 +274,15 @@ public class SavedQueryStore {
                     s.executeUpdate();
                 }
             }
+            advance(c, scope);
             return true;
         });
     }
 
-    private Optional<QueryView> latest(Connection c, UUID id, String owner) throws SQLException {
+    private Optional<QueryView> latest(Connection c, UUID id, RequestScope scope) throws SQLException {
         try (PreparedStatement s = c.prepareStatement(
                 VIEW + "WHERE q.logical_id = ? AND q.owner = ? AND q.workspace = ? AND v.version = q.latest_version")) {
-            identify(s, id, owner);
+            identify(s, id, scope);
             return views(s).stream().findFirst();
         }
     }
@@ -327,15 +318,88 @@ public class SavedQueryStore {
         return out;
     }
 
+    private static void bind(PreparedStatement s, RequestScope scope) throws SQLException {
+        s.setString(1, scope.owner());
+        s.setString(2, scope.workspace());
+    }
+
+    // Serialize changes within a library, including two simultaneous deliveries of the first write.
+    private void lock(Connection c, RequestScope scope) throws SQLException {
+        try (PreparedStatement s = c.prepareStatement("""
+                INSERT INTO query_library (owner, workspace) VALUES (?, ?)
+                ON CONFLICT (owner, workspace) DO UPDATE SET revision = query_library.revision""")) {
+            bind(s, scope);
+            s.executeUpdate();
+        }
+    }
+
+    private void advance(Connection c, RequestScope scope) throws SQLException {
+        try (PreparedStatement s = c.prepareStatement(
+                "UPDATE query_library SET revision = revision + 1 WHERE owner = ? AND workspace = ?")) {
+            bind(s, scope);
+            s.executeUpdate();
+        }
+    }
+
+    public long revision(RequestScope scope) {
+        try (Connection c = db.getConnection();
+             PreparedStatement s = c.prepareStatement("SELECT revision FROM query_library WHERE owner = ? AND workspace = ?")) {
+            bind(s, scope);
+            try (ResultSet r = s.executeQuery()) {
+                return r.next() ? r.getLong(1) : 0;
+            }
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private void recordWrite(Connection c, RequestScope scope, Write write, UUID id, int version) throws SQLException {
+        if (write == null) return;
+        try (PreparedStatement s = c.prepareStatement("""
+                INSERT INTO query_write (owner, workspace, write_id, signature, logical_id, version)
+                VALUES (?, ?, ?, ?, ?, ?)""")) {
+            bind(s, scope);
+            s.setObject(3, write.id());
+            s.setString(4, write.signature());
+            s.setObject(5, id);
+            s.setInt(6, version);
+            s.executeUpdate();
+        }
+    }
+
+    private Optional<Receipt> replay(Connection c, RequestScope scope, Write write) throws SQLException {
+        if (write == null) return Optional.empty();
+        try (PreparedStatement s = c.prepareStatement("""
+                SELECT logical_id, version, signature FROM query_write
+                WHERE owner = ? AND workspace = ? AND write_id = ?""")) {
+            bind(s, scope);
+            s.setObject(3, write.id());
+            try (ResultSet r = s.executeQuery()) {
+                if (!r.next()) return Optional.empty();
+                if (write.signature() != null && !write.signature().equals(r.getString(3))) throw new Conflict();
+                return Optional.of(new Receipt(r.getObject(1, UUID.class), r.getInt(2)));
+            }
+        }
+    }
+
+    public Optional<Receipt> outcome(RequestScope scope, UUID writeId) {
+        try (Connection c = db.getConnection()) {
+            return replay(c, scope, new Write(writeId, null));
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private interface Work<T> {
         T run(Connection c) throws SQLException;
     }
 
     /** Runs the work in one database transaction: committed if it returns, rolled back if it throws. */
-    private <T> T inTransaction(Work<T> work) throws SQLException {
+    private <T> T inTransaction(RequestScope scope, Work<T> work) {
         try (Connection c = db.getConnection()) {
             c.setAutoCommit(false);
             try {
+                lock(c, scope);
                 T result = work.run(c);
                 c.commit();
                 return result;
@@ -343,6 +407,8 @@ public class SavedQueryStore {
                 c.rollback();
                 throw e;
             }
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
         }
     }
 }
