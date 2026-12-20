@@ -4,6 +4,8 @@ import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.TestProfile;
 import org.junit.jupiter.api.Test;
 import org.junit.platform.engine.support.descriptor.MethodSource;
+import org.junit.platform.launcher.TestPlan;
+import org.junit.platform.launcher.core.LauncherConfig;
 import org.junit.platform.launcher.core.LauncherDiscoveryRequestBuilder;
 import org.junit.platform.launcher.core.LauncherFactory;
 
@@ -21,12 +23,28 @@ import static org.junit.platform.engine.discovery.DiscoverySelectors.selectPacka
 class BrowserMatrixTest {
     private static final String SERVER = BrowserMatrixTest.class.getPackageName();
 
-    @Test
-    void preserveBrowserCasesOnBothRoutesAndProfiles() throws Exception {
+    private TestPlan discoverBrowserTests() {
+        // This nested discovery must not start Quarkus profiles or allocate another test database.
+        var config = LauncherConfig.builder()
+                .enableLauncherSessionListenerAutoRegistration(false)
+                .enableLauncherDiscoveryListenerAutoRegistration(false)
+                .build();
         var request = LauncherDiscoveryRequestBuilder.request()
                 .selectors(selectPackage(SERVER + ".ui"), selectPackage(SERVER + ".unifyui"))
                 .build();
-        var plan = LauncherFactory.create().discover(request);
+        var thread = Thread.currentThread();
+        var previous = thread.getContextClassLoader();
+        try {
+            thread.setContextClassLoader(getClass().getClassLoader());
+            return LauncherFactory.create(config).discover(request);
+        } finally {
+            thread.setContextClassLoader(previous);
+        }
+    }
+
+    @Test
+    void preserveBrowserCasesOnBothRoutesAndProfiles() throws Exception {
+        var plan = discoverBrowserTests();
         var routes = new TreeMap<String, TreeSet<String>>();
         for (var root : plan.getRoots()) {
             for (var test : plan.getDescendants(root)) {
