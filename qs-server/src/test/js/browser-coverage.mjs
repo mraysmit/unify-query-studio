@@ -10,7 +10,7 @@
 // the code no test ran on lines that ran in part, and --check fails unless every module is fully run.
 import {createHash, randomUUID} from 'node:crypto';
 import {existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync} from 'node:fs';
-import {join, relative, sep} from 'node:path';
+import {basename, dirname, join, relative, sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 // The page's modules by their path under the served root: js/… for the page at /, unify/js/… for /unify.html.
@@ -62,7 +62,9 @@ function moduleName(url) {
   if (/^(?:[A-Za-z]:)?[\\/]/.test(url)) return relative(root, url.replaceAll('\\', '/')).split(sep).join('/');
 }
 
-for (const name of dirs.map(currentRun).flatMap(dir => readdirSync(dir).filter(n => n.endsWith('.json')).map(n => join(dir, n)))) {
+const runs = dirs.map(currentRun);
+const executed = new Set();
+for (const name of runs.flatMap(dir => readdirSync(dir).filter(n => n.endsWith('.json')).map(n => join(dir, n)))) {
   for (const script of JSON.parse(readFileSync(name, 'utf8')).result) {
     const module = moduleName(script.url);
     const file = files.get(module);
@@ -75,12 +77,35 @@ for (const name of dirs.map(currentRun).flatMap(dir => readdirSync(dir).filter(n
     }
     if (entries.has(module) && /^https?:\/\//.test(script.url) && counts.some(c => c > 0)) {
       browserEntries.add(module);
+      if (dirname(name) === runs[0]) {
+        const test = basename(name, '.json').replace(/-\d+$/, '');
+        executed.add(entries.get(module) + ' ' + test);
+      }
     }
     counts.forEach((c, i) => { if (c > 0) covered[i] = true; });
   }
 }
 
 let full = true;
+if (process.argv.includes('--matrix')) {
+  const matrix = join(runs[0], 'browser-matrix.tsv');
+  const rows = existsSync(matrix) ? readFileSync(matrix, 'utf8').trim().split(/\r?\n/).slice(1) : [];
+  if (!rows.length) {
+    console.error('Missing browser matrix. Include BrowserMatrixTest in this Maven run.');
+    full = false;
+  }
+  let found = 0;
+  for (const row of rows) {
+    const [route, profile, suite, method] = row.split('\t');
+    const prefix = route === '/unify.html' ? 'Unify' : '';
+    if (executed.has(route + ' ' + prefix + suite + '-' + method)) found++;
+    else {
+      console.error('Missing browser execution: ' + route + ' ' + profile + ' ' + suite + '.' + method);
+      full = false;
+    }
+  }
+  console.log('Browser cases: ' + found + ' of ' + rows.length);
+}
 for (const [module, route] of entries) {
   if (!files.has(module)) console.error('Missing page entry: ' + module);
   const ran = browserEntries.has(module);

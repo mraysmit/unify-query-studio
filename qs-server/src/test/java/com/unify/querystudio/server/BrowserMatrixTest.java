@@ -66,6 +66,9 @@ class BrowserMatrixTest {
         report.add("route\tprofile\tsuite\tmethod\ttargets");
         routes.forEach((route, rows) -> rows.forEach(row -> report.add(route + "\t" + row)));
         Files.write(Path.of("target/browser-matrix.tsv"), report);
+        if (System.getProperty("ui.js-coverage") != null) {
+            Files.write(CoverageRun.current().resolve("browser-matrix.tsv"), report);
+        }
 
         assertThat(routes.keySet()).containsExactly("/", "/unify.html");
         var access = routes.get("/");
