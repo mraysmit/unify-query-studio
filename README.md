@@ -6,9 +6,9 @@ Query Studio is a designer, not a query tool. What it produces is a valid SQL st
 
 ![Designer screen layout](docs/images/ui-screen-layout.png)
 
-## Next engineering phase
+## Designer modules
 
-The [source review](docs/modularisation-review.md) and [line inventory](docs/modularisation-inventory.csv) identify where the designers mix rendering with workflow decisions. The [modular design](docs/modularisation-design.md) defines component boundaries. The [implementation tasks](docs/modularisation-tasks.md) give the migration order and acceptance tests.
+Both pages use the same application workflows, editor, presentation components and browser adapters. The [modular design](docs/modularisation-design.md) describes their boundaries. The [implementation record](docs/modularisation-tasks.md) links the qualification evidence to the [original review](docs/modularisation-review.md) and [source inventory](docs/modularisation-inventory.csv).
 
 ## Features
 
@@ -61,8 +61,11 @@ The [Access](qs-server/src/main/resources/META-INF/resources/index.html) and [Un
 | `POST /api/connections/{id}/design:add-source` | Add a table or saved query to a design, with automatic joins |
 | `POST /api/connections/{id}/sql:parse` | SQL → design view, or the reason it can only be shown as SQL |
 | `POST /api/connections/{id}/runs` | Run a preview |
-| `DELETE /api/runs/{runId}` | Cancel a run |
+| `DELETE /api/runs/{runId}` | Cancel a run owned by the caller |
+| `POST /api/personal/attempts/{id}/commit`, `GET` or `DELETE /api/personal/attempts/{id}` | Publish a staged target set, inspect its outcome or abort it |
 | `/api/queries`, `/api/queries/{id}/versions` | Saved queries and their versions |
+| `GET /api/queries/revision`, `GET /api/queries/writes/{id}` | Check the library revision or recover the receipt for a query write |
+| `POST /api/queries/restore`, `DELETE /api/queries/project` | Restore one project version or release a working copy |
 
 See the [technical design](docs/technical-design.md#api-contract-sketch) for the request and response bodies.
 
@@ -168,7 +171,7 @@ The tour makes temporary server saves under the signed-in account. It removes on
 
 ## Configuration
 
-Target databases and limits are set under the `qs.*` prefix ([QueryStudioConfig](qs-server/src/main/java/com/unify/querystudio/server/QueryStudioConfig.java)):
+Target databases and limits are set under the `qs.*` prefix ([QueryStudioConfig](qs-server/src/main/java/com/unify/querystudio/server/infrastructure/QueryStudioConfig.java)):
 
 | Key | Meaning | Default |
 | --- | --- | --- |

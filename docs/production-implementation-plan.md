@@ -75,6 +75,8 @@ Extend `PersonalResource`, `PersonalConnections` and the shared connections work
 3. **Read and commit.** Validate the candidate catalog and permitted query list before publishing a replacement. Existing authorised connections skip staging. On the server make commit and cancel mutually exclusive and idempotent. Handle a lost commit response by looking up the attempt outcome. Keep the old connection usable until commit. Update the client workspace and history exactly once for the current attempt.
 4. **Cancel or expire.** Abort client requests, release staged resources on the server, expire abandoned attempts and ignore late browser responses. If commit wins the race, show the actual outcome. Do not report a successful cancellation after publication. Verify cleanup on process restart and invalid uploads.
 
+The [modularisation qualification record](modularisation-tasks.md#qualification-evidence) covers the automated two-page journey and records the separate release checks that remain.
+
 **P1 witness test.** Recreate the [layout example](images/ui-screen-layout.png) using Customers joined to Orders on customer_id. Show name, city, order_date and total, enable Totals with Group By on those columns and enter `'Seattle'` in city. Compare the four tuples below without relying on row order, preserving duplicate counts, using the [Northstar fixture](../qs-testkit/src/main/resources/testkit/northstar.json). Also compare the generated SQL result against an independent reference query on each dialect.
 
 | Name | City | Order date | Total |

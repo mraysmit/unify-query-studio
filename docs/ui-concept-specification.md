@@ -447,13 +447,13 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - C17. The start card and File keep focus out of the designer. Tab and Shift+Tab cycle within File. Esc returns focus to the control that opened it.
 - C18. Saved queries meet text contrast requirements on the Open page. At 320 px the database list and all three unsaved-changes actions fit without horizontal scrolling.
 - C19. Results, table previews, source additions and saved queries requested before a switch cannot replace the new database's work.
-- C20. Open database opens a user-selected SQLite file from the start card. A preview, saved query and reload use the new database.
+- C20. Open database opens a user-selected SQLite file from the start card. A preview, saved query and reload use the new database. During the final registration commit the Cancel button is disabled and Escape leaves progress visible.
 - C21. File › Open › Open database opens a PostgreSQL database after successful validation. Resolve unsaved changes before sending credentials or uploading bytes. Cancel preserves the original design, clears the password and creates no connection.
 - C22. Invalid files and rejected servers show an error in the form, clear the password and leave the current workspace intact.
 - C23. An authorised user without configured databases can add one. Forget removes a personal connection after confirmation and leaves the original file and saved queries intact.
 - C24. The demo shows both personal database types and uses the dialog to open only authorised samples. It never submits personal connection details.
 - C25. Connect and Cancel remain visible when the PostgreSQL fields need scrolling.
-- C26. Recent files survives Close and reload for the same account in this browser. A successful manual open moves the entry to the top without duplication. Failed or cancelled opens, automatic reopens and demo activity leave the order unchanged. Samples and unavailable connections are excluded. Forget removes the entry and Clear list clears only history.
+- C26. Recent files survives Close and reload for the same account in this browser. A successful manual open moves the entry to the top without duplication. Failed or cancelled opens, automatic reopens and demo activity leave the order unchanged. Samples and unavailable connections are excluded. Forget removes the entry and Clear list clears only history on the start screen and in File.
 
 **Relationships canvas** (`CanvasTest`)
 
@@ -574,13 +574,13 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 **Project files**
 
 - F1. File › New project starts an empty library. Save 42, edit to 73 and save the project. Save As a separate project, change to 95 and save again. Reopen both downloads and run them. The original returns 73 with two versions and the copy returns 95 with three.
-- F2. After forgetting a personal SQLite target, reconnect the original file and run a dependent saved query.
-- F3. Reopen a project with SQLite and PostgreSQL, restoring options and reconnecting without a stored password.
+- F2. After forgetting a personal SQLite target, reconnect the original file and run a dependent saved query. A failure on the final restore leaves neither a registered connection nor a partial workspace. Retry through the file picker.
+- F3. Reopen a project with SQLite and PostgreSQL, restoring options and reconnecting without a stored password. Re-enter the password and verify the saved PostgreSQL query returns 101.
 - F4. Saving a standalone library as a project preserves the original. Failed import and export leave the current design open.
 - F5. Open the Northstar project through the file picker, run it, save with Ctrl+S and reopen it from Recent projects.
 - F6. An unavailable target, failed catalog read or failed restore leaves the previous design available.
-- F7. With browser history storage blocked, Save still downloads the project and reports that recent projects are unavailable.
-- F8. A malformed project and cancelling Close leave the project open. Explicit discard returns to the start screen.
+- F7. With browser history storage blocked, Save still downloads the project and reports that recent projects are unavailable. Closing asks for confirmation. Escape keeps the project open.
+- F8. A malformed project and cancelling Close leave the project open. Explicit discard returns to the start screen. Cancel new project returns to Get started before a database is chosen.
 
 **Keyboard and accessibility** (`KeyboardTest`)
 

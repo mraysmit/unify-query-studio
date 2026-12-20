@@ -23,7 +23,7 @@ The [layout](../qs-server/src/main/resources/META-INF/resources/js/projects/layo
 
 **Save query** adds a version to the open workspace. An asterisk beside the project name means that the workspace has changes pending. **Save project** saves an edited query first, asks for a query name if necessary and downloads a new snapshot. The browser handles the location and duplicate filenames. Confirm that the download completed before discarding work. The page cannot verify that a download reached disk.
 
-**Recent projects** stores up to ten snapshots per account in the browser's IndexedDB database `qs.projects`. Both designers share the list on the same origin. The list can be cleared independently of downloads and database history. Browser storage may be cleared or disabled. Treat the project as sensitive because SQL literals, saved history and connection metadata can contain private information.
+**Recent projects** stores up to ten snapshots per account in the browser's IndexedDB database `qs.projects`. Both designers share the list on the same origin. The list can be cleared independently of downloads and database history. Browser storage may be cleared or disabled. When a download has no recent copy, closing or replacing the project prompts you to confirm the download or discard the project. Treat the project as sensitive because SQL literals, saved history and connection metadata can contain private information.
 
 ## Connection behavior
 
@@ -36,6 +36,8 @@ The [layout](../qs-server/src/main/resources/META-INF/resources/js/projects/layo
 
 Migration V6 keeps existing library queries in the empty workspace. Each open document uses a fresh UUID sent in `X-Query-Studio-Project`. The authenticated principal and workspace together scope query lists, version reads, writes, deletes, saved-query sources and runs. A physical query row ID keeps version rows separate between copies. The project file contains no workspace token.
 
-On open, the browser posts each version to `/api/queries/restore` in a new workspace. Version insertion checks ownership, target access and ordering. Importing a historical version does not require its original schema to still exist. Normal compilation and run permissions apply on use. Failed imports leave the existing design open. The normal 256 KiB request limit applies to each restored version.
+Migration V7 adds scoped write receipts and library revisions. An interrupted query save can be reconciled with its original write ID. Project export compares revisions before and after collecting histories. If a concurrent write changes the revision, the export fails and the current workspace stays open. Neither the write ID nor the revision belongs in the portable file.
+
+On open, the browser posts each version to `/api/queries/restore` in a new workspace. Version insertion checks ownership, target access and ordering. Importing a historical version does not require its original schema to still exist. Normal compilation and run permissions apply on use. Reattached targets are staged together until the new library and active catalog are ready. A failed import aborts the registration and requests deletion of the candidate workspace. The existing design stays open. The normal 256 KiB request limit applies to each restored version.
 
 Closing or replacing a project sends `DELETE /api/queries/project` for its working copy, including all versions. Cleanup when leaving a page is best effort. A crash or network failure can leave unreachable working rows on the server. Production deployments need retention and cleanup for abandoned workspaces. The browser file is the recovery copy after a server reset. Edits since the last project save can be lost.

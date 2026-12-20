@@ -1,8 +1,8 @@
 # Query Studio modularisation tasks
 
-20 December 2026 · In progress · [Design](modularisation-design.md) · [Review findings](modularisation-review.md) · [Source ranges](modularisation-inventory.csv)
+20 December 2026 · Implementation verified · [Design](modularisation-design.md) · [Review findings](modularisation-review.md) · [Source ranges](modularisation-inventory.csv)
 
-**Stage 4 in progress.** Both pages use one session per mount and the shared connection chooser. Project validation, query persistence and safe database registration precede the query and project workflows. The legacy controller still coordinates the unextracted surfaces.
+**Stages 1–6 complete.** Both entries now mount a shared workspace and presentation components. The server has separate HTTP, application and infrastructure packages. See the [qualification evidence](#qualification-evidence) and the remaining P2–P5 release decisions. The [inventory](modularisation-inventory.csv) pairs all 383 original ranges with their final owners.
 
 The inventory assigns a primary task to each range. Later tasks can touch the same range. Existing production milestones P0–P5 still apply. Coordinate the switch protocol with P1 and access policy with P2.
 
@@ -171,9 +171,9 @@ The first report also matched only 1,086 executions. [UnifyStyleTest](../qs-serv
 - [x] **Fail first.** Cancel at naming, unsaved SQL, query save, project save, reconnect and catalog load. Fail the second connection and an intermediate imported version. Interrupt download handoff and workspace cleanup separately. Keep a committed save and retain unsaved work for failed replacements.
 - [x] Build one staged project workflow for create, open, copy, save, recent and close. Allow only the current candidate to commit. Retire callback chains. Distinguish a browser copy, a requested download and an observed failure. Clean up only the candidate on rollback.
 - [x] With storage disabled, request a download and cancel at the browser. A request alone cannot authorize closing or deleting the only working copy. Require explicit confirmation or discard before release. Change an already captured query during export. Verify the complete library revision before accepting the snapshot or retry the capture.
-- [ ] **Done when** the real picker and actual downloaded bytes work in a fresh browser context after server working data is removed. Also restart a disposable server and reopen, reattaching SQLite and re-entering PostgreSQL credentials. Run dependent queries, switch targets, restore history and verify options. Repeat with storage disabled. Fail the last restore and verify no staged target or workspace was published.
+- [x] **Done when** the real picker and actual downloaded bytes work in a fresh browser context after server working data is removed. Also restart a disposable server and reopen, reattaching SQLite and re-entering PostgreSQL credentials. Run dependent queries, switch targets, restore history and verify options. Repeat with storage disabled. Fail the last restore and verify no staged target or workspace was published.
 
-**TDD evidence.** `8e0deae` and `d559ee3` exposed partial snapshot acceptance and unsafe close on both pages. `9b34af3` passed all 25 targeted Java checks and 196 Node tests. A separate Java process replayed Sales, Forecast, Inventory and Shop.db on both pages from the first run's files using QS_RECOVERY_CAPTURE then QS_RECOVERY_REPLAY. PostgreSQL reconnection was tested after explicit removal. Repeat with a stable PostgreSQL address across processes for the final qualification.
+**TDD evidence.** `8e0deae` and `d559ee3` exposed partial snapshot acceptance and unsafe close on both pages. `9b34af3` passed all 25 targeted Java checks and 196 Node tests. A separate Java process replayed Sales, Forecast, Inventory and Shop.db on both pages from the first run's files using QS_RECOVERY_CAPTURE then QS_RECOVERY_REPLAY. The final restart rehearsal below covers PostgreSQL at the same address across two processes.
 
 ## Editor and presentation
 
@@ -191,42 +191,52 @@ The first report also matched only 1,086 executions. [UnifyStyleTest](../qs-serv
 
 **Depends on** M04, M07, M09 · R4 and R7
 
-- [ ] **Fail first.** Use a controlled clock around the 120 ms debounce. Deliver old responses during the delay, during hydration, after switching and after closing. Blur directly into Save and Run. Return 422 with a design, SQL-only success and a failed fields call.
-- [ ] Extract parse, apply, hydrate, compile and import/export. Use revision-aware outcomes for explicit Apply and live typing. Serialize source additions and verify the owner again after every await. Replace the M07 bridge.
-- [ ] **Done when** only matching answers update SQL or diagnostics. Invalid drafts survive, SQL view reopens as saved, target SQL is copied or exported, canonical SQL is saved, and Java still owns SQL semantics.
+- [x] **Fail first.** Use a controlled clock around the 120 ms debounce. Deliver old responses during the delay, during hydration, after switching and after closing. Blur directly into Save and Run. Return 422 with a design, SQL-only success and a failed fields call.
+- [x] Extract parse, apply, hydrate, compile and import/export. Use revision-aware outcomes for explicit Apply and live typing. Serialize source additions and verify the owner again after every await. Replace the M07 bridge.
+- [x] **Done when** only matching answers update SQL or diagnostics. Invalid drafts survive, SQL view reopens as saved, target SQL is copied or exported, canonical SQL is saved, and Java still owns SQL semantics.
+
+**TDD evidence.** `49100fe` and `35990f7` isolated SQL timing and ownership. `0b908b2` moved parsing and compilation. The two S2 failures in `target/m11-preview/matrix.log` exposed the missing wildcard when a fields request fails. `9516d74` reproduced that gap before `cd15ad6` fixed it. All eight S2 cases passed in `target/m18-red/matrix.log`. Revert the workflow together with the workspace calls.
 
 ### M11 · Separate preview from the datasheet
 
 **Depends on** M04, M10 · R4, R8
 
-- [ ] **Fail first.** Change the design during a run, cancel before completion, leave a table tab, retry an invalid parameter and switch accounts with the same parameter name. Include qualified names containing dots and quotes.
-- [ ] Move prompts, conversion intent, preview limits, run ID, retries and cancellation to the workflow. Store typed rows and identifier arrays. Localize legacy error decoding in the adapter pending M18. Keep formatting, focus and transient widths in presentation.
-- [ ] **Done when** stale rows cannot appear under another query, the active view never changes on a late reply, cancellation remains owner-restricted and table and query previews use bounded server execution.
+- [x] **Fail first.** Change the design during a run, cancel before completion, leave a table tab, retry an invalid parameter and switch accounts with the same parameter name. Include qualified names containing dots and quotes.
+- [x] Move prompts, conversion intent, preview limits, run ID, retries and cancellation to the workflow. Store typed rows and identifier arrays. Localize legacy error decoding in the adapter pending M18. Keep formatting, focus and transient widths in presentation.
+- [x] **Done when** stale rows cannot appear under another query, the active view never changes on a late reply, cancellation remains owner-restricted and table and query previews use bounded server execution.
+
+**TDD evidence.** `e1beffb` required cancellation, stale-answer suppression and unambiguous table keys before `f6b7139` extracted the preview workflow. `816982f` then required a structured parameter identifier. `e500fa0` removed the temporary message parser after the server update. Both R13 suites passed in `target/m14-bind/matrix.log`. Keep the additive response field when rolling back the client.
 
 ### M12 · Extract shell, dialogs, menus and command surfaces
 
 **Depends on** M06–M08, M10–M11 · R2–R3
 
-- [ ] **Fail first.** Render File and the ribbon from one capability snapshot. Assert precise command payloads for standalone versus project Ctrl+S, a direct design shortcut versus New query, disabled entries and Escape. Test keyboard-only navigation at narrow and desktop widths.
-- [ ] Extract the dialog host, title, ribbon, File, menus and shell. Share markup and structural CSS where semantics match. Retain theme tokens, icons, labels, landmarks, native controls and intentional branded differences. Remove programmatic clicks used to invoke business logic.
-- [ ] **Done when** components accept frozen display models, emit data-only intents, restore focus, support keyboard navigation and cannot call application services. Retain layout and Unify-specific browser assertions.
+- [x] **Fail first.** Render File and the ribbon from one capability snapshot. Assert precise command payloads for standalone versus project Ctrl+S, a direct design shortcut versus New query, disabled entries and Escape. Test keyboard-only navigation at narrow and desktop widths.
+- [x] Extract the dialog host, title, ribbon, File, menus and shell. Share markup and structural CSS where semantics match. Retain theme tokens, icons, labels, landmarks, native controls and intentional branded differences. Remove programmatic clicks used to invoke business logic.
+- [x] **Done when** components accept frozen display models, emit data-only intents, restore focus, support keyboard navigation and cannot call application services. Retain layout and Unify-specific browser assertions.
+
+**TDD evidence.** `f9d5487` introduced command and surface tests before `bd01d40`. `381ad0a` then required a single File Save intent for an empty design or unfinished SQL. `9a443db` supplies the corresponding recovery view. Both Menu suites, project workflows and Q1 saves passed in `target/m14-bind/matrix.log`. `88420af` rejected duplicated inline style sheets and `d22338a` extracted common rules with 75 theme variables. Roll back shell, command projection, styles and bindings together.
 
 ### M13 · Extract editor surfaces and remove the legacy controller
 
 **Depends on** M09–M12 · R4, R7–R8
 
-- [ ] **Fail first.** Mount each surface independently with an intent recorder. Check dragging, grid edits, keyboard selection, native undo, focus after redraw, property changes, builder choices, result resizing and SQL diagnostics. Reject state mutation and direct requests.
-- [ ] Apply M06's contradictory-input test to every component, including M12. Supply an existing query with Save disabled and numeric fields with restricted totals. Verify supplied choices, enabled states and emitted intents without recomputing policy.
-- [ ] Move navigation and tabs, then canvas, grid, inspector, SQL editor and results in separately reversible changes. For each, move policy into selectors before moving DOM code. Keep transient drag geometry private. Emit one committed layout edit. Replace rendered HTML caches with data.
-- [ ] **Done when** the remaining controller holds no designer state, UI components depend only on display contracts and helpers, and the canvas, grid, menu, keyboard, layout, output and saving matrix still passes. Move the final tour bridge in M14.
+- [x] **Fail first.** Mount each surface independently with an intent recorder. Check dragging, grid edits, keyboard selection, native undo, focus after redraw, property changes, builder choices, result resizing and SQL diagnostics. Reject state mutation and direct requests.
+- [x] Apply M06's contradictory-input test to every component, including M12. Supply an existing query with Save disabled and numeric fields with restricted totals. Verify supplied choices, enabled states and emitted intents without recomputing policy.
+- [x] Move navigation and tabs, then canvas, grid, inspector, SQL editor and results in separately reversible changes. For each, move policy into selectors before moving DOM code. Keep transient drag geometry private. Emit one committed layout edit. Replace rendered HTML caches with data.
+- [x] **Done when** the remaining controller holds no designer state, UI components depend only on display contracts and helpers, and the canvas, grid, menu, keyboard, layout, output and saving matrix still passes. Move the final tour bridge in M14.
+
+**TDD evidence.** `9cdea79` required isolated surface mounts before `63c44f4`. `target/m13-controls/matrix.log` records 410 passing browser cases on both themes. `3483729` prohibited the remaining controller and `c668d70` exposed the need for a second UI action to mark edits. `9a443db` made the workspace the sole owner of the document and edit effects. Restore the entire preceding web tree for rollback.
 
 ### M14 · Isolate the guided demo
 
 **Depends on** M08, M13 · R8
 
-- [ ] **Fail first.** Start from an unsaved project with a pending query, preview and private connection. Stop during a create, make cleanup fail, deny the sample and take the original catalog offline. Compare application data and restored visual state independently.
-- [ ] Put control driving, scenario metadata, panel presentation and session ownership in separate modules. Keep real interactions and the public demo façade. Reject personal submissions and preference changes in the tour. Wait for known writes and remove only owned IDs.
-- [ ] **Done when** all 26 baseline scenarios and safety cases pass on both pages and applicable profiles, including the database switch. Report any cleanup failure. Prove that a same-named user query survives.
+- [x] **Fail first.** Start from an unsaved project with a pending query, preview and private connection. Stop during a create, make cleanup fail, deny the sample and take the original catalog offline. Compare application data and restored visual state independently.
+- [x] Put control driving, scenario metadata, panel presentation and session ownership in separate modules. Keep real interactions and the public demo façade. Reject personal submissions and preference changes in the tour. Wait for known writes and remove only owned IDs.
+- [x] **Done when** all 26 baseline scenarios and safety cases pass on both pages and applicable profiles, including the database switch. Report any cleanup failure. Prove that a same-named user query survives.
+
+**TDD evidence.** `b77b218` specified cleanup by owned ID. `c1427ba` caught saved SQL in recent rows and four preference writes during a tour. `9a443db` separated the real-control driver, registry, panel, coordinator and suspension. All 30 safety cases passed across the two pages in `target/m14-bind/matrix.log`. Restore the tour with its matching bootstrap and workspace.
 
 ## Server boundaries
 
@@ -261,17 +271,21 @@ The first report also matched only 1,086 executions. [UnifyStyleTest](../qs-serv
 
 **Depends on** M15, M16, M18 · R9
 
-- [ ] **Fail first.** Assert status, diagnostics, cell ranges, revision echo, timing header, lazy fields, drift and alias behavior at the HTTP edge. Use golden SQL and real dialect fixtures for semantic comparisons.
-- [ ] Move coordination out of catalog, functions, SQL and design resources. Keep DTO mapping at the edge. Preserve recoverable 422 designs, saved-query visibility, heading reads and Calcite's authority. Use the M18 execution boundary for headings.
-- [ ] **Done when** contract tests pass with unchanged public payloads, both dialects preserve query meaning and the existing warm median checks remain below 200 ms, including the 1,000-table fixture. Record end-to-end interaction timing separately.
+- [x] **Fail first.** Assert status, diagnostics, cell ranges, revision echo, timing header, lazy fields, drift and alias behavior at the HTTP edge. Use golden SQL and real dialect fixtures for semantic comparisons.
+- [x] Move coordination out of catalog, functions, SQL and design resources. Keep DTO mapping at the edge. Preserve recoverable 422 designs, saved-query visibility, heading reads and Calcite's authority. Use the M18 execution boundary for headings.
+- [x] **Done when** contract tests pass with unchanged public payloads, both dialects preserve query meaning and the existing warm median checks remain below 200 ms, including the 1,000-table fixture. Record end-to-end interaction timing separately.
+
+**TDD evidence.** `50ffd65` required application services behind the HTTP resources. `11d1a2e` introduced those services and passed the catalog, design, parse and responsiveness suites in `target/m18-services/matrix.log`, including the 1,000-table fixture. `3ed988f` then required a single Fill from data command that cannot overwrite newer headings. `501cbb5` moved that command to the workspace. Retain the shared execution boundary when reverting a design resource.
 
 ### M18 · Extract preview execution, cancellation and audit
 
 **Depends on** M08, M15, M16 · R8–R9
 
-- [ ] **Fail first.** Cover denied, malformed, duplicate ID, invalid parameter, cancellation, timeout, database failure, truncation and success. Assert required audit outcomes and cleanup for query, table and crosstab paths.
-- [ ] Move run coordination to an application service. Retain different heading and preview policies, owner-only cancellation and compile-before-run. Introduce a compatible structured parameter error and remove the browser wording dependency after both sides support it.
-- [ ] **Done when** real driver, registry, audit and owner tests prove bounded reads, released resources and stable error responses. Verify the headings policy uses the same authorization boundary with its own audit action.
+- [x] **Fail first.** Cover denied, malformed, duplicate ID, invalid parameter, cancellation, timeout, database failure, truncation and success. Assert required audit outcomes and cleanup for query, table and crosstab paths.
+- [x] Move run coordination to an application service. Retain different heading and preview policies, owner-only cancellation and compile-before-run. Introduce a compatible structured parameter error and remove the browser wording dependency after both sides support it.
+- [x] **Done when** real driver, registry, audit and owner tests prove bounded reads, released resources and stable error responses. Verify the headings policy uses the same authorization boundary with its own audit action.
+
+**TDD evidence.** `50ffd65` rejected unclassified compiled code. `f454ad2` exposed missing parameter identity and audit records for malformed or duplicate attempts. `11d1a2e` moved coordination into PreviewService, with shared execution and separate audit actions for headings. All 120 server checks passed in `target/m18-services/matrix.log` with retries disabled. Revert resources and application services together, keeping the additive error field available to clients.
 
 ## Completion criteria
 
@@ -279,9 +293,9 @@ The first report also matched only 1,086 executions. [UnifyStyleTest](../qs-serv
 
 **Depends on** M00–M18
 
-- [ ] No duplicate designer logic, legacy exceptions, reverse imports, cyclic dependencies or shadow implementations. Inspect direct and indirect dependencies. Confirm no component receives a mutable domain object, database client or catch-all service bag.
-- [ ] Reconcile the original source inventory against final owners and record removals. Cross-reference updated project, technical, UI, demo and operational documentation. Keep the old inventory and its line numbers as the baseline.
-- [ ] Run the following from a clean disposable checkout with Java 25, Node and Docker. Run one Quarkus test process at a time. Require successful Java and Node tests and 100% line and within-line JavaScript coverage of the expected production modules. Check per-route execution against M00.
+- [x] No duplicate designer logic, legacy exceptions, reverse imports, cyclic dependencies or shadow implementations. Inspect direct and indirect dependencies. Confirm no component receives a mutable domain object, database client or catch-all service bag.
+- [x] Reconcile the original source inventory against final owners and record removals. Cross-reference updated project, technical, UI, demo and operational documentation. Keep the old inventory and its line numbers as the baseline.
+- [x] Run the following from a clean disposable checkout with Java 25, Node and Docker. Run one Quarkus test process at a time. Require successful Java and Node tests and 100% line and within-line JavaScript coverage of the expected production modules. Check per-route execution against M00.
 
 ```sh
 mvn install "-Dui.js-coverage=target/js-coverage"
@@ -289,6 +303,48 @@ cd qs-server
 npm run browser-coverage
 ```
 
-- [ ] Complete the [P1 Seattle journey](production-implementation-plan.md#switch-and-upload-contract) on both targets, plus the separate two-customer sample project. Save, restart, recover, switch, cancel, reopen both copies and compare values, versions and layouts. Record keyboard, focus, contrast and responsive evidence on both themes.
-- [ ] Restore the prior entry wiring in a disposable build and reopen a v1 project. Revert a failing extraction as a unit. Do not roll back working data or rewrite applied migrations. If an additive protocol has shipped, retain old-client compatibility until rollout closes.
-- [ ] Report remaining access, retention and operational risks against P2–P5. Passing this phase means the architectural boundary works. Production release still requires the separate rollout decision.
+- [x] Complete the [P1 Seattle journey](production-implementation-plan.md#switch-and-upload-contract) on both targets, plus the separate two-customer sample project. Save, restart, recover, switch, cancel, reopen both copies and compare values, versions and layouts. Record keyboard, focus, contrast and responsive evidence on both themes.
+- [x] Restore the prior entry wiring in a disposable build and reopen a v1 project. Revert a failing extraction as a unit. Do not roll back working data or rewrite applied migrations. If an additive protocol has shipped, retain old-client compatibility until rollout closes.
+- [x] Report remaining access, retention and operational risks against P2–P5. Passing this phase means the architectural boundary works. Production release still requires the separate rollout decision.
+
+#### Qualification evidence
+
+**Ownership.** [The baseline inventory](modularisation-inventory.csv) keeps the original six columns and 383 ranges. Its new columns record moves, removals and multiple owners where necessary. The [design](modularisation-design.md) and [technical reference](technical-design.md) describe the current code. The [File checklist](ui-concept-specification.md), [project format](projects.md) and [tour map](demo-coverage.md) define the user-facing checks. Disposable logs under `target/` are local build products.
+
+**Boundary checks.** The initial full run caught a stale assertion for the deleted controller. `2761108` checks that each page loads bootstrap, workspace and workbench exactly once, loads no old controller, then disposes and remounts the designer. The compiled package check in `47149f7` exposed a dependency cycle between design and preview. `41d3d80` moved the shared ports to `application.execution`. The JDK dependency report now shows both consumers pointing to those interfaces and no path back to them. Browser checks traverse relative import and re-export paths, reject forbidden globals and exercise immutable models and contradictory control inputs.
+
+**Clean build.** The disposable `target/m19-release` checkout ran the commands above with Java 25, Node 24.11.1, Docker, offline Maven dependencies and Surefire retries disabled. All 1,777 Java tests passed, including 1,097 Chromium cases. All 245 Node tests passed. `matrix.log` holds the reactor results. `qs-server/coverage.log` confirms execution of both entry modules, 1,097 of 1,097 browser cases and 100% line and within-line coverage across 41 production modules. The JS tests were extended during the run after comparing the production tree byte for byte. The coverage check used a single fingerprinted browser run.
+
+| Route | Default | OnPostgresql | TwoDatabases | Samples | Executed | M00 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `/` | 265 | 244 | 21 | 18 | 548 | 543 |
+| `/unify.html` | 266 | 244 | 21 | 18 | 549 | 544 |
+
+Both themes passed all 26 tour scenarios on SQLite and PostgreSQL and the 18 mixed-profile tests per page, including the database switch. D11–D22 cover ownership, interruptions, blocked previews, failed cleanup and offline restoration. Each page passed 16 keyboard and 29 layout cases per dialect. K2 and K6 checked 4.5 to 1 panel and text contrast. K8 checked focus indication. K9 changed the viewport from 1440 × 1000 to 320 × 640 and checked horizontal scrolling stays within the relevant panels. K10 checked control borders, grips and grid focus at 3 to 1. The extra Unify assertion checked branding.
+
+The final server measurements were 13 ms median for SQLite compilation, 23 ms for PostgreSQL, 7 ms for the 1,000-table catalog and 15 ms for compilation against it. In this run the twelve Seattle interactions took 62.0–126.7 ms each from Run to four visible rows.
+
+**Follow-up browser assertions.** After the full suite, `f6e56c2` strengthened C20, C26 and F8 on both pages. `target/m19-controls/matrix.log` records 14 passing Java checks including the eight selected browser cases, followed by 245 passing Node tests. The real buttons cleared history while retaining the databases, cancelled creation before selecting a target and blocked cancellation while publishing a staged target. The production sources were unchanged.
+
+**Server restart and recovery.** `22e1108` extends the shared project and switching cases. The first clean run lacked the locally generated databases. The retry also selected a file before the reconnect form was visible. The corrected tests generate both files with NorthstarDatabase in a temporary directory, wait for the form and verify the published state. The capture run in `target/m19-restart/matrix.log` passed all 13 checks. A second Java process, new browser contexts and a fresh application store passed all six replay checks in `target/m19-restart/replay.log`.
+
+To repeat, keep a disposable PostgreSQL 18 test instance available on loopback. Supply its mapped port and temporary postgres account password through `QS_RECOVERY_PG_PORT` and `QS_RECOVERY_PG_PASSWORD`. Set `QS_RECOVERY_CAPTURE` to a new absolute directory. Run the following from the root.
+
+```sh
+mvn -pl qs-server -am test "-Dsurefire.failIfNoSpecifiedTests=false" "-Dtest=ProjectTest#f1_*+f2_*+f3_*,DemoSafetyTest#p1_*,BrowserMatrixTest"
+```
+
+Unset the capture variable and set `QS_RECOVERY_REPLAY` to the same directory. Run again with the selector `ProjectTest#f1_*+f2_*+f3_*`. Retire the disposable database and clear the temporary credentials afterwards. F1 verified the original value 73 with two versions and the independent copy 95 with three. F2 rejected a different database, failed the last restore, checked the server for a missing target and an empty candidate library, then reopened and ran the dependent query. F3 verified the empty password field, manual sign-in, result 101, saved AutoJoin setting and target switch. Its second open ran with IndexedDB blocked.
+
+**Seattle orders.** Each page ran the configured sample on SQLite, the second sample on PostgreSQL and the two actual SQLite uploads. Every case checked the reference JDBC query, generated SQL and four displayed tuples including multiplicity. It moved the Orders card, cancelled a switch, saved during the second switch, checked the alternate library, returned and verified layout, criteria, rows and two versions. The sample project in F5 separately returns Amelia Chen and Mia Johnson. Capture measurements from Run to four visible rows were 89.9–218.9 ms over twelve interactions. These include Chromium and Playwright overhead. The server warm median checks use a separate clock and a 200 ms threshold.
+
+**Rollback.** A disposable build replaced the entire browser tree and matching Node tests with the pre-extraction revision `e500fa0`. It retained the current Java services and V7 migration. Both pages passed F1 and F5, four browser cases in `target/m19-rollback/matrix.log`, with retries disabled. Restore the client as one versioned set of HTML, styles and modules. Keep the newer server and preserve scoped write receipts and connection attempts during rollback. Never reverse a data migration to change a page.
+
+**Release boundary.** The [production plan](production-implementation-plan.md) remains the release authority.
+
+| Gate | Outstanding decision or evidence |
+| --- | --- |
+| P2 | Stable identity migration, revocation of history access, sharing and fine-grained controls. Owners can still list and export their own history after losing target access. Agree retention for audit SQL, receipts, uploads and abandoned workspaces. |
+| P3 | Human screen-reader and forced-colour review, native OS chooser testing and staging database login. Browser automation supplies files to the real file input through Playwright. |
+| P4 | Qualify the packaged candidate, deployment limits, monitoring, audit failure handling, backup restore and multi-instance behaviour. Personal connection state is local to a server instance. |
+| P5 | Pilot observation, incident criteria, named rollback owner and release approval. No production deployment or permission expansion was performed. |

@@ -1,6 +1,6 @@
 # Query Studio modular design
 
-In progress · 20 December 2026 · [Review](modularisation-review.md) · [Implementation tasks](modularisation-tasks.md) · [Project format](projects.md)
+Implementation reference · 20 December 2026 · [Review](modularisation-review.md) · [Implementation tasks](modularisation-tasks.md) · [Project format](projects.md)
 
 ## Decision
 
@@ -37,9 +37,9 @@ Arrows represent source dependencies or implemented contracts. The boot module w
 
 ## Browser layout
 
-Both page entries import [the composition root](../qs-server/src/main/resources/META-INF/resources/js/bootstrap.js). It creates a session and browser adapters and mounts the [temporary controller](../qs-server/src/main/resources/META-INF/resources/js/legacy-controller.js). The connection chooser renders supplied rows and reports intents. Other surfaces still rely on the controller until M13.
+Both page entries import [the composition root](../qs-server/src/main/resources/META-INF/resources/js/bootstrap.js). It creates a session, browser adapters and the [workspace](../qs-server/src/main/resources/META-INF/resources/js/application/workspace.js). The [workbench](../qs-server/src/main/resources/META-INF/resources/js/ui/workbench.js) binds the shared controls, renders frozen snapshots and sends intents. Only the workspace receives the service ports. The session, editor and workflows can run without a page.
 
-Target paths under [the web root](../qs-server/src/main/resources/META-INF/resources) define the following boundaries. Keep related files together until a second consumer or distinct responsibility justifies another module.
+Paths under [the web root](../qs-server/src/main/resources/META-INF/resources) define the following boundaries. Keep related files together until a second consumer or distinct responsibility justifies another module.
 
 ```text
 index.html                      Access shell
@@ -52,19 +52,21 @@ js/editor/                      document edits, selection rules, layout, criteri
 js/projects/                    version 1 codec, connection references, safe settings
 js/application/
   session.js                    state transitions, ownership and operation lifecycle
-  commands.js                   command routing and availability
+  workspace.js                  route intents, own the active document and publish frozen snapshots
+  suspension.js                 suspend, settle writes and remove demo-owned IDs
   connections.js                boot, choose, switch, reconnect, forget
   library.js                    save, open, versions, rename, delete, conflict
   documents.js                  create, open, download, copy, close projects
   sql.js                        draft, parse, hydrate, compile, import and export
   preview.js                    parameter sequence, preview, retry, cancel and table tabs
   projections/                  read-only derived data and command decisions
-  ports/                        data, storage, file and scheduling contracts
 js/adapters/                    HTTP, JSON mapping, preferences, IndexedDB, browser files
 js/presenters/                  display models, labels, diagnostics and formatting
 js/ui/                          component DOM, input, focus, keyboard and geometry
 js/tour/                        panel, control driver, scenarios and session coordinator
-css/                            shared structure and two theme files
+css/designer.css                common structure and states
+css/access.css, css/unify.css   theme tokens and branded rules
+css/projects.css                common project controls
 ```
 
 | Importer | May depend on | Prohibited |
@@ -82,17 +84,17 @@ Split tour internals too. Only the panel and control driver can use the DOM. Onl
 
 ### Interfaces at the boundary
 
-These are proposed JavaScript contracts. Use JSDoc and contract tests to document their shapes. Keep them internal so the first extraction can use today's endpoints.
+These internal contracts use small injected objects. The [workspace tests](../qs-server/src/test/js/workspace.test.js) exercise them without a browser.
 
 | Consumer | Operations | Completion contract |
 | --- | --- | --- |
-| Bootstrap | `createSession(ports)`, `dispatch(intent)`, `subscribe(listener)`, `dispose()` | Subscribe returns an unsubscribe function. Dispatch settles once after all prompts. Dispose invalidates outstanding reads and accounts for writes |
-| Connections | `listTargets()`, `readCatalog(visit)`, `register(input, expectedId)`, `forget(id)` | Safe target descriptors and typed results. Add prepare, commit, cancel and outcome lookup only in the P1 protocol change |
-| Library | `libraryFor(scope)` exposing list, read, versions, create, update, delete, restore and release | A scope-bound instance. Return the acknowledged ID and version or a conflict carrying the current version. Release requires a project workspace |
-| SQL synchronization | `parse(visit, draft)`, `compile(visit, design, revision)`, `addSource`, `renameSource` | Preserve design, canonical SQL, target SQL, diagnostic ranges and revision when available. Separate invalid input from unavailable service |
-| Preview | `start(visit, request)`, `cancel(runId)` | Correlated typed columns and rows, truncation, elapsed time or explicit failure category. Cancel acknowledgement and run completion are distinct |
-| File and history | `readText(fileRef)`, `requestDownload(name, bytes)`, `recentFor(account)` | Read failure, requested handoff and recent-storage failure have separate outcomes. History cannot access a different scope through document data |
-| Timing and identity | `schedule(delay, fn)`, `cancelScheduled(handle)`, `newId()` | Opaque handles and per-operation identifiers. Tests can control timing without a browser |
+| Bootstrap | `createSession()`, `createWorkspace(session, services, screen)`, `dispatch({type,args})`, `dispose()` | Session operations share a pending result for duplicate keys. Disposal invalidates operations and releases listeners |
+| Connections | `connections()`, `catalog(id)`, `sqlite(...)`, `postgres(...)`, `forget(id)` | Safe target descriptors and typed results. Staged registrations support commit, abort and outcome lookup |
+| Library | `createLibrary(session, server, uuid)` and the scoped HTTP adapter exposing list, read, versions, create, update, delete, restore and release | A scope-bound instance. Return the acknowledged ID and version or a conflict carrying the current version. Release requires a project workspace |
+| SQL synchronization | `parse(sql, live, target)`, `compile()`, `add(request, commit)` | Preserve design, canonical SQL, target SQL, diagnostic ranges and revision when available. Separate invalid input from unavailable service |
+| Preview | `query(request, ask, started)`, `table(parts)`, `cancel()` | Correlated typed columns and rows, truncation, elapsed time or explicit failure category. Cancel acknowledgement and run completion are distinct |
+| File and history | `readText(fileRef)`, `download(name, text, type)`, `recentProjects(scope, file)` | Read failure, requested handoff and recent-storage failure have separate outcomes. History cannot access a different scope through document data |
+| Timing and identity | `schedule(fn, ms)`, `cancel(handle)`, `uuid()` | Opaque handles and per-operation identifiers. Tests can control timing without a browser |
 
 **Example timeline.** An editor saves edit 12 of query A from server version 3. The user makes edit 13 while the write is in flight. On success, A's base version becomes 4 and its saved edit becomes 12. Edit 13 remains dirty. A waiting project save must include edit 13 or pause and ask. If B is now displayed, A's acknowledgement can update A's library entry and cannot write into B's editor.
 
@@ -206,25 +208,26 @@ Decode and validate a local project before prompting. Resolve SQL edits, then qu
 * Keep UI syntax such as an Access field alias in the editor model. Actual SQL parsing, canonicalization, source resolution, join semantics, validation, parameter inference, crosstab expansion and dialect SQL stay in Java. Preserve column-ID remapping, criteria rows, aliases and declarations when reconstructing a design.
 * Retain the edit-time revision increment and 120 ms compile debounce. Explicit Apply, Run, Save and Export await the relevant draft and compile result. A valid SQL-only query stays editable. A 422 response may still contain a recoverable design and cell diagnostics. A transport failure cannot be treated as an empty schema.
 * The application requests preview with canonical SQL or the supported saved-query reference. The SQL-only path passes through server validation. Copy and export use the target SQL where available. Table preview takes qualified identifier segments. Isolate the existing quoted request mapping in one adapter during migration. Any new table-preview endpoint goes through the same compiler and authorization path.
-* Ask parameters in order. Keep Cancel, NULL and a literal value distinct. Translate the current parameter error wording once in the adapter until the server can add a structured parameter identifier. Keep entered values out of persistent documents. Key any session recall by account, project, connection and query or keep it ephemeral when identity is unavailable.
+* Ask parameters in order. Keep Cancel, NULL and a literal value distinct. Use the structured `parameter` field to reprompt only the invalid parameter. Keep entered values out of persistent documents. Key any session recall by account, project, connection and query or keep it ephemeral when identity is unavailable.
 * Use the existing 100-row client preview request, report actual truncation and honor server limits. Preserve run IDs, owner cancellation and view changes while running. A stale response may finish on the server without publishing rows to another design.
 
 ### Tour isolation
 
-Suspend a session as data. The UI may retain its own focus and scroll snapshot and restore it independently. The coordinator waits for outstanding ownership-sensitive actions, starts a sample-only session with separate ports and restores the original without rereading the catalog. Keep the overlay and control driver operating real buttons, keyboard and pointer events. Disable personal submission, browser recents and user preference writes for the tour. Drain in-flight saves before cleanup. Delete only IDs returned to that tour. Record cleanup failures and retain the existing limitation for a lost create response until the server supports recoverable ownership.
+Suspend a session as data. The UI may retain its own focus and scroll snapshot and restore it independently. The coordinator waits for outstanding ownership-sensitive actions, starts a sample-only session with separate ports and restores the original without rereading the catalog. Keep the overlay and control driver operating real buttons, keyboard and pointer events. Disable personal submission, browser recents and user preference writes for the tour. Drain in-flight saves before cleanup. Delete only IDs returned to that tour. Reconcile an interrupted create with its scoped write receipt. Report failed deletes. If both the write and receipt responses are unavailable, ownership remains uncertain and deletion by name is unsafe.
 
 ## Server structure
 
 Use packages within `qs-server` first. Keep external paths, JSON, authorization, HTTP statuses and migration history stable while extracting. Library modules remain independent of Quarkus.
 
-| Proposed owner | Responsibility | Boundary |
+| Package | Responsibility | Boundary |
 | --- | --- | --- |
 | `http` | Existing REST resources, request validation, trusted principal resolution, workspace header parsing, DTO and status mapping | Map once to explicit commands and `RequestScope`. No pool ownership, version loops or compilation pipelines |
 | `application.library` | Query CRUD, conflicts, restore, drift, saved-source lookup and workspace release | Plain query records and repository port. Always pass authenticated owner and workspace, including lazy lookups |
 | `application.connections` | Use/run capability checks, personal identity, validation, staging, commit and cancellation | Use a target registry and independent pool factory. Separate configured target policy from temporary upload ownership |
 | `application.design` | Catalog, compile, parse, source changes, diagnostic mapping and heading coordination | Call existing Java modules. Preserve revision echo, timing data, lazy fields and recoverable designs |
-| `application.preview` | Run authorization, preview and heading policies, bounds, cancellation and audit outcomes | Delegate to `qs-execution`. Preserve distinct run and heading limits and event types |
-| `infrastructure` | JDBC repository, transaction boundaries, catalog provider, target pools, personal files, run registry and audit sink | Implement ports. No resource-nested record types, HTTP exceptions or request lookups inside SQL binding |
+| `application.execution` | Shared execution and audit ports | Both headings and previews depend on these interfaces. JDBC adapters implement them. |
+| `application.preview` | Run authorization, preview and heading policies, bounds, owner-scoped run registry, cancellation and audit outcomes | Delegate to `qs-execution`. Preserve distinct run and heading limits and event types |
+| `infrastructure` | JDBC repository, transaction boundaries, catalog provider, target pools, personal files, JDBC execution and audit sink | Implement ports. No resource-nested record types, HTTP exceptions or request lookups inside SQL binding |
 
 Use `RequestScope(owner, workspace)` as a value, distinct from CDI scope. Construct it from the signed-in identity and the validated optional workspace UUID. Absence selects the existing library. Malformed input fails closed. Keep ownership predicates in every SQL path, including update, deletion, references, history and saved-query resolution. A workspace ID never grants access. Check authorization separately from owner lookup. Preserve the 404 and 403 distinction, optimistic base versions, conflict responses, transaction rollback and existing run audit fields.
 

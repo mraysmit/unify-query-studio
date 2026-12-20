@@ -2,6 +2,8 @@
 
 20 December 2026 · Baseline `85a707d723568ca29384e403e13f5e9b59a668ad` · [Design](modularisation-design.md) · [Tasks](modularisation-tasks.md) · [Source inventory](modularisation-inventory.csv)
 
+**Reading the baseline.** This review describes the source at `85a707d`. The [implementation record](modularisation-tasks.md) tracks the fixes. In the inventory, the original six columns and all line ranges are unchanged. The two appended columns identify retained files, consolidated copies and current owners. Separate paths in a cell use ` | `.
+
 **Start by protecting the tests and sharing the implementation.** Each page has a 2,263-line controller that combines rendering, event handling, data access, editing rules and workflows. Moving functions into component files would preserve that coupling. A better first proof is to run the same connection chooser on both pages with all its decisions made outside the component.
 
 ## Scope and evidence
@@ -27,7 +29,7 @@ Source references below use the [browser modules](../qs-server/src/main/resource
 
 ### R1 · A module move can silently weaken the checks
 
-[Browser coverage](../qs-server/src/test/js/browser-coverage.mjs#L17) matches a single file directly under `js/` or `unify/js/`. It builds its denominator from matched scripts. A new `js/application/projects/open.js` could disappear from the report. An unloaded module can be absent altogether. [Demo coverage](../qs-server/src/test/js/demo-coverage.test.js#L11) reads two fixed files and matches scenario source text. It also expects checklist IDs in methods declared directly in two package directories. Project tests use descriptive names outside this numbered map.
+`Browser coverage` matches a single file directly under `js/` or `unify/js/`. It builds its denominator from matched scripts. A new `js/application/projects/open.js` could disappear from the report. An unloaded module can be absent altogether. `Demo coverage` reads two fixed files and matches scenario source text. It also expects checklist IDs in methods declared directly in two package directories. Project tests use descriptive names outside this numbered map.
 
 **Probe** — Ran the current reporter with `--check` on a directory containing just one synthetic V8 result for `/js/application/projects/open.js` with execution count zero. It printed no module and exited successfully. This is a reproducible false pass.
 
@@ -45,7 +47,7 @@ Four paired Node suites differ only in import paths. Of 25 paired browser Java f
 
 ### R3 · A control can change the meaning of Save
 
-[main.js 754–864](../qs-server/src/main/resources/META-INF/resources/js/main.js#L754) interleaves validation, compilation, naming, conflict resolution, loading and callbacks with rendering. File Save query adds separate recovery choices at 2090–2114. The quick action at 1958, ribbon commands at 2021–2025 and shortcut at 2164 choose paths independently. File New offers a choice while the design shortcut opens a design directly. These distinctions need explicit command inputs.
+`main.js 754–864` interleaves validation, compilation, naming, conflict resolution, loading and callbacks with rendering. File Save query adds separate recovery choices at 2090–2114. The quick action at 1958, ribbon commands at 2021–2025 and shortcut at 2164 choose paths independently. File New offers a choice while the design shortcut opens a design directly. These distinctions need explicit command inputs.
 
 Saving writes `q.version`, `q.id` and `dirty` after a request. The naming dialog edits the live name before create succeeds. Save a copy clears the current ID before confirmation from the server. The project flow awaits some pending actions, but a successful save also invokes a continuation. A failure or another edit during the request deserves a controlled test.
 
@@ -65,17 +67,17 @@ Saving writes `q.version`, `q.id` and `dirty` after a request. The naming dialog
 
 ### R5 · Connection registration can precede the user's decision
 
-[main.js 123–171](../qs-server/src/main/resources/META-INF/resources/js/main.js#L123) sends credentials or SQLite bytes, registers the result and then asks about pending work. [PersonalConnections 114–203](../qs-server/src/main/java/com/unify/querystudio/server/PersonalConnections.java#L114) checks the expected reconnect identity before publishing but can replace a matching entry and close the old pool. The later catalog and library reads protect the visible switch. They cannot undo a registration. `openProject` at 1052–1083 resolves multiple targets before the document is installed.
+`main.js 123–171` sends credentials or SQLite bytes, registers the result and then asks about pending work. `PersonalConnections 114–203` checks the expected reconnect identity before publishing but can replace a matching entry and close the old pool. The later catalog and library reads protect the visible switch. They cannot undo a registration. `openProject` at 1052–1083 resolves multiple targets before the document is installed.
 
-The existing [C21 browser test](../qs-server/src/test/java/com/unify/querystudio/server/ui/NewConnectionTest.java#L142) deliberately reuses the registered target after cancelling the switch. Changing this contract during extraction would conflict with a real assertion.
+The existing `C21 browser test` deliberately reuses the registered target after cancelling the switch. Changing this contract during extraction would conflict with a real assertion.
 
 **Decision** — Extract the existing flow under characterization tests. Implement the [production switch contract](production-implementation-plan.md#switch-and-upload-contract) as a separate behavior change. In particular, cancel before submission must send no credentials or bytes. M06, M08 and M16.
 
 ### R6 · Project serialization, storage and recovery have different lifetimes
 
-[project.js](../qs-server/src/main/resources/META-INF/resources/js/project.js) combines file validation (1–45), remote history reads and writes (46–74), browser download (75–84) and IndexedDB (85–112). [main.js 887–1083](../qs-server/src/main/resources/META-INF/resources/js/main.js#L887) also owns project state, options, dialogs, file input and scope changes. Snapshot performs one list call and a version-list call per included query. Restore performs one POST per version, each subject to the request limit. A history-length check cannot guarantee a consistent snapshot across all queries.
+`project.js` combines file validation (1–45), remote history reads and writes (46–74), browser download (75–84) and IndexedDB (85–112). `main.js 887–1083` also owns project state, options, dialogs, file input and scope changes. Snapshot performs one list call and a version-list call per included query. Restore performs one POST per version, each subject to the request limit. A history-length check cannot guarantee a consistent snapshot across all queries.
 
-**Probe** — Removing the first version's `references` in a copy of Northstar passed `readProject`. The restore serializer omitted the field, while [SavedQueriesResource 138–149](../qs-server/src/main/java/com/unify/querystudio/server/SavedQueriesResource.java#L138) requires it. An extra version property also survived reading. The browser can cache the input object. A file should be normalized before reconnection, cache writes or restore.
+**Probe** — Removing the first version's `references` in a copy of Northstar passed `readProject`. The restore serializer omitted the field, while `SavedQueriesResource 138–149` requires it. An extra version property also survived reading. The browser can cache the input object. A file should be normalized before reconnection, cache writes or restore.
 
 The page requests a download with an anchor click and immediately marks the document saved. It cannot observe completion on disk. Workspace deletion is best effort on close and page exit. These limitations matter even with a successful happy-path round trip.
 
@@ -83,13 +85,13 @@ The page requests a download with an anchor click and immediately marks the docu
 
 ### R7 · A renderer currently decides which work is possible
 
-[view.js 9–29, 85–132](../qs-server/src/main/resources/META-INF/resources/js/view.js#L9) owns sample eligibility, recent order, total choices and exclusion of the open saved query. `main.js` imports the sample predicate back from the renderer. [design.js](../qs-server/src/main/resources/META-INF/resources/js/design.js) already runs without the DOM, but mixes edit rules, labels, selection, layout and wire mapping. Its numeric type set comes from `text.js`. Handlers still assign join type at 481, sort and visibility at 1360–1364, query properties at 1912–1947 and name at 2142. Width changes, SQL changes and metadata changes have different consequences.
+`view.js 9–29, 85–132` owns sample eligibility, recent order, total choices and exclusion of the open saved query. `main.js` imports the sample predicate back from the renderer. `design.js` already runs without the DOM, but mixes edit rules, labels, selection, layout and wire mapping. Its numeric type set comes from `text.js`. Handlers still assign join type at 481, sort and visibility at 1360–1364, query properties at 1912–1947 and name at 2142. Width changes, SQL changes and metadata changes have different consequences.
 
 **Decision** — Define state ownership per edit. Give the renderer its exact choices, commands and flags. Keep pixel measurement, input selection, accessible names and focus there. M09–M13.
 
 ### R8 · Errors and state leak across component boundaries
 
-* **Probe** — Providing an HTTP 200 HTML sign-in body to the real [API adapter](../qs-server/src/main/resources/META-INF/resources/js/api.js#L8) yielded `ok: true` and an object where the library expects an array. Body reads can also reject outside its fetch catch. Preserve the useful design in a 422 parse response when fixing this.
+* **Probe** — Providing an HTTP 200 HTML sign-in body to the real `API adapter` yielded `ok: true` and an object where the library expects an array. Body reads can also reject outside its fetch catch. Preserve the useful design in a 422 parse response when fixing this.
 * `main.js` 667–673 extracts the rejected parameter name from English prose. The prompt at 680–694 also stores values in a session-wide map keyed only by name. Options and pane settings parse storage directly during initialization. Recent files use an account scope, but several other keys do not. Test malformed storage and two accounts in a shared browser.
 * At 1162 the table path constructs SQL in a UI handler. At 1165 it caches rendered HTML as the table model. Tour suspension at 2188–2206 retains DOM nodes alongside query data. The tour also swaps the active server to the standalone library and later deletes returned IDs. A lost create response can leave work behind.
 
@@ -97,7 +99,7 @@ The page requests a download with an anchor click and immediately marks the docu
 
 ### R9 · Server delivery types have spread beyond HTTP
 
-[SavedQueryStore 1–85](../qs-server/src/main/java/com/unify/querystudio/server/SavedQueryStore.java#L1) reads a Vert.x request to bind workspace values, returns records nested in a resource and throws HTTP exceptions. `Catalogs` uses the same resource record. `PersonalConnections` consumes and produces resource types. `TargetDatabases` and `PersonalConnections` refer to each other. The former looks up personal connections and the latter calls its pool factory.
+`SavedQueryStore 1–85` reads a Vert.x request to bind workspace values, returns records nested in a resource and throws HTTP exceptions. `Catalogs` uses the same resource record. `PersonalConnections` consumes and produces resource types. `TargetDatabases` and `PersonalConnections` refer to each other. The former looks up personal connections and the latter calls its pool factory.
 
 `DesignResource` combines wire mapping, authorization, schema resolution, canvas edits, diagnostics and a bounded audited headings read. `RunsResource` orchestrates saved-version lookup, validation, binding, limits, execution, audit and error translation. Its duplicate-run branch returns after creating a handle. Check resource release and audit expectations for that path and malformed attempts before moving it. Saved query list and history use owner/workspace predicates while a single query read also resolves target access. Characterize the revocation policy explicitly.
 
