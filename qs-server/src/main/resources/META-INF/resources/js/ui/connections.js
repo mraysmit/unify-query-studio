@@ -1,4 +1,4 @@
-import {esc, ico} from './markup.js';
+import {esc, ico} from '../contracts/markup.js';
 
 function buttons(rows) {
   return rows.map(row => {

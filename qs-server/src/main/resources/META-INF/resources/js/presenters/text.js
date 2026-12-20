@@ -1,9 +1,9 @@
 // Text for the designer page: HTML escaping, SQL colouring and the messages about a
 // database that changed since a query was saved. No DOM and no server: unit-tested in src/test/js.
 
-import {esc} from './ui/markup.js';
+import {esc} from '../contracts/markup.js';
 export {esc};
-import {NUMERIC} from './contracts/types.js';
+import {NUMERIC} from '../contracts/types.js';
 export {NUMERIC};
 const KEYWORDS = 'SELECT|DISTINCT|AS|FROM|INNER|LEFT|RIGHT|FULL|OUTER|CROSS|JOIN|ON|WHERE|AND|OR|NOT|IS|NULL|LIKE|BETWEEN|ASYMMETRIC|SYMMETRIC|IN|EXISTS|GROUP|BY|HAVING|ORDER|ASC|DESC|NULLS|FIRST|LAST|LIMIT|OFFSET|FETCH|NEXT|ROWS|ROW|ONLY|UNION|ALL|EXCEPT|INTERSECT|CASE|WHEN|THEN|ELSE|END|CAST|DATE|TIME|TIMESTAMP|INTERVAL|SUM|COUNT|AVG|MIN|MAX|STDDEV_SAMP|VAR_SAMP|TRUE|FALSE';
 const TOKENS = new RegExp(`('(?:[^']|'')*'|"(?:[^"]|"")*"|--[^\\n]*|:[A-Za-z_][A-Za-z0-9_]*|\\b(?:${KEYWORDS})\\b|\\b\\d+(?:\\.\\d+)?\\b)`, 'gi');
@@ -54,7 +54,7 @@ function dateOf(text) {
  * A result value in a column's named format, as Access shows it in a datasheet; Decimal Places sets the
  * places of the number formats that have them (two otherwise). NULL, and a value with no format, stay as they are.
  */
-export function formatValue(value, {format, decimals} = {}, locale = navigator.language) {
+export function formatValue(value, {format, decimals} = {}, locale = new Intl.NumberFormat().resolvedOptions().locale) {
   if (value == null || !format) return value;
   const places = decimals ?? 2;
   const number = options => new Intl.NumberFormat(locale, {minimumFractionDigits: places, maximumFractionDigits: places, ...options}).format(Number(value));

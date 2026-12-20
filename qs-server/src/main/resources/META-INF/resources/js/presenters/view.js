@@ -1,9 +1,9 @@
 // The page's markup: each function returns the HTML for one part of the page from the data it shows,
 // without touching the page itself, so all of it is unit-tested in src/test/js. main.js puts it in place.
 import {esc, NUMERIC, formatValue} from './text.js';
-import * as Design from './editor/design.js';
+import {gridModel,isPicked} from '../application/projections/editor.js';
 
-import {ico} from './ui/markup.js';
+import {ico} from '../contracts/markup.js';
 export {ico};
 
 // ---- Start card and sidebar
@@ -37,7 +37,7 @@ export function cardsHtml(q, {picked = null, selectedSource = null} = {}) {
   return q.sources.map((s, i) => {
     const rows = [{name: '*', type: null}, ...s.fields].map(f => {
       const title = f.name === '*' ? 'All fields' : `${f.type}${f.nullable === false ? ' · required' : ''}`;
-      const on = Design.isPicked(picked, s.alias, f.name);
+      const on = isPicked(picked, s.alias, f.name);
       return `<div class="table-field ${on ? 'picked' : ''}" draggable="true" tabindex="0" role="button" aria-pressed="${on}" data-field="${esc(f.name)}" title="${esc(title)}" aria-label="${esc(s.alias + '.' + f.name)}"><span class="field-key" aria-hidden="true">${s.pk.includes(f.name) ? ico('key') : ''}</span><span>${esc(f.name)}</span></div>`;
     }).join('');
     const size = s.w ? ` width: ${s.w}px; height: ${s.h}px;` : '';
@@ -57,26 +57,29 @@ const FIELD_DROP = '<button class="field-drop" tabindex="-1" aria-label="List th
 /** The Table row: a drop-down of the sources, as in Access; blank and fixed for an expression. */
 function tableSelect(q, c) {
   const options = [...(c.table ? [] : [['', '']]), ...q.sources.map(s => [s.alias, s.alias])];
-  return `<select data-prop="table" aria-label="Table of ${esc(Design.fieldText(c))}" ${c.expression != null ? 'disabled' : ''}>${options.map(([v, l]) => `<option value="${esc(v)}" ${v === (c.table ?? '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
+  return `<select data-prop="table" aria-label="Table of ${esc(c.text)}" ${c.expression != null ? 'disabled' : ''}>${options.map(([v, l]) => `<option value="${esc(v)}" ${v === (c.table ?? '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}</select>`;
 }
 /** The grid's columns: the labels, each column at its own width or the default, the empty column and Add field. */
 export function gridTemplate(q) {
   return `102px ${[...q.columns.map(c => c.width ? c.width + 'px' : 'var(--column-width)'), 'var(--column-width)'].join(' ')} minmax(var(--column-width), 1fr)`;
 }
 export function gridHtml(q, selectedId, {tableNames = true} = {}) {
-  const labels = Design.rowLabels(q, tableNames);
-  const select = (row, c, options, disabled) => `<select data-prop="${row}" aria-label="${esc(Design.fieldText(c))} ${row}" ${disabled ? 'disabled' : ''}>${options.map(([v, l]) => `<option value="${v}" ${(c[row] || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
+  return gridMarkup(gridModel(q,selectedId,tableNames));
+}
+export function gridMarkup(q) {
+  const {labels,tableNames,selectedId} = q;
+  const select = (row, c, options, disabled) => `<select data-prop="${row}" aria-label="${esc(c.text)} ${row}" ${disabled ? 'disabled' : ''}>${options.map(([v, l]) => `<option value="${v}" ${(c[row] || '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
   const columns = q.columns.map((c, i) => {
-    const all = c.field === '*', totals = Design.totalsFor(q, c), text = Design.fieldText(c);
+    const all = c.field === '*', totals = c.choices, text = c.text;
     return `<div class="grid-column ${selectedId === c.id ? 'selected' : ''}" data-column="${esc(c.id)}">
       <div class="grid-cell head" data-row="head" draggable="true" title="Click to select the column; drag to move it"><span class="column-name" role="button" tabindex="0" aria-label="Select the column ${esc(c.alias || text)}"></span><span class="col-resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the column ${esc(text)}"></span></div>
-      <div class="grid-cell" data-row="field"><input data-prop="field" value="${esc(Design.cellText(c))}" aria-label="Field" autocomplete="off" spellcheck="false">${FIELD_DROP}</div>
+      <div class="grid-cell" data-row="field"><input data-prop="field" value="${esc(c.cell)}" aria-label="Field" autocomplete="off" spellcheck="false">${FIELD_DROP}</div>
       ${tableNames ? `<div class="grid-cell" data-row="table">${tableSelect(q, c)}</div>` : ''}
       ${q.totals ? `<div class="grid-cell" data-row="total">${select('total', c, totals, all)}</div>` : ''}
       ${q.crosstab ? `<div class="grid-cell" data-row="crosstab">${select('crosstab', c, CROSSTAB, all)}</div>` : ''}
       <div class="grid-cell" data-row="sort">${select('sort', c, [['', ''], ['ASC', 'Ascending'], ['DESC', 'Descending']], all)}</div>
       ${q.crosstab ? '' : `<div class="grid-cell" data-row="show"><input type="checkbox" data-prop="show" aria-label="Show ${esc(text)}" ${c.show ? 'checked' : ''}></div>`}
-      ${Array.from({length: Design.criteriaShown(q)}, (_, r) => q.criteria[r] ?? {}).map((row, r) => `<div class="grid-cell criteria-cell" data-row="c${r}"><input data-criteria="${r}" value="${esc(row[c.id] || '')}" aria-label="${r === 0 ? 'Criteria' : 'or'} for ${esc(text)}" ${all ? 'title="Add the field separately, with Show cleared, to sort or filter on it"' : ''} autocomplete="off" spellcheck="false" ${all ? 'disabled' : ''}></div>`).join('')}
+      ${Array.from({length: q.rows}, (_, r) => q.criteria[r] ?? {}).map((row, r) => `<div class="grid-cell criteria-cell" data-row="c${r}"><input data-criteria="${r}" value="${esc(row[c.id] || '')}" aria-label="${r === 0 ? 'Criteria' : 'or'} for ${esc(text)}" ${all ? 'title="Add the field separately, with Show cleared, to sort or filter on it"' : ''} autocomplete="off" spellcheck="false" ${all ? 'disabled' : ''}></div>`).join('')}
     </div>`;
   }).join('');
   const blankColumn = `<div class="grid-column blank"><div class="grid-cell head" data-row="head"></div><div class="grid-cell" data-row="field"><input data-blank aria-label="New field or expression" autocomplete="off" spellcheck="false">${FIELD_DROP}</div>${labels.slice(2).map(() => '<div class="grid-cell"></div>').join('')}</div>`;

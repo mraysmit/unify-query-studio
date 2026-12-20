@@ -1,7 +1,7 @@
 // Unit tests for the page's markup: what each part of the page shows for a given query, without a browser.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import * as view from '../../main/resources/META-INF/resources/js/view.js';
+import * as view from '../../main/resources/META-INF/resources/js/presenters/view.js';
 import * as design from '../../main/resources/META-INF/resources/js/editor/design.js';
 
 import {renderRows} from '../../main/resources/META-INF/resources/js/ui/connections.js';

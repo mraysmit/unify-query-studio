@@ -1,4 +1,4 @@
-import {esc} from './markup.js';
+import {esc} from '../contracts/markup.js';
 
 export function mountMenus($, listen, emit) {
 let menuItems = [], menuReturn = null, submenuItems = [], submenuFrom = null;
