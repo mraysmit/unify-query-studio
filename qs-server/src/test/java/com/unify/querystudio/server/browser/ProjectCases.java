@@ -49,7 +49,7 @@ public abstract class ProjectCases extends BrowserTest {
         runAnswer("95");
         // Drop the browser's recent projects and temporary downloads. Only the saved files survive.
         fromFile("closeProject");
-        if (coverage != null) coverageBeforeReload.add(coverage.send("Profiler.takePreciseCoverage").toString());
+        captureCoverage();
         context.close();
         open();
         signIn();

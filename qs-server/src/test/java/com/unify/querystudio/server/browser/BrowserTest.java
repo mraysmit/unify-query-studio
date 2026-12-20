@@ -58,7 +58,7 @@ public abstract class BrowserTest {
     static final String JS_COVERAGE = System.getProperty("ui.js-coverage");
     CDPSession coverage;
     /** Coverage taken before each reload: a reload discards what the page's scripts ran until then. */
-    final java.util.List<String> coverageBeforeReload = new java.util.ArrayList<>();
+    private final java.util.List<String> captures = new java.util.ArrayList<>();
 
     @BeforeAll
     protected static void launch() {
@@ -96,20 +96,24 @@ public abstract class BrowserTest {
             Path dir = com.unify.querystudio.server.CoverageRun.current();
             String prefix = designerPath().equals("/unify.html") ? "Unify" : "";
             String name = prefix + getClass().getSimpleName() + "-" + test.getTestMethod().orElseThrow().getName();
-            coverageBeforeReload.add(coverage.send("Profiler.takePreciseCoverage").toString());
-            for (int i = 0; i < coverageBeforeReload.size(); i++) {
-                Files.writeString(dir.resolve(name + (i == 0 ? "" : "-" + i) + ".json"), coverageBeforeReload.get(i));
+            captureCoverage();
+            for (int i = 0; i < captures.size(); i++) {
+                Files.writeString(dir.resolve(name + (i == 0 ? "" : "-" + i) + ".json"), captures.get(i));
             }
         }
         context.close();
         org.assertj.core.api.Assertions.assertThat(pageErrors).as("errors thrown in the page").isEmpty();
     }
 
-    /** Reloads the page, as a user would; with coverage on, what the page ran until now is kept first. */
-    void reload() {
+    // Chromium can discard the previous page's scripts on navigation.
+    protected void captureCoverage() {
         if (coverage != null) {
-            coverageBeforeReload.add(coverage.send("Profiler.takePreciseCoverage").toString());
+            captures.add(coverage.send("Profiler.takePreciseCoverage").toString());
         }
+    }
+
+    void reload() {
+        captureCoverage();
         page.reload();
     }
 

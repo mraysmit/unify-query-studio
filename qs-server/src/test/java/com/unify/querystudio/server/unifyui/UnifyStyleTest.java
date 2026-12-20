@@ -109,6 +109,7 @@ class UnifyStyleTest extends BrowserTest {
                 }""");
         org.assertj.core.api.Assertions.assertThat(violets).as("violet colours on the Unify page").isEmpty();
         // The Access page is untouched: its own white Navigation Pane, and no Unify brand.
+        captureCoverage();
         page.navigate(accessPage.toString());
         assertThat(page.locator("aside.nav-pane")).hasCSS("background-color", "rgb(255, 255, 255)");
         assertThat(page.locator("header.title-bar .brand")).hasCount(0);
