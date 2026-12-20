@@ -72,3 +72,21 @@ test('a similarly named script outside the web root cannot supply missing covera
   assert.match(run.stdout, /^js\/main\.js: lines 0\.0%/m);
   assert.equal(run.status, 1, run.stderr);
 });
+
+test('a deleted page entry fails even if every remaining script ran', t => {
+  const run = report(t, (scripts, root) => {
+    rmSync(join(root, 'unify/js/main.js'));
+    scripts.splice(1, 1);
+  });
+  assert.match(run.stderr, /Missing page entry: unify\/js\/main\.js/);
+  assert.equal(run.status, 1, run.stderr);
+});
+
+test('Node coverage cannot substitute for loading each page in the browser', t => {
+  const run = report(t, (scripts, root) => {
+    scripts[1].url = pathToFileURL(join(root, modules[1])).href;
+  });
+  assert.match(run.stdout, /Browser entry \/: executed/);
+  assert.match(run.stdout, /Browser entry \/unify\.html: missing/);
+  assert.equal(run.status, 1, run.stderr);
+});
