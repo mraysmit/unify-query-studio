@@ -8,6 +8,10 @@ import com.unify.querystudio.server.application.design.Catalogs;
 import com.unify.querystudio.server.application.library.QueryData.*;
 import com.unify.querystudio.server.application.library.RequestScope;
 import com.unify.querystudio.server.application.queries.SavedQueries;
+import com.unify.querystudio.server.application.workspace.Editors;
+import com.unify.querystudio.server.application.workspace.Editors.*;
+import com.unify.querystudio.server.application.Problem;
+import com.unify.querystudio.server.infrastructure.EditorStore;
 import com.unify.querystudio.server.infrastructure.SavedQueryStore;
 import com.unify.querystudio.testkit.NorthstarDatabase;
 import com.unify.querystudio.testkit.NorthstarPostgres;
@@ -28,6 +32,58 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.*;
 
 class SavedQueriesHeadlessTest {
+    @Test
+    void fileMenuSurvivesCancelStaleEditsLostSaveAndRestart(@TempDir Path directory) {
+        var db = new PGSimpleDataSource();
+        db.setUrl(NorthstarPostgres.url("postgres"));
+        Flyway.configure().dataSource(db).load().migrate();
+        var json = new ObjectMapper();
+        var store = new SavedQueryStore(db, json);
+        var targets = new SQLite(NorthstarDatabase.create(directory.resolve("cities.db")));
+        var queries = new SavedQueries(store, targets, new Catalogs(targets, store));
+        var service = new Editors(new EditorStore(db, json, store), targets, queries);
+        var owner = new RequestScope("designer", "");
+        var fresh = service.start(owner, "northstar");
+        var draft = new Draft("SELECT \"city\" FROM \"Customers\"", Map.of("width", 80), "Selected cities");
+        var edited = service.apply(owner, fresh.id(), new Command(UUID.randomUUID(), 0, Action.EDIT,
+                draft, null, null, null));
+        assertThat(edited.dirty()).isTrue();
+        var prompt = service.apply(owner, fresh.id(), command(edited, Action.NEW));
+        assertThat(prompt.prompt()).isEqualTo(Prompt.UNSAVED);
+        var cancelled = service.apply(owner, fresh.id(), command(prompt, Action.CANCEL));
+        assertThat(cancelled.draft()).isEqualTo(draft);
+        assertThat(cancelled.dirty()).isTrue();
+        assertThatThrownBy(() -> service.apply(owner, fresh.id(), command(edited, Action.NEW)))
+                .isInstanceOfSatisfying(Problem.class, e -> assertThat(e.reason).isEqualTo(Problem.Reason.CONFLICT));
+        var naming = service.apply(owner, fresh.id(), command(cancelled, Action.SAVE));
+        assertThat(naming.prompt()).isEqualTo(Prompt.NAME);
+        var save = new Command(UUID.randomUUID(), naming.revision(), Action.SAVE, null,
+                "Cities", naming.decision(), null);
+        var committed = service.apply(owner, fresh.id(), save);
+        var restarted = new Editors(new EditorStore(db, json, store), targets, queries);
+        assertThat(restarted.apply(owner, fresh.id(), save)).isEqualTo(committed);
+        assertThat(committed.dirty()).isFalse();
+        assertThat(queries.versions(owner, committed.queryId())).hasSize(1);
+        assertThatThrownBy(() -> restarted.apply(owner, fresh.id(), new Command(save.id(), save.revision(),
+                Action.SAVE, null, "Different", naming.decision(), null))).isInstanceOf(Problem.class);
+        for (var other : new RequestScope[]{new RequestScope("other", ""),
+                new RequestScope("designer", UUID.randomUUID().toString())}) {
+            assertThatThrownBy(() -> restarted.get(other, fresh.id())).isInstanceOfSatisfying(Problem.class,
+                    e -> assertThat(e.reason).isEqualTo(Problem.Reason.NOT_FOUND));
+        }
+        var next = restarted.apply(owner, fresh.id(), command(committed, Action.NEW));
+        assertThat(next.queryId()).isNull();
+        var reopened = restarted.apply(owner, next.id(), new Command(UUID.randomUUID(), next.revision(),
+                Action.OPEN, null, null, null, committed.queryId()));
+        assertThat(reopened.draft()).isEqualTo(draft);
+        assertThat(reopened.name()).isEqualTo("Cities");
+        assertThat(reopened.version()).isOne();
+    }
+
+    private static Command command(View view, Action action) {
+        return new Command(UUID.randomUUID(), view.revision(), action, null, null, view.decision(), null);
+    }
+
     @Test
     void retryConflictHistoryAndProjectCopiesWithoutHttp(@TempDir Path directory) throws SQLException {
         var db = new PGSimpleDataSource();
