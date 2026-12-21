@@ -328,3 +328,48 @@ test('saving a project detaches its query from the standalone editor',async()=>{
   assert.deepEqual(writes,['project']);
   assert.equal(screen.model.q.id,'new');
 });
+
+test('editing while the server accepts a draft cannot mark newer SQL saved',async()=>{
+  const pending=Promise.withResolvers(), started=Promise.withResolvers(), actions=[];
+  const {send,screen}=await connected({
+    editor:()=>({prompt:()=>null,send:async command=>{
+      actions.push(command.action);
+      if (command.action==='EDIT') {started.resolve();return pending.promise;}
+      return {ok:true,data:{queryId:'doc',version:1}};
+    }})
+  });
+  send('edit','options',{sqlOnly:{sql:'select 1'}});
+  const saved=send('save');
+  await started.promise;
+  send('edit','options',{sqlOnly:{sql:'select 2'}});
+  pending.resolve({ok:true});
+  assert.equal(await saved,false);
+  assert.equal(screen.model.dirty,true);
+  assert.equal(screen.model.q.sqlOnly.sql,'select 2');
+  assert.deepEqual(actions,['EDIT']);
+});
+
+test('renaming the open query keeps its local edits and saves against the renamed version',async()=>{
+  const row={id:'doc',version:1,name:'Original',connectionId:'northstar',sql:'select 1'};
+  const versions=[];
+  const {send,screen}=await connected({
+    queries:async()=>({ok:true,data:[{...row}]}),query:async()=>({ok:true,data:{...row}}),
+    saveQuery:async()=>({ok:true,data:{version:++row.version}}),
+    parse:async()=>({ok:true,data:{reason:'SQL only'}}),
+    editor:()=>{
+      let version;
+      return {prompt:()=>null,send:async command=>{
+        if(command.action==='OPEN') version=row.version;
+        if(command.action==='SAVE') versions.push(version);
+        return {ok:true,data:{queryId:'doc',draft:{sql:row.sql},version,name:row.name,drift:[]}};
+      }};
+    }
+  });
+  screen.rename=()=>{};
+  await send('open','doc');
+  send('edit','options',{sqlOnly:{sql:'select 2'}});
+  await send('keepName','doc','Renamed');
+  await send('save');
+  assert.deepEqual(versions,[2]);
+  assert.equal(screen.model.q.sqlOnly.sql,'select 2');
+});
