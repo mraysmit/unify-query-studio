@@ -2,7 +2,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import * as view from '../../main/resources/META-INF/resources/js/presenters/view.js';
-import * as design from '../../main/resources/META-INF/resources/js/editor/design.js';
+import * as design from './grid-reference.js';
 
 import {renderRows} from '../../main/resources/META-INF/resources/js/ui/connections.js';
 import {connectionList} from '../../main/resources/META-INF/resources/js/application/projections/connections.js';

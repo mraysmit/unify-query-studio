@@ -2,6 +2,7 @@ import {createRoot} from 'react-dom/client'
 import {flushSync} from 'react-dom'
 import {FileMenu} from './FileMenu'
 export {createEditor} from './client'
+export {checkDesigner} from './designer'
 
 export function mountFileMenu(host:HTMLElement, onAction:(id:string)=>void) {
   const root = createRoot(host)

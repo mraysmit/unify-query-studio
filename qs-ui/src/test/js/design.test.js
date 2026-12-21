@@ -1,7 +1,7 @@
 // Unit tests for the query model: every edit the designer makes to a query, without the page or the server.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import * as design from '../../main/resources/META-INF/resources/js/editor/design.js';
+import * as design from './grid-reference.js';
 
 const CUSTOMERS = {alias: 'Customers', table: ['Customers'], pk: ['customer_id'],
   fields: [{name: 'customer_id', type: 'INTEGER'}, {name: 'name', type: 'VARCHAR'}, {name: 'city', type: 'VARCHAR'}]};

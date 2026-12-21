@@ -1,3 +1,4 @@
+import {createGrid} from './grid.js';
 import {suspension} from './suspension.js';
 import {createSql, exportText} from './sql.js';
 import {commands} from './projections/commands.js';
@@ -256,11 +257,16 @@ export function createWorkspace(session,services,screen) {
     session.changed(kind);
     dirty = true; display();
   }
+  const grid = createGrid(session,()=>({api:server,connection:conn?.id,query:q}), (query,kind)=>{
+    q = query;
+    invalidate();
+    if (['setCriteria','column','declareParameter','setUniqueValues','setUniqueRecords'].includes(kind)) screen.syncTools();
+    else render();
+  }, response=>{ toast(messageOf(response)); render(); });
   function userEdit(kind,...args) {
+    if (kind === 'addTypedColumn' && !args[0].trim()) return null;
+    if (grid.handles(kind)) return conn ? track(grid.submit(kind,args)) : null;
     const next = transition(q,kind,...args);
-    if ((kind === 'addJoin' && next.value) || (['moveColumn','addTypedColumn'].includes(kind) && !next.value)) {
-      return next.value;
-    }
     q = next.query;
     if (next.compile) invalidate();
     else markEdited();
@@ -309,6 +315,7 @@ export function createWorkspace(session,services,screen) {
     return applyingSql;
   }
   async function applyEditedSql(live = false) {
+    while (grid.pending()) await grid.pending();
     const sql = screen.draft();
     if (live && (!screen.editing() || applyingSql || !sql.trim())) return;
     if (!live && sql === screen.original()) { closeSqlEditor(); return; }
@@ -326,12 +333,14 @@ export function createWorkspace(session,services,screen) {
     changed();
   }
   async function copySql() {
+    while (grid.pending()) await grid.pending();
     await compileNow();
     const sql = exportText(q,compiled)?.text;
     if (!sql) { toast('There is no SQL yet: add fields, or fix the marked problems.'); return; }
     try { await files.clipboard.writeText(sql); toast('SQL copied to the clipboard.'); } catch { toast('The clipboard is not available here. Use Export to download the SQL.'); }
   }
   async function exportSql() {
+    while (grid.pending()) await grid.pending();
     await compileNow();
     const file = exportText(q,compiled);
     if (!file) { toast('There is no SQL yet: add fields, or fix the marked problems.'); return; }
@@ -363,8 +372,10 @@ export function createWorkspace(session,services,screen) {
     return {api:server,connection:conn?.id,owner:[visit,editor,semantic].join('/')};
   },uuid,parameterError);
   session.onDispose(preview.cancel);
+  session.onDispose(preview.leaveTable);
 
   async function run() {
+    while (grid.pending()) await grid.pending();
     if (preview.running()) {
       preview.cancel();
       screen.running(false);
@@ -391,6 +402,7 @@ export function createWorkspace(session,services,screen) {
   }
 
   async function savableSql() {
+    while (grid.pending()) await grid.pending();
     if (screen.editing()) await applySql();
     if (sqlDraft()) { toast('Fix the SQL before saving.'); return null; }
     await compileNow();
@@ -482,7 +494,7 @@ export function createWorkspace(session,services,screen) {
     const parsed = await read.api.parse(database.id, view.sql);
     if (!read.valid()) return;
     if (parsed.data?.design) {
-      const outcome = await sqlWorkflow.hydrate(parsed.data.design,query,read.valid,sqlWorkflow.scope());
+      const outcome = await sqlWorkflow.hydrate(parsed.data.design,query,read.valid,sqlWorkflow.scope(),parsed.data.fields);
       if (outcome.status === 'stale') return;
       if (outcome.status === 'design') query = outcome.query;
       else query.sqlOnly = {sql:view.sql,reason:messageOf(outcome.response)};
@@ -519,6 +531,7 @@ export function createWorkspace(session,services,screen) {
   }
 
   async function beginQuery(mode) {
+    while (grid.pending()) await grid.pending();
     if (applyingSql) await applyingSql;
     // A pending New must never detach a saved query from its version if typing resumes.
     const active = q.id ? createEditor() : editor;
@@ -565,6 +578,7 @@ export function createWorkspace(session,services,screen) {
 
   /** Run the action once the user has dealt with unsaved changes. */
   async function confirmUnsaved(action) {
+    while (grid.pending()) await grid.pending();
     // Leaving SQL view starts a parse. Until it finishes even a valid edit may not have marked the design dirty.
     if (applyingSql) await applyingSql;
     const draft = sqlDraft();
@@ -835,6 +849,7 @@ export function createWorkspace(session,services,screen) {
 
   const actions = {
     async saveFromFile() {
+      while (grid.pending()) await grid.pending();
       await applyingSql;
       if (sqlDraft()) return screen.saveHelp('draft');
       if (hasQueryContent()) return save();
@@ -863,11 +878,13 @@ export function createWorkspace(session,services,screen) {
       }
     },
     importSql:file => track(importSql(file)),
-    importExample:() => {
-      const products = catalog.tables.find(t => t.name === 'Products').qualifiedName.map(p => '"' + p.replaceAll('"', '""') + '"').join('.');
-      return track(importSql(files.sqlFile('SELECT * FROM ' + products + ';', 'Product list.sql')));
-
-    },
+    importExample:() => track((async()=>{
+      const owner = sqlWorkflow.scope();
+      const example = await owner.api.example(owner.connection);
+      if (!owner.current()) return;
+      if (!example.ok) { toast(messageOf(example)); return; }
+      return importSql(files.sqlFile(example.data.sql,'Product list.sql'));
+    })()),
     history:() => track(history()),
     open:(id,version) => confirmUnsaved(() => track(open(id,version))),
     newQuery:mode => track(beginQuery(mode)),
@@ -891,7 +908,7 @@ export function createWorkspace(session,services,screen) {
       return source === conn && r.ok ? freeze(r.data) : [];
     },
     renameSource,
-    shouldWarn:() => dirty || sqlDraft() || project?.changed || project?.downloadPending || demoSession?.unsaved,
+    shouldWarn:() => !!grid.pending() || dirty || sqlDraft() || project?.changed || project?.downloadPending || demoSession?.unsaved,
     pageHidden:() => {
       const active = project || demoSession?.project;
       if (active && !active.downloadPending && !active.changed) serverFor(active.workspace).closeProject();

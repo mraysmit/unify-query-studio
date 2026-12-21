@@ -42,10 +42,15 @@ export function createSql(read, schedule, cancel) {
     queue = queue.then(task,task);
     return queue;
   }
-  async function hydrate(view, target, wanted, {api,connection,typeOf}) {
+  async function hydrate(view, target, wanted, {api,connection,typeOf}, fields) {
     const places = new Map(target.sources.map(s => [s.alias,s]));
     const sources = [];
     for (const s of view.sources) {
+      if (fields && Object.hasOwn(fields,s.alias)) {
+        const old = places.get(s.alias);
+        sources.push(sourceOf(s,fields[s.alias],sources.length,old && {x:old.x,y:old.y},typeOf?.(s)));
+        continue;
+      }
       const table = s.table;
       const request = table.length === 2 && table[0] === 'queries' ? {query:table[1]} : {table};
       const r = await api.addSource(connection,null,request);
@@ -66,7 +71,7 @@ export function createSql(read, schedule, cancel) {
     if (!current()) return {status:'stale'};
     if (!response.ok && (live || !response.data?.design)) return {status:'failed',response};
     if (response.data.representable || response.data.design) {
-      const result = await hydrate(response.data.design,target,current,snapshot);
+      const result = await hydrate(response.data.design,target,current,snapshot,response.data.fields);
       return current() ? result : {status:'stale'};
     }
     const sqlOnly = {sql,reason:response.data.reason};

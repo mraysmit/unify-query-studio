@@ -13,7 +13,7 @@ export function browserServices() {
     signal, listen,parameterError,messageOf, dispose: () => controller.abort(),
     uuid, files, preferences: preferences(), recall: parameterRecall(),
     schedule: (fn, ms) => setTimeout(fn, ms), cancel: id => clearTimeout(id),
-    server: scope => createServer((path, options) => fetch(path, {...options, signal}), scope, window.QueryStudioFile.createEditor)
+    server: scope => createServer((path, options) => fetch(path, {...options, signal}), scope, window.QueryStudioFile.createEditor, window.QueryStudioFile.checkDesigner)
   };
 }
 

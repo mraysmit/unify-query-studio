@@ -1,4 +1,4 @@
-import {newColumn, isEmpty} from './columns.js';
+import {isEmpty} from './columns.js';
 export {isEmpty};
 export * from './wire.js';
 export * from './layout.js';
@@ -26,75 +26,16 @@ export function tableName(name, schema) { return schema ? [schema, name] : [name
 
 // ---- Grid columns
 
-/** Adds a column for each of a source's fields, before a column (as a field dropped on it is) or at the end; returns them. */
-export function addColumns(q, alias, fields, beforeId = null) {
-  const added = fields.map(field => newColumn(q, {table: alias, field}));
-  const at = q.columns.findIndex(c => c.id === beforeId);
-  q.columns.splice(at < 0 ? q.columns.length : at, 0, ...added);
-  return added;
-}
-/** Adds an empty column before a column, or at the end, as Access's Insert Columns does; returns it. */
-export function insertColumn(q, beforeId) {
-  const c = newColumn(q, {}), at = q.columns.findIndex(x => x.id === beforeId);
-  q.columns.splice(at < 0 ? q.columns.length : at, 0, c);
-  return c;
-}
 /** A column with nothing in its Field cell yet; Access leaves such columns out of the query. */
 export function hasFields(q) { return q.columns.some(c => !isEmpty(c)); }
 /** A grid column's width, set at its header's edge; between 60 and 1000 px. */
 export function setColumnWidth(c, width) { c.width = Math.round(Math.min(1000, Math.max(60, width))); }
-export function removeColumn(q, id) { q.columns = q.columns.filter(c => c.id !== id); }
-/** Swaps a column with its neighbour (‹ and ›); false at either end. */
-export function moveColumnBy(q, id, step) {
-  const i = q.columns.findIndex(c => c.id === id), j = i + step;
-  if (i < 0 || j < 0 || j >= q.columns.length) return false;
-  [q.columns[i], q.columns[j]] = [q.columns[j], q.columns[i]];
-  return true;
-}
-/** Puts a column in the place of the one it is dropped on, or at the end if none; false if nothing moves. */
-export function moveColumn(q, id, targetId) {
-  const from = q.columns.findIndex(c => c.id === id); if (from < 0) return false;
-  const to = targetId ? q.columns.findIndex(c => c.id === targetId) : q.columns.length - 1;
-  if (to < 0 || to === from) return false;
-  q.columns.splice(to, 0, ...q.columns.splice(from, 1));
-  return true;
-}
 /** The Field cell's text, as Access shows it: the output name, if one is given, before the field: `Name: expression`. */
 export function cellText(c) { return c.alias ? `${c.alias}: ${fieldText(c)}` : fieldText(c); }
 /** The field's name, Table.* or the expression. */
 export function fieldText(c) { return c.expression != null ? c.expression : c.field === '*' ? c.table + '.*' : c.field ?? ''; }
 export function fieldType(q, c) { return q.sources.find(s => s.alias === c.table)?.fields.find(f => f.name === c.field)?.type; }
 
-/**
- * Field-cell text as Access reads it: an optional "Name:" before a field name or an expression. A bare
- * name is a field of the one source that has it, or of `current`'s source if that has it too.
- */
-export function readField(q, text, current) {
-  const m = text.match(/^\s*([A-Za-z_][A-Za-z0-9_ ]*?)\s*:(?!:)\s*(.+)$/s);
-  const alias = m ? m[1] : null, body = (m ? m[2] : text).trim();
-  const star = body.match(/^(.+)\.\*$/);
-  if (star && q.sources.some(s => s.alias === star[1])) return {alias, table: star[1], field: '*', expression: null};
-  const qualified = body.match(/^"?([^".]+)"?\."?([^".]+)"?$/);
-  if (qualified && q.sources.find(s => s.alias === qualified[1])?.fields.some(f => f.name === qualified[2])) return {alias, table: qualified[1], field: qualified[2], expression: null};
-  const preferred = current?.table && q.sources.find(s => s.alias === current.table)?.fields.some(f => f.name === body) ? current.table : null;
-  const owners = q.sources.filter(s => s.fields.some(f => f.name === body));
-  if (preferred || owners.length === 1) return {alias, table: preferred || owners[0].alias, field: body, expression: null};
-  return {alias, table: null, field: null, expression: body};
-}
-/** A column's Field cell was edited: it becomes what the text says; an emptied cell changes nothing. */
-export function setField(q, c, text) {
-  if (!text.trim()) return;
-  const f = readField(q, text, c);
-  Object.assign(c, {table: f.table, field: f.field, expression: f.expression, alias: f.alias || ''}); // the cell holds the name too
-}
-/** Adds the column typed into the empty column; null for blank text. */
-export function addTypedColumn(q, text) {
-  if (!text.trim()) return null;
-  const f = readField(q, text);
-  const c = newColumn(q, {table: f.table, field: f.field, expression: f.expression, alias: f.alias || ''});
-  q.columns.push(c);
-  return c;
-}
 
 // ---- Totals and Show
 
@@ -103,28 +44,12 @@ export function totalsFor(q, c) {
   const numeric = c.expression != null || NUMERIC.has(fieldType(q, c));
   return TOTALS.filter(([v]) => numeric || !NUMBERS_ONLY.has(v));
 }
-/** Turns the Total row on, with every column at Group By as in Access, or off. */
-export function toggleTotals(q) {
-  q.totals = !q.totals;
-  if (q.totals) q.columns.forEach(c => { c.total = 'GROUP_BY'; });
-  q.crosstab = q.crosstab && q.totals; // a crosstab is a totals query
-}
-/** Crosstab, as in Access: a totals query with the Crosstab row; again, a totals query without it. */
-export function toggleCrosstab(q) {
-  if (!q.totals) toggleTotals(q);
-  q.crosstab = !q.crosstab;
-}
 /** Column Headings as typed: SQL literals separated by commas, a comma inside quotes being part of its literal. */
 export function readColumnHeadings(text) {
   return text.match(/(?:'(?:[^']|'')*'|[^,'])+/g)?.map(h => h.trim()).filter(Boolean) ?? [];
 }
 export function columnHeadingsText(q) {
   return q.columnHeadings.join(', ');
-}
-/** Where clears Show, as in Access, and takes the column out of a crosstab. */
-export function setTotal(c, total) {
-  c.total = total;
-  if (total === 'WHERE') Object.assign(c, {show: false, crosstab: ''});
 }
 /** A Where column cannot be shown while totals are on ({@link WHERE_SHOWN} says why). */
 export function canShow(q, c) { return !(q.totals && c.total === 'WHERE'); }
@@ -138,20 +63,6 @@ export function rowLabels(q, tableNames = true) {
     ...Array.from({length: criteriaShown(q)}, (_, r) => r === 0 ? 'Criteria' : r === 1 ? 'or' : '')];
 }
 
-// ---- Criteria rows
-
-/** Sets a criteria cell; a row below the query's rows makes the rows up to it, the ones between empty. */
-export function setCriteria(q, row, id, text) {
-  while (q.criteria.length <= row) q.criteria.push({});
-  if (text) q.criteria[row][id] = text; else delete q.criteria[row][id];
-}
-export function insertCriteriaRow(q, at) { q.criteria.splice(at, 0, {}); }
-/** Removes a row, or empties it when only two are left; returns the row selected next. */
-export function deleteCriteriaRow(q, at) {
-  if (at >= q.criteria.length) return at; // an empty row below the query's: nothing to delete
-  if (q.criteria.length > 2) q.criteria.splice(at, 1); else q.criteria[at] = {};
-  return Math.min(at, q.criteria.length - 1);
-}
 
 // ---- Sources, joins and card places
 
@@ -183,24 +94,8 @@ export function oneEnd(q, j) {
   };
   return refers(j.right, j.left) ? 'left' : refers(j.left, j.right) ? 'right' : null;
 }
-/** Removes a source with its grid columns and joins. */
-export function removeSource(q, alias) {
-  q.sources = q.sources.filter(s => s.alias !== alias);
-  q.columns = q.columns.filter(c => c.table !== alias);
-  q.joins = q.joins.filter(j => j.left.source !== alias && j.right.source !== alias);
-}
-/** Joins two fields; returns why not when both are of the same source, otherwise null. */
-export function addJoin(q, left, right, type = 'INNER') {
-  if (left.source === right.source) return 'Join two different sources. Add a second copy of a table to join it to itself.';
-  q.joins.push({type, left, right});
-  return null;
-}
-export function removeJoin(q, index) { q.joins.splice(index, 1); }
 /** Lays the cards out in rows of three. */
 export function arrange(q) { q.sources.forEach((s, i) => Object.assign(s, defaultPlace(i))); }
-export function declareParameter(q, name, type) {
-  if (type) q.parameterTypes[name] = type; else delete q.parameterTypes[name];
-}
 /** Resizes a card, as Access's field lists are resized: never smaller than a header and a field, nor off the canvas. */
 export function resizeCard(q, alias, w, h) {
   const clamp = (v, min) => Math.min(2000, Math.max(min, Math.round(v)));
@@ -287,22 +182,4 @@ export function fieldChoices(q, c) {
   const source = c?.table && q.sources.find(s => s.alias === c.table);
   if (source) return [source.alias + '.*', ...source.fields.map(f => f.name)];
   return q.sources.flatMap(s => [s.alias + '.*', ...s.fields.map(f => s.alias + '.' + f.name)]);
-}
-/** The Table row chose a source: the column keeps its field if that source has it, otherwise waits for one. */
-export function setTable(q, c, alias) {
-  const keeps = c.field === '*' || q.sources.find(s => s.alias === alias).fields.some(f => f.name === c.field);
-  Object.assign(c, {table: alias, field: keeps ? c.field : null});
-}
-
-// ---- To and from the server
-
-/** Unique Values; setting it clears Unique Records, as in Access. */
-export function setUniqueValues(q, on) {
-  q.uniqueValues = on;
-  if (on) q.uniqueRecords = false;
-}
-/** Unique Records; setting it clears Unique Values, as in Access. */
-export function setUniqueRecords(q, on) {
-  q.uniqueRecords = on;
-  if (on) q.uniqueValues = false;
 }

@@ -464,3 +464,14 @@ test('an unchanged grid revision preserves the results and clean state without a
   assert.equal(screen.model.dirty,false);
   assert.deepEqual(notices,[]);
 });
+
+test('leaving while a grid edit is in flight warns before its acknowledgement',async()=>{
+  const reply=Promise.withResolvers();
+  const {send}=await connected({grid:()=>reply.promise});
+  const changing=send('edit','toggleTotals');
+  const warned=send('shouldWarn');
+  reply.resolve({ok:true,data:{changed:false,revision:0}});
+  await changing;
+  assert.equal(warned,true);
+  assert.ok(!send('shouldWarn'));
+});

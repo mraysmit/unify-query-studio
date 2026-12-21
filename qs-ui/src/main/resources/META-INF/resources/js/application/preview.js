@@ -1,10 +1,9 @@
 export const tableKey = table => JSON.stringify(table);
-const maxRows = 100;
 const answer = response => response.ok ? {status:'rows',data:response.data} : {status:'failed',response};
 const stale = {status:'stale'};
 
 export function createPreview(read, newId, parameterError) {
-  let generation = 0, tab = 0, active;
+  let generation = 0, tab = 0, active, tableRun;
   function cancel() {
     generation++;
     const pending = active;
@@ -31,12 +30,12 @@ export function createPreview(read, newId, parameterError) {
       started();
       let response;
       try {
-        response = await api.run(connection,{runId:id,sql,maxRows,parameterTypes:types,parameterValues:{...values}});
+        response = await api.run(connection,{runId:id,sql,parameterTypes:types,parameterValues:{...values}});
       } finally {
         if (active?.id === id) active = null;
       }
       if (!current()) return stale;
-      if (response.ok) return answer(response);
+      if (response.ok) return response.data.runId != null && response.data.runId !== id ? stale : answer(response);
       const name = parameterError(response);
       const retry = parameters.find(p => p.name === name);
       if (!retry) return answer(response);
@@ -45,11 +44,23 @@ export function createPreview(read, newId, parameterError) {
     }
     return stale;
   }
-  async function table(parts) {
-    const {api,connection,owner} = read(), ticket = ++tab;
-    const sql = 'SELECT * FROM ' + parts.map(part => '"' + part.replaceAll('"','""') + '"').join('.');
-    const response = await api.run(connection,{runId:newId(),sql,maxRows,parameterValues:{}});
-    return tab === ticket && read().owner === owner ? answer(response) : stale;
+  function leaveTable() {
+    tab++;
+    const pending = tableRun;
+    tableRun = null;
+    if (pending) return pending.api.cancel(pending.id);
   }
-  return {query,table,cancel,running:() => !!active,leaveTable:() => ++tab};
+  async function table(parts) {
+    leaveTable();
+    const {api,connection,owner} = read(), ticket = tab, id = newId();
+    tableRun = {api,id};
+    try {
+      const response = await api.run(connection,{runId:id,table:parts});
+      if (tab !== ticket || read().owner !== owner || (response.ok && response.data.runId !== id)) return stale;
+      return answer(response);
+    } finally {
+      if (ticket === tab) tableRun = null;
+    }
+  }
+  return {query,table,cancel,running:() => !!active,leaveTable};
 }

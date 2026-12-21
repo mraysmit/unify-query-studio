@@ -229,9 +229,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     }).join('');
   }
   function addJoin(left, right, type) {
-    const problem = edit('addJoin', left, right, type);
-    if (problem) { toast(problem); return; }
-    render();
+    edit('addJoin', left, right, type);
   }
   function joinOptions(j, left, right) {
     return [['INNER', 'Only include rows where the joined fields from both tables are equal.'],
@@ -243,8 +241,8 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     const j = q.joins[index];
     dialog('Join Properties', `<div class="form-row"><label>Left table<b>${esc(j.left.source)}</b></label><label>Right table<b>${esc(j.right.source)}</b></label></div><div class="form-row"><label>Left column<b>${esc(j.left.column)}</b></label><label>Right column<b>${esc(j.right.column)}</b></label></div>${joinOptions(j, j.left.source, j.right.source)}`,
       '<button class="btn danger" id="removeJoin">Remove join</button><button class="btn" id="newJoin">New…</button><button class="btn" data-close>Cancel</button><button class="btn primary" id="applyJoin">OK</button>');
-    $('applyJoin').onclick = () => { edit('joinType',index,document.querySelector('#dialog input[name=joinType]:checked').value); closeDialog(); render(); };
-    $('removeJoin').onclick = () => { edit('removeJoin', index); selectedJoin = null; closeDialog(); render(); };
+    $('applyJoin').onclick = () => { edit('joinType',index,document.querySelector('#dialog input[name=joinType]:checked').value); closeDialog(); };
+    $('removeJoin').onclick = () => { edit('removeJoin', index); selectedJoin = null; closeDialog(); };
     // As Access's New button: another join, from this join's sources; a second pair of fields makes a compound join.
     $('newJoin').onclick = () => { closeDialog(); showNewJoin(j.left.source, j.right.source); };
   }
@@ -265,9 +263,8 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
   // ---- The design grid ----
   function addColumn(alias, field, beforeId) { addColumns(alias, [field], beforeId); }
   /** Adds fields before a column (as a drop on it does), or at the end, which the grid then scrolls to. */
-  function addColumns(alias, fields, beforeId = null) {
-    edit('addColumns', alias, fields, beforeId);
-    render();
+  async function addColumns(alias, fields, beforeId = null) {
+    await edit('addColumns', alias, fields, beforeId);
     if (!beforeId) requestAnimationFrame(() => { $('gridScroll').scrollLeft = $('gridScroll').scrollWidth; });
   }
   function renderGrid() {
@@ -690,7 +687,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     dropTarget(types.includes('application/x-qs-column') ? e.target.closest('.grid-column') : null);
   });
   $('designGrid').addEventListener('dragleave', e => { if (!$('designGrid').contains(e.relatedTarget)) dropTarget(null); });
-  function moveColumn(id, target) { if (edit('moveColumn', id, target?.dataset.column || null)) render(); }
+  function moveColumn(id, target) { edit('moveColumn', id, target?.dataset.column || null); }
   $('designGrid').addEventListener('drop', e => {
     e.preventDefault(); dropTarget(null);
     const moved = e.dataTransfer.getData('application/x-qs-column');
@@ -764,7 +761,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     if (type === 'criteria') edit('setCriteria',row,id,value);
     else if (['sort','show','crosstab'].includes(type)) edit('column',id,type,value);
     else edit(type,id,value);
-    if (['total','table','field'].includes(type)) render(); else syncTools();
+    // The confirmed edit refreshes the grid or toolbar.
   });
   $('designGrid').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.blank != null) { e.preventDefault(); addTyped(e.target); } });
   // ---- Shortcut menus, as Access's, item for item: right-click, Shift+F10 or the Menu key opens the commands for the
@@ -794,7 +791,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     const join = target.closest('#connections .join');
     if (join) {
       const i = Number(join.dataset.join);
-      return [[['Join Properties', () => showJoinProperties(i)], ['Delete', () => { edit('removeJoin', i); selectedJoin = null; render(); }, {key: 'Del', keys: 'Delete'}]], join.querySelector('.join-label')];
+      return [[['Join Properties', () => showJoinProperties(i)], ['Delete', () => { edit('removeJoin', i); selectedJoin = null; }, {key: 'Del', keys: 'Delete'}]], join.querySelector('.join-label')];
     }
     const card = target.closest('#cards .table-card');
     if (card) return [fieldListMenu(card.dataset.alias), target.closest('.table-field') || card.querySelector('.table-head')];
@@ -952,11 +949,11 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
   function gridMenu(control) {
     const column = control.closest('[data-column]')?.dataset.column ?? null, text = isText(control) ? {} : GREY;
     return [
-      ['Totals', () => { edit('toggleTotals'); render(); }, {checked: q.totals}], ['Table Names', () => { tableNames = !tableNames; syncTools(); renderGrid(); }, {checked: tableNames}], '|',
+      ['Totals', () => edit('toggleTotals'), {checked: q.totals}], ['Table Names', () => { tableNames = !tableNames; syncTools(); renderGrid(); }, {checked: tableNames}], '|',
       ['Cut', () => clipCell(control, true), text], ['Copy', () => clipCell(control, false), text], ['Paste', () => pasteCell(control), text], '|',
       ['Build…', () => openBuilder(control), text], ['Zoom…', () => zoom(control), text], '|',
       ['Properties…', () => toggleSheet(true)],
-      ...(column ? ['|', ['Move Column Left', () => { edit('moveColumnBy', column, -1); render(); }], ['Move Column Right', () => { edit('moveColumnBy', column, 1); render(); }]] : [])
+      ...(column ? ['|', ['Move Column Left', () => { edit('moveColumnBy', column, -1); }], ['Move Column Right', () => { edit('moveColumnBy', column, 1); }]] : [])
     ];
   }
   function setCell(input, text) {
@@ -1135,11 +1132,10 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
    * Adds the column typed into the blank column. The input is emptied first: redrawing the grid removes
    * it while focused, which fires its change event, and that must not add the column a second time.
    */
-  function addTyped(input) {
+  async function addTyped(input) {
     const text = input.value;
     input.value = '';
-    if (!edit('addTypedColumn', text)) return;
-    render();
+    if (!await edit('addTypedColumn', text)) return;
     requestAnimationFrame(() => document.querySelector('.grid-column.blank input')?.focus());
   }
   /**
@@ -1264,13 +1260,13 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
       e.preventDefault(); setPanelHeight(bar, panelHeight(bar) + (e.key === 'ArrowDown' ? 10 : -10)); keepPanelSizes();
     });
   }
-  $('insertRow').onclick = () => { edit('insertCriteriaRow', criteriaRow); render(); };
-  $('insertColumn').onclick = () => { edit('insertColumn', selectedColumn); render(); };
-  $('deleteColumn').onclick = () => { edit('removeColumn', selectedColumn); selectedColumn = null; render(); };
-  $('deleteRow').onclick = () => { criteriaRow = edit('deleteCriteriaRow', criteriaRow); render(); };
-  $('toggleTotals').onclick = () => { edit('toggleTotals'); render(); };
-  $('toggleCrosstab').onclick = () => { edit('toggleCrosstab'); render(); };
-  function chooseType(crosstab) { if (q.crosstab !== crosstab) { edit('toggleCrosstab'); render(); } }
+  $('insertRow').onclick = () => { edit('insertCriteriaRow', criteriaRow); };
+  $('insertColumn').onclick = () => { edit('insertColumn', selectedColumn); };
+  $('deleteColumn').onclick = () => { edit('removeColumn', selectedColumn); selectedColumn = null; };
+  $('deleteRow').onclick = () => { edit('deleteCriteriaRow', criteriaRow); };
+  $('toggleTotals').onclick = () => edit('toggleTotals');
+  $('toggleCrosstab').onclick = () => { edit('toggleCrosstab'); };
+  function chooseType(crosstab) { if (q.crosstab !== crosstab) { edit('toggleCrosstab'); } }
   $('selectType').onclick = () => chooseType(false);
   $('topValues').onchange = () => { edit('options', send('parseTop',$('topValues').value)); syncTools(); };
   $('propTopValues').onchange = () => {
@@ -1486,8 +1482,8 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     else if (e.key === 'F6' && !modal) { e.preventDefault(); nextPane(e.shiftKey ? -1 : 1); }
     else if (e.key === 'Escape' && picked && !modal) pick(null, []);
     else if (e.key === 'Delete' && !typing && !modal) {
-      if (selectedJoin != null) { edit('removeJoin', selectedJoin); selectedJoin = null; render(); }
-      else if (selectedColumn) { edit('removeColumn', selectedColumn); selectedColumn = null; render(); }
+      if (selectedJoin != null) { edit('removeJoin', selectedJoin); selectedJoin = null; }
+      else if (selectedColumn) { edit('removeColumn', selectedColumn); selectedColumn = null; }
       else if (selectedSource) removeSource(selectedSource);
     }
   });

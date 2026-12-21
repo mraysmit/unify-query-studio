@@ -6,7 +6,7 @@ const data = {runId,columns:[{name:'price',type:'DECIMAL'}],rows:[['99.99'],[nul
 const ok = (value:unknown) => ({ok:true,status:200,data:value})
 
 test('accept typed example, grid and rows, including exact numbers and nulls',()=>{
-  const grid={revision:1,design:{sources:[],columns:[],criteria:[],joins:[]}}
+  const grid={revision:1,changed:true,design:{sources:[],columns:[],criteria:[],joins:[]}}
   expect(checkDesigner('edits',ok(grid))).toEqual(ok(grid))
   expect(checkDesigner('example',ok({sql:'SELECT 1'})).ok).toBe(true)
   expect(checkDesigner('runs',ok(data))).toEqual(ok(data))

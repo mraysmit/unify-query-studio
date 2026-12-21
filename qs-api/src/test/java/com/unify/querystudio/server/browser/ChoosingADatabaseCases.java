@@ -399,6 +399,7 @@ public abstract class ChoosingADatabaseCases extends BrowserTest {
         String name = unique("Late query");
         SavingCases.saveAs(page, name);
         newDesignFromFile();
+        assertThat(page.locator("#queryName")).hasText("Untitled query");
         hold("sql:parse");
         page.locator("#savedQueries .open-query").filter(new Locator.FilterOptions().setHasText(name)).click();
         waitUntilHeld();

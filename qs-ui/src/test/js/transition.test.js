@@ -11,16 +11,15 @@ function freeze(value) {
   return value;
 }
 
-test('isolated editors replay a trace without allocating IDs in another editor', () => {
-  const edit = q => transition(freeze(q),'addColumns','t',['n','cost']).query;
-  const a = edit(blank()), b = edit(blank());
+test('hydrating a server design preserves criteria and isolates editor identifiers', () => {
+  const view=freeze({sources:[],joins:[],columns:[{id:'c1',expression:'42'}],criteria:[{c1:'> 20'}]});
+  const apply = q => transition(freeze(q),'applyDesign',view,[]).query;
+  const a=apply(blank()), b=apply(blank());
   assert.deepEqual(a,b);
-  const id = a.columns[1].id;
-  const next = transition(freeze(a),'setCriteria',1,id,'> 20').query;
-  const restored = transition(blank(),'applyDesign',designJson(next),[]).query;
-  assert.equal(restored.criteria[1][restored.columns[1].id],'> 20');
-  const removed = transition(next,'removeColumn',id).query;
-  assert.notEqual(edit(removed).columns[1].id,id);
+  assert.equal(a.criteria[0][a.columns[0].id],'> 20');
+  const next=apply(a);
+  assert.notEqual(a.columns[0].id,next.columns[0].id);
+  assert.equal(designJson(next).criteria[0][next.columns[0].id],'> 20');
 });
 
 test('semantic changes invalidate results while persisted presentation changes only dirty the document', () => {
@@ -32,27 +31,19 @@ test('semantic changes invalidate results while persisted presentation changes o
     assert.equal(result.dirty,true);
     q = result.query;
   };
-  apply(true,'addColumns','t',['n']);
+  apply(true,'applyDesign',{joins:[],columns:[{id:'c1',alias:'Price',expression:'1'}]},q.sources);
   const id = q.columns[0].id;
-  apply(true,'joinType',0,'LEFT');
-  apply(true,'column',id,'show',false);
-  apply(true,'column',id,'sort','ASC');
-  apply(true,'column',id,'alias','Price');
-  apply(true,'toggleTotals');
-  apply(true,'toggleCrosstab');
-  apply(true,'setUniqueValues',true);
-  apply(true,'setUniqueRecords',true);
-  apply(true,'setCriteria',0,id,'< 42');
+  apply(true,'options',{topValues:12});
   apply(false,'width',id,125);
   apply(false,'property',id,'format','Currency');
   apply(false,'position','t',30,40);
   apply(false,'metadata',{name:'Example'});
   assert.deepEqual(q.columns[0].props,{format:'Currency'});
   assert.equal(q.name,'Example');
-  assert.equal(q.joins[0].type,'LEFT');
+  assert.equal(q.topValues,12);
   assert.equal(q.sources[0].x,30);
   assert.equal(q.columns[0].alias,'Price');
-  assert.equal(q.columns[0].show,false);
+  assert.equal(q.columns[0].show,true);
   assert.equal(q.columns[0].width,125);
   assert.equal(q.uniqueValues,false);
   assert.throws(() => transition(q,'column',id,'__proto__',{}));

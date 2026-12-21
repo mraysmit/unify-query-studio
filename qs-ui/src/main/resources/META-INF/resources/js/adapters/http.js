@@ -5,7 +5,7 @@
  * The server, reached through `fetch` with the page's session cookie. `unreachable` is told when a call
  * cannot reach it at all (the network is down, or the session has ended and the sign-in page answered).
  */
-export function createServer(fetch, {unreachable = () => {}, workspace, expectedId, attempt} = {}, editorFactory) {
+export function createServer(fetch, {unreachable = () => {}, workspace, expectedId, attempt} = {}, editorFactory, checkDesigner = (_,r)=>r) {
   async function request(method, path, body, write) {
     let response, text;
     try {
@@ -43,6 +43,10 @@ export function createServer(fetch, {unreachable = () => {}, workspace, expected
     return {kind, ok, status, data};
   }
   const connection = (id, path) => `api/connections/${encodeURIComponent(id)}/${path}`;
+  const designer = async (id, operation, body) => {
+    const path = 'api/v1/connections/' + encodeURIComponent(id) + '/' + operation;
+    return checkDesigner(operation,await request(body ? 'POST' : 'GET',path,body));
+  };
   const savedQuery = (id, path = '') => `api/queries/${encodeURIComponent(id)}${path}`;
   return {
     editor: editorFactory && ((connection,uuid) => editorFactory(connection,request,uuid)),
@@ -67,7 +71,9 @@ export function createServer(fetch, {unreachable = () => {}, workspace, expected
     addSource: (connectionId, design, source) => request('POST', connection(connectionId, 'design:add-source'), {design, ...source}),
     renameSource: (connectionId, design, from, to) => request('POST', connection(connectionId, 'design:rename-source'), {design, from, to}),
     parse: (connectionId, sql) => request('POST', connection(connectionId, 'sql:parse'), {sql}),
-    run: (connectionId, run) => request('POST', connection(connectionId, 'runs'), run),
+    grid: (id,design,edit,revision) => designer(id,'edits',{design,edit,revision}),
+    example: id => designer(id,'example'),
+    run: (connectionId, run) => designer(connectionId,'runs',run),
     cancel: runId => request('DELETE', `api/runs/${encodeURIComponent(runId)}`),
     queries: () => request('GET', 'api/queries'),
     revision: () => request('GET', 'api/queries/revision'),

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {mountGrid, mountNavigation, mountInspector, mountSql, mountCanvas, mountResults, mountBuilder} from '../../main/resources/META-INF/resources/js/ui/surfaces.js';
 import {gridModel} from '../../main/resources/META-INF/resources/js/application/projections/editor.js';
 import {gridMarkup} from '../../main/resources/META-INF/resources/js/presenters/view.js';
-import {blank,addColumns} from '../../main/resources/META-INF/resources/js/editor/design.js';
+import {blank,addColumns} from './grid-reference.js';
 
 function fixture(mount) {
   const handlers = {}, actions = [];
