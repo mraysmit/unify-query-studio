@@ -1,0 +1,12 @@
+[
+  {"intent":["addColumns","C",["city","name"]],"command":{"action":"ADD_FIELDS","source":"C","fields":["city","name"],"lastColumn":0}},
+  {"intent":["addTypedColumn","Revenue: O.total"],"command":{"action":"TYPE","text":"Revenue: O.total","lastColumn":2}},
+  {"intent":["moveColumnBy","k3",-1],"command":{"action":"MOVE","column":"k3","step":-1,"lastColumn":3}},
+  {"intent":["toggleTotals"],"command":{"action":"TOTALS","lastColumn":3}},
+  {"intent":["setCriteria",0,"k1","'Seattle'"],"command":{"action":"CRITERIA","row":0,"column":"k1","text":"'Seattle'","lastColumn":3}},
+  {"intent":["insertCriteriaRow",0],"command":{"action":"INSERT_ROW","row":0,"lastColumn":3}},
+  {"intent":["declareParameter","amount","DECIMAL"],"command":{"action":"PARAMETER","source":"amount","text":"DECIMAL","lastColumn":3}},
+  {"intent":["setUniqueValues",true],"command":{"action":"UNIQUE_VALUES","enabled":true,"lastColumn":3}},
+  {"intent":["setUniqueRecords",true],"command":{"action":"UNIQUE_RECORDS","enabled":true,"lastColumn":3}},
+  {"intent":["addJoin",{"source":"C","column":"customer_id"},{"source":"O","column":"customer_id"},"INNER"],"command":{"action":"JOIN","left":{"source":"C","column":"customer_id"},"right":{"source":"O","column":"customer_id"},"text":"INNER","lastColumn":3}}
+]

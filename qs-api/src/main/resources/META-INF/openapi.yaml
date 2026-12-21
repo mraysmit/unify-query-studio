@@ -47,11 +47,73 @@ paths:
         '200': {$ref: '#/components/responses/View'}
         '409': {$ref: '#/components/responses/Failure'}
         default: {$ref: '#/components/responses/Failure'}
+  /api/v1/connections/{id}/edits:
+    parameters:
+      - $ref: '#/components/parameters/Connection'
+      - $ref: '#/components/parameters/Project'
+    post:
+      operationId: editGrid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/GridRequest'}
+      responses:
+        '200':
+          description: Edited grid and successor revision of the supplied snapshot
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GridResult'}
+        default: {$ref: '#/components/responses/DesignerError'}
+  /api/v1/connections/{id}/example:
+    parameters:
+      - $ref: '#/components/parameters/Connection'
+    get:
+      operationId: productExample
+      responses:
+        '200':
+          description: SQL for the authorized Products table
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Example'}
+        default: {$ref: '#/components/responses/DesignerError'}
+  /api/v1/connections/{id}/runs:
+    parameters:
+      - $ref: '#/components/parameters/Connection'
+      - $ref: '#/components/parameters/Project'
+    post:
+      operationId: preview
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Preview'}
+      responses:
+        '200':
+          description: Bounded result for this run
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PreviewRows'}
+        default: {$ref: '#/components/responses/DesignerError'}
+  /api/runs/{runId}:
+    delete:
+      operationId: stopPreview
+      parameters:
+        - {name: runId, in: path, required: true, schema: {type: string, format: uuid}}
+        - $ref: '#/components/parameters/Project'
+      responses:
+        '204': {description: Cancellation accepted}
+        '404': {description: Run unavailable in this scope}
 components:
   securitySchemes:
     bearer: {type: http, scheme: bearer}
     session: {type: apiKey, in: cookie, name: q_session_web}
   parameters:
+    Connection:
+      name: id
+      in: path
+      required: true
+      schema: {type: string}
     Id:
       name: id
       in: path
@@ -62,6 +124,16 @@ components:
       in: header
       schema: {type: string, format: uuid}
   responses:
+    DesignerError:
+      description: Invalid input, unavailable connection, cancellation or execution failure
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message: {type: string}
+              parameter: {type: [string, 'null']}
+              diagnostics: {type: array, items: {type: object}}
     View:
       description: Authoritative editor snapshot
       content:
@@ -73,6 +145,122 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Failure'}
   schemas:
+    GridRequest:
+      type: object
+      required: [revision, design, edit]
+      properties:
+        revision: {type: integer, minimum: 0}
+        design: {$ref: '#/components/schemas/Grid'}
+        edit:
+          type: object
+          required: [action]
+          properties:
+            action:
+              type: string
+              enum: [ADD_FIELDS, TOTALS, CRITERIA, TYPE, FIELD, TABLE, TOTAL, SHOW, SORT, ROLE, ALIAS, CROSSTAB, UNIQUE_VALUES, UNIQUE_RECORDS, PARAMETER, INSERT_ROW, DELETE_ROW, INSERT_COLUMN, REMOVE_COLUMN, MOVE, JOIN, JOIN_TYPE, REMOVE_JOIN, REMOVE_SOURCE]
+            source: {type: string}
+            fields: {type: array, items: {type: string}}
+            column: {type: [string, 'null']}
+            text: {type: [string, 'null']}
+            row: {type: integer, minimum: 0}
+            enabled: {type: boolean}
+            step: {type: integer}
+            lastColumn: {type: integer, minimum: 0}
+            before: {type: [string, 'null']}
+            left: {$ref: '#/components/schemas/JoinEnd'}
+            right: {$ref: '#/components/schemas/JoinEnd'}
+    JoinEnd:
+      type: object
+      required: [source, column]
+      properties:
+        source: {type: string}
+        column: {type: string}
+    GridResult:
+      type: object
+      required: [revision, design, changed]
+      properties:
+        changed: {type: boolean}
+        revision: {type: integer}
+        design: {$ref: '#/components/schemas/Grid'}
+    Grid:
+      type: object
+      required: [sources, joins, columns, criteria]
+      properties:
+        sources:
+          type: array
+          items:
+            type: object
+            required: [alias, table]
+            properties:
+              alias: {type: string}
+              table: {type: array, items: {type: string}}
+        joins:
+          type: array
+          items:
+            type: object
+            required: [type, left, right]
+            properties:
+              type: {type: string}
+              left: {$ref: '#/components/schemas/JoinEnd'}
+              right: {$ref: '#/components/schemas/JoinEnd'}
+        columns:
+          type: array
+          items:
+            type: object
+            required: [id]
+            properties:
+              id: {type: string}
+              table: {type: [string, 'null']}
+              field: {type: [string, 'null']}
+              expression: {type: [string, 'null']}
+              total: {type: [string, 'null']}
+              alias: {type: [string, 'null']}
+              sort: {type: [string, 'null']}
+              show: {type: [boolean, 'null']}
+              crosstab: {type: [string, 'null']}
+        criteria: {type: array, items: {type: object, additionalProperties: {type: string}}}
+        totals: {type: [boolean, 'null']}
+        uniqueRecords: {type: [boolean, 'null']}
+        uniqueValues: {type: [boolean, 'null']}
+        outputAllFields: {type: [boolean, 'null']}
+        topValues: {type: [integer, 'null']}
+        topPercent: {type: [number, 'null']}
+        crosstab: {type: [boolean, 'null']}
+        parameterTypes: {type: [object, 'null'], additionalProperties: {type: string}}
+        columnHeadings: {type: [array, 'null'], items: {type: string}}
+    Example:
+      type: object
+      required: [sql]
+      properties:
+        sql: {type: string}
+    Preview:
+      type: object
+      required: [runId]
+      oneOf:
+        - required: [table]
+        - required: [sql]
+      properties:
+        runId: {type: string, format: uuid}
+        table: {type: array, items: {type: string}}
+        sql: {type: string}
+        parameterValues: {type: object, additionalProperties: true}
+        parameterTypes: {type: object, additionalProperties: {type: string}}
+    PreviewRows:
+      type: object
+      required: [runId, columns, rows, durationMs, truncated]
+      properties:
+        runId: {type: string, format: uuid}
+        columns:
+          type: array
+          items:
+            type: object
+            required: [name, type]
+            properties:
+              name: {type: string}
+              type: {type: string}
+        rows: {type: array, items: {type: array, items: {type: [string, number, boolean, 'null']}}}
+        durationMs: {type: integer}
+        truncated: {type: boolean}
     Draft:
       type: object
       required: [sql]

@@ -192,6 +192,27 @@ public class DesignService {
                 && count.applyAsLong(com.unify.querystudio.design.Crosstab.VALUE) == 1;
     }
 
+    public DesignEdits.Result edit(String id, DesignEdits.Request request, RequestScope scope) {
+        var target = databases.target(id);
+        Map<String, List<String>> names = new HashMap<>();
+        if (request != null && request.edit() != null && request.edit().action() != null
+                && request.design() != null && request.design().sources() != null) {
+            switch (request.edit().action()) {
+                case TYPE, FIELD, TABLE -> {
+                    var schema = catalogs.withSavedQueries(target, scope);
+                    for (var source : request.design().sources()) {
+                        if (source == null || source.table() == null || source.table().isEmpty()
+                                || source.table().stream().anyMatch(java.util.Objects::isNull))
+                            throw new Problem(Problem.Reason.INVALID_INPUT, "Choose a source.");
+                        names.put(source.alias(), fields(schema, source.table()).stream().map(FieldInfo::name).toList());
+                    }
+                }
+                default -> { }
+            }
+        }
+        return DesignEdits.apply(request, names);
+    }
+
     public Result compile(String id, Long revision, DesignJson design, RequestScope scope) {
         Targets.Target target = databases.target(id);
         DesignView view;

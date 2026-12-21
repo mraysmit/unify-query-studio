@@ -2,7 +2,6 @@ package com.unify.querystudio.server.http;
 
 import com.unify.querystudio.server.application.preview.Runs;
 
-import io.quarkus.security.identity.SecurityIdentity;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.DELETE;
 import jakarta.ws.rs.NotFoundException;
@@ -18,11 +17,11 @@ public class RunCancelResource {
     Runs runs;
 
     @Inject
-    SecurityIdentity identity;
+    LibraryRequest library;
 
     @DELETE
     public Response cancel(@PathParam("runId") String runId) {
-        if (!runs.cancel(runId, identity.getPrincipal().getName())) {
+        if (!runs.cancel(runId, library.scope())) {
             throw new NotFoundException();
         }
         return Response.noContent().build();

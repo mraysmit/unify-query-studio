@@ -27,8 +27,12 @@ public class RunsResource {
     @POST
     public Response run(@PathParam("id") String id, RunRequest request) {
         var result = preview.run(id, request, library.scope());
+        return response(request.runId(), result);
+    }
+
+    static Response response(String runId, PreviewService.Result result) {
         return switch (result.outcome()) {
-            case COMPLETED -> Response.ok(response(request.runId(), result.rows())).build();
+            case COMPLETED -> Response.ok(response(runId, result.rows())).build();
             case INVALID -> failure(422, result);
             case ALREADY_RUNNING, CANCELLED -> failure(409, result);
             case TIMED_OUT -> failure(504, result);

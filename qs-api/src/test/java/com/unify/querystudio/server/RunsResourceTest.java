@@ -187,12 +187,12 @@ class RunsResourceTest {
                 "joins", java.util.List.of(), "criteria", java.util.List.of());
         var command = Map.of("action", "ADD_FIELDS", "source", "Customers", "fields", java.util.List.of("city"));
         var next = as("alice").body(Map.of("design", design, "revision", 3, "edit", command))
-                .post(DESIGNER + "design:edit").then().statusCode(200).body("revision", equalTo(4))
+                .post(DESIGNER + "edits").then().statusCode(200).body("revision", equalTo(4))
                 .body("design.columns[0].field", equalTo("city")).extract().jsonPath().getMap("design");
         var filter = Map.of("action", "CRITERIA", "row", 0, "column", "k1", "text", "'Seattle'");
-        as("alice").body(Map.of("design", next, "revision", 4, "edit", filter)).post(DESIGNER + "design:edit")
+        as("alice").body(Map.of("design", next, "revision", 4, "edit", filter)).post(DESIGNER + "edits")
                 .then().statusCode(200).body("design.criteria[0].k1", equalTo("'Seattle'"));
-        as("alice").body(Map.of("design", design, "revision", 3, "edit", filter)).post(DESIGNER + "design:edit")
+        as("alice").body(Map.of("design", design, "revision", 3, "edit", filter)).post(DESIGNER + "edits")
                 .then().statusCode(400);
     }
 

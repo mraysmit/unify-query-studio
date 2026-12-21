@@ -70,6 +70,18 @@ public class PreviewService {
         this.savedQueries = savedQueries;
     }
 
+    /** UI previews have one input and share the configured execution limits. */
+    public record Preview(String runId, String sql, List<String> table,
+                          Map<String, Object> parameterValues, Map<String, String> parameterTypes) {}
+
+    public Result preview(String id, Preview request, RequestScope scope) {
+        if (request == null || (request.table() == null) == (request.sql() == null))
+            throw new Problem(Problem.Reason.INVALID_INPUT, "Choose either a table or a query.");
+        if (request.table() != null) return table(id, request.runId(), request.table(), scope);
+        return run(id, new RunRequest(request.runId(), request.sql(), null, null, 100,
+                request.parameterValues(), request.parameterTypes()), scope);
+    }
+
     public Result table(String id, String runId, List<String> parts, RequestScope scope) {
         String sql = com.unify.querystudio.server.application.design.SqlService.tableSql(parts);
         return run(id, new RunRequest(runId, sql, null, null, 100, Map.of(), Map.of()), scope);
@@ -102,9 +114,17 @@ public class PreviewService {
             }
             attempt = attempt.withSavedQuery(saved.get().sql(), queryId, saved.get().version());
         }
-        return run(scope, target, attempt, request.maxRows(),
-                request.parameterValues() == null ? Map.of() : request.parameterValues(),
-                request.parameterTypes() == null ? Map.of() : request.parameterTypes());
+        if (!runs.reserve(runId, scope)) {
+            audit.run(attempt, null, null, null, "INVALID", "Duplicate run ID");
+            return failure(Outcome.ALREADY_RUNNING, "A run with this ID is already in progress.", List.of());
+        }
+        try {
+            return run(scope, target, attempt, request.maxRows(),
+                    request.parameterValues() == null ? Map.of() : request.parameterValues(),
+                    request.parameterTypes() == null ? Map.of() : request.parameterTypes());
+        } finally {
+            runs.finished(runId);
+        }
     }
 
     private Result run(RequestScope scope, Targets.Target target, AuditLog.Attempt attempt, Integer requestedRows,
@@ -130,12 +150,12 @@ public class PreviewService {
         int maxRows = requestedRows == null ? limit : Math.clamp(requestedRows, 0, limit);
         String runId = attempt.runId();
         long start = System.nanoTime();
-        if (!runs.reserve(runId, attempt.user())) {
-            audit.run(attempt, null, null, null, "INVALID", "Duplicate run ID");
-            return failure(Outcome.ALREADY_RUNNING, "A run with this ID is already in progress.", List.of());
-        }
         try {
             RunResult result = execution.execute(target, query, maxRows, handle -> runs.await(runId, handle));
+            if (!runs.complete(runId)) {
+                audit.run(attempt, query.targetSql(), null, since(start), "CANCELLED", null);
+                return failure(Outcome.CANCELLED, "The run was cancelled.", List.of());
+            }
             audit.run(attempt, query.targetSql(), result.rows().size(), result.elapsed(), "OK", null);
             return new Result(Outcome.COMPLETED, null, List.of(), null, Rows.from(result));
         } catch (QueryCancelledException e) {
@@ -150,8 +170,6 @@ public class PreviewService {
         } catch (Targets.Unavailable e) {
             audit.run(attempt, query.targetSql(), null, since(start), "UNREACHABLE", null);
             throw e;
-        } finally {
-            runs.finished(runId);
         }
     }
 

@@ -1,6 +1,7 @@
 package com.unify.querystudio.server.application.preview;
 
 import com.unify.querystudio.execution.RunHandle;
+import com.unify.querystudio.server.application.library.RequestScope;
 import jakarta.inject.Singleton;
 
 import java.util.Map;
@@ -11,27 +12,37 @@ import java.util.concurrent.ConcurrentHashMap;
 public class Runs {
 
     private static final class Running {
-        private final String user;
+        private final RequestScope scope;
         private RunHandle handle;
         private boolean cancelled;
-        Running(String user) { this.user = user; }
+        Running(RequestScope scope) { this.scope = scope; }
 
         synchronized void attach(RunHandle handle) {
             this.handle = handle;
             if (cancelled) handle.cancel();
         }
 
-        synchronized void cancel() {
+        private boolean completed;
+
+        synchronized boolean complete() {
+            if (completed || cancelled) return false;
+            completed = true;
+            return true;
+        }
+
+        synchronized boolean cancel() {
+            if (completed) return false;
             cancelled = true;
             if (handle != null) handle.cancel();
+            return true;
         }
     }
 
     private final Map<String, Running> running = new ConcurrentHashMap<>();
 
     /** False when the ID is already in use. */
-    boolean reserve(String runId, String user) {
-        return running.putIfAbsent(runId, new Running(user)) == null;
+    boolean reserve(String runId, RequestScope scope) {
+        return running.putIfAbsent(runId, new Running(scope)) == null;
     }
 
     com.unify.querystudio.execution.RunResult await(String runId, RunHandle handle) {
@@ -39,17 +50,20 @@ public class Runs {
         return handle.await();
     }
 
+    boolean complete(String runId) {
+        return running.get(runId).complete();
+    }
+
     void finished(String runId) {
         running.remove(runId);
     }
 
     /** Cancels the run if this user started it; false otherwise, without saying whether it exists. */
-    public boolean cancel(String runId, String user) {
+    public boolean cancel(String runId, RequestScope scope) {
         Running r = running.get(runId);
-        if (r == null || !r.user.equals(user)) {
+        if (r == null || !r.scope.equals(scope)) {
             return false;
         }
-        r.cancel();
-        return true;
+        return r.cancel();
     }
 }

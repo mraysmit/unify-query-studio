@@ -130,4 +130,19 @@ class GridEditsTest {
         assertThat(unchanged.revision()).isEqualTo(6);
         assertThat(unchanged.design()).isEqualTo(grid);
     }
+
+    @Test
+    void replayTheSameBrowserTraceAgainstJava() throws java.io.IOException {
+        try (var stream = getClass().getResourceAsStream("/grid-trace.json")) {
+            assertThat(stream).isNotNull();
+            for (var step : json.readTree(stream)) apply(step.path("command").toString());
+        }
+        assertThat(grid.columns()).extracting(DesignJson.ColumnJson::id).containsExactly("k1","k3","k2");
+        assertThat(grid.columns()).extracting(DesignJson.ColumnJson::field).containsExactly("city","total","name");
+        assertThat(grid.columns().get(1).alias()).isEqualTo("Revenue");
+        assertThat(grid.criteria().get(1)).containsEntry("k1","'Seattle'");
+        assertThat(grid.parameterTypes()).containsEntry("amount","DECIMAL");
+        assertThat(grid.totals() && grid.uniqueRecords() && !grid.uniqueValues()).isTrue();
+        assertThat(grid.joins().getFirst().right().source()).isEqualTo("O");
+    }
 }
