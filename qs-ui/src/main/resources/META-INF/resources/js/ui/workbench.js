@@ -268,7 +268,16 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     if (!beforeId) requestAnimationFrame(() => { $('gridScroll').scrollLeft = $('gridScroll').scrollWidth; });
   }
   function renderGrid() {
+    // The response can arrive after Tab has already moved focus to another cell.
+    const focused = document.activeElement;
+    const cell = focused?.closest?.('#designGrid [data-row]');
+    const column = cell?.closest('[data-column]')?.dataset.column;
     gridSurface.update(gridHtml(q,selectedColumn,{tableNames}));
+    if (column && (focused.tagName === 'SELECT' || focused.tagName === 'INPUT')) {
+      const selector = '[data-column="'+CSS.escape(column)+'"] [data-row="'+CSS.escape(cell.dataset.row)+'"] ';
+      const replacement = $('designGrid').querySelector(selector + focused.tagName);
+      if (replacement && !replacement.disabled) replacement.focus({preventScroll:true});
+    }
     $('deleteColumn').disabled = !selectedColumn;
     markDrift(); mark();
   }
@@ -760,8 +769,12 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     }
     if (type === 'criteria') edit('setCriteria',row,id,value);
     else if (['sort','show','crosstab'].includes(type)) edit('column',id,type,value);
-    else edit(type,id,value);
-    // The confirmed edit refreshes the grid or toolbar.
+    else if (type === 'field') {
+      edit(type,id,value).then(changed => {
+        // A cleared field keeps its last confirmed value.
+        if (changed === false) renderGrid();
+      });
+    } else edit(type,id,value);
   });
   $('designGrid').addEventListener('keydown', e => { if (e.key === 'Enter' && e.target.dataset.blank != null) { e.preventDefault(); addTyped(e.target); } });
   // ---- Shortcut menus, as Access's, item for item: right-click, Shift+F10 or the Menu key opens the commands for the
@@ -1003,13 +1016,15 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     $('fieldList').querySelector('.active')?.scrollIntoView({block: 'nearest'});
   }
   function closeFieldList() { $('fieldList').hidden = true; fieldMenu = null; }
-  function chooseField(i) {
+  async function chooseField(i) {
     const {input, id, choices} = fieldMenu; closeFieldList();
-    input.value = choices[i];
-    input.dispatchEvent(new Event('change', {bubbles: true}));
-    // The grid was drawn again: back to the column's Field cell (the empty column's choice is the last column).
-    const column = id ?? q.columns.at(-1).id;
-    document.querySelector(`.grid-column[data-column="${CSS.escape(column)}"] [data-row="field"] input`).focus();
+    const value = choices[i];
+    const focus = document.activeElement;
+    const accepted = id ? await edit('field',id,value) : await edit('addTypedColumn',value);
+    if (!accepted || (document.activeElement !== document.body && document.activeElement !== focus
+        && document.activeElement !== input)) return;
+    const column = id ?? q.columns.at(-1)?.id;
+    if (column) document.querySelector(`.grid-column[data-column="${CSS.escape(column)}"] [data-row="field"] input`)?.focus();
   }
   $('designGrid').addEventListener('click', e => { const drop = e.target.closest('.field-drop'); if (drop) openFieldList(drop.parentElement.querySelector('input')); });
   listen(document, 'keydown', e => {

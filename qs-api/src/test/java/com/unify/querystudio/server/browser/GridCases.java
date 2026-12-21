@@ -694,9 +694,11 @@ public abstract class GridCases extends BrowserTest {
         page.keyboard().press("ArrowLeft");
         org.assertj.core.api.Assertions.assertThat(column(0).boundingBox().width).isCloseTo(before + 40, org.assertj.core.api.Assertions.within(2.0));
         // Double-clicking the edge fits the column to its text.
-        fieldInput(1).fill("Place: UPPER(city) || ', ' || UPPER(country) || ' (customer address)'");
+        String address = "Place: UPPER(city) || ', ' || UPPER(country) || ' (customer address)'";
+        fieldInput(1).fill(address);
         fieldInput(1).press("Tab");
         Locator wide = cell(1, "field").locator("input");
+        assertThat(wide).hasAttribute("value", address);
         org.assertj.core.api.Assertions.assertThat((Boolean) wide.evaluate("el => el.scrollWidth > el.clientWidth")).isTrue();
         column(1).locator(".col-resize").dblclick();
         org.assertj.core.api.Assertions.assertThat((Boolean) wide.evaluate("el => el.scrollWidth > el.clientWidth")).isFalse();
