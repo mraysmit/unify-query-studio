@@ -97,6 +97,12 @@ mvn -pl qs-ui test          # UI tests without Docker or Quarkus
 mvn -pl qs-api -am test     # include HTTP and Chromium tests
 ```
 
+To test the packaged application, run the following after `mvn install`. This launches the production jar locally with disposable databases and a test identity provider. Chromium uses File → New and Save on both pages, loses the save reply, reloads and checks the saved version.
+
+```sh
+mvn -pl qs-api surefire:test "-Dtest=PackagedDesignerIT"
+```
+
 Once the dependencies have been downloaded, the normal build works offline (`mvn -o`).
 
 The JavaScript unit tests can be run alone from `qs-ui`:

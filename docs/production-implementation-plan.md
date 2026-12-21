@@ -201,15 +201,14 @@ This is the regression matrix for existing features. For any gap, add a failing 
 
 Follow the [test-first delivery rules](technical-design.md#delivery-plan) for every change including configuration. Reproduce the failure, commit the failing test, make the smallest change, then refactor with the suite green. Use real JDBC drivers, generated SQLite files, PostgreSQL containers, protocol fixtures and the existing browser harness. No mocking frameworks. Retain semantic regression cases in Java when deleting browser rules. Keep browser tests for visible results, client wiring and recovery. Verify the generated client against the running API and reject incompatible contract changes within a major version.
 
-Use these baseline commands before the module split in a disposable clean CI checkout so previous coverage cannot contribute to the result.
+Run in a disposable clean CI checkout. The reactor tests `qs-server` without a web runtime, runs Node tests in `qs-ui` and exercises HTTP and Chromium in `qs-api`. Test the packaged application separately with the same artifacts.
 
 ```sh
 mvn install "-Dui.js-coverage=target/js-coverage"
-cd qs-server
+mvn -pl qs-api surefire:test "-Dtest=PackagedDesignerIT"
+cd qs-ui
 npm run browser-coverage
 ```
-
-After the split, make the root build run server-only tests, API contract and integration tests, and UI checks independently. Move the browser coverage command to `qs-ui` and run the end-to-end suites against the packaged `qs-api` with the built UI. Update build instructions and CI in the same change as each move.
 
 Require every applicable test to pass and 100% line and within-line JavaScript coverage for both page trees. Record omissions explicitly. Retain one evidence row per work item with checklist ID, failing test revision, implementation revision, environment, report link, reviewer and disposition.
 
