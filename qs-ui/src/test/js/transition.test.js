@@ -58,3 +58,10 @@ test('semantic changes invalidate results while persisted presentation changes o
   assert.throws(() => transition(q,'column',id,'__proto__',{}));
   assert.throws(() => transition(q,'metadata',{columns:[]}));
 });
+
+test('migrated grid commands have no second browser implementation',()=>{
+  for (const [kind,...args] of [['toggleTotals'],['addColumns','c',['price']],['setCriteria',0,'k1','x'],
+    ['declareParameter','price','INTEGER'],['joinType',0,'INNER'],['addTypedColumn','1']]) {
+    assert.throws(()=>transition(blank(),kind,...args),/Unknown editor operation/);
+  }
+});
