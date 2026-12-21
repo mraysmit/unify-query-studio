@@ -29,7 +29,7 @@ import static org.assertj.core.api.Assertions.*;
 
 class SavedQueriesHeadlessTest {
     @Test
-    void retryConflictHistoryAndProjectCopiesWithoutHttp(@TempDir Path directory) {
+    void retryConflictHistoryAndProjectCopiesWithoutHttp(@TempDir Path directory) throws SQLException {
         var db = new PGSimpleDataSource();
         db.setUrl(NorthstarPostgres.url("postgres"));
         Flyway.configure().dataSource(db).load().migrate();
@@ -48,7 +48,8 @@ class SavedQueriesHeadlessTest {
                 .isInstanceOf(SavedQueries.Missing.class);
 
         var edit = new SaveRequest(first.name(), first.connectionId(), first.sql(), first.layout(), 1, "Edited");
-        assertThat(queries.update(owner, id, null, edit)).isEqualTo(new Saved(2));
+        var update = new Write(UUID.randomUUID(), "update");
+        assertThat(queries.update(owner, id, update, edit)).isEqualTo(new Saved(2));
         assertThat(queries.update(owner, id, null, edit)).isInstanceOf(Stale.class);
         var copy = new RequestScope("owner", UUID.randomUUID().toString());
         var history = queries.versions(owner, id);
@@ -62,6 +63,16 @@ class SavedQueriesHeadlessTest {
         queries.closeProject(copy);
         assertThat(queries.list(copy)).isEmpty();
         assertThat(queries.versions(owner, id)).hasSize(2);
+
+        // A lost reply must remain recoverable even if the source schema changes afterwards.
+        try (var c = DriverManager.getConnection("jdbc:sqlite:" + targets.file());
+             var statement = c.createStatement()) {
+            statement.execute("ALTER TABLE Customers RENAME COLUMN city TO old_city");
+        }
+        assertThatThrownBy(() -> queries.create(owner, null, first)).isInstanceOf(SavedQueries.InvalidSql.class);
+        assertThat(queries.create(owner, write, first)).isEqualTo(id);
+        assertThat(queries.update(owner, id, update, edit)).isEqualTo(new Saved(2));
+        assertThat(queries.revision(owner)).isEqualTo(2);
     }
 
     private record SQLite(Path file) implements Targets, Targets.Target {

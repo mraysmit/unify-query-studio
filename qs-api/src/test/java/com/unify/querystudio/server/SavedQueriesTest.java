@@ -128,6 +128,9 @@ class SavedQueriesTest {
         as("alice").get(outcome).then().statusCode(404);
         as("alice").header(scope, project).header(key, receipt).body(query("Different", SQL_2, null))
                 .post(path).then().statusCode(409);
+        // The same write ID cannot be reused with a different body, even when that SQL is invalid.
+        as("alice").header(scope, project).header(key, receipt).body(query("Different", "SELECT bad_field", null))
+                .post(path).then().statusCode(409);
         String update = java.util.UUID.randomUUID().toString();
         for (int i = 0; i < 2; i++) {
             as("alice").header(scope, project).header(key, update).body(query("Edit", SQL_2, 1))
