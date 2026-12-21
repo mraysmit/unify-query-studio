@@ -323,16 +323,22 @@ public abstract class SavingCases extends BrowserTest {
     @Test
     protected void q11_aSaveTheServerRefusesIsReported() {
         ordersDesign();
-        answer("**/api/queries", 500, "{\"message\":\"The store is full.\"}");
         page.locator("#saveQuery").click();
         page.locator("#saveName").fill(unique("Refused"));
+        answer("**/api/v1/workspaces/*/commands", 500, "{\"message\":\"The store is full.\"}");
         page.locator("#confirmSave").click();
         assertThat(toast()).hasText("The store is full.");
         assertThat(page.locator("#historyButton")).isDisabled();
         String name = unique("Accepted");
         saveAs(page, name);
         addField("Customers", "city");
-        answer("**/api/queries/*", 500, "{\"message\":\"The store is still full.\"}");
+        page.route("**/api/v1/workspaces/*/commands", route -> {
+            var input = new tools.jackson.databind.ObjectMapper().readTree(route.request().postData());
+            if ("SAVE".equals(input.path("action").asString())) {
+                route.fulfill(new com.microsoft.playwright.Route.FulfillOptions().setStatus(500)
+                        .setContentType("application/json").setBody("{\"message\":\"The store is still full.\"}"));
+            } else route.resume();
+        });
         page.locator("body").press("Control+s");
         assertThat(toast()).hasText("The store is still full.");
     }
@@ -455,7 +461,7 @@ public abstract class SavingCases extends BrowserTest {
         assertThat(toast()).hasText("The history is unavailable.");
         newDesignFromFile();
         page.keyboard().press("Escape");
-        answer("**/api/queries/*", 404, "");
+        answer("**/api/v1/workspaces/*/commands", 404, "");
         savedQuery(name).locator(".open-query").click();
         assertThat(toast()).hasText("The saved query could not be opened.");
         assertThat(page.locator("#queryName")).hasText("Untitled query");

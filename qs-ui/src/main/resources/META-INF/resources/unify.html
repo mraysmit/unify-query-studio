@@ -121,19 +121,7 @@
   </div>
 </div>
 <section class="backstage" id="backstage" hidden aria-label="File">
-  <nav class="backstage-nav" aria-label="File">
-    <button id="backstageBack" aria-label="Back" title="Back (Esc)"><svg class="icon"><use href="#i-back"/></svg></button>
-    <button class="bs-item" data-page="infoPage" aria-controls="infoPage" id="infoItem">Query info</button>
-    <button class="bs-item" id="newProject" data-new-project>New project</button>
-    <button class="bs-item" data-page="openPage" aria-controls="openPage" id="openItem">Open</button>
-    <button class="bs-item" id="saveProject">Save project</button>
-    <button class="bs-item" id="saveProjectAs" hidden>Save project as…</button>
-    <button class="bs-item" id="closeProject" hidden>Close project</button>
-    <button class="bs-item bs-action-start" id="newQuery">New query</button>
-    <button class="bs-item" id="backstageSave" aria-describedby="fileSaveStatus">Save query</button>
-    <button class="bs-item" id="changeConnection">Close database</button>
-    <button class="bs-item bs-last" id="optionsButton">Options</button>
-  </nav>
+  <nav id="fileMenu" class="backstage-nav" aria-label="File"></nav>
   <div class="backstage-page" id="infoPage">
     <p class="bs-path" id="projectInfo" hidden></p>
     <h1>Query info</h1>
@@ -192,6 +180,7 @@
 <div class="context-menu" id="contextMenu" role="menu" aria-label="Shortcut menu" hidden></div>
 <div class="context-menu" id="contextSubmenu" role="menu" aria-label="Submenu" hidden></div>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="components/file.js"></script>
 <script type="module" src="unify/js/main.js"></script>
 </body>
 </html>

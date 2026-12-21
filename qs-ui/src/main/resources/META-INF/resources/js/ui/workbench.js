@@ -8,7 +8,7 @@ import {mountRows, mountConnectionForm} from './connections.js';
 
 import {ico} from '../contracts/markup.js';
 
-export function mountWorkbench(dispatch,listen,markup,initial,closeTour) {
+export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFileMenu) {
   const {catalogHtml,savedQueriesHtml,cardsHtml,gridHtml,gridTemplate,resultsHtml,picksHtml} = markup;
   const send = (type,...args) => dispatch({type,args});
   const command = type => (...args) => send(type,...args);
@@ -438,8 +438,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour) {
     updateCommands();
     const title = project ? project.name + '.qstudio' : '';
     $('projectTitle').textContent = title + (project?.changed ? ' *' : '');
-    $('saveProjectAs').hidden = $('closeProject').hidden = $('projectInfo').hidden = !project;
-    $('changeConnection').hidden = !!project;
+    $('projectInfo').hidden = !project;
     $('projectInfo').textContent = project ? title + (project.changed ? ' · Save project to keep changes' : project.downloadPending ? ' · Check download' : ' · Saved') : '';
     $('saveQuery').title = project ? 'Save query in project' : 'Save (Ctrl+S)';
   }
@@ -491,9 +490,6 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour) {
   }
   for (const button of document.querySelectorAll('[data-new-project]')) button.onclick = () => send('createProject');
   $('cancelProject').onclick = () => send('closeProject');
-  $('closeProject').onclick = () => { closeBackstage(); send('leave'); };
-  $('saveProject').onclick = () => saveProject();
-  $('saveProjectAs').onclick = () => saveProject(true);
 
   function recent(files) {
     for (const list of document.querySelectorAll('.project-list')) {
@@ -562,7 +558,6 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour) {
 
   // ---- Events ----
 
-  $('changeConnection').onclick = () => send('changeConnection');
   function focusStart() {
     $('startCard').querySelector('[data-new-connection]:not([hidden]), [data-connection]')?.focus();
 
@@ -1327,7 +1322,6 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour) {
     $('addTables').hidden = true;
     openSqlEditor();
   }
-  $('optionsButton').onclick = showOptions;
   // A column's properties change how the results show it, not the SQL: the results are drawn again at once.
   for (const [id,key] of Object.entries({propCaption:'caption',propColumnDescription:'description',propFormat:'format',propDecimals:'decimals'})) {
     $(id).dataset.property = key;
@@ -1393,6 +1387,8 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour) {
     resetHistory();
     showRecentProjects();
     backstageHost.select(id);
+    filePage = id;
+    updateCommands();
     $('infoName').textContent = q.name; $('infoConnection').textContent = `${conn.name} · ${conn.dialect}`; $('infoDescription').textContent = q.description || '';
     $('historyCard').hidden = !q.id;
     updateFileSave();
@@ -1432,9 +1428,21 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour) {
     'query.save': () => save(), 'query.saveFromFile':() => send('saveFromFile'), 'query.choose':chooseQuery,
     'query.design':() => newQuery(), 'project.save':() => saveProject(), 'file.close':closeBackstage
   };
-  const surface = mountCommands(document.querySelectorAll('#saveQuery,#backstageSave,#newQuery,[data-command=save],[data-command=new]'),
+  const surface = mountCommands(document.querySelectorAll('#saveQuery,[data-command=save],[data-command=new]'),
     ({type}) => commandActions[type]());
-  function updateCommands() { surface.update(actions); }
+  let filePage = 'infoPage';
+  const fileActions = {
+    backstageBack:closeBackstage, infoItem:()=>backstagePage('infoPage'), openItem:()=>backstagePage('openPage'),
+    newProject:()=>send('createProject'), saveProject:()=>saveProject(), saveProjectAs:()=>saveProject(true),
+    closeProject:()=>{ closeBackstage(); send('leave'); },
+    changeConnection:()=>send('changeConnection'), optionsButton:showOptions,
+    newQuery:()=>commandActions[actions.newQuery](), backstageSave:()=>commandActions[actions.backstageSave]()
+  };
+  const fileMenu = mountFileMenu($('fileMenu'),id=>fileActions[id]());
+  function updateCommands() {
+    surface.update(actions);
+    fileMenu.update(filePage,!!project,actions);
+  }
   // The status bar's view buttons and the View button's list switch views, as Access's do.
   for (const b of document.querySelectorAll('[data-view]')) b.onclick = VIEWS[b.dataset.view];
   // The View button is split, as Access's: a click switches between Design view and Datasheet view, its arrow lists the views.
@@ -1544,6 +1552,6 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour) {
     nameProject,recent,rename:name=>{$('queryName').textContent=name;},confirmDelete,tidy,keepVisuals,restoreVisuals,
     busy:()=>localPending.size>0,fresh,focusStart,editQuerySql,closeTables:()=>{openTables=[];},
     resize:()=>{ if (conn) { updateCanvasSize(); drawJoins(); mark(); } },
-    dispose:()=>{ startRows.dispose(); openRows.dispose(); }
+    dispose:()=>{ fileMenu.dispose(); startRows.dispose(); openRows.dispose(); }
   };
 }

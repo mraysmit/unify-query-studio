@@ -1,6 +1,7 @@
 package com.unify.querystudio.server.application.workspace;
 
 import com.unify.querystudio.compiler.FieldReference;
+import com.unify.querystudio.compiler.Drift;
 import com.unify.querystudio.server.application.Problem;
 import com.unify.querystudio.server.application.connections.Targets;
 import com.unify.querystudio.server.application.library.QueryData.QueryView;
@@ -25,10 +26,10 @@ public class Editors {
     public record Command(UUID id, long revision, Action action, Draft draft, String name,
                           UUID decision, UUID queryId) {}
     public record View(UUID id, long revision, String connectionId, UUID queryId, int version,
-                       String name, Draft draft, boolean dirty, Prompt prompt, UUID decision) {
+                       String name, Draft draft, boolean dirty, Prompt prompt, UUID decision, List<Drift.Change> drift) {
         private View next(UUID query, int version, String name, Draft draft, boolean dirty, Prompt prompt) {
             return new View(id, revision + 1, connectionId, query, version, name, draft, dirty,
-                    prompt, prompt == null ? null : UUID.randomUUID());
+                    prompt, prompt == null ? null : UUID.randomUUID(), List.of());
         }
 
         private View ask(Prompt prompt) {
@@ -67,7 +68,7 @@ public class Editors {
     public View start(RequestScope scope, String connectionId) {
         if (connectionId == null || connectionId.isBlank()) throw invalid("Choose a database.");
         targets.target(connectionId);
-        var view = new View(UUID.randomUUID(), 0, connectionId, null, 0, null, null, false, null, null);
+        var view = new View(UUID.randomUUID(), 0, connectionId, null, 0, null, null, false, null, null, List.of());
         store.create(scope, view);
         return view;
     }
@@ -126,8 +127,8 @@ public class Editors {
                 if (c.queryId() == null) throw invalid("Choose a query.");
                 QueryView saved = queries.get(scope, c.queryId());
                 if (!v.connectionId().equals(saved.connectionId())) throw new Problem(NOT_FOUND, "Query unavailable.");
-                yield v.next(c.queryId(), saved.version(), saved.name(),
-                        new Draft(saved.sql(), saved.layout(), saved.description()), false, null);
+                yield new View(v.id(), v.revision() + 1, v.connectionId(), c.queryId(), saved.version(), saved.name(),
+                        new Draft(saved.sql(), saved.layout(), saved.description()), false, null, null, saved.drift());
             }
             case SAVE -> throw new IllegalStateException();
         };

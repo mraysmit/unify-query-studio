@@ -8,7 +8,12 @@ export function createLibrary(session, server, newId) {
   };
 
   async function send(entry) {
-    const {api, key, queryId, body} = entry;
+    const {api, key, queryId, body, editor} = entry;
+    if (editor) {
+      const saved = await editor.send({action:'SAVE',name:body.name},key);
+      if (!saved.ok) return saved;
+      return {...saved,data:{id:saved.data.queryId,version:saved.data.version}};
+    }
     return queryId ? api.saveQuery(queryId, body, key) : api.createQuery(body, key);
   }
 
@@ -24,11 +29,11 @@ export function createLibrary(session, server, newId) {
       checking = true;
       response = await api.receipt(key);
     }
-    const active = current(start);
-    if (checking && !response.ok) {
+    if (checking && (!response.ok || (entry.editor && !await entry.editor.resume()))) {
       unresolved.set(start.editor, entry);
-      return {status:'unknown', current:active};
+      return {status:'unknown', current:current(start)};
     }
+    const active = current(start);
     unresolved.delete(start.editor);
     if (!response.ok) return {status:'failed', current:active, response};
     const now = session.snapshot();
@@ -36,24 +41,25 @@ export function createLibrary(session, server, newId) {
       current:active, dirty:now.edit !== start.edit || now.draft !== start.draft};
   }
 
-  function write(queryId, body) {
+  function write(queryId, body, editor) {
     const start = session.snapshot(), id = start.editor;
     if (writes.has(id)) return writes.get(id);
     const previous = unresolved.get(id);
-    const entry = previous || {start, queryId, body: structuredClone(body), key:newId(), api:server()};
+    const entry = previous || {start, queryId, body: structuredClone(body), key:newId(), api:server(),editor};
     const pending = deliver(entry, !!previous).finally(() => writes.delete(id));
     writes.set(id, pending);
     return pending;
   }
 
-  async function read(id, version) {
+  async function read(id, version, editor) {
     const api = server(), start = session.snapshot(), request = ++reading;
     const valid = () => current(start) && request === reading && start.edit === session.snapshot().edit
       && start.draft === session.snapshot().draft;
-    const latest = await api.query(id);
+    const latest = editor ? await editor.send({action:'OPEN',queryId:id}) : await api.query(id);
     if (!valid()) return {status:'superseded'};
     if (!latest.ok) return {status:'unavailable'};
-    let view = latest.data;
+    let view = editor ? {...latest.data.draft,id:latest.data.queryId,version:latest.data.version,
+      name:latest.data.name,drift:latest.data.drift} : latest.data;
     if (version != null && version !== view.version) {
       const versions = await api.versions(id);
       if (!valid()) return {status:'superseded'};
@@ -81,5 +87,5 @@ export function createLibrary(session, server, newId) {
     const response = await api.saveQuery(id, {name, connectionId, sql, layout, description, baseVersion:version}, newId());
     return current(start) ? response : null;
   }
-  return {write, read, list, rename, history: id => server().versions(id), remove: id => server().deleteQuery(id)};
+  return {write, read, list, rename, unresolved:()=>unresolved.has(session.snapshot().editor), history: id => server().versions(id), remove: id => server().deleteQuery(id)};
 }

@@ -1,7 +1,7 @@
 {
   "name": "qs-ui",
   "private": true,
-  "description": "The designer page's script modules (src/main/resources/META-INF/resources/js) and their unit tests (src/test/js), run by Node's built-in test runner; Maven runs them in the test phase.",
+  "description": "Shared React File menu, typed workspace client and native designer modules for Query Studio.",
   "type": "module",
   "scripts": {
     "test": "node --test \"src/test/js/**/*.test.js\"",

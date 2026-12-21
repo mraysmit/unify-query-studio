@@ -9,10 +9,11 @@ export function browserServices() {
   const listen = (target, event, handler, capture = false) =>
     target.addEventListener(event, handler, {capture, signal});
   return {
+    mountFileMenu:window.QueryStudioFile.mountFileMenu,
     signal, listen,parameterError,messageOf, dispose: () => controller.abort(),
     uuid, files, preferences: preferences(), recall: parameterRecall(),
     schedule: (fn, ms) => setTimeout(fn, ms), cancel: id => clearTimeout(id),
-    server: scope => createServer((path, options) => fetch(path, {...options, signal}), scope)
+    server: scope => createServer((path, options) => fetch(path, {...options, signal}), scope, window.QueryStudioFile.createEditor)
   };
 }
 

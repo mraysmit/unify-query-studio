@@ -52,10 +52,9 @@ function closeBackstage() {
   backstageOpener.focus();
 }
 function backstagePage(id) {
-  for (const b of document.querySelectorAll('.bs-item[data-page]')) { const on = b.dataset.page === id; b.setAttribute('aria-current', on ? 'page' : 'false'); $(b.dataset.page).hidden = !on; }
+  for (const page of ['infoPage','openPage']) $(page).hidden = page !== id;
 }
 $('fileTab').onclick = () => backstage($('fileTab'), $('infoItem'));
-$('backstageBack').onclick = closeBackstage;
 $('backstage').addEventListener('keydown', e => {
   e.stopPropagation(); // the designer's shortcuts must not act behind File
   if (e.key === 'Escape') { e.preventDefault(); closeBackstage(); }
@@ -65,7 +64,6 @@ $('backstage').addEventListener('keydown', e => {
     if (e.target === (e.shiftKey ? first : last)) { e.preventDefault(); (e.shiftKey ? last : first).focus(); }
   }
 });
-for (const b of document.querySelectorAll('.bs-item[data-page]')) b.onclick = () => emit({type:'file.page',page:b.dataset.page});
 // New, Save, Close and Options leave Backstage as they act; History's versions open a query, which leaves it too.
 $('backstage').addEventListener('click', e => { if (e.target.closest('#newQuery, #backstageSave, #changeConnection, #optionsButton')) closeBackstage(); }, true);
 // The database's name in the title bar leads to the same list.

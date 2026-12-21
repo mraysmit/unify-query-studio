@@ -15,6 +15,8 @@ import static org.hamcrest.Matchers.*;
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
 class WorkspaceTest {
+    @jakarta.inject.Inject javax.sql.DataSource db;
+
     private static final String ROOT = "/api/v1/workspaces";
     private String start() {
         return ROOT + "/" + as("alice").body(Map.of("connectionId", "northstar")).post(ROOT)
@@ -52,5 +54,51 @@ class WorkspaceTest {
         as("alice").body(Map.of("action", "OPEN", "id", UUID.randomUUID(), "revision", 0, "queryId", query))
                 .post(start() + "/commands").then().statusCode(200).body("name", equalTo("Cities"))
                 .body("draft.layout.width", equalTo(83));
+    }
+
+    @Test
+    void expiredDraftsCannotBeReadOrMutatedAndTheirReceiptsAreReclaimed() throws Exception {
+        String path = start();
+        var id = UUID.fromString(path.substring(ROOT.length() + 1));
+        var command = Map.of("id", UUID.randomUUID(), "revision", 0, "action", "NEW");
+        as("alice").body(command).post(path + "/commands").then().statusCode(200);
+        try (var connection = db.getConnection();
+             var expire = connection.prepareStatement("UPDATE query_editor SET expires_at=now() WHERE id=?");
+             var count = connection.prepareStatement("SELECT count(*) FROM editor_command WHERE editor=?")) {
+            expire.setObject(1, id);
+            org.assertj.core.api.Assertions.assertThat(expire.executeUpdate()).isOne();
+            as("alice").get(path).then().statusCode(404);
+            as("alice").body(command).post(path + "/commands").then().statusCode(404);
+            start();
+            count.setObject(1, id);
+            try (var rows = count.executeQuery()) {
+                rows.next();
+                org.assertj.core.api.Assertions.assertThat(rows.getInt(1)).isZero();
+            }
+        }
+    }
+
+    @Test
+    void concurrentDeliveriesOfOneCommandProduceOneSavedVersion() throws Exception {
+        String editor = start();
+        String path = editor + "/commands";
+        var draft = Map.of("sql", "SELECT \"city\" FROM \"Customers\"");
+        as("alice").body(Map.of("action", "EDIT", "draft", draft, "id", UUID.randomUUID(), "revision", 0))
+                .post(path).then().statusCode(200);
+        var command = Map.of("id", UUID.randomUUID(), "action", "SAVE", "name", "Race", "revision", 1);
+        var barrier = new java.util.concurrent.CyclicBarrier(2);
+        java.util.concurrent.Callable<String> submit = () -> {
+            var request = as("alice").body(command);
+            barrier.await(10, java.util.concurrent.TimeUnit.SECONDS);
+            return request.post(path).then().statusCode(200).body("revision", equalTo(2))
+                    .body("version", equalTo(1)).extract().path("queryId");
+        };
+        try (var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var first = workers.submit(submit);
+            var second = workers.submit(submit);
+            String id = first.get();
+            org.assertj.core.api.Assertions.assertThat(second.get()).isEqualTo(id);
+            as("alice").get("/api/queries/" + id + "/versions").then().statusCode(200).body("size()", equalTo(1));
+        }
     }
 }

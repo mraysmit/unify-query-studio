@@ -106,6 +106,17 @@ components:
             - {$ref: '#/components/schemas/Draft'}
             - {type: 'null'}
         queryId: {type: [string, 'null'], format: uuid}
+        drift:
+          type: array
+          items:
+            type: object
+            required: [table, column, problem]
+            properties:
+              table: {type: array, items: {type: string}}
+              column: {type: [string, 'null']}
+              problem: {type: string}
+              savedType: {type: [string, 'null']}
+              currentType: {type: [string, 'null']}
         prompt: {enum: [NAME, UNSAVED, null]}
         decision: {type: [string, 'null'], format: uuid}
     Failure:

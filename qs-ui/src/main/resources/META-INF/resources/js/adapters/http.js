@@ -5,7 +5,7 @@
  * The server, reached through `fetch` with the page's session cookie. `unreachable` is told when a call
  * cannot reach it at all (the network is down, or the session has ended and the sign-in page answered).
  */
-export function createServer(fetch, {unreachable = () => {}, workspace, expectedId, attempt} = {}) {
+export function createServer(fetch, {unreachable = () => {}, workspace, expectedId, attempt} = {}, editorFactory) {
   async function request(method, path, body, write) {
     let response, text;
     try {
@@ -45,6 +45,7 @@ export function createServer(fetch, {unreachable = () => {}, workspace, expected
   const connection = (id, path) => `api/connections/${encodeURIComponent(id)}/${path}`;
   const savedQuery = (id, path = '') => `api/queries/${encodeURIComponent(id)}${path}`;
   return {
+    editor: editorFactory && ((connection,uuid) => editorFactory(connection,request,uuid)),
     connections: () => request('GET', 'api/connections'),
     commit: id => request('POST', 'api/personal/attempts/' + encodeURIComponent(id) + '/commit'),
     abort: id => request('DELETE', 'api/personal/attempts/' + encodeURIComponent(id)),

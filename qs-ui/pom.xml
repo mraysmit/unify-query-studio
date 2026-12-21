@@ -11,7 +11,7 @@
 
   <artifactId>qs-ui</artifactId>
   <name>Query Studio :: Browser UI</name>
-  <description>Designer pages and native modules served as a static resource jar.</description>
+  <description>Designer pages, React components and typed client served as a static resource jar.</description>
 
   <properties>
     <skipTests>false</skipTests>
