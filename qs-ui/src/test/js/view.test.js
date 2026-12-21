@@ -181,7 +181,8 @@ test('the Total row appears only in a totals query, with number totals only for 
   design.addColumns(q, 'Orders', ['status', 'total']);
   assert.equal(count(view.gridHtml(q, null).html, 'data-row="total"'), 0);
   design.toggleTotals(q);
-  const {html} = view.gridHtml(q, null);
+  const choices = {sources:[{alias:'Orders',totals:{status:['GROUP_BY'],total:['GROUP_BY','SUM']}}]};
+  const {html} = view.gridHtml(q, null, {choices});
   assert.equal(count(html, 'data-prop="total"'), 2);
   assert.equal(count(html, '<option value="SUM"'), 1);
 });

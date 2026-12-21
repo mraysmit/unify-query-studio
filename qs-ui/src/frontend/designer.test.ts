@@ -19,3 +19,11 @@ test('reject malformed success payloads and keep a server parameter diagnostic',
   const invalid={ok:false,status:422,data:{parameter:'price',message:'Invalid price'}}
   expect(checkDesigner('runs',invalid)).toEqual(invalid)
 })
+
+test('validate both the field list and the aggregate identifiers before rendering menus',()=>{
+  const source={alias:'C',fields:['C.*','city'],totals:{city:['COUNT']}}
+  const menus={sources:[source],qualified:['C.*','C.city'],expression:['AVG'],other:['GROUP_BY']}
+  expect(checkDesigner('choices',ok(menus))).toEqual(ok(menus))
+  expect(checkDesigner('choices',ok({...menus,other:['UNKNOWN']})).ok).toBe(false)
+  expect(checkDesigner('choices',ok({...menus,sources:[{...source,fields:[5]}]})).ok).toBe(false)
+})

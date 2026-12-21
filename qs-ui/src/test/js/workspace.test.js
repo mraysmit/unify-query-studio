@@ -519,3 +519,31 @@ test('leaving while a grid edit is in flight warns before its acknowledgement',a
   assert.equal(warned,true);
   assert.ok(!send('shouldWarn'));
 });
+
+test('field and total menus share a scoped lookup, drop stale replies and retry after failure',async()=>{
+  const delayed=Promise.withResolvers(), requests=[];
+  const source={alias:'C',table:['Customers']};
+  const data={qualified:['C.city'],sources:[{alias:'C',fields:['city'],totals:{city:['COUNT']}}],expression:['AVG'],other:[]};
+  const {session,send,notices}=await connected({choices:async(id,sources)=>{
+    requests.push([id,sources]);
+    if(requests.length===1) return delayed.promise;
+    if(requests.length===2) return {ok:false,data:{message:'Unavailable'}};
+    return {ok:true,data};
+  }});
+  send('edit','addSource',source,[{name:'city'},{name:'other'}],[]);
+  const pending=send('fieldChoices',null);
+  assert.equal(send('gridChoices'),null);
+  assert.deepEqual(requests,[['northstar',[source]]]);
+  session.replaceEditor();
+  delayed.resolve({ok:true,data});
+  assert.equal(await pending,undefined);
+  assert.equal(await send('fieldChoices',null),undefined);
+  assert.equal(notices.at(-1),'Unavailable');
+  assert.deepEqual(await send('fieldChoices',{table:'C'}),['city']);
+  assert.deepEqual(await send('fieldChoices',null),['C.city']);
+  assert.deepEqual(send('gridChoices'),data);
+  assert.equal(requests.length,3);
+  send('edit','addSource',{alias:'O',table:['Orders']},[],[]);
+  await send('fieldChoices',null);
+  assert.equal(requests.length,4);
+});

@@ -15,8 +15,12 @@ function fixture(mount) {
 test('the grid renders restricted totals for a numeric field and sends only the addressed edit',()=>{
   const q = {...blank(),totals:true,sources:[{alias:'t',fields:[{name:'Price',type:'INTEGER'}]}]};
   const [column] = addColumns(q,'t',['Price']);
-  const model = gridModel(q,null,true);
-  assert.ok(model.columns[0].choices.some(([k])=>k==='SUM'));
+  const menus = {sources:[{alias:'t',totals:{Price:['COUNT','MIN']}}],expression:['AVG'],other:['WHERE']};
+  const model = gridModel(q,null,true,menus);
+  assert.deepEqual(model.columns[0].choices,[['COUNT','Count'],['MIN','Min']]);
+  assert.deepEqual(gridModel(q,null,true).columns[0].choices,[]);
+  const extra = {...q,columns:[{expression:'1+1'},{field:'missing',table:'t'}]};
+  assert.deepEqual(gridModel(extra,null,true,menus).columns.map(c=>c.choices),[[['AVG','Avg']],[['WHERE','Where']]]);
   const restricted = Object.freeze({...model,columns:[Object.freeze({...model.columns[0],choices:[['COUNT','Only Count']]})]});
   const {host,surface,handlers,actions} = fixture(mountGrid);
   surface.update(gridMarkup(restricted));
