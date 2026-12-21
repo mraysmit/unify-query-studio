@@ -307,3 +307,24 @@ test('unsuccessful candidate release is reported on both save failure and projec
   assert.equal(start.screen.model.project,null);
   assert.match(start.notices.at(-1),/temporary project/);
 });
+
+test('saving a project detaches its query from the standalone editor',async()=>{
+  const writes = [];
+  const {send,screen,files} = await connected({
+    revision:()=>({ok:true,data:{revision:0}}),
+    editor:()=>({prompt:()=>null,send:async command=>{
+      writes.push(command.action);
+      return {ok:false,data:{message:'Wrong library'}};
+    }}),
+    createQuery:async()=>{writes.push('project');return {ok:true,data:{id:'new',version:1}};}
+  });
+  screen.nameProject = async()=> 'Work';
+  screen.endProgress = ()=>{};
+  files.download = ()=>{};
+  await send('saveProject');
+  assert.equal(screen.model.project.name,'Work');
+  send('edit','options',{sqlOnly:{sql:'select 3'}});
+  await send('save');
+  assert.deepEqual(writes,['project']);
+  assert.equal(screen.model.q.id,'new');
+});
