@@ -17,14 +17,18 @@ public abstract class GridCases extends BrowserTest {
     }
 
     @Test
-    protected void g37_sourcesPositionAndQueryPropertiesRecoverWithoutAnotherFieldEdit() {
+    protected void g38_sourcesPositionAndQueryPropertiesRecoverWithoutAnotherFieldEdit() {
         emptyDesign();
-        addTable("Customers");
+        page.waitForResponse("**/drafts", () -> addTable("Customers"));
+        reload();
         assertThat(card("Customers")).isVisible();
+        assertThat(columns()).hasCount(0);
         Locator header = card("Customers").locator(".table-head");
         header.focus();
         double x = card("Customers").boundingBox().x;
-        page.keyboard().press("ArrowRight");
+        page.waitForResponse("**/drafts", () -> page.keyboard().press("ArrowRight"));
+        reload();
+        assertThat(card("Customers")).hasAttribute("style", Pattern.compile("left: 50px; top: 30px"));
         page.keyboard().press("F4");
         Locator description = page.locator("#propDescription");
         page.locator("#canvasViewport").click(new Locator.ClickOptions().setPosition(5, 5));
