@@ -1,0 +1,103 @@
+package com.unify.querystudio.server;
+
+import com.unify.querystudio.server.application.Problem;
+import com.unify.querystudio.server.application.design.DesignEdits;
+import com.unify.querystudio.server.application.design.DesignJson;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.ObjectMapper;
+
+import java.util.List;
+import java.util.Map;
+
+import static org.assertj.core.api.Assertions.*;
+
+class GridEditsTest {
+    private final ObjectMapper json = new ObjectMapper();
+    private DesignJson grid = new DesignJson(
+            List.of(new DesignJson.SourceJson("C", List.of("Customers")), new DesignJson.SourceJson("O", List.of("Orders"))),
+            List.of(), List.of(), List.of(Map.of(), Map.of()), false, false, null, false, Map.of(), null, false, false, List.of());
+
+    private void apply(String text) {
+        var edit = json.readValue(text, DesignEdits.Edit.class);
+        grid = DesignEdits.apply(new DesignEdits.Request(0L, grid, edit), Map.of(
+                "C", List.of("name", "city", "customer_id"), "O", List.of("total", "customer_id"))).design();
+    }
+
+    @Test
+    void typedColumnsUseUnambiguousFieldsAndPreserveAliasesCriteriaAndIdentity() {
+        apply("""
+                {"action":"TYPE","text":"Home: C.city"}
+                """);
+        apply("""
+                {"action":"TYPE","text":"customer_id"}
+                """);
+        assertThat(grid.columns().getFirst().field()).isEqualTo("city");
+        assertThat(grid.columns().getFirst().alias()).isEqualTo("Home");
+        assertThat(grid.columns().getLast().expression()).isEqualTo("customer_id");
+        apply("""
+                {"action":"CRITERIA","row":0,"column":"k1","text":"Seattle"}
+                """);
+        apply("""
+                {"action":"MOVE","column":"k1","step":1}
+                """);
+        assertThat(grid.columns().getLast().id()).isEqualTo("k1");
+        assertThat(grid.criteria().getFirst()).containsEntry("k1", "Seattle");
+        apply("""
+                {"action":"TABLE","column":"k1","text":"O"}
+                """);
+        assertThat(grid.columns().getLast().field()).isNull();
+        apply("""
+                {"action":"REMOVE_COLUMN","column":"k1"}
+                """);
+        assertThat(grid.criteria().getFirst()).isEmpty();
+    }
+
+    @Test
+    void aggregateModesUniqueOptionsAndParameterDeclarationsAreServerDecisions() {
+        apply("""
+                {"action":"TYPE","text":"total"}
+                """);
+        apply("""
+                {"action":"CROSSTAB"}
+                """);
+        assertThat(grid.totals()).isTrue();
+        apply("""
+                {"action":"TOTAL","column":"k1","text":"WHERE"}
+                """);
+        assertThat(grid.columns().getFirst().show()).isFalse();
+        assertThatThrownBy(() -> apply("""
+                {"action":"SHOW","column":"k1","enabled":true}
+                """)).isInstanceOf(Problem.class);
+        apply("""
+                {"action":"TOTALS"}
+                """);
+        assertThat(grid.crosstab()).isFalse();
+        apply("""
+                {"action":"UNIQUE_VALUES","enabled":true}
+                """);
+        apply("""
+                {"action":"UNIQUE_RECORDS","enabled":true}
+                """);
+        assertThat(grid.uniqueValues()).isFalse();
+        apply("""
+                {"action":"PARAMETER","source":"amount","text":"DECIMAL"}
+                """);
+        assertThat(grid.parameterTypes()).containsEntry("amount","DECIMAL");
+    }
+
+    @Test
+    void joinsAreBoundToDistinctSourcesAndRemovedAlongWithTheirSource() {
+        String join = """
+                {"action":"JOIN","left":{"source":"C","column":"customer_id"},
+                "right":{"source":"O","column":"customer_id"},"text":"INNER"}
+                """;
+        assertThatThrownBy(() -> apply(join.replace("\"O\"", "\"C\""))).isInstanceOf(Problem.class);
+        apply(join);
+        assertThat(grid.joins()).hasSize(1);
+        apply("""
+                {"action":"REMOVE_SOURCE","source":"C"}
+                """);
+        assertThat(grid.joins()).isEmpty();
+        assertThat(grid.sources()).hasSize(1);
+    }
+}
