@@ -398,3 +398,22 @@ test('discard applies only to the draft that raised the New prompt',async()=>{
   assert.equal(screen.model.q.sqlOnly?.sql,'select 2');
   assert.equal(screen.model.dirty,true);
 });
+
+test('a rapid sequence of edits waits for the server and cannot overwrite another editor',async()=>{
+  const start=Promise.withResolvers(),reply=Promise.withResolvers(),seen=[];
+  const {session,screen,send}=await connected({grid:async(id,design,edit,revision)=>{
+    seen.push([id,edit.action,revision]);
+    start.resolve();
+    return reply.promise;
+  }});
+  const first=send('edit','toggleTotals');
+  const second=send('edit','toggleTotals');
+  assert.equal(screen.model.q.totals,false);
+  assert.ok(first instanceof Promise);
+  await start.promise;
+  session.replaceEditor();
+  reply.resolve({ok:true,data:{revision:1,design:{totals:true,columns:[],criteria:[{},{}]}}});
+  await Promise.all([first,second]);
+  assert.deepEqual(seen,[['northstar','TOTALS',0]]);
+  assert.equal(screen.model.q.totals,false);
+});

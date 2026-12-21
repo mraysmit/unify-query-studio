@@ -112,6 +112,8 @@ class RunsResourceTest {
                 () -> run("alice", runId, SLOW, 10).extract().statusCode());
         // Someone else cannot cancel it, or even learn that it exists.
         awaitCancel("bob", runId, 404);
+        as("alice").header("X-Query-Studio-Project", UUID.randomUUID().toString())
+                .delete("/api/runs/" + runId).then().statusCode(404);
         awaitCancel("alice", runId, 204);
         assertThat(status.get()).isEqualTo(409);
     }
@@ -174,5 +176,39 @@ class RunsResourceTest {
         body.put("parameterTypes", Map.of("Note", "INTEGER"));
         as("alice").body(body).when().post("/api/connections/northstar/runs").then().log().ifValidationFails()
                 .statusCode(422).body("message", equalTo("The value for :Note must be a number."));
+    }
+
+    private static final String DESIGNER = "/api/v1/connections/northstar/";
+
+    @Test
+    void gridEditsPreserveIdsAndCarryTheExpectedRevision() {
+        var design = Map.of("sources", java.util.List.of(Map.of("alias", "Customers",
+                "table", java.util.List.of("Customers"))), "columns", java.util.List.of(),
+                "joins", java.util.List.of(), "criteria", java.util.List.of());
+        var command = Map.of("action", "ADD_FIELDS", "source", "Customers", "fields", java.util.List.of("city"));
+        var next = as("alice").body(Map.of("design", design, "revision", 3, "edit", command))
+                .post(DESIGNER + "design:edit").then().statusCode(200).body("revision", equalTo(4))
+                .body("design.columns[0].field", equalTo("city")).extract().jsonPath().getMap("design");
+        var filter = Map.of("action", "CRITERIA", "row", 0, "column", "k1", "text", "'Seattle'");
+        as("alice").body(Map.of("design", next, "revision", 4, "edit", filter)).post(DESIGNER + "design:edit")
+                .then().statusCode(200).body("design.criteria[0].k1", equalTo("'Seattle'"));
+        as("alice").body(Map.of("design", design, "revision", 3, "edit", filter)).post(DESIGNER + "design:edit")
+                .then().statusCode(400);
+    }
+
+    @Test
+    void previewUsesTableComponentsAndAValidatedRunIdentity() {
+        var run = UUID.randomUUID().toString();
+        as("alice").get(DESIGNER + "example").then().statusCode(200).body("sql", equalTo("SELECT * FROM \"Products\";"));
+        as("alice").body(Map.of("runId", run, "table", java.util.List.of("Customers")))
+                .post(DESIGNER + "runs").then().statusCode(200).body("runId", equalTo(run))
+                .body("columns[1].name", equalTo("name"));
+        as("alice").body(Map.of("runId", run, "table", java.util.List.of("Customers"), "sql", "SELECT 1"))
+                .post(DESIGNER + "runs").then().statusCode(400);
+        as("alice").body(Map.of("runId", run, "sql", "SELECT FROM"))
+                .post(DESIGNER + "runs").then().statusCode(422);
+        as("alice").body(Map.of("runId", run, "sql", "SELECT \"city\" FROM \"Customers\" WHERE \"customer_id\"=:n",
+                "parameterTypes", Map.of("n","INTEGER"),"parameterValues",Map.of("n","bad")))
+                .post(DESIGNER + "runs").then().statusCode(422).body("parameter",equalTo("n"));
     }
 }

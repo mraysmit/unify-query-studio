@@ -73,7 +73,7 @@ test('each call goes to its endpoint, with the connection id encoded', async () 
     'POST api/connections/a%20b/design:add-source',
     'POST api/connections/a%20b/design:rename-source',
     'POST api/connections/a%20b/sql:parse',
-    'POST api/connections/a%20b/runs',
+    'POST api/v1/connections/a%20b/runs',
     'DELETE api/runs/r1',
     'GET api/queries',
     'GET api/queries/q1',

@@ -92,3 +92,12 @@ test('typing during the initial parse prevents old SQL from starting hydration',
   pending.resolve({ok:true,data:{representable:true}});
   assert.equal((await active).status,'stale');
 });
+
+test('a server-parsed source includes its card and needs no second catalog request', async()=>{
+  const {api,workflow,design}=fixture();
+  api.parse=()=>({ok:true,data:{representable:true,design,fields:{t:[{name:'number',type:'INTEGER',key:true}]}}});
+  api.addSource=()=>assert.fail('unnecessary source hydration');
+  const r=await workflow.parse('select * from t');
+  assert.equal(r.status,'design');
+  assert.deepEqual(r.query.sources[0].pk,['number']);
+});

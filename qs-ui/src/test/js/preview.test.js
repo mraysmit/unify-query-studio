@@ -32,8 +32,7 @@ test('leaving the tab rejects a late table and identifier components survive dot
   const {preview,calls,pending} = fixture();
   assert.notEqual(tableKey(['a.b','c']),tableKey(['a','b.c']));
   const run = preview.table(['a.b','c"d']);
-  assert.equal(calls[0].body.sql,'SELECT * FROM "a.b"."c""d"');
-  assert.equal(calls[0].body.maxRows,100);
+  assert.deepEqual(calls[0].body,{runId:'0',table:['a.b','c"d']});
   preview.leaveTable();
   pending.resolve({ok:true,data:{rows:[[1]]}});
   assert.equal((await run).status,'stale');
@@ -75,4 +74,15 @@ test('cancelling while deciding a retry leaves no second prompt or request',asyn
   assert.equal((await run).status,'stale');
   assert.deepEqual(prompts,['n']);
   assert.equal(calls.length,1);
+});
+
+test('the preview rejects a reply for another run and cancels a table when its tab closes',async()=>{
+  const {preview,calls,pending}=fixture();
+  const request=preview.query({sql:'select 1',parameters:[],types:{}},()=>{},()=>{});
+  pending.resolve({ok:true,data:{runId:'different',rows:[[1]]}});
+  assert.equal((await request).status,'stale');
+  const tab=preview.table(['Orders']);
+  preview.leaveTable();
+  assert.equal(calls.at(-1),'1');
+  assert.equal((await tab).status,'stale');
 });
