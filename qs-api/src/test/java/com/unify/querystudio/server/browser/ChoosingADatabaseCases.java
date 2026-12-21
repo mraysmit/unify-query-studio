@@ -380,14 +380,16 @@ public abstract class ChoosingADatabaseCases extends BrowserTest {
     }
 
     @Test
-    protected void c19_aLateSourceCannotAddItselfToTheNewQuery() {
+    protected void c19_switchingWaitsForTheSourceCommandAndAnExplicitDiscard() {
         emptyDesign();
-        hold("design:add-source");
+        hold("/edits");
         addSourceFromPane("Customers");
         waitUntilHeld();
         choose("Northstar PostgreSQL");
+        assertThat(page.locator("#catalog [data-schema='public']")).hasCount(0);
+        page.waitForResponse("**/edits", this::release).finished();
+        page.locator("#discardContinue").click();
         assertThat(page.locator("#catalog [data-schema='public']")).not().hasCount(0);
-        page.waitForResponse("**/design:add-source", this::release).finished();
         assertThat(card("Customers")).isHidden();
     }
 

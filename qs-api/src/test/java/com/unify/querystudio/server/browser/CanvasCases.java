@@ -598,7 +598,7 @@ public abstract class CanvasCases extends BrowserTest {
     @Test
     protected void v20_aSourceThatCannotBeAddedIsReported() {
         emptyDesign();
-        answer("**/design:add-source", 422, "{\"message\":\"The table is not there.\"}");
+        answer("**/edits", 422, "{\"message\":\"The table is not there.\"}");
         addSourceFromPane("Customers");
         assertThat(toast()).hasText("The table is not there.");
         assertThat(page.locator(".table-card")).hasCount(0);

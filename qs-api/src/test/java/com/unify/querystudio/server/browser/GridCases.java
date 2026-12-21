@@ -17,6 +17,35 @@ public abstract class GridCases extends BrowserTest {
     }
 
     @Test
+    protected void g42_aLostSourceReplyReplaysTheSameCommandAndRestoresOneCard() {
+        emptyDesign();
+        var requests = new java.util.ArrayList<String>();
+        page.route("**/edits", route -> {
+            requests.add(route.request().postData());
+            if (requests.size() > 1) {
+                route.resume();
+                return;
+            }
+            var response = route.fetch();
+            org.assertj.core.api.Assertions.assertThat(response.status()).isEqualTo(200);
+            response.dispose();
+            route.fulfill(new com.microsoft.playwright.Route.FulfillOptions().setStatus(503)
+                    .setContentType("application/json").setBody("{}"));
+        });
+        addSourceFromPane("Customers");
+        assertThat(page.locator("#retryDraft")).isVisible();
+        page.locator("#retryDraft").click();
+        assertThat(card("Customers")).isVisible();
+        org.assertj.core.api.Assertions.assertThat(requests).hasSize(2);
+        org.assertj.core.api.Assertions.assertThat(requests.getLast()).isEqualTo(requests.getFirst()).contains("ADD_SOURCE");
+        assertThat(page.locator(".table-card")).hasCount(1);
+        reload();
+        assertThat(page.locator(".table-card")).hasCount(1);
+        addField("Customers", "city");
+        assertThat(sql()).containsText("\"city\"");
+    }
+
+    @Test
     protected void g40_keyboardSelectionWaitsForTheFieldListAndEscapeCancelsIt() {
         emptyDesign();
         addTable("Customers");
@@ -84,7 +113,7 @@ public abstract class GridCases extends BrowserTest {
     @Test
     protected void g38_sourcesPositionAndQueryPropertiesRecoverWithoutAnotherFieldEdit() {
         emptyDesign();
-        page.waitForResponse("**/drafts", () -> addTable("Customers"));
+        page.waitForResponse("**/edits", () -> addTable("Customers"));
         reload();
         assertThat(card("Customers")).isVisible();
         assertThat(columns()).hasCount(0);
@@ -1333,7 +1362,7 @@ public abstract class GridCases extends BrowserTest {
         page.keyboard().press("Escape");
         assertThat(page.locator("#toggleTableNames")).hasAttribute("aria-pressed", "false");
         // AutoJoin off: the page asks the server to draw only foreign-key joins.
-        com.microsoft.playwright.Request added = page.waitForRequest("**/design:add-source",
+        com.microsoft.playwright.Request added = page.waitForRequest("**/edits",
                 () -> addSourceFromPane("Customers"));
         org.assertj.core.api.Assertions.assertThat(added.postData()).contains("\"autoJoin\":false");
         addField("Customers", "name");

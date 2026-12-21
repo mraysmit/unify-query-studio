@@ -130,7 +130,7 @@ public abstract class DemoCases extends BrowserTest {
         assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes"); // the changes are still unsaved
         page.locator("#dialogFoot [data-close]").click();
         page.locator("#shutter").click();
-        com.microsoft.playwright.Request added = page.waitForRequest("**/design:add-source", () -> addSourceFromPane("Orders"));
+        com.microsoft.playwright.Request added = page.waitForRequest("**/edits", () -> addSourceFromPane("Orders"));
         assertThat(added.postData()).contains("\"autoJoin\":false"); // AutoJoin is still off
     }
 
