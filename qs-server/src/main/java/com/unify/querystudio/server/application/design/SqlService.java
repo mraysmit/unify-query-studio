@@ -26,6 +26,10 @@ public class SqlService {
     public record Parsed(boolean representable, String reason, DesignJson design, List<DiagnosticJson> diagnostics,
                          Map<String, List<DesignService.FieldInfo>> fields) {
     }
+    public record WorkingText(String sql, Integer lastColumn) {}
+    public record WorkingParsed(boolean representable, String reason, DesignJson design, List<DiagnosticJson> diagnostics,
+                                Map<String,List<DesignService.FieldInfo>> fields, int lastColumn) {}
+
     private final Targets databases;
     private final Catalogs catalogs;
 
@@ -36,7 +40,20 @@ public class SqlService {
         this.catalogs = catalogs;
     }
 
+    public WorkingParsed parseWorking(String id, WorkingText body, RequestScope scope) {
+        if (body == null || body.lastColumn() == null)
+            throw new Problem(Problem.Reason.INVALID_INPUT, "Supply the current column sequence.");
+        DesignEdits.validateSequence(body.lastColumn());
+        var parsed = parse(id, new SqlText(body.sql()), scope, body.lastColumn());
+        int last = body.lastColumn() + (parsed.design() == null ? 0 : parsed.design().columns().size());
+        return new WorkingParsed(parsed.representable(), parsed.reason(), parsed.design(), parsed.diagnostics(), parsed.fields(), last);
+    }
+
     public Parsed parse(String id, SqlText body, RequestScope scope) {
+        return parse(id, body, scope, null);
+    }
+
+    private Parsed parse(String id, SqlText body, RequestScope scope, Integer after) {
         Targets.Target target = databases.target(id);
         if (body == null || body.sql() == null) {
             throw new Problem(Problem.Reason.INVALID_INPUT, "No SQL given.");
@@ -52,7 +69,7 @@ public class SqlService {
         // changed) still opens as a design, so the designer can mark what is wrong.
         Parsed parsed = switch (SqlToDesign.toDesign(body.sql())) {
             case SqlToDesign.Representable r -> {
-                var design = DesignJson.from(r.design());
+                var design = DesignJson.from(r.design(), after);
                 var cards = new LinkedHashMap<String, List<DesignService.FieldInfo>>();
                 for (var source : design.sources()) {
                     cards.put(source.alias(), DesignService.fields(schema, source.table()));

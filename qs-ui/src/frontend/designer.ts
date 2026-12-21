@@ -16,14 +16,13 @@ export const designSchema=z.object({
     topValues:index.nullish(),topPercent:z.number().nullish(),
     parameterTypes:z.record(z.string(),z.string()).nullish(),columnHeadings:z.array(z.string()).nullish()
   })
-export const addedCard=z.object({
-  alias:z.string(),fields:z.array(z.object({
+const cardFields=z.array(z.object({
     name:z.string(),type:z.string(),key:z.boolean(),nullable:z.boolean(),
     references:z.object({table:z.array(z.string()),column:z.string()}).nullish()
-  }))
-}).nullish()
+}))
+export const addedCard=z.object({alias:z.string(),fields:cardFields}).nullish()
 const grid:z.ZodType<Schemas['GridResult']>=z.object({
-  added:addedCard,
+  added:addedCard,lastColumn:index,
   revision:index,changed:z.boolean(),
   design:designSchema
 })
@@ -38,12 +37,29 @@ const choices:z.ZodType<Schemas['GridChoices']>=z.object({
   qualified:z.array(z.string()),expression:totals,other:totals,
   sources:z.array(z.object({alias:z.string(),fields:z.array(z.string()),totals:z.record(z.string(),totals)}))
 })
-const schemas={edits:grid,runs:rows,example,choices}
+const position=z.number().int().nullish()
+const diagnostics=z.array(z.object({
+  element:z.string(),message:z.string(),column:text,row:position,source:text,join:position,
+  line:position,startColumn:position,endLine:position,endColumn:position,severity:text
+}))
+const parsedGrid:z.ZodType<Schemas['ParsedGrid']>=z.object({
+  representable:z.boolean(),reason:text,design:designSchema.nullish(),fields:z.record(z.string(),cardFields),
+  diagnostics,lastColumn:index
+}).refine(data=>data.representable === !!data.design)
+const types=z.array(z.object({name:z.string(),type:z.string()}))
+const compiledGrid=z.object({
+  revision:index.nullish(),canonicalSql:text,targetSql:text,columns:types,parameters:types,
+  diagnostics,columnHeadings:z.array(z.string()).nullish()
+})
+const compiled:z.ZodType<Schemas['CompiledGrid']>=compiledGrid.extend({canonicalSql:z.string(),targetSql:z.string()})
+const schemas={edits:grid,runs:rows,example,choices,'sql:parse':parsedGrid,'design:compile':compiled}
 type Response={ok:boolean,status:number,data:unknown,kind?:string}
 
 export function checkDesigner(operation:keyof typeof schemas, response:Response) {
-  if(!response.ok) return response
-  const parsed=schemas[operation].safeParse(response.data)
+  const repair=response.status===422 && (operation==='sql:parse' || operation==='design:compile')
+  if(!response.ok && !repair) return response
+  const schema=repair && operation==='design:compile' ? compiledGrid : schemas[operation]
+  const parsed=schema.safeParse(response.data)
   if(parsed.success) return {...response,data:parsed.data}
   return {ok:false,status:response.status,kind:'invalid',data:{message:'The designer response could not be verified.'}}
 }

@@ -71,7 +71,7 @@ public final class GridEditor {
                     new DesignEdits.Request(current.revision(), design, edit.withLastColumn(sequence)), scope);
             if (!result.changed()) return prior;
             var layout = command.layout() == null && prior != null ? prior.layout() : command.layout();
-            return new Grid(result.design(), sequence, sourceLayout(layout, edit, result.added()),
+            return new Grid(result.design(), result.lastColumn(), sourceLayout(layout, edit, result.added()),
                     command.description() == null && prior != null ? prior.description() : command.description(),
                     prior == null ? null : prior.title(), null, result.added());
         });
@@ -128,10 +128,7 @@ public final class GridEditor {
         }
         var next = current;
         if (grid != null && (!grid.equals(current.grid()) || !java.util.Objects.equals(pending, current.pendingSql()))) {
-            int sequence = grid.lastColumn();
-            for (var column : grid.design().columns()) {
-                if (column.id().matches("k[0-9]{1,9}")) sequence = Math.max(sequence, Integer.parseInt(column.id().substring(1)));
-            }
+            int sequence = grid.design().sequence(grid.lastColumn());
             var stored = new Grid(grid.design(), sequence, grid.layout(), grid.description(), grid.title(), grid.sqlOnly());
             // Unfinished text is never eligible for Save. Keep a clean saved draft available for Escape.
             next = new Editors.View(id, current.revision() + 1, current.connectionId(), current.queryId(),

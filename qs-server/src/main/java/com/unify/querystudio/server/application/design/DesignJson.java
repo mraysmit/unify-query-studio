@@ -73,6 +73,33 @@ public record DesignJson(List<SourceJson> sources, List<JoinJson> joins, List<Co
                 columnHeadings);
     }
 
+    /** A working grid can contain unused cells and inactive options. Never pass those to the compiler. */
+    DesignJson executable() {
+        var active = columns.stream().filter(c -> c.expression() != null || c.field() != null && !c.field().isEmpty())
+                .map(c -> new ColumnJson(c.id(), c.table(), c.field(), c.expression(), optional(c.alias()),
+                        Boolean.TRUE.equals(totals) ? optional(c.total()) : null, optional(c.sort()), c.show(),
+                        Boolean.TRUE.equals(crosstab) ? optional(c.crosstab()) : null)).toList();
+        // toDesignView only reads criteria for the retained column IDs.
+        return new DesignJson(sources, joins, active, criteria, totals, uniqueValues, topValues, outputAllFields,
+                parameterTypes, topPercent, uniqueRecords, crosstab, columnHeadings);
+    }
+
+    private static String optional(String value) {
+        return value == null || value.isEmpty() ? null : value;
+    }
+
+    /** Keep the allocation counter even when its most recent column has been removed. */
+    public int sequence(int previous) {
+        int last = previous;
+        for (var c : columns) {
+            if (c.id().matches("k[0-9]{1,10}")) {
+                long number = Long.parseLong(c.id().substring(1));
+                if (number <= Integer.MAX_VALUE) last = Math.max(last, (int) number);
+            }
+        }
+        return last;
+    }
+
     /** The ID of the column at this grid position. */
     public String columnId(int index) {
         return columns.get(index).id();
@@ -80,18 +107,24 @@ public record DesignJson(List<SourceJson> sources, List<JoinJson> joins, List<Co
 
     /** A design view as JSON; columns get the IDs c1, c2, … in grid order. */
     public static DesignJson from(DesignView view) {
+        return from(view, null);
+    }
+
+    /** A SQL replacement allocates fresh working IDs. Legacy positional responses still use c1, c2, ... */
+    static DesignJson from(DesignView view, Integer after) {
         List<SourceJson> s = view.sources().stream().map(x -> new SourceJson(x.alias(), x.table())).toList();
         List<JoinJson> j = view.joins().stream().map(x -> new JoinJson(x.type().name(),
                 new EndJson(x.leftSource(), x.leftColumn()), new EndJson(x.rightSource(), x.rightColumn()))).toList();
         List<ColumnJson> c = new ArrayList<>();
         int rowCount = view.columns().stream().mapToInt(x -> x.criteria().size()).max().orElse(0);
+        if (after != null) rowCount = Math.max(2, rowCount);
         List<Map<String, String>> rows = new ArrayList<>();
         for (int r = 0; r < rowCount; r++) {
             rows.add(new java.util.LinkedHashMap<>());
         }
         for (int i = 0; i < view.columns().size(); i++) {
             GridColumn g = view.columns().get(i);
-            String id = "c" + (i + 1);
+            String id = after == null ? "c" + (i + 1) : "k" + (after + i + 1);
             c.add(new ColumnJson(id, g.table(), g.field(), g.expression(), g.alias(), totalName(g.total()),
                     g.sort() == null ? null : g.sort() == Direction.DESCENDING ? "DESC" : "ASC", g.show(),
                     g.crosstab() == null ? null : g.crosstab().name()));

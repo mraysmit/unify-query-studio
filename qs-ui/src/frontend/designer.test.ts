@@ -6,7 +6,7 @@ const data = {runId,columns:[{name:'price',type:'DECIMAL'}],rows:[['99.99'],[nul
 const ok = (value:unknown) => ({ok:true,status:200,data:value})
 
 test('accept typed example, grid and rows, including exact numbers and nulls',()=>{
-  const grid={revision:1,changed:true,design:{sources:[],columns:[],criteria:[],joins:[]}}
+  const grid={revision:1,changed:true,lastColumn:0,design:{sources:[],columns:[],criteria:[],joins:[]}}
   expect(checkDesigner('edits',ok(grid))).toEqual(ok(grid))
   expect(checkDesigner('example',ok({sql:'SELECT 1'})).ok).toBe(true)
   expect(checkDesigner('runs',ok(data))).toEqual(ok(data))
@@ -30,7 +30,7 @@ test('validate both the field list and the aggregate identifiers before renderin
 
 test('source replies preserve card metadata and reject malformed references',()=>{
   const field={name:'customer_id',type:'INTEGER',key:false,nullable:false,references:{table:['Customers'],column:'customer_id'}}
-  const grid={revision:1,changed:true,design:{sources:[{alias:'O',table:['Orders']}],columns:[],criteria:[],joins:[]},
+  const grid={revision:1,changed:true,lastColumn:0,design:{sources:[{alias:'O',table:['Orders']}],columns:[],criteria:[],joins:[]},
     added:{alias:'O',fields:[field]}}
   expect(checkDesigner('edits',ok(grid))).toEqual(ok(grid))
   expect(checkDesigner('edits',ok({...grid,added:{alias:'O',fields:[{...field,references:{}}]}})).ok).toBe(false)
@@ -45,6 +45,8 @@ test('verify SQL working copies and compiler diagnostics including repairable de
   expect(checkDesigner('design:compile',ok({...compiled,targetSql:null})).ok).toBe(false)
   expect(checkDesigner('sql:parse',ok({...parsed,design:null})).ok).toBe(false)
   const repair={ok:false,status:422,data:{...parsed,diagnostics:[{element:'column',column:'k7',message:'Missing'}]}}
+  const rejected={...repair,data:{...compiled,targetSql:null,diagnostics:repair.data.diagnostics}}
+  expect(checkDesigner('design:compile',rejected)).toEqual(rejected)
   expect(checkDesigner('sql:parse',repair)).toEqual(repair)
   expect(checkDesigner('sql:parse',{...repair,data:{design:{}}}).kind).toBe('invalid')
 })

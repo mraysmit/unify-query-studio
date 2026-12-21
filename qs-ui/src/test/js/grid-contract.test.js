@@ -98,7 +98,7 @@ test('Java grid trace matches native requests and the original visible design',a
       assert.deepEqual(JSON.parse(JSON.stringify(edit)),command);
       assert.deepEqual(design.columns.map(c=>c.id),original.columns.map(c=>c.id));
       reference[kind](original,...args);
-      return {ok:true,data:{revision:revision+1,changed:true,design:reference.designJson(original)}};
+      return {ok:true,data:{revision:revision+1,changed:true,lastColumn:original.nextColumn,design:reference.designJson(original)}};
     }
   };
   const grid=createGrid(session,()=>({query,api,connection:'db'}),next=>{

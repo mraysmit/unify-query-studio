@@ -445,7 +445,7 @@ test('a crosstab is sent with its Crosstab row and Column Headings, and read bac
   const q = query(ORDERS);
   const [c] = design.addColumns(q, 'Orders', ['status']);
   c.crosstab = 'ROW_HEADING';
-  assert.equal(design.designJson(q).columns[0].crosstab, null); // not a crosstab: no roles
+  assert.equal(design.designJson(q).columns[0].crosstab, 'ROW_HEADING');
   design.toggleCrosstab(q);
   q.columnHeadings = ["'A'"];
   const json = design.designJson(q);
@@ -643,7 +643,7 @@ test('insertColumn adds an empty column before a column, or at the end, as Acces
   assert.deepEqual([before.table, before.field], ['Customers', 'city']);
 });
 
-test('designJson leaves empty columns and their criteria out, as Access leaves them out of the SQL', () => {
+test('the working grid retains incomplete columns and criteria for the server', () => {
   const q = query(CUSTOMERS);
   const [name] = design.addColumns(q, 'Customers', ['name']);
   const empty = design.insertColumn(q, null);
@@ -653,8 +653,8 @@ test('designJson leaves empty columns and their criteria out, as Access leaves t
   design.setCriteria(q, 1, gone.id, "'z'");
   design.removeColumn(q, gone.id); // a removed column's criteria stay behind in the rows
   const json = design.designJson(q);
-  assert.deepEqual(json.columns.map(c => c.id), [name.id]);
-  assert.deepEqual(json.criteria, [{[name.id]: "'y'"}, {}]);
+  assert.deepEqual(json.columns.map(c => c.id), [name.id,empty.id]);
+  assert.deepEqual(json.criteria, [{[name.id]: "'y'",[empty.id]:"'x'"}, {[gone.id]:"'z'"}]);
 });
 
 test('setColumnWidth keeps a grid column between 60 and 1000 px, and the layout keeps the widths by position', () => {
@@ -675,13 +675,13 @@ test('setColumnWidth keeps a grid column between 60 and 1000 px, and the layout 
   assert.deepEqual(design.layout(q).columns, [null, 1000]);
 });
 
-test('designJson sends the design without card positions, with Total only in a totals query and empty aliases as null', () => {
+test('designJson sends raw controls without card positions', () => {
   const q = query(ORDERS);
   const [c] = design.addColumns(q, 'Orders', ['total']);
   design.setCriteria(q, 0, c.id, '>= 100');
   assert.deepEqual(design.designJson(q), {
     sources: [{alias: 'Orders', table: ['Orders']}], joins: [],
-    columns: [{id: c.id, table: 'Orders', field: 'total', expression: null, alias: null, total: null, sort: null, show: true, crosstab: null}],
+    columns: [{id: c.id, table: 'Orders', field: 'total', expression: null, alias: '', total: 'GROUP_BY', sort: '', show: true, crosstab: ''}],
     criteria: [{[c.id]: '>= 100'}, {}], totals: false, uniqueValues: false, uniqueRecords: false, topValues: null, topPercent: null,
     outputAllFields: false, parameterTypes: {}, crosstab: false, columnHeadings: []});
   design.toggleTotals(q);
@@ -689,17 +689,17 @@ test('designJson sends the design without card positions, with Total only in a t
   assert.equal(design.designJson(q).columns[0].total, 'SUM');
 });
 
-test('applyDesign takes a design from the server, with new column ids and the criteria moved to them', () => {
+test('applyDesign displays the identities and criteria returned by Java', () => {
   const q = query(CUSTOMERS);
   q.sqlOnly = {sql: 'x', reason: 'y'};
   design.applyDesign(q, {
     joins: [{type: 'LEFT', left: {source: 'Orders', column: 'order_id'}, right: {source: 'Orders', column: 'order_id'}, extra: 1}],
     columns: [{id: 'c1', table: 'Orders', field: 'total', expression: null, alias: null, total: null, sort: 'DESC', show: false}],
-    criteria: [{c1: '>= 100'}], totals: true, uniqueValues: true, topValues: 5, outputAllFields: false}, [ORDERS]);
+    criteria: [{c1: '>= 100'}, {}], totals: true, uniqueValues: true, topValues: 5, outputAllFields: false}, [ORDERS]);
   assert.deepEqual(q.sources, [ORDERS]);
   assert.deepEqual(q.joins, [{type: 'LEFT', left: {source: 'Orders', column: 'order_id'}, right: {source: 'Orders', column: 'order_id'}}]);
   const [c] = q.columns;
-  assert.notEqual(c.id, 'c1');
+  assert.equal(c.id, 'c1');
   assert.deepEqual({...c, id: null}, {id: null, table: 'Orders', field: 'total', expression: null, alias: '', total: 'GROUP_BY', sort: 'DESC', show: false,
     crosstab: ''});
   assert.deepEqual(q.criteria, [{[c.id]: '>= 100'}, {}]);

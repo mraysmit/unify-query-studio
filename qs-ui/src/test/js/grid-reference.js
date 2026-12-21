@@ -1,6 +1,9 @@
 // Pre-migration semantics for regression comparisons and building view fixtures only.
 export * from '../../main/resources/META-INF/resources/js/editor/design.js';
-import {newColumn} from '../../main/resources/META-INF/resources/js/editor/columns.js';
+function newColumn(q, props) {
+  q.nextColumn = (q.nextColumn ?? 0) + 1;
+  return {id: 'k' + q.nextColumn, table: null, field: null, expression: null, alias: '', total: 'GROUP_BY', sort: '', show: true, crosstab: '', ...props};
+}
 
 /** Adds a column for each of a source's fields, before a column (as a field dropped on it is) or at the end; returns them. */
 export function addColumns(q, alias, fields, beforeId = null) {

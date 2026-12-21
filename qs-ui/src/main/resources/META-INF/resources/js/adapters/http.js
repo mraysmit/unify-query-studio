@@ -43,8 +43,8 @@ export function createServer(fetch, {unreachable = () => {}, workspace, expected
     return {kind, ok, status, data};
   }
   const connection = (id, path) => `api/connections/${encodeURIComponent(id)}/${path}`;
-  const designer = async (id, operation, body) => {
-    const path = 'api/v1/connections/' + encodeURIComponent(id) + '/' + operation;
+  const designer = async (id, operation, body, suffix = '') => {
+    const path = 'api/v1/connections/' + encodeURIComponent(id) + '/' + operation + suffix;
     return checkDesigner(operation,await request(body ? 'POST' : 'GET',path,body));
   };
   const savedQuery = (id, path = '') => `api/queries/${encodeURIComponent(id)}${path}`;
@@ -66,10 +66,10 @@ export function createServer(fetch, {unreachable = () => {}, workspace, expected
      * carries `revision` back, to be matched with the design the page has when it comes.
      */
     compile: (connectionId, design, revision) =>
-      request('POST', connection(connectionId, 'design:compile') + (revision == null ? '' : `?revision=${revision}`), design),
+      designer(connectionId,'design:compile',design,revision == null ? '' : `?revision=${revision}`),
     /** Adds a table ({table: qualified name}) or a saved query ({query: id}) to `design` (null for its fields alone). */
     addSource: (connectionId, design, source) => request('POST', connection(connectionId, 'design:add-source'), {design, ...source}),
-    parse: (connectionId, sql) => request('POST', connection(connectionId, 'sql:parse'), {sql}),
+    parse: (connectionId, sql, lastColumn = 0) => designer(connectionId,'sql:parse',{sql,lastColumn}),
     choices: (id,sources) => designer(id,'choices',{sources}),
     grid: (id,design,edit,revision) => designer(id,'edits',{design,edit,revision}),
     example: id => designer(id,'example'),

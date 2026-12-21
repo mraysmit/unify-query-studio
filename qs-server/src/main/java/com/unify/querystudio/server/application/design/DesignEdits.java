@@ -29,10 +29,12 @@ public final class DesignEdits {
         }
     }
     public record Request(Long revision, DesignJson design, Edit edit) {}
-    public record Result(long revision, DesignJson design, boolean changed, Card added) {
-        public Result(long revision, DesignJson design, boolean changed) {
-            this(revision, design, changed, null);
-        }
+    public record Result(long revision, DesignJson design, boolean changed, Card added, int lastColumn) {}
+
+    static Result result(Request request, DesignJson next, Card added) {
+        boolean changed = !next.equals(request.design());
+        int last = request.design().sequence(Objects.requireNonNullElse(request.edit().lastColumn(), 0));
+        return new Result(request.revision() + (changed ? 1 : 0), next, changed, added, next.sequence(last));
     }
 
     static void validate(Request request) {
@@ -53,8 +55,7 @@ public final class DesignEdits {
             case CRITERIA -> criteria(d, e.row() == null ? -1 : e.row(), e.column(), e.text());
             default -> change(d, e, types);
         };
-        return next.equals(d) ? new Result(request.revision(), d, false)
-                : new Result(request.revision() + 1, next, true);
+        return result(request, next, null);
     }
 
     public static void validate(DesignJson d, Integer lastColumn) {
@@ -66,6 +67,10 @@ public final class DesignEdits {
                 || d.criteria().stream().anyMatch(row -> row == null || row.values().stream().anyMatch(Objects::isNull))
                 || d.columns().stream().map(ColumnJson::id).distinct().count() != d.columns().size())
             throw invalid("Invalid design.");
+        validateSequence(lastColumn);
+    }
+
+    static void validateSequence(Integer lastColumn) {
         if (lastColumn != null && (lastColumn < 0 || lastColumn > Integer.MAX_VALUE - 262144))
             throw invalid("Invalid column sequence.");
     }

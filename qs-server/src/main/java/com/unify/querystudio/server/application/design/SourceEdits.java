@@ -25,8 +25,8 @@ final class SourceEdits {
             var canvas = copy(before, before, List.of(), List.of());
             var result = service.addSource(id, new DesignService.AddSource(canvas, add.table(), add.query(), add.autoJoin()), scope);
             var added = (DesignService.Added) answer(result);
-            return new DesignEdits.Result(request.revision() + 1, copy(before, added.design(), before.columns(), before.criteria()),
-                    true, new DesignEdits.Card(added.source().alias(), added.fields()));
+            return DesignEdits.result(request, copy(before, added.design(), before.columns(), before.criteria()),
+                    new DesignEdits.Card(added.source().alias(), added.fields()));
         }
         // The compiler uses positional columns. Give it only populated cells, then return its replacements by stable ID.
         var sent = before.columns().stream().filter(SourceEdits::populated).map(c ->
@@ -53,8 +53,7 @@ final class SourceEdits {
             columns.add(new ColumnJson(c.id(), table, c.field(), expression, c.alias(), c.total(), c.sort(), c.show(), c.crosstab()));
         }
         var after = copy(before, renamed, List.copyOf(columns), List.copyOf(rows));
-        return before.equals(after) ? new DesignEdits.Result(request.revision(), before, false)
-                : new DesignEdits.Result(request.revision() + 1, after, true);
+        return DesignEdits.result(request, after, null);
     }
 
     private static boolean populated(ColumnJson c) {

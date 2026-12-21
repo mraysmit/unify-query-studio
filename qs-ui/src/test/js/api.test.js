@@ -23,7 +23,7 @@ test('a POST sends its body as JSON', async () => {
   const {fetch, calls} = fakeFetch();
   await createServer(fetch).parse('northstar', 'SELECT 1');
   assert.deepEqual(calls[0].headers, {'Content-Type': 'application/json'});
-  assert.equal(calls[0].body, '{"sql":"SELECT 1"}');
+  assert.equal(calls[0].body, '{"sql":"SELECT 1","lastColumn":0}');
 });
 
 test('an answer is read as JSON, an empty one as no data, and other text as a message', async () => {
@@ -67,12 +67,12 @@ test('each call goes to its endpoint, with the connection id encoded', async () 
   assert.deepEqual(calls.map(c => `${c.method} ${c.path}`), [
     'GET api/connections/a%20b/catalog',
     'GET api/connections/a%20b/functions',
-    'POST api/connections/a%20b/design:compile',
-    'POST api/connections/a%20b/design:compile?revision=7',
+    'POST api/v1/connections/a%20b/design:compile',
+    'POST api/v1/connections/a%20b/design:compile?revision=7',
     'POST api/connections/a%20b/design:add-source',
     'POST api/connections/a%20b/design:add-source',
     'POST api/v1/connections/a%20b/edits',
-    'POST api/connections/a%20b/sql:parse',
+    'POST api/v1/connections/a%20b/sql:parse',
     'POST api/v1/connections/a%20b/runs',
     'DELETE api/runs/r1',
     'GET api/queries',
@@ -83,6 +83,7 @@ test('each call goes to its endpoint, with the connection id encoded', async () 
     'DELETE api/queries/q1']);
   assert.deepEqual(JSON.parse(calls[4].body), {design, table: ['Orders']});
   assert.deepEqual(JSON.parse(calls[5].body), {design: null, query: 'q1'});
+  assert.deepEqual(JSON.parse(calls[7].body),{sql:'SELECT 1',lastColumn:0});
   assert.deepEqual(JSON.parse(calls[6].body), {design,edit:{action:'RENAME_SOURCE',source:'Customers',text:'Buyers'},revision:3});
 });
 

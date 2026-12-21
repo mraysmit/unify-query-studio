@@ -16,6 +16,19 @@ public class DesignerResource {
     @Inject PreviewService previews;
     @Inject LibraryRequest library;
 
+    @POST @Path("sql:parse")
+    public Response parse(@PathParam("id") String id, SqlService.WorkingText text) {
+        var result = sql.parseWorking(id, text, library.scope());
+        return Response.status(result.diagnostics().isEmpty() ? 200 : 422).entity(result).build();
+    }
+
+    @POST @Path("design:compile")
+    public Response compile(@PathParam("id") String id, @QueryParam("revision") Long revision,
+                            com.unify.querystudio.server.application.design.DesignJson design) {
+        var result = designs.compileWorking(id, revision, design, library.scope());
+        return DesignResource.compiled(result);
+    }
+
     @POST @Path("choices")
     public GridChoices choices(@PathParam("id") String id, GridChoices.Request request) {
         return designs.choices(id, request, library.scope());

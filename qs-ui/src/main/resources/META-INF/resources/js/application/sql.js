@@ -30,7 +30,7 @@ export function createSql(read, schedule, cancel) {
     return current() && asked === revision && (answer.data?.revision ?? asked) === asked ? answer : null;
   }
 
-  async function hydrate(view, target, wanted, {api,connection,typeOf}, fields) {
+  async function hydrate(view, target, wanted, {api,connection,typeOf}, fields, lastColumn) {
     const places = new Map(target.sources.map(s => [s.alias,s]));
     const sources = [];
     for (const s of view.sources) {
@@ -49,17 +49,17 @@ export function createSql(read, schedule, cancel) {
       const old = places.get(s.alias);
       sources.push(sourceOf(s,r.ok ? r.data.fields : [],sources.length,old ? {x:old.x,y:old.y} : null,typeOf?.(s)));
     }
-    return {status:'design',query:transition(target,'applyDesign',view,sources).query};
+    return {status:'design',query:transition(target,'applyDesign',view,sources,lastColumn).query};
   }
   async function parse(sql,live = false,target = read().query) {
     stopTyping();
     const seq = draft, snapshot = scope();
     const current = () => snapshot.current() && draft === seq && snapshot.semantic === read().semantic;
-    const response = await snapshot.api.parse(snapshot.connection,sql);
+    const response = await snapshot.api.parse(snapshot.connection,sql,target.nextColumn ?? 0);
     if (!current()) return {status:'stale'};
     if (!response.ok && (live || !response.data?.design)) return {status:'failed',response};
     if (response.data.representable || response.data.design) {
-      const result = await hydrate(response.data.design,target,current,snapshot,response.data.fields);
+      const result = await hydrate(response.data.design,target,current,snapshot,response.data.fields,response.data.lastColumn);
       return current() ? result : {status:'stale'};
     }
     const sqlOnly = {sql,reason:response.data.reason};

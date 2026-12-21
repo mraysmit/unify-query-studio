@@ -237,6 +237,11 @@ public class DesignService {
         return DesignEdits.apply(request, types);
     }
 
+    public Result compileWorking(String id, Long revision, DesignJson design, RequestScope scope) {
+        DesignEdits.validate(design, null);
+        return compile(id, revision, design.executable(), scope);
+    }
+
     public Result compile(String id, Long revision, DesignJson design, RequestScope scope) {
         Targets.Target target = databases.target(id);
         DesignView view;

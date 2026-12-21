@@ -1,4 +1,4 @@
-import {designJson,sourceOf} from '../editor/design.js';
+import {applyDesign,designJson,sourceOf} from '../editor/design.js';
 import {layout} from '../editor/layout.js';
 
 const commands = {
@@ -87,11 +87,6 @@ export function createGrid(session, read, commit, failed, remembered = () => {},
   function resume(editor) {
     confirmed = {editor,revision:session.snapshot().semantic};
   }
-  function seed(query) {
-    const columns = query.columns.map(({id,table,field,expression,alias,total,sort,show,crosstab}) =>
-      ({id,table,field,expression,alias,total,sort,show,crosstab}));
-    return {...designJson(query),columns,criteria:query.criteria};
-  }
   function positions(query) {
     return {sources:layout(query).sources,
       byId:Object.fromEntries(query.columns.filter(c=>c.width || c.props).map(c=>[c.id,{width:c.width,props:c.props}]))};
@@ -99,9 +94,10 @@ export function createGrid(session, read, commit, failed, remembered = () => {},
   async function submitToEditor(editor, query, edit, revision, current) {
     const reuse = confirmed?.editor === editor && confirmed.revision === revision && editor.current()?.grid;
     const reply = await deliver(await editor.edit({edit,layout:positions(query),description:query.description,
-      ...(reuse ? {} : {seed:seed(query)})}),current);
+      ...(reuse ? {} : {seed:designJson(query)})}),current);
     if (!reply?.ok) return reply;
-    return {ok:true,data:{revision:revision+Number(reply.changed), changed:reply.changed, design:reply.data.grid?.design,added:reply.data.grid?.added}};
+    return {ok:true,data:{revision:revision+Number(reply.changed), changed:reply.changed,
+      design:reply.data.grid?.design,added:reply.data.grid?.added,lastColumn:reply.data.grid?.lastColumn}};
   }
   function enqueue(task) {
     const result = tail ? tail.then(task,task) : task();
@@ -121,7 +117,7 @@ export function createGrid(session, read, commit, failed, remembered = () => {},
       if (!current()) return;
       const {query} = read();
       const revision = session.snapshot().semantic;
-      const reply = await deliver(await editor.checkpoint({design:seed(query),lastColumn:query.nextColumn ?? 0,
+      const reply = await deliver(await editor.checkpoint({design:designJson(query),lastColumn:query.nextColumn ?? 0,
         layout:positions(query),description:query.description,title:query.name,sqlOnly:query.sqlOnly},pendingSql),current);
       if (!reply || !current()) return;
       if (!reply.ok) {
@@ -141,7 +137,7 @@ export function createGrid(session, read, commit, failed, remembered = () => {},
       const rev = session.snapshot().semantic;
       const edit = {...commands[kind](...args),lastColumn:query.nextColumn ?? 0};
       const response = editor?.edit ? await submitToEditor(editor,query,edit,rev,current)
-        : await api.grid(connection,seed(query),edit,rev);
+        : await api.grid(connection,designJson(query),edit,rev);
       if (!response || !current()) return;
       if (!response.ok) return failed(response);
       const {revision,design:next} = response.data;
@@ -155,11 +151,6 @@ export function createGrid(session, read, commit, failed, remembered = () => {},
         return task();
       }
       const places = new Map(q.columns.map(c => [c.id,c]));
-      const columns = next.columns.map(c => ({
-        ...places.get(c.id), ...c, alias:c.alias ?? '', sort:c.sort ?? '', crosstab:c.crosstab ?? '',
-        total:c.total ?? 'GROUP_BY'
-      }));
-      const nextColumn = columns.reduce((n,c)=>Math.max(n,Number(c.id.slice(1)) || 0),q.nextColumn || 0);
       const cards = new Map(q.sources.map(card=>[card.alias,card]));
       const added = response.data.added;
       const sources = next.sources.map((source,index)=>{
@@ -170,10 +161,9 @@ export function createGrid(session, read, commit, failed, remembered = () => {},
         return cards.get(source.alias);
       });
       if (sources.some(card=>!card)) return failed({data:{message:'The query sources changed.'}});
-      commit({...q,columns,nextColumn,sources,joins:next.joins,totals:next.totals,crosstab:next.crosstab,
-        criteria:next.criteria,parameterTypes:next.parameterTypes,uniqueValues:next.uniqueValues,
-        uniqueRecords:next.uniqueRecords,outputAllFields:!!next.outputAllFields,
-        topValues:next.topValues ?? null,topPercent:next.topPercent ?? null,columnHeadings:next.columnHeadings ?? []},kind);
+      const projected = {...q};
+      applyDesign(projected,next,sources,response.data.lastColumn,places);
+      commit(projected,kind);
       resume(editor);
       return true;
     };

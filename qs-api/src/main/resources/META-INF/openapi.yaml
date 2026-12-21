@@ -77,6 +77,55 @@ paths:
         '200': {$ref: '#/components/responses/View'}
         '409': {$ref: '#/components/responses/Failure'}
         default: {$ref: '#/components/responses/Failure'}
+  /api/v1/connections/{id}/sql:parse:
+    parameters:
+      - $ref: '#/components/parameters/Connection'
+      - $ref: '#/components/parameters/Project'
+    post:
+      operationId: parseWorkingSql
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkingText'}
+      responses:
+        '200':
+          description: Parsed working grid or SQL-only reason
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ParsedGrid'}
+        '422':
+          description: Diagnostics for a design or SQL text that failed validation
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ParsedGrid'}
+        default: {$ref: '#/components/responses/DesignerError'}
+  /api/v1/connections/{id}/design:compile:
+    parameters:
+      - $ref: '#/components/parameters/Connection'
+      - $ref: '#/components/parameters/Project'
+      - name: revision
+        in: query
+        schema: {type: integer, minimum: 0}
+    post:
+      operationId: compileWorkingGrid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Grid'}
+      responses:
+        '200':
+          description: Compiled SQL and column metadata
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompiledGrid'}
+        '422':
+          description: Diagnostics for a design or SQL text that failed validation
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CompiledGrid'}
+        default: {$ref: '#/components/responses/DesignerError'}
   /api/v1/connections/{id}/choices:
     parameters:
       - $ref: '#/components/parameters/Connection'
@@ -244,22 +293,78 @@ components:
       required: [alias, fields]
       properties:
         alias: {type: string}
-        fields:
-          type: array
-          items:
-            type: object
-            required: [name, type, key, nullable]
+        fields: {$ref: '#/components/schemas/CardFields'}
+    CardFields:
+      type: array
+      items:
+        type: object
+        required: [name, type, key, nullable]
+        properties:
+          name: {type: string}
+          type: {type: string}
+          key: {type: boolean}
+          nullable: {type: boolean}
+          references:
+            type: [object, 'null']
+            required: [table, column]
             properties:
-              name: {type: string}
-              type: {type: string}
-              key: {type: boolean}
-              nullable: {type: boolean}
-              references:
-                type: [object, 'null']
-                required: [table, column]
-                properties:
-                  table: {type: array, items: {type: string}}
-                  column: {type: string}
+              table: {type: array, items: {type: string}}
+              column: {type: string}
+    WorkingText:
+      type: object
+      required: [sql, lastColumn]
+      properties:
+        sql: {type: string}
+        lastColumn: {type: integer, minimum: 0}
+    ParsedGrid:
+      type: object
+      required: [representable, lastColumn, fields, diagnostics]
+      properties:
+        representable: {type: boolean}
+        reason: {type: [string, 'null']}
+        design:
+          oneOf: [{$ref: '#/components/schemas/Grid'}, {type: 'null'}]
+        lastColumn: {type: integer, minimum: 0}
+        fields:
+          type: object
+          additionalProperties: {$ref: '#/components/schemas/CardFields'}
+        diagnostics: {$ref: '#/components/schemas/Diagnostics'}
+    CompiledGrid:
+      type: object
+      required: [columns, parameters, diagnostics]
+      properties:
+        revision: {type: [integer, 'null']}
+        canonicalSql: {type: [string, 'null']}
+        targetSql: {type: [string, 'null']}
+        columns: {$ref: '#/components/schemas/ColumnTypes'}
+        parameters: {$ref: '#/components/schemas/ColumnTypes'}
+        diagnostics: {$ref: '#/components/schemas/Diagnostics'}
+        columnHeadings: {type: [array, 'null'], items: {type: string}}
+    ColumnTypes:
+      type: array
+      items:
+        type: object
+        required: [name, type]
+        properties:
+          name: {type: string}
+          type: {type: string}
+    Diagnostics:
+      type: array
+      items:
+        type: object
+        required: [element, message]
+        properties:
+          element: {type: string}
+          column: {type: [string, 'null']}
+          row: {type: [integer, 'null']}
+          source: {type: [string, 'null']}
+          join: {type: [integer, 'null']}
+          line: {type: [integer, 'null']}
+          startColumn: {type: [integer, 'null']}
+          endLine: {type: [integer, 'null']}
+          endColumn: {type: [integer, 'null']}
+          severity: {type: [string, 'null']}
+          message: {type: string}
     WorkingGrid:
       type: object
       required: [design, lastColumn]
@@ -336,6 +441,7 @@ components:
       properties:
         added:
           oneOf: [{$ref: '#/components/schemas/AddedCard'}, {type: 'null'}]
+        lastColumn: {type: integer, minimum: 0}
         changed: {type: boolean}
         revision: {type: integer}
         design: {$ref: '#/components/schemas/Grid'}

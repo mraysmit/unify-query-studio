@@ -176,16 +176,11 @@ export function createWorkspace(session,services,screen) {
     const {design,layout,lastColumn,description,title,sqlOnly} = view.grid;
     const target = {...Design.blank(),id:view.queryId,version:view.version || null,description:description || '',
       drift:view.drift || [],...(title || view.name ? {name:title || view.name} : {})};
-    const hydrated = await sqlWorkflow.hydrate(design,target,current,{api,connection:id});
+    const hydrated = await sqlWorkflow.hydrate(design,target,current,{api,connection:id},undefined,lastColumn);
     if (!current()) return;
     if (hydrated.status !== 'design') return retryable();
-    // SQL imports allocate fresh IDs. A resumed grid must keep the persisted IDs, including gaps.
     const query = hydrated.query;
-    query.columns.forEach((c,i)=>{ c.id = design.columns[i].id; });
-    query.nextColumn = lastColumn;
     query.sqlOnly = sqlOnly ?? null;
-    query.criteria = design.criteria.map(row=>({...row}));
-    query.parameterTypes = {...design.parameterTypes};
     const positions = query.columns.map(c=>layout?.byId?.[c.id]);
     const placed = transition(query,'placeCards',{sources:layout?.sources,
       columns:positions.map(p=>p?.width),columnProps:positions.map(p=>p?.props)}).query;
@@ -594,7 +589,7 @@ export function createWorkspace(session,services,screen) {
     const parsed = await read.api.parse(database.id, view.sql);
     if (!read.valid()) return;
     if (parsed.data?.design) {
-      const outcome = await sqlWorkflow.hydrate(parsed.data.design,query,read.valid,sqlWorkflow.scope(),parsed.data.fields);
+      const outcome = await sqlWorkflow.hydrate(parsed.data.design,query,read.valid,sqlWorkflow.scope(),parsed.data.fields,parsed.data.lastColumn);
       if (outcome.status === 'stale') return;
       if (outcome.status === 'design') query = outcome.query;
       else query.sqlOnly = {sql:view.sql,reason:messageOf(outcome.response)};
