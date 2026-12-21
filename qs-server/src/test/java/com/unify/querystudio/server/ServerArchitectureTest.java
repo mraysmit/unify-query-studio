@@ -45,7 +45,8 @@ class ServerArchitectureTest {
                 "java.sql.Connection", SERVER + "http.Queries$Request", SERVER + "infrastructure.Store",
                 SERVER + "SavedQueriesResource$QueryView");
         fixture(classes, "infrastructure.Store", SERVER + "http.Queries", "java.sql.Connection");
-        fixture(classes, "http.Queries", SERVER + "application.library.Save", "javax.sql.DataSource");
+        fixture(classes, "http.Queries", SERVER + "application.library.Save", "javax.sql.DataSource",
+                SERVER + "application.library.QueryLibrary", "com.unify.querystudio.compiler.QueryCompiler");
         fixture(classes, "NewLegacyClass", "java.lang.String");
         fixture(classes, "JsonValues", "io.vertx.core.Vertx");
         assertThat(violations(classes)).containsExactlyInAnyOrder(
@@ -57,6 +58,8 @@ class ServerArchitectureTest {
                 "application.library.Save -> SavedQueriesResource",
                 "infrastructure.Store -> http.Queries",
                 "http.Queries -> javax.sql.DataSource",
+                "http.Queries -> application.library.QueryLibrary",
+                "http.Queries -> com.unify.querystudio.compiler.QueryCompiler",
                 "cyclic package dependency: application.library",
                 "cyclic package dependency: http",
                 "cyclic package dependency: infrastructure",
@@ -151,7 +154,10 @@ class ServerArchitectureTest {
             forbidden = http || sql || infrastructure || unclassified
                     || to.startsWith("io.quarkus.") || to.startsWith("jakarta.enterprise.");
         } else if (from.startsWith("http.")) {
-            forbidden = infrastructure || sql || unclassified;
+            forbidden = infrastructure || sql || unclassified
+                    || to.equals("application.library.QueryLibrary")
+                    || to.equals("application.design.Catalogs")
+                    || to.startsWith("com.unify.querystudio.compiler.");
         } else if (from.startsWith("infrastructure.")) {
             forbidden = http || unclassified;
         } else {
