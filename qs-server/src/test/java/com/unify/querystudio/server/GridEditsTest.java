@@ -117,4 +117,17 @@ class GridEditsTest {
                 {"action":"CRITERIA","column":"k2","row":0,"text":"Seattle"}
                 """)).isInstanceOf(Problem.class);
     }
+
+    @Test
+    void droppingAColumnOnItselfDoesNotInvalidateResultsOrAdvanceTheRevision() {
+        apply("""
+                {"action":"ADD_FIELDS","source":"C","fields":["name","city"]}
+                """);
+        var edit = json.readValue("""
+                {"action":"MOVE","column":"k1","before":"k1"}
+                """, DesignEdits.Edit.class);
+        var unchanged = DesignEdits.apply(new DesignEdits.Request(6L, grid, edit), Map.of());
+        assertThat(unchanged.revision()).isEqualTo(6);
+        assertThat(unchanged.design()).isEqualTo(grid);
+    }
 }

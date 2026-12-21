@@ -412,6 +412,7 @@ public abstract class OutputCases extends BrowserTest {
         String name = unique("Inner");
         SavingCases.saveAs(page, name);
         newDesignFromFile();
+        assertThat(page.locator("#addTables")).isVisible();
         page.keyboard().press("Escape");
         addSavedQuery(name);
         addField(name, "total");
@@ -427,7 +428,18 @@ public abstract class OutputCases extends BrowserTest {
     @Test
     protected void s2_aSourceWhoseFieldsCannotBeReadShowsOnlyStar() {
         emptyDesign();
-        answer("**/design:add-source", 500, "");
+        page.route("**/sql:parse", route -> {
+            var response = route.fetch();
+            try {
+                var json = new tools.jackson.databind.ObjectMapper();
+                var parsed = (tools.jackson.databind.node.ObjectNode) json.readTree(response.body());
+                parsed.putObject("fields").putArray("Customers");
+                route.fulfill(new com.microsoft.playwright.Route.FulfillOptions()
+                        .setResponse(response).setBody(json.writeValueAsString(parsed)));
+            } finally {
+                response.dispose();
+            }
+        });
         editSql("SELECT \"name\" FROM " + table("Customers"));
         view("Design View");
         assertThat(card("Customers")).isVisible();
@@ -452,11 +464,11 @@ public abstract class OutputCases extends BrowserTest {
     @Test
     protected void s6_sqlChangedWhileItsFieldsAreReadLeavesTheDesignAsItWas() {
         emptyDesign();
-        hold("/design:add-source");
+        hold("/sql:parse");
         Locator editor = typeSql("SELECT \"name\" FROM " + table("Customers"));
         waitUntilHeld();
         page.waitForResponse("**/sql:parse", () -> editor.pressSequentially(" WHERE"));
-        page.waitForResponse("**/design:add-source", this::release);
+        page.waitForResponse("**/sql:parse", this::release);
         settle();
         editor.press("Escape");
         page.locator("#resetLayout").click(); // draws the cards again

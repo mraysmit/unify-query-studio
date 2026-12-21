@@ -454,3 +454,13 @@ test('the next grid request preserves the ID high water mark and omits UI proper
   assert.equal(sent[2].edit.lastColumn,4);
   assert.equal(Object.hasOwn(sent[1].design.columns[0],'width'),false);
 });
+
+test('an unchanged grid revision preserves the results and clean state without an error',async()=>{
+  const {session,send,notices,screen}=await connected({
+    grid:async(id,design,edit,revision)=>({ok:true,data:{design,revision,changed:false}})
+  });
+  await send('edit','moveColumn','k1','k1');
+  assert.equal(session.snapshot().semantic,0);
+  assert.equal(screen.model.dirty,false);
+  assert.deepEqual(notices,[]);
+});

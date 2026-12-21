@@ -253,7 +253,10 @@ public abstract class BrowserTest {
 
     /** Double-clicks a field so it becomes a grid column. */
     protected void addField(String alias, String field) {
+        var populated = page.locator(".grid-column:not(.blank)");
+        int count = populated.count();
         field(alias, field).dblclick();
+        assertThat(populated).hasCount(count + 1);
     }
 
     /** The grid column at this position (0-based). */
