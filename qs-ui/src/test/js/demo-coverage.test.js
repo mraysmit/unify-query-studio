@@ -4,12 +4,12 @@ import {readFileSync} from 'node:fs';
 import {createDemo} from '../../main/resources/META-INF/resources/js/tour/driver.js';
 
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
-const spec = read('../../../../docs/ui-concept-specification.md').split('## Behaviour checklist')[1];
+const spec = read('../../../../docs/FUNCTIONAL_DESIGN.md').split('## Behaviour checklist')[1];
 const retired = new Set(['C6', 'G15', 'R11', ...Array.from({length: 9}, (_, i) => 'U' + (i + 1))]);
 const active = [...spec.matchAll(/^- ([A-Z]\d+)\./gm)].map(m => m[1]).filter(id => !retired.has(id));
 
 test('each active behaviour has a walkthrough or an explicit browser-only assignment on both pages', () => {
-  const map = read('../../../../docs/demo-coverage.md');
+  const map = read('../../../../docs/IMPLEMENTATION_PLAN.md').split('## Automated demo coverage')[1];
   const rows = [...map.matchAll(/^\| `(\w+)` \| ([A-Z0-9 ,]+) \|/gm)];
   const assigned = rows.flatMap(m => m[2].split(', '));
   assert.deepEqual(assigned.sort(), [...active].sort(), 'assign every active checklist item exactly once');
