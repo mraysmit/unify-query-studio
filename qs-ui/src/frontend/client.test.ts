@@ -4,6 +4,39 @@ import {createEditor} from './client'
 const id = '4ca47800-0750-4867-935b-634042226fed'
 const start = {id, revision:0, connectionId:'db', queryId:null, name:null, draft:null, version:0, dirty:false, prompt:null, decision:null}
 const ok = (data:unknown) => ({ok:true,status:200,data})
+test('a fresh tab client resumes an acknowledged grid and uses the server revision on edit',async()=>{
+  const design={sources:[],columns:[],joins:[],criteria:[]}
+  const grid={design,lastColumn:0}
+  const snapshot={...start,grid,revision:7,dirty:true}
+  const log:unknown[]=[]
+  const replies=[snapshot,snapshot,{...snapshot,revision:8},{...snapshot,revision:9,grid:null}]
+  const client=createEditor('db',async(method,path,body)=>{
+    log.push([method,path,body])
+    return ok(replies.shift())
+  },()=>id)
+  expect(await client.resume('bad')).toBe(false)
+  expect(await client.resume(id)).toBe(true)
+  expect(client.current()?.grid).toEqual(grid)
+  const intent={edit:{action:'TOTALS' as const}}
+  expect(await client.edit(intent)).toMatchObject({ok:true,changed:false})
+  expect(await client.edit(intent)).toMatchObject({ok:true,changed:true})
+  expect(await client.edit(intent)).toMatchObject({ok:false,kind:'invalid'})
+  expect(client.current()?.revision).toBe(8)
+  expect(log[0]).toEqual(['GET','api/v1/workspaces/'+id,undefined])
+  expect(log[1]).toEqual(['POST','api/v1/workspaces/'+id+'/edits',{...intent,id,revision:7}])
+})
+
+test('the first grid command opens a workspace and retries an interrupted edit with the same id',async()=>{
+  const grid={design:{sources:[],columns:[],joins:[],criteria:[]},lastColumn:0}
+  const sent:unknown[]=[]
+  const replies=[ok(start),{ok:false,status:0,data:null},ok({...start,grid,revision:1,dirty:true})]
+  const client=createEditor('db',async(_method,_path,body)=>{sent.push(body);return replies.shift()!},()=>id)
+  expect(await client.edit({seed:grid.design,edit:{action:'TOTALS'}})).toMatchObject({ok:true,changed:true})
+  expect(sent[1]).toEqual(sent[2])
+  const unavailable=createEditor('db',async()=>({ok:false,status:403,data:{message:'Denied'}}),()=>id)
+  expect(await unavailable.edit({edit:{action:'TOTALS'}})).toMatchObject({ok:false,status:403})
+})
+
 test('the generated command contract carries revisions and server decisions',async()=>{
   const log:unknown[]=[]
   const replies = [start,{...start,revision:1,prompt:'NAME',decision:id},{...start,revision:2}]
