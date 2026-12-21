@@ -2,6 +2,8 @@
 
 20 December 2026 · Implementation verified · [Design](modularisation-design.md) · [Review findings](modularisation-review.md) · [Source ranges](modularisation-inventory.csv)
 
+**Historical scope.** This records M00–M19. The [production implementation plan](production-implementation-plan.md#implementation-order) now governs module boundaries and the transfer of browser workflows into Java. Use the [current build instructions](../README.md#building-and-testing) for the split artifacts.
+
 **Stages 1–6 complete.** Both entries now mount a shared workspace and presentation components. The server has separate HTTP, application and infrastructure packages. See the [qualification evidence](#qualification-evidence) and the remaining P2–P5 release decisions. The [inventory](modularisation-inventory.csv) pairs all 383 original ranges with their final owners.
 
 The inventory assigns a primary task to each range. Later tasks can touch the same range. Existing production milestones P0–P5 still apply. Coordinate the switch protocol with P1 and access policy with P2.

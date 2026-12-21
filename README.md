@@ -8,7 +8,7 @@ Query Studio is a designer, not a query tool. What it produces is a valid SQL st
 
 ## Designer modules
 
-Both pages use the same application workflows, editor, presentation components and browser adapters. The [modular design](docs/modularisation-design.md) describes their boundaries. The [implementation record](docs/modularisation-tasks.md) links the qualification evidence to the [original review](docs/modularisation-review.md) and [source inventory](docs/modularisation-inventory.csv).
+The [production plan](docs/production-implementation-plan.md#implementation-order) tracks the transfer of browser workflows into Java. The three artifacts build separately. Both pages still share the client editor and workspace described in the [earlier modular design](docs/modularisation-design.md). The [implementation record](docs/modularisation-tasks.md) links the qualification evidence to the [original review](docs/modularisation-review.md) and [source inventory](docs/modularisation-inventory.csv).
 
 ## Features
 

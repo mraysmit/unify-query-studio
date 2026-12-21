@@ -92,6 +92,20 @@ Follow this sequence. P0–P5 below are acceptance criteria referenced by the st
 
 **Architecture complete** means every supported workflow runs in Java without a browser, HTTP resources only translate the public contract, and either UI can be replaced without moving a business rule. **Production ready** additionally requires the access, usability, recovery and pilot evidence below.
 
+### Implementation record · 21 December 2026
+
+| Change | Failing test | Implementation and evidence |
+| --- | --- | --- |
+| Remove persistence and engine dependencies from HTTP handlers | `8117b62`, `5b29d92` | `c65a089` introduced [SavedQueries](../qs-server/src/main/java/com/unify/querystudio/server/application/queries/SavedQueries.java). [Headless tests](../qs-server/src/test/java/com/unify/querystudio/server/SavedQueriesHeadlessTest.java) use migrated PostgreSQL storage and a real SQLite target. |
+| Split server, API and UI builds | `7bb0bff` | `77db38e` separated the artifacts. The [server rules](../qs-server/src/test/java/com/unify/querystudio/server/ServerArchitectureTest.java) and [API rules](../qs-api/src/test/java/com/unify/querystudio/server/ApiArchitectureTest.java) inspect the classpath and compiled references. |
+| Verify the packaged File menu | Existing journey extended in `8fdac52` | [PackagedDesignerIT](../qs-api/src/test/java/com/unify/querystudio/server/browser/PackagedDesignerIT.java) signs into both pages, creates a query, adds Customers.city, saves through File, drops the response, reloads, reopens and counts versions. |
+| Move status codes and Server-Timing formatting into the API | `271f117` | `4979311` uses application reasons, preview outcomes and elapsed nanoseconds in the server. |
+| Recover committed saves across schema changes | `a83728c` | `2b4b9f2` checks permissions and scoped V7 receipts before recompiling. A changed request using an existing key returns a conflict. |
+
+**Verification at `2b4b9f2`.** The initial smoke run at `3f89475` passed 18 Java and browser checks plus 245 Node tests. The split build passed 11 server tests, 116 API and architecture checks, 24 selected Chromium cases and 245 Node tests. A clean source copy built all reactor packages with tests skipped for that packaging pass. The resulting application then passed two packaged Chromium cases on localhost using disposable PostgreSQL, SQLite and the test identity provider. Inspection found 90 Java classes and seven migrations in the server jar, 26 HTTP classes in the API jar and 47 browser assets in the UI jar. The full Chromium coverage matrix and human release checks remain outstanding for this revision.
+
+**Next implementation work** is step 2. Existing HTTP routes and project files remain supported. The current browser still owns draft state, name prompts, editor transitions, project import and switching. Move those decisions behind revisioned Java commands before retiring the existing client workflows. The packaged test exercises the current contract and remains a regression test during that migration. Production identity, retention, deployment and pilot decisions remain open.
+
 ## Product and release criteria
 
 | Decision | Proposed starting position | Confirm by |

@@ -2,6 +2,8 @@
 
 Implementation reference · 20 December 2026 · [Review](modularisation-review.md) · [Implementation tasks](modularisation-tasks.md) · [Project format](projects.md)
 
+**Historical scope.** This records M00–M19. The [production implementation plan](production-implementation-plan.md#implementation-order) now governs module boundaries and the transfer of browser workflows into Java. Use the [current build instructions](../README.md#building-and-testing) for the split artifacts.
+
 ## Decision
 
 **A UI component receives display data and reports user intent.** It may draw a join, highlight a cell, announce an error and restore focus. It cannot choose a database, decide whether to discard changes, construct a query, start a request or mark a project saved. A workflow must be runnable from Node with no page. A component must be renderable from an example model with no account, storage or database.
