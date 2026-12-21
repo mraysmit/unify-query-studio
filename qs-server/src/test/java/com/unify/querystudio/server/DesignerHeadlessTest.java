@@ -178,6 +178,40 @@ class DesignerHeadlessTest {
         assertThat(seed.sources().getFirst().alias()).isEqualTo("Customers");
     }
 
+    @Test
+    void compileAndParseWorkingCopiesWithoutAClient(@TempDir Path directory) {
+        var db = new PGSimpleDataSource();
+        db.setUrl(NorthstarPostgres.url("postgres"));
+        Flyway.configure().dataSource(db).load().migrate();
+        var json = new ObjectMapper();
+        var library = new SavedQueryStore(db, json);
+        var target = new Database("sqlite", "jdbc:sqlite:" + NorthstarDatabase.create(directory.resolve("working.db")));
+        var catalogs = new Catalogs(target, library);
+        var designs = new DesignService(library, target, catalogs, new Events(), target);
+        var sql = new SqlService(target, catalogs);
+        var working = json.readValue("""
+                {"sources":[{"alias":"Customers","table":["Customers"]}],"joins":[],"totals":false,
+                 "columns":[{"id":"k3","table":"Customers"},
+                            {"id":"k11","table":"Customers","field":"city","alias":"","sort":"","total":"SUM","crosstab":"VALUE"}],
+                 "criteria":[{"k3":"unfinished","k11":"'Seattle'"},{}]}
+                """, DesignJson.class);
+        var result = designs.compileWorking(target.id(), 3L, working, owner);
+        assertThat(result.valid()).as("%s", result.answer()).isTrue();
+        var compiled = (DesignService.Compiled) result.answer();
+        assertThat(compiled.canonicalSql()).contains("Seattle").doesNotContain("unfinished", "SUM(");
+        var parsed = sql.parseWorking(target.id(), new SqlService.WorkingText(compiled.canonicalSql(), 11), owner);
+        assertThat(parsed.lastColumn()).isEqualTo(12);
+        assertThat(parsed.design().columns()).extracting(DesignJson.ColumnJson::id).containsExactly("k12");
+        assertThat(parsed.design().criteria()).hasSize(2);
+        assertThat(parsed.design().criteria().getFirst()).containsOnlyKeys("k12");
+        assertThat(working.columns()).hasSize(2);
+        var remove = json.readValue("""
+                {"action":"REMOVE_COLUMN","column":"k12","lastColumn":12}
+                """, DesignEdits.Edit.class);
+        assertThat(designs.edit(target.id(), new DesignEdits.Request(4L, parsed.design(), remove), owner).lastColumn())
+                .isEqualTo(12);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"sqlite", "postgresql"})
     void buildParseAndExecuteSeattleWithoutHttp(String engine, @TempDir Path directory) throws SQLException {

@@ -89,3 +89,29 @@ test('a server-parsed source includes its card and needs no second catalog reque
   assert.equal(r.status,'design');
   assert.deepEqual(r.query.sources[0].pk,['number']);
 });
+
+test('SQL transitions keep the Java working copy IDs and send blank cells to the compiler',async()=>{
+  const {state,api,workflow}=fixture();
+  state.query.nextColumn=7;
+  let after;
+  api.parse=(id,sql,sequence)=>{
+    after=sequence;
+    return {ok:true,data:{representable:true,lastColumn:17,design:{sources:[],joins:[],
+      columns:[{id:'k16',expression:'1'}],criteria:[{k16:'> 0'},{}]}}};
+  };
+  const result=await workflow.parse('SELECT 1');
+  assert.equal(after,7);
+  assert.equal(result.query.columns[0].id,'k16');
+  assert.equal(result.query.nextColumn,17);
+  assert.deepEqual(result.query.criteria,[{k16:'> 0'},{}]);
+  state.query=result.query;
+  state.query.columns.unshift({id:'k17',field:null,expression:null,width:88});
+  state.query.criteria[0].k17='unfinished';
+  api.compile=(id,design,revision)=>{
+    assert.deepEqual(design.columns.map(c=>c.id),['k17','k16']);
+    assert.equal(design.columns[0].width,undefined);
+    assert.equal(design.criteria[0].k17,'unfinished');
+    return {ok:true,data:{revision}};
+  };
+  assert.ok((await workflow.compile()).ok);
+});

@@ -35,3 +35,16 @@ test('source replies preserve card metadata and reject malformed references',()=
   expect(checkDesigner('edits',ok(grid))).toEqual(ok(grid))
   expect(checkDesigner('edits',ok({...grid,added:{alias:'O',fields:[{...field,references:{}}]}})).ok).toBe(false)
 })
+
+test('verify SQL working copies and compiler diagnostics including repairable designs',()=>{
+  const design={sources:[],columns:[{id:'k7',expression:'1'}],criteria:[{},{}],joins:[]}
+  const parsed={representable:true,lastColumn:7,design,fields:{},diagnostics:[]}
+  const compiled={revision:3,canonicalSql:'SELECT 1',targetSql:'SELECT 1',columns:[],parameters:[],diagnostics:[]}
+  expect(checkDesigner('sql:parse',ok(parsed))).toEqual(ok(parsed))
+  expect(checkDesigner('design:compile',ok(compiled))).toEqual(ok(compiled))
+  expect(checkDesigner('design:compile',ok({...compiled,targetSql:null})).ok).toBe(false)
+  expect(checkDesigner('sql:parse',ok({...parsed,design:null})).ok).toBe(false)
+  const repair={ok:false,status:422,data:{...parsed,diagnostics:[{element:'column',column:'k7',message:'Missing'}]}}
+  expect(checkDesigner('sql:parse',repair)).toEqual(repair)
+  expect(checkDesigner('sql:parse',{...repair,data:{design:{}}}).kind).toBe('invalid')
+})

@@ -26,6 +26,26 @@ class DesignResourceTest {
     }
 
     @Test
+    void workingSqlReturnsServerIdsAndMapsDiagnosticsPastBlankColumns() {
+        String root = "/api/v1/connections/northstar/";
+        String parse = root + "sql:parse";
+        alice().body("""
+                {"sql":"SELECT city FROM Customers WHERE city='Seattle'","lastColumn":17}
+                """).post(parse).then().statusCode(200).body("lastColumn",equalTo(18))
+                .body("design.columns.id",contains("k18")).body("design.criteria[0].k18",containsString("Seattle"))
+                .body("fields.Customers.name",org.hamcrest.Matchers.hasItem("city"));
+        alice().body("""
+                {"sql":"SELECT city FROM Customers","lastColumn":-1}
+                """).post(parse).then().statusCode(400);
+        alice().body("""
+                {"sources":[{"alias":"Customers","table":["Customers"]}],"joins":[],
+                 "columns":[{"id":"blank"},{"id":"k18","table":"Customers","field":"city","sort":"","crosstab":""}],
+                 "criteria":[{"blank":"not finished","k18":"Between 1"}]}
+                """).post(root + "design:compile?revision=41").then().statusCode(422)
+                .body("revision",equalTo(41)).body("diagnostics[0].column",equalTo("k18"));
+    }
+
+    @Test
     void choicesFollowSourceOrderAliasesAndActualColumnTypes() {
         String path = "/api/v1/connections/northstar/choices";
         alice().body("""

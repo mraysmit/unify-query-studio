@@ -18,7 +18,8 @@ test('hydrating a server design preserves criteria and isolates editor identifie
   assert.deepEqual(a,b);
   assert.equal(a.criteria[0][a.columns[0].id],'> 20');
   const next=apply(a);
-  assert.notEqual(a.columns[0].id,next.columns[0].id);
+  assert.equal(a.columns[0].id,'c1');
+  assert.equal(a.columns[0].id,next.columns[0].id);
   assert.equal(designJson(next).criteria[0][next.columns[0].id],'> 20');
 });
 
