@@ -24,7 +24,7 @@ test('each active behaviour has a walkthrough or an explicit browser-only assign
 
 test('checklist entries have corresponding browser tests', () => {
   // BrowserMatrixTest verifies these assignments against JUnit, including inherited methods.
-  const rows = read('../resources/browser-baseline.tsv').trim().split(/\r?\n/).slice(1);
+  const rows = read('../../../../qs-api/src/test/resources/browser-baseline.tsv').trim().split(/\r?\n/).slice(1);
   for (const page of ['/', '/unify.html']) {
     const covered = new Set();
     for (const row of rows) {

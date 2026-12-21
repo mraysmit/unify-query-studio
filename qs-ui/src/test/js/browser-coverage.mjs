@@ -1,10 +1,10 @@
 // Reports how much of the page's script modules the tests ran, from V8's precise coverage: the browser
 // tests' (Chromium) and, if given, the unit tests' (Node), counted together.
 //
-//   mvn -pl qs-server test -Dtest='BrowserMatrixTest,ServerArchitectureTest,com.unify.querystudio.server.ui.*Test,com.unify.querystudio.server.unifyui.*Test' -Dui.js-coverage=target/js-coverage
-//   cd qs-server
+//   mvn -pl qs-api test -Dtest='BrowserMatrixTest,ApiArchitectureTest,com.unify.querystudio.server.ui.*Test,com.unify.querystudio.server.unifyui.*Test' -Dui.js-coverage=target/js-coverage
+//   cd qs-ui
 //   node src/test/js/unit-coverage.mjs target/js-unit-coverage
-//   node src/test/js/browser-coverage.mjs target/js-coverage target/js-unit-coverage --matrix --parts --check
+//   node src/test/js/browser-coverage.mjs ../qs-api/target/js-coverage target/js-unit-coverage --matrix --parts --check
 //
 // BrowserTest writes one file per test when ui.js-coverage is set. A character counts as run if any test
 // ran it; a line counts as run if any of its code ran. Lines no test ran are listed by file; --parts lists

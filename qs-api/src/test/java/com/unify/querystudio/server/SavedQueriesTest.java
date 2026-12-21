@@ -38,7 +38,7 @@ class SavedQueriesTest {
                 String schema = "upgrade_" + java.util.UUID.randomUUID().toString().replace("-", "");
                 sql.execute("CREATE SCHEMA " + schema);
                 sql.execute("SET LOCAL search_path TO " + schema);
-                var path = java.nio.file.Path.of("src/main/resources/db/migration");
+                var path = java.nio.file.Path.of("../qs-server/src/main/resources/db/migration");
                 try (var files = java.nio.file.Files.list(path)) {
                     for (var migration : files.sorted().toList()) {
                         if (!migration.getFileName().toString().endsWith(".sql")) continue;

@@ -10,13 +10,8 @@
   </parent>
 
   <artifactId>qs-server</artifactId>
-  <name>Query Studio :: Server</name>
-  <description>Quarkus REST API: connections, catalog, design and SQL mapping, runs, sign-in, saved queries, audit.</description>
-
-  <properties>
-    <!-- Lets -DskipTests skip the page's unit tests (exec-maven-plugin below) as well as the Java tests. -->
-    <skipTests>false</skipTests>
-  </properties>
+  <name>Query Studio :: Java server</name>
+  <description>Headless application services, query engines and storage adapters.</description>
 
   <dependencyManagement>
     <dependencies>
@@ -56,34 +51,29 @@
       <artifactId>sqlite-jdbc</artifactId>
     </dependency>
     <dependency>
-      <groupId>io.quarkus</groupId>
-      <artifactId>quarkus-rest-jackson</artifactId>
+      <groupId>jakarta.enterprise</groupId>
+      <artifactId>jakarta.enterprise.cdi-api</artifactId>
     </dependency>
     <dependency>
-      <groupId>io.quarkus</groupId>
-      <artifactId>quarkus-arc</artifactId>
+      <groupId>io.smallrye.config</groupId>
+      <artifactId>smallrye-config-core</artifactId>
     </dependency>
     <dependency>
-      <groupId>io.quarkus</groupId>
-      <artifactId>quarkus-oidc</artifactId>
-    </dependency>
-    <!-- Application database in plain JDBC: a pooled data source, no ORM. -->
-    <dependency>
-      <groupId>io.quarkus</groupId>
-      <artifactId>quarkus-agroal</artifactId>
+      <groupId>io.agroal</groupId>
+      <artifactId>agroal-api</artifactId>
     </dependency>
     <dependency>
-      <groupId>io.quarkus</groupId>
-      <artifactId>quarkus-jdbc-postgresql</artifactId>
-    </dependency>
-    <!-- In Quarkus 4 the PostgreSQL module no longer brings the Flyway extension itself. -->
-    <dependency>
-      <groupId>io.quarkus</groupId>
-      <artifactId>quarkus-flyway</artifactId>
+      <groupId>io.agroal</groupId>
+      <artifactId>agroal-pool</artifactId>
+      <scope>runtime</scope>
     </dependency>
     <dependency>
-      <groupId>io.quarkus</groupId>
-      <artifactId>quarkus-flyway-postgresql</artifactId>
+      <groupId>tools.jackson.core</groupId>
+      <artifactId>jackson-databind</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.postgresql</groupId>
+      <artifactId>postgresql</artifactId>
     </dependency>
 
     <dependency>
@@ -92,18 +82,8 @@
       <scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>io.quarkus</groupId>
-      <artifactId>quarkus-junit</artifactId>
-      <scope>test</scope>
-    </dependency>
-    <dependency>
-      <groupId>io.quarkus</groupId>
-      <artifactId>quarkus-test-oidc-server</artifactId>
-      <scope>test</scope>
-    </dependency>
-    <dependency>
-      <groupId>io.rest-assured</groupId>
-      <artifactId>rest-assured</artifactId>
+      <groupId>org.junit.jupiter</groupId>
+      <artifactId>junit-jupiter</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
@@ -112,111 +92,14 @@
       <scope>test</scope>
     </dependency>
     <dependency>
-      <groupId>com.microsoft.playwright</groupId>
-      <artifactId>playwright</artifactId>
+      <groupId>org.flywaydb</groupId>
+      <artifactId>flyway-core</artifactId>
+      <scope>test</scope>
+    </dependency>
+    <dependency>
+      <groupId>org.flywaydb</groupId>
+      <artifactId>flyway-database-postgresql</artifactId>
       <scope>test</scope>
     </dependency>
   </dependencies>
-
-  <build>
-    <plugins>
-      <plugin>
-        <groupId>io.quarkus.platform</groupId>
-        <artifactId>quarkus-maven-plugin</artifactId>
-        <version>${quarkus.version}</version>
-        <extensions>true</extensions>
-        <executions>
-          <execution>
-            <goals>
-              <goal>build</goal>
-              <goal>generate-code</goal>
-              <goal>generate-code-tests</goal>
-            </goals>
-          </execution>
-        </executions>
-      </plugin>
-      <plugin>
-        <!-- The designer page's script modules have unit tests run by Node's built-in test runner (Node 22 or later). -->
-        <groupId>org.codehaus.mojo</groupId>
-        <artifactId>exec-maven-plugin</artifactId>
-        <version>3.6.2</version>
-        <executions>
-          <execution>
-            <id>page-test-dependencies</id>
-            <phase>generate-test-resources</phase>
-            <goals><goal>exec</goal></goals>
-            <configuration>
-              <skip>${skipTests}</skip>
-              <executable>npm</executable>
-              <workingDirectory>${project.basedir}</workingDirectory>
-              <arguments>
-                <argument>install</argument>
-                <argument>--include=dev</argument>
-                <argument>--ignore-scripts</argument>
-                <argument>--no-audit</argument>
-                <argument>--no-fund</argument>
-                <argument>--no-save</argument>
-                <argument>--prefer-offline</argument>
-                <argument>--offline=${settings.offline}</argument>
-              </arguments>
-            </configuration>
-          </execution>
-          <execution>
-            <id>page-unit-tests</id>
-            <phase>test</phase>
-            <goals>
-              <goal>exec</goal>
-            </goals>
-            <configuration>
-              <skip>${skipTests}</skip>
-              <executable>node</executable>
-              <workingDirectory>${project.basedir}</workingDirectory>
-              <arguments>
-                <argument>--test</argument>
-                <argument>src/test/js/**/*.test.js</argument>
-              </arguments>
-            </configuration>
-          </execution>
-        </executions>
-      </plugin>
-      <plugin>
-        <artifactId>maven-surefire-plugin</artifactId>
-        <configuration>
-          <systemPropertyVariables>
-            <java.util.logging.manager>org.jboss.logmanager.LogManager</java.util.logging.manager>
-          </systemPropertyVariables>
-        </configuration>
-      </plugin>
-    </plugins>
-  </build>
-  <profiles>
-    <profile>
-      <id>browser-coverage</id>
-      <activation><property><name>ui.js-coverage</name></property></activation>
-      <build>
-        <plugins>
-          <plugin>
-            <groupId>org.codehaus.mojo</groupId>
-            <artifactId>exec-maven-plugin</artifactId>
-            <executions>
-              <execution>
-                <id>begin-browser-coverage</id>
-                <phase>process-test-classes</phase>
-                <goals><goal>exec</goal></goals>
-                <configuration>
-                  <skip>${skipTests}</skip>
-                  <executable>node</executable>
-                  <arguments>
-                    <argument>src/test/js/browser-coverage.mjs</argument>
-                    <argument>--begin</argument>
-                    <argument>${ui.js-coverage}</argument>
-                  </arguments>
-                </configuration>
-              </execution>
-            </executions>
-          </plugin>
-        </plugins>
-      </build>
-    </profile>
-  </profiles>
 </project>

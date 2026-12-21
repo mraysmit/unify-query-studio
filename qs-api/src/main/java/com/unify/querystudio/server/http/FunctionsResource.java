@@ -9,7 +9,7 @@ import com.unify.querystudio.server.application.design.FunctionsService;
 public class FunctionsResource {
     @Inject FunctionsService service;
     @GET
-    public java.util.List<com.unify.querystudio.dialects.Functions.Group> functions(@PathParam("id") String id) {
+    public java.util.List<FunctionsService.Group> functions(@PathParam("id") String id) {
         return service.functions(id);
     }
 }

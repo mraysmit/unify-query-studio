@@ -20,6 +20,8 @@
     <module>qs-design</module>
     <module>qs-execution</module>
     <module>qs-server</module>
+    <module>qs-ui</module>
+    <module>qs-api</module>
   </modules>
 
   <properties>
@@ -33,7 +35,7 @@
     <jqwik.version>1.10.2</jqwik.version>
     <quarkus.version>4.0.1</quarkus.version>
     <playwright.version>1.65.1</playwright.version>
-    <!-- The versions the Quarkus BOM pins, so qs-server and the other modules agree. -->
+    <!-- The versions the Quarkus BOM pins, so qs-api and the other modules agree. -->
     <postgresql.version>42.7.14</postgresql.version>
     <testcontainers.version>2.0.5</testcontainers.version>
   </properties>

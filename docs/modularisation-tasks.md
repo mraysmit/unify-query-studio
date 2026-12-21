@@ -32,20 +32,20 @@ M08 owns the joint project and registration tests. M17 owns the headings integra
 
 ### M00 · Capture observable behavior and the baseline
 
-**Depends on** none · R1–R3 · [Browser suites](../qs-server/src/test/java/com/unify/querystudio/server/ui) and [Unify suites](../qs-server/src/test/java/com/unify/querystudio/server/unifyui)
+**Depends on** none · R1–R3 · [Browser suites](../qs-api/src/test/java/com/unify/querystudio/server/ui) and [Unify suites](../qs-api/src/test/java/com/unify/querystudio/server/unifyui)
 
 - [x] Record test discovery by route, class, method, profile and target. Distinguish the default SQLite profile, PostgreSQL subclasses and tests creating personal targets.
 - [x] Exercise File Save and Save As through the actual downloads. Save 42, edit to 73, save the project, save a copy with 95, close, reopen both and execute each query. Assert the versions and distinct results.
 - [x] Reproduce the baseline and detect an omitted route, a dead action and a changed result. Assign F1–F8 to ProjectTest on both pages.
 
-**Discovery baseline.** From `qs-server` run `mvn test "-Dtest=BrowserMatrixTest,ProjectTest" "-Dui.js-coverage=target/m00-confirm-coverage"` with Java 25 and Docker. [BrowserMatrixTest](../qs-server/src/test/java/com/unify/querystudio/server/BrowserMatrixTest.java) writes `target/browser-matrix.tsv`. Targets describe the fixture available to the test. Discovery includes inherited methods and does not prove execution. Compare execution separately with Surefire reports.
+**Discovery baseline.** From `qs-server` run `mvn test "-Dtest=BrowserMatrixTest,ProjectTest" "-Dui.js-coverage=target/m00-confirm-coverage"` with Java 25 and Docker. [BrowserMatrixTest](../qs-api/src/test/java/com/unify/querystudio/server/BrowserMatrixTest.java) writes `target/browser-matrix.tsv`. Targets describe the fixture available to the test. Discovery includes inherited methods and does not prove execution. Compare execution separately with Surefire reports.
 
 | Route | Default SQLite | OnPostgresql | TwoDatabases | Samples | Discovered |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | `/` | 264 | 243 | 21 | 15 | 543 |
 | `/unify.html` | 265 | 243 | 21 | 15 | 544 |
 
-The extra Unify case covers branding. [R2](modularisation-review.md#r2--two-copies-maintain-a-single-behavior) records the 209 shared IDs and additional icon. Preserve the [26 walkthrough IDs and assignments](demo-coverage.md), [request examples](../qs-server/src/test/js/api.test.js) and [SQL fixtures](../qs-server/src/test/java/com/unify/querystudio/server/browser/GridSqlCases.java). The [F1 test](../qs-server/src/test/java/com/unify/querystudio/server/browser/ProjectCases.java) regenerates two v1 downloads in temporary storage, then reopens the bytes in a fresh browser context. [Workspace headers and restore requests](projects.md#server-storage-and-recovery) scope the imported versions.
+The extra Unify case covers branding. [R2](modularisation-review.md#r2--two-copies-maintain-a-single-behavior) records the 209 shared IDs and additional icon. Preserve the [26 walkthrough IDs and assignments](demo-coverage.md), [request examples](../qs-ui/src/test/js/api.test.js) and [SQL fixtures](../qs-api/src/test/java/com/unify/querystudio/server/browser/GridSqlCases.java). The [F1 test](../qs-api/src/test/java/com/unify/querystudio/server/browser/ProjectCases.java) regenerates two v1 downloads in temporary storage, then reopens the bytes in a fresh browser context. [Workspace headers and restore requests](projects.md#server-storage-and-recovery) scope the imported versions.
 
 **TDD evidence.** The assignment check failed on F1 in `23e6acd` and passed in `aabcd38`. Before recording `e546467`, local faults disconnected Save, substituted the original for the copy and changed 95 to 96. Chromium detected the missing download, wrong title and wrong result. All faults were removed. Omitting Unify failed the route assertion. The profile check in `dec7a19` exposed misclassified PostgreSQL cases, corrected in `0cb707a`.
 
@@ -53,7 +53,7 @@ The extra Unify case covers branding. [R2](modularisation-review.md#r2--two-copi
 
 ### M01 · Make coverage and architecture checks trustworthy
 
-**Depends on** M00 · R1 · [Coverage](../qs-server/src/test/js/browser-coverage.mjs) and [demo checks](../qs-server/src/test/js/demo-coverage.test.js)
+**Depends on** M00 · R1 · [Coverage](../qs-ui/src/test/js/browser-coverage.mjs) and [demo checks](../qs-ui/src/test/js/demo-coverage.test.js)
 
 - [x] Exercise nested, never-loaded and same-named files, missing theme entries, partial branches, Node file URLs, browser URLs, query strings and Windows paths.
 - [x] Enumerate production scripts recursively from disk and map coverage by canonical relative path. Report execution of each browser entry separately from combined module coverage.
@@ -71,7 +71,7 @@ The extra Unify case covers branding. [R2](modularisation-review.md#r2--two-copi
 | 25 forbidden import, cycle and global-access fixtures escaped detection | `dadfc54` | `01fdc1a` |
 | Compiled references from application code to REST, JDBC and concrete infrastructure were accepted | `453ca4f` | `a8bf1f5` |
 
-The [M00 assignments](../qs-server/src/test/resources/browser-baseline.tsv) record 303 method names across the original suites and inherited profiles. Add cases without dropping those obligations. Maven provisions the test parsers from `18e75ba` onward. Keep the reporter, capture writers and npm command together during rollback. Revert both registry changes together. Existing browser and server exceptions remain until their listed extraction tasks. Static checks cannot determine whether a component reimplemented a business decision, so keep the contradictory-input tests in M06, M12 and M13.
+The [M00 assignments](../qs-api/src/test/resources/browser-baseline.tsv) record 303 method names across the original suites and inherited profiles. Add cases without dropping those obligations. Maven provisions the test parsers from `18e75ba` onward. Keep the reporter, capture writers and npm command together during rollback. Revert both registry changes together. Existing browser and server exceptions remain until their listed extraction tasks. Static checks cannot determine whether a component reimplemented a business decision, so keep the contradictory-input tests in M06, M12 and M13.
 
 **Stage 1 verification on 20 December 2026.** A workspace build lost classes during the PostgreSQL grid suite. Discard that capture. The [full browser check](../README.md#building-and-testing) ran again in an isolated copy matching `a8bf1f5` after line-ending normalization. The run allowed one retry and reported no flakes, failures, errors or skips. Keep coverage with the checkout that produced it because V8 offsets depend on line endings.
 
@@ -93,13 +93,13 @@ These results qualify the pre-extraction baseline. M19 still requires the comple
 - [x] Keep two tiny entries. Initially delegate both to one shared legacy controller with one set of API, model, text, view and tour modules. Convert duplicate Node tests to shared tests. Share the Java behavior cases while retaining explicit per-route runs, the correct API base URL, unique coverage filenames and Unify style tests.
 - [x] **Done when** the six paired production scripts and four paired Node suites each have a single implementation, no copied feature logic remains and all M00 behavior cases still execute. Compare discovery by behavior and target. Retire temporary forwarding imports by M19.
 
-**TDD evidence.** The baseline is `8c8c6ef`. The [entry checks](../qs-server/src/test/js/architecture.test.js) failed on the existing page logic and duplicate scripts in `2a5dd52`. Chromium saw zero shared controller loads on both routes with SQLite and PostgreSQL. In `3acba41` the same four checks saw one load each. The Node count changed from 273 to 161 after removing 114 repeated cases and adding two structural checks.
+**TDD evidence.** The baseline is `8c8c6ef`. The [entry checks](../qs-ui/src/test/js/architecture.test.js) failed on the existing page logic and duplicate scripts in `2a5dd52`. Chromium saw zero shared controller loads on both routes with SQLite and PostgreSQL. In `3acba41` the same four checks saw one load each. The Node count changed from 273 to 161 after removing 114 repeated cases and adding two structural checks.
 
-In `fa8b895`, [BrowserMatrixTest](../qs-server/src/test/java/com/unify/querystudio/server/BrowserMatrixTest.java) identified two different declaring classes for the same PostgreSQL canvas case. In `6967f12` each route inherited the same [browser cases](../qs-server/src/test/java/com/unify/querystudio/server/browser). The concrete classes select the route and fixture. Save conflicts use the server root for API calls. The targeted run passed four startup cases, four conflict cases, Unify branding, discovery and three server boundary checks.
+In `fa8b895`, [BrowserMatrixTest](../qs-api/src/test/java/com/unify/querystudio/server/BrowserMatrixTest.java) identified two different declaring classes for the same PostgreSQL canvas case. In `6967f12` each route inherited the same [browser cases](../qs-api/src/test/java/com/unify/querystudio/server/browser). The concrete classes select the route and fixture. Save conflicts use the server root for API calls. The targeted run passed four startup cases, four conflict cases, Unify branding, discovery and three server boundary checks.
 
-**Full-run findings.** Discard the first capture. The shared TwoDatabases profile carried saved queries from Access into Unify. C17 assumed the last database was always the last focusable control and passed only on retry. A focused run of `89346be` reproduced the assumption on both routes with one and two saved queries respectively. In `41181aa`, [C17](../qs-server/src/test/java/com/unify/querystudio/server/browser/ChoosingADatabaseCases.java#L232) checks the saved query buttons in the tab order, then opens an empty project and verifies the original cycle.
+**Full-run findings.** Discard the first capture. The shared TwoDatabases profile carried saved queries from Access into Unify. C17 assumed the last database was always the last focusable control and passed only on retry. A focused run of `89346be` reproduced the assumption on both routes with one and two saved queries respectively. In `41181aa`, [C17](../qs-api/src/test/java/com/unify/querystudio/server/browser/ChoosingADatabaseCases.java#L232) checks the saved query buttons in the tab order, then opens an empty project and verifies the original cycle.
 
-The first report also matched only 1,086 executions. [UnifyStyleTest](../qs-server/src/test/java/com/unify/querystudio/server/unifyui/UnifyStyleTest.java) visited Access after Unify and Chromium retained only the Access scripts. In `452ab8f` the test takes a capture before navigating. Both entries were present in the focused rerun. The six focused checks passed without retries, including reopening the F1 downloads in a new context on both pages.
+The first report also matched only 1,086 executions. [UnifyStyleTest](../qs-api/src/test/java/com/unify/querystudio/server/unifyui/UnifyStyleTest.java) visited Access after Unify and Chromium retained only the Access scripts. In `452ab8f` the test takes a capture before navigating. Both entries were present in the focused rerun. The six focused checks passed without retries, including reopening the F1 downloads in a new context on both pages.
 
 **Final verification on 20 December 2026.** The [full browser check](../README.md#building-and-testing) ran in a fresh copy of `452ab8f` with `-Dsurefire.rerunFailingTestsCount=0`. All 144 server source, test and build files matched the workspace. The discovery report was byte-identical to M01. Local reports are in `target/m02-final/qs-server/`.
 
@@ -121,7 +121,7 @@ The first report also matched only 1,086 executions. [UnifyStyleTest](../qs-serv
 - [x] Define command payloads, display models, prompt IDs and final outcomes. Introduce one boot/dispose path, a transition owner for each state slice, operation tokens and an adapter for unmigrated actions. Track draft, edit, semantic and project revisions separately.
 - [x] **Done when** a repeated response, a dismissal followed by an answer and a double click each cause at most one transition. Unmount/remount leaves one active listener set. The composition root contains wiring only.
 
-**TDD evidence.** Session tests in `3ef52f6` failed on the missing owner and passed in `607b612`. Both routes lacked the boot entry in `995bdeb`. The `24cf4c1` run passed 165 Node tests and 19 Java checks including remounting, unsaved prompts, switching and File downloads. Run the [session tests](../qs-server/src/test/js/session.test.js) and C1, C11, C13, Q3 and F1. The temporary mount adapter is removed in M13. Revert the two pairs together for rollback.
+**TDD evidence.** Session tests in `3ef52f6` failed on the missing owner and passed in `607b612`. Both routes lacked the boot entry in `995bdeb`. The `24cf4c1` run passed 165 Node tests and 19 Java checks including remounting, unsaved prompts, switching and File downloads. Run the [session tests](../qs-ui/src/test/js/session.test.js) and C1, C11, C13, Q3 and F1. The temporary mount adapter is removed in M13. Revert the two pairs together for rollback.
 
 ### M04 · Extract HTTP and browser adapters
 
@@ -135,7 +135,7 @@ The first report also matched only 1,086 executions. [UnifyStyleTest](../qs-serv
 
 ### M05 · Establish the project and layout codecs
 
-**Depends on** M06 · R6–R7 · [Current format implementation](../qs-server/src/main/resources/META-INF/resources/js/projects/v1.js)
+**Depends on** M06 · R6–R7 · [Current format implementation](../qs-ui/src/main/resources/META-INF/resources/js/projects/v1.js)
 
 - [x] **Fail first.** Use [Northstar](../samples/Northstar.qstudio) and a real downloaded project. Try missing references, extra nested fields, bad coordinates, duplicate IDs, a missing target, broken version order, an unsupported format and a version exceeding the restore request limit. Assert zero remote calls and cache writes for invalid input.
 - [x] Extract pure read/write functions for project v1 and persisted layout. Document accepted optional fields. Construct allowed values explicitly. Preserve logical IDs, saved-query SQL, history order, declared parameter types, SQL view, headings behavior and column properties. Do not infer file identity from a filename.
@@ -151,7 +151,7 @@ The first report also matched only 1,086 executions. [UnifyStyleTest](../qs-serv
 - [x] Move policy, sample exclusion, ten-entry recent order, allowed types, expected identity, upload sequencing, forget and connection selection into projections and workflows. Use one path for startup, File, title, reconnect and recent items. Separate open, clear history, forget and cancel commands.
 - [x] **Done when** both themes pass Connecting, ChoosingADatabase, NewConnection and applicable demo tests. No sample shortcuts appear on startup. A wrong SQLite file stays in the reconnect dialog and creates no entry. The original design survives failed reads. Track staged registration separately under M16.
 
-**TDD evidence.** The [chooser tests](../qs-server/src/test/js/connections.test.js) in `64c02e0` required independent mounts, supplied permissions, cancellation and bounded uploads. In `0fba5b9` 182 Node tests and all 145 targeted Java checks passed. The Java run included both pages on SQLite and PostgreSQL, the mixed-target chooser, file and project operations and demo isolation with retries disabled. Registration ordering remains unchanged until M16. Revert the row and form mounts with their controller wiring.
+**TDD evidence.** The [chooser tests](../qs-ui/src/test/js/connections.test.js) in `64c02e0` required independent mounts, supplied permissions, cancellation and bounded uploads. In `0fba5b9` 182 Node tests and all 145 targeted Java checks passed. The Java run included both pages on SQLite and PostgreSQL, the mixed-target chooser, file and project operations and demo isolation with retries disabled. Registration ordering remains unchanged until M16. Revert the row and form mounts with their controller wiring.
 
 ### M07 · Extract query and history commands
 
@@ -258,7 +258,7 @@ The first report also matched only 1,086 executions. [UnifyStyleTest](../qs-serv
 **Depends on** M06 · R5, R9
 
 - [x] **Fail first.** Verify current role, allowlist, stable identity and cleanup rules. In a separate P1 test assert no upload before consent to leave dirty work, no publication on cancel, retry after a lost response and cleanup of expired or interrupted attempts.
-- [x] Reconcile C21 explicitly. The current [C21 case](../qs-server/src/test/java/com/unify/querystudio/server/browser/NewConnectionCases.java#L136) expects the personal PostgreSQL entry to exist after cancelling the unsaved-work dialog. Preserve that test for extraction. In the separate protocol change, update both route expectations and the checklist to require no entry after cancellation. Keep the original design and cleared password assertions.
+- [x] Reconcile C21 explicitly. The current [C21 case](../qs-api/src/test/java/com/unify/querystudio/server/browser/NewConnectionCases.java#L136) expects the personal PostgreSQL entry to exist after cancelling the unsaved-work dialog. Preserve that test for extraction. In the separate protocol change, update both route expectations and the checklist to require no entry after cancellation. Keep the original design and cleared password assertions.
 - [x] Break the registry/pool cycle. Move identity and HTTP translation to adapters. Keep validation and a bounded, owner-scoped registration lifecycle in the application. Agree the additive P1 staging contract before changing requests. Keep old clients compatible through rollout.
 - [x] Prepare all personal targets for one project under one owner-bound attempt. Permit catalog and restore checks against those private targets. Commit the entire set and workspace together. Test abort, expiry and lost acknowledgement without replacing any live pool on failure.
 - [x] **Done when** real SQLite and PostgreSQL tests cover wrong targets, registration races, pool replacement, interruption and cleanup. Verify 64 MiB uploads, 192 KiB chunks, 256 KiB HTTP requests, and that cancelled switches leave the prior target usable.

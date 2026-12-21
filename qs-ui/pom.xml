@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<project xmlns="http://maven.apache.org/POM/4.0.0"
+         xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
+  <modelVersion>4.0.0</modelVersion>
+  <parent>
+    <groupId>com.unify.querystudio</groupId>
+    <artifactId>query-studio-parent</artifactId>
+    <version>0.1.0-SNAPSHOT</version>
+  </parent>
+
+  <artifactId>qs-ui</artifactId>
+  <name>Query Studio :: Browser UI</name>
+  <description>Designer pages and native modules served as a static resource jar.</description>
+
+  <properties>
+    <skipTests>false</skipTests>
+  </properties>
+
+  <build>
+    <plugins>
+      <plugin>
+        <!-- The designer page's script modules have unit tests run by Node's built-in test runner (Node 22 or later). -->
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>exec-maven-plugin</artifactId>
+        <version>3.6.2</version>
+        <executions>
+          <execution>
+            <id>page-test-dependencies</id>
+            <phase>generate-test-resources</phase>
+            <goals><goal>exec</goal></goals>
+            <configuration>
+              <skip>${skipTests}</skip>
+              <executable>npm</executable>
+              <workingDirectory>${project.basedir}</workingDirectory>
+              <arguments>
+                <argument>install</argument>
+                <argument>--include=dev</argument>
+                <argument>--ignore-scripts</argument>
+                <argument>--no-audit</argument>
+                <argument>--no-fund</argument>
+                <argument>--no-save</argument>
+                <argument>--prefer-offline</argument>
+                <argument>--offline=${settings.offline}</argument>
+              </arguments>
+            </configuration>
+          </execution>
+          <execution>
+            <id>page-unit-tests</id>
+            <phase>test</phase>
+            <goals>
+              <goal>exec</goal>
+            </goals>
+            <configuration>
+              <skip>${skipTests}</skip>
+              <executable>node</executable>
+              <workingDirectory>${project.basedir}</workingDirectory>
+              <arguments>
+                <argument>--test</argument>
+                <argument>src/test/js/**/*.test.js</argument>
+              </arguments>
+            </configuration>
+          </execution>
+        </executions>
+      </plugin>
+    </plugins>
+  </build>
+</project>

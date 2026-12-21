@@ -37,9 +37,9 @@ Arrows represent source dependencies or implemented contracts. The boot module w
 
 ## Browser layout
 
-Both page entries import [the composition root](../qs-server/src/main/resources/META-INF/resources/js/bootstrap.js). It creates a session, browser adapters and the [workspace](../qs-server/src/main/resources/META-INF/resources/js/application/workspace.js). The [workbench](../qs-server/src/main/resources/META-INF/resources/js/ui/workbench.js) binds the shared controls, renders frozen snapshots and sends intents. Only the workspace receives the service ports. The session, editor and workflows can run without a page.
+Both page entries import [the composition root](../qs-ui/src/main/resources/META-INF/resources/js/bootstrap.js). It creates a session, browser adapters and the [workspace](../qs-ui/src/main/resources/META-INF/resources/js/application/workspace.js). The [workbench](../qs-ui/src/main/resources/META-INF/resources/js/ui/workbench.js) binds the shared controls, renders frozen snapshots and sends intents. Only the workspace receives the service ports. The session, editor and workflows can run without a page.
 
-Paths under [the web root](../qs-server/src/main/resources/META-INF/resources) define the following boundaries. Keep related files together until a second consumer or distinct responsibility justifies another module.
+Paths under [the web root](../qs-ui/src/main/resources/META-INF/resources) define the following boundaries. Keep related files together until a second consumer or distinct responsibility justifies another module.
 
 ```text
 index.html                      Access shell
@@ -84,7 +84,7 @@ Split tour internals too. Only the panel and control driver can use the DOM. Onl
 
 ### Interfaces at the boundary
 
-These internal contracts use small injected objects. The [workspace tests](../qs-server/src/test/js/workspace.test.js) exercise them without a browser.
+These internal contracts use small injected objects. The [workspace tests](../qs-ui/src/test/js/workspace.test.js) exercise them without a browser.
 
 | Consumer | Operations | Completion contract |
 | --- | --- | --- |

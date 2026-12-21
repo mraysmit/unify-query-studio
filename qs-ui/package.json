@@ -1,12 +1,12 @@
 {
-  "name": "qs-server-page",
+  "name": "qs-ui",
   "private": true,
   "description": "The designer page's script modules (src/main/resources/META-INF/resources/js) and their unit tests (src/test/js), run by Node's built-in test runner; Maven runs them in the test phase.",
   "type": "module",
   "scripts": {
     "test": "node --test \"src/test/js/**/*.test.js\"",
     "coverage": "node --test --experimental-test-coverage \"src/test/js/**/*.test.js\"",
-    "browser-coverage": "node src/test/js/unit-coverage.mjs target/js-unit-coverage && node src/test/js/browser-coverage.mjs target/js-coverage target/js-unit-coverage --matrix --parts --check"
+    "browser-coverage": "node src/test/js/unit-coverage.mjs target/js-unit-coverage && node src/test/js/browser-coverage.mjs ../qs-api/target/js-coverage target/js-unit-coverage --matrix --parts --check"
   },
   "devDependencies": {
     "acorn": "8.16.0",

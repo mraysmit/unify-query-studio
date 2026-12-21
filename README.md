@@ -36,7 +36,7 @@ Keep the downloaded file and any original SQLite databases. The project is reada
 
 ![Architecture: browser to API to the Calcite compiler to the target database](docs/images/architecture.png)
 
-The browser talks only to `qs-server`. Every query has one canonical form, a Calcite `SqlSelect`. It is saved as Calcite-dialect SQL, with the canvas layout stored next to it. The design view the browser shows and the SQL the database runs are both produced from that form.
+The browser calls `qs-api` over HTTP. The API invokes `qs-server` in the same JVM. Every query has one canonical form, a Calcite `SqlSelect`. It is saved as Calcite-dialect SQL, with the canvas layout stored next to it. The design view the browser shows and the SQL the database runs are both produced from that form.
 
 | Module | Responsibility |
 | --- | --- |
@@ -45,11 +45,13 @@ The browser talks only to `qs-server`. Every query has one canonical form, a Cal
 | [qs-compiler](qs-compiler) | Parameters, validation, `SqlToRel` / `RelToSql`, diagnostics, schema drift |
 | [qs-dialects](qs-dialects) | Rules for each database: dialect, column type resolution, parameter binding |
 | [qs-execution](qs-execution) | Read-only JDBC execution with row and time limits and cancellation |
-| [qs-server](qs-server) | Quarkus REST API, OIDC sign-in, permissions, saved queries, audit log, and the designer page |
+| [qs-server](qs-server) | Java application services, permissions, query processing, version storage, target adapters and audit |
+| [qs-api](qs-api) | Quarkus REST resources, OIDC, runtime configuration and application packaging |
+| [qs-ui](qs-ui) | Static resource jar containing both designers, packaged with the API |
 | [qs-testkit](qs-testkit) | The Northstar sample database (SQLite and PostgreSQL) and the golden-SQL test harness |
 | [learning-tests](learning-tests) | Tests that pin down how Calcite and the JDBC drivers behave, kept from the spikes |
 
-The [Access](qs-server/src/main/resources/META-INF/resources/index.html) and [Unify](qs-server/src/main/resources/META-INF/resources/unify.html) designers use plain HTML and native ES modules with no frontend build step. Each page loads its own `main.js` entry. Both entries load the [shared bootstrap](qs-server/src/main/resources/META-INF/resources/js/bootstrap.js) that mounts the session, browser services and designer. The query model, rendering, API calls, text helpers, projects and walkthroughs are shared across both pages.
+The [Access](qs-ui/src/main/resources/META-INF/resources/index.html) and [Unify](qs-ui/src/main/resources/META-INF/resources/unify.html) designers use plain HTML and native ES modules with no frontend build step. Each page loads its own `main.js` entry. Both entries load the [shared bootstrap](qs-ui/src/main/resources/META-INF/resources/js/bootstrap.js) that mounts the session, browser services and designer. The query model, rendering, API calls, text helpers, projects and walkthroughs are shared across both pages.
 
 ### API
 
@@ -73,7 +75,7 @@ See the [technical design](docs/technical-design.md#api-contract-sketch) for the
 
 - Java 25 (the Maven enforcer requires `[25,26)`)
 - Apache Calcite 1.42
-- Quarkus 4 (in `qs-server` only), plain JDBC with no ORM, Flyway
+- Quarkus 4 (in `qs-api` only), plain JDBC with no ORM, Flyway
 - SQLite and PostgreSQL JDBC drivers
 - JUnit 6, AssertJ, jqwik (property tests), Playwright (browser tests), Testcontainers
 - Node's built-in test runner for the page's script modules
@@ -82,7 +84,7 @@ See the [technical design](docs/technical-design.md#api-contract-sketch) for the
 
 - **JDK 25**
 - **Maven 3.9+**
-- **Docker**, running. `qs-server` needs it: Quarkus Dev Services starts the application's PostgreSQL database and a Keycloak, and Testcontainers starts the PostgreSQL target database for the PostgreSQL tests.
+- **Docker**, running. Server integration tests use PostgreSQL containers. In `qs-api`, Quarkus Dev Services starts the application's PostgreSQL database and a Keycloak, and Testcontainers starts the PostgreSQL target database for the PostgreSQL tests.
 - **Node.js 22+ and npm** on the `PATH`. Maven installs the locked parser dependencies with lifecycle scripts disabled and runs the JavaScript tests. The browser application uses native ES modules.
 
 ## Building and testing
@@ -90,12 +92,14 @@ See the [technical design](docs/technical-design.md#api-contract-sketch) for the
 ```sh
 mvn install                 # build every module and run all tests
 mvn install -DskipTests     # build only; also skips the JavaScript tests
-mvn -pl qs-compiler test    # test one module
+mvn -pl qs-server -am test  # headless services and their dependencies
+mvn -pl qs-ui test          # UI tests without Docker or Quarkus
+mvn -pl qs-api -am test     # include HTTP and Chromium tests
 ```
 
 Once the dependencies have been downloaded, the normal build works offline (`mvn -o`).
 
-The JavaScript unit tests can be run alone from `qs-server`:
+The JavaScript unit tests can be run alone from `qs-ui`:
 
 ```sh
 npm ci --ignore-scripts     # once on a fresh checkout if Maven has not run
@@ -106,8 +110,8 @@ npm run coverage            # unit tests with coverage
 Run the full browser and discovery suites together. After Maven succeeds, the coverage command compares the Chromium captures with each route and method in the JUnit matrix. It then requires 100% line and within-line coverage across Chromium and Node for every production script. The output directories keep separate runs. Only the current run counts. Rerun Maven if the HTML, CSS or JavaScript has changed. A filtered run is useful for diagnosis and will fail the full matrix check.
 
 ```sh
-mvn -o -pl qs-server test "-Dtest=BrowserMatrixTest,ServerArchitectureTest,com.unify.querystudio.server.ui.*Test,com.unify.querystudio.server.unifyui.*Test" "-Dui.js-coverage=target/js-coverage"
-cd qs-server && npm run browser-coverage
+mvn -o -pl qs-api -am test "-Dsurefire.failIfNoSpecifiedTests=false" "-Dtest=BrowserMatrixTest,ApiArchitectureTest,ServerArchitectureTest,com.unify.querystudio.server.ui.*Test,com.unify.querystudio.server.unifyui.*Test" "-Dui.js-coverage=target/js-coverage"
+cd qs-ui && npm run browser-coverage
 ```
 
 ## Running the designer locally
@@ -120,10 +124,11 @@ cd qs-server && npm run browser-coverage
 
    In **Open database → SQLite file**, browse to `samples/northstar.db` or `samples/northstar-secondary.db`. The two files contain the same rows, with different SQLite metadata so each opens as a separate database. Files you upload this way appear in **Recent files**. To run the guided demo, use the configured connections below.
 
-2. Start dev mode with both connections so the demo can switch databases:
+2. Build the server and UI dependencies, then start the API in dev mode with both connections. Repeat the install after changing either dependency.
 
    ```sh
-   mvn -pl qs-server quarkus:dev -Ddebug=false -Dquarkus.console.enabled=false \
+   mvn -pl qs-server,qs-ui -am install -DskipTests
+   mvn -pl qs-api quarkus:dev -Ddebug=false -Dquarkus.console.enabled=false \
      "-Dqs.connections.northstar.name=Northstar sample" \
      -Dqs.connections.northstar.dialect=sqlite \
      "-Dqs.connections.northstar.jdbc-url=jdbc:sqlite:$PWD/samples/northstar.db" \
@@ -191,7 +196,7 @@ Target databases and limits are set under the `qs.*` prefix ([QueryStudioConfig]
 
 Every `qs.*` key must be declared in `QueryStudioConfig`. An unknown key stops the server from starting.
 
-In production, also set the OIDC provider (`quarkus.oidc.auth-server-url`, `quarkus.oidc.client-id`, `quarkus.oidc.credentials.secret`) and the application database (`quarkus.datasource.jdbc.url`, `username`, `password`). See [application.properties](qs-server/src/main/resources/application.properties).
+In production, also set the OIDC provider (`quarkus.oidc.auth-server-url`, `quarkus.oidc.client-id`, `quarkus.oidc.credentials.secret`) and the application database (`quarkus.datasource.jdbc.url`, `username`, `password`). See [application.properties](qs-api/src/main/resources/application.properties).
 
 ## Project status
 
@@ -216,4 +221,4 @@ The [production implementation plan](docs/production-implementation-plan.md) tra
 - Strict test-driven development: write a failing test first, then the code that makes it pass.
 - Use Calcite's own models and APIs. Don't write your own versions of them.
 - Grid cells hold standard SQL. The designer copies Access's workflow, not Access's SQL syntax.
-- Quarkus is used only in `qs-server`. No ORM.
+- Quarkus runs only in `qs-api`. No ORM.
