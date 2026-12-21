@@ -56,7 +56,7 @@ public class CatalogService {
     }
 
     /** The catalog's tables: those in the root, and those in each schema's sub-schema. */
-    private static List<CatalogTable> tables(SchemaPlus schema) {
+    static List<CatalogTable> tables(SchemaPlus schema) {
         List<CatalogTable> tables = new ArrayList<>();
         for (String name : schema.tables().getNames(LikePattern.any())) {
             tables.add((CatalogTable) schema.tables().get(name));

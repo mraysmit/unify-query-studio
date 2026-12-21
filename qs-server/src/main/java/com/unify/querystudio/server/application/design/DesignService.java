@@ -72,7 +72,7 @@ public class DesignService {
      * What adding a source added: the source with its alias, the joins drawn automatically, and the
      * source's fields for its card.
      */
-    public record Added(DesignJson.SourceJson source, List<DesignJson.JoinJson> joins, List<FieldInfo> fields) {
+    public record Added(DesignJson.SourceJson source, List<DesignJson.JoinJson> joins, List<FieldInfo> fields, DesignJson design) {
     }
 
     /**
@@ -90,21 +90,24 @@ public class DesignService {
     /** The table, by qualified name, and the column a foreign key's field refers to. */
     public record Reference(List<String> table, String column) {
     }
+    private final QueryLibrary savedQueries;
+    private final Targets databases;
+    private final Catalogs catalogs;
+    private final AuditLog audit;
+    private final Execution execution;
 
     @Inject
-    QueryLibrary savedQueries;
-
-    @Inject
-    Targets databases;
-
-    @Inject
-    Catalogs catalogs;
-
-    @Inject
-    AuditLog audit;
-
-    @Inject
-    Execution execution;
+    public DesignService(QueryLibrary savedQueries,
+            Targets databases,
+            Catalogs catalogs,
+            AuditLog audit,
+            Execution execution) {
+        this.savedQueries = savedQueries;
+        this.databases = databases;
+        this.catalogs = catalogs;
+        this.audit = audit;
+        this.execution = execution;
+    }
 
     public record Timing(long catalogNanos, long compileNanos) {}
     public record Result(boolean valid, Object answer, Timing timing) {}
@@ -288,7 +291,7 @@ public class DesignService {
     public Result addSource(String id, AddSource request, RequestScope scope) {
         Targets.Target target = databases.target(id);
         if (request == null || (request.table() == null) == (request.query() == null)
-                || request.table() != null && (request.table().isEmpty() || request.table().contains(null))) {
+                || request.table() != null && (request.table().isEmpty() || request.table().stream().anyMatch(java.util.Objects::isNull))) {
             throw new Problem(Problem.Reason.INVALID_INPUT, "Name a table or a saved query to add, not both.");
         }
         DesignView before;
@@ -316,7 +319,7 @@ public class DesignService {
         }
         DesignJson added = DesignJson.from(after);
         return new Result(true, new Added(added.sources().getLast(),
-                added.joins().subList(before.joins().size(), after.joins().size()), fields), null);
+                added.joins().subList(before.joins().size(), after.joins().size()), fields, added), null);
     }
 
     /** The user's saved query's name; a query that is not theirs is reported as missing. */
@@ -334,8 +337,9 @@ public class DesignService {
      * A source's fields, typed as Calcite's validator sees them, with the table's key and foreign keys
      * from its statistic.
      */
-    private static List<FieldInfo> fields(SchemaPlus schema, List<String> qualifiedName) {
+    static List<FieldInfo> fields(SchemaPlus schema, List<String> qualifiedName) {
         Table table = table(schema, qualifiedName);
+        if (table == null) return List.of();
         List<ImmutableBitSet> keys = table.getStatistic().getKeys();
         Map<Integer, Reference> references = references(schema, table);
         return table.getRowType(new JavaTypeFactoryImpl()).getFieldList().stream()

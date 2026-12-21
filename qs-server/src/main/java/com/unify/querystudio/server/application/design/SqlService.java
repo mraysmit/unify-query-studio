@@ -9,6 +9,8 @@ import com.unify.querystudio.design.SqlToDesign;
 import jakarta.inject.Inject;
 
 import java.util.List;
+import java.util.Map;
+import java.util.LinkedHashMap;
 
 /**
  * The SQL view's way back: edited SQL is validated, then shown as a design when the designer can. SQL
@@ -21,32 +23,61 @@ public class SqlService {
     }
 
     /** A design rebuilt from SQL, or the reason the query can only be shown as SQL. */
-    public record Parsed(boolean representable, String reason, DesignJson design, List<DiagnosticJson> diagnostics) {
+    public record Parsed(boolean representable, String reason, DesignJson design, List<DiagnosticJson> diagnostics,
+                         Map<String, List<DesignService.FieldInfo>> fields) {
     }
+    private final Targets databases;
+    private final Catalogs catalogs;
 
     @Inject
-    Targets databases;
-
-    @Inject
-    Catalogs catalogs;
+    public SqlService(Targets databases,
+            Catalogs catalogs) {
+        this.databases = databases;
+        this.catalogs = catalogs;
+    }
 
     public Parsed parse(String id, SqlText body, RequestScope scope) {
         Targets.Target target = databases.target(id);
         if (body == null || body.sql() == null) {
             throw new Problem(Problem.Reason.INVALID_INPUT, "No SQL given.");
         }
+        var schema = catalogs.withSavedQueries(target, scope);
         List<DiagnosticJson> diagnostics = List.of();
         try {
-            new QueryCompiler(catalogs.withSavedQueries(target, scope), target.dialect()).compile(body.sql());
+            new QueryCompiler(schema, target.dialect()).compile(body.sql());
         } catch (CompilationException e) {
             diagnostics = e.diagnostics().stream().map(DiagnosticJson::sql).toList();
         }
         // SQL that reads as a design but no longer validates (a saved query whose fields have since
         // changed) still opens as a design, so the designer can mark what is wrong.
         Parsed parsed = switch (SqlToDesign.toDesign(body.sql())) {
-            case SqlToDesign.Representable r -> new Parsed(true, null, DesignJson.from(r.design()), diagnostics);
-            case SqlToDesign.SqlOnly s -> new Parsed(false, diagnostics.isEmpty() ? s.reason() : null, null, diagnostics);
+            case SqlToDesign.Representable r -> {
+                var design = DesignJson.from(r.design());
+                var cards = new LinkedHashMap<String, List<DesignService.FieldInfo>>();
+                for (var source : design.sources()) {
+                    cards.put(source.alias(), DesignService.fields(schema, source.table()));
+                }
+                yield new Parsed(true, null, design, diagnostics, cards);
+            }
+            case SqlToDesign.SqlOnly s -> new Parsed(false, diagnostics.isEmpty() ? s.reason() : null, null, diagnostics, Map.of());
         };
         return parsed;
+    }
+
+    public String example(String id) {
+        var products = CatalogService.tables(catalogs.schema(databases.target(id))).stream()
+                .filter(table -> table.name().equals("Products"))
+                .map(table -> table.qualifiedName())
+                .min(java.util.Comparator.comparing(parts -> String.join(".", parts)))
+                .orElseThrow(() -> new Problem(Problem.Reason.NOT_FOUND, "Products is unavailable."));
+        return tableSql(products) + ";";
+    }
+
+    public static String tableSql(List<String> parts) {
+        if (parts == null || parts.isEmpty() || parts.stream().anyMatch(p -> p == null || p.isEmpty())) {
+            throw new Problem(Problem.Reason.INVALID_INPUT, "Choose a table.");
+        }
+        return "SELECT * FROM " + parts.stream().map(p -> "\"" + p.replace("\"", "\"\"") + "\"")
+                .collect(java.util.stream.Collectors.joining("."));
     }
 }

@@ -48,12 +48,32 @@ public class PreviewService {
     }
     public enum Outcome { COMPLETED, INVALID, ALREADY_RUNNING, CANCELLED, TIMED_OUT, FAILED }
     public record Result(Outcome outcome, String message, List<DiagnosticJson> diagnostics, String parameter, Rows rows) {}
-    @Inject Targets databases;
-    @Inject Catalogs catalogs;
-    @Inject Runs runs;
-    @Inject Execution execution;
-    @Inject AuditLog audit;
-    @Inject QueryLibrary savedQueries;
+    private final Targets databases;
+    private final Catalogs catalogs;
+    private final Runs runs;
+    private final Execution execution;
+    private final AuditLog audit;
+    private final QueryLibrary savedQueries;
+
+    @Inject
+    public PreviewService(Targets databases,
+            Catalogs catalogs,
+            Runs runs,
+            Execution execution,
+            AuditLog audit,
+            QueryLibrary savedQueries) {
+        this.databases = databases;
+        this.catalogs = catalogs;
+        this.runs = runs;
+        this.execution = execution;
+        this.audit = audit;
+        this.savedQueries = savedQueries;
+    }
+
+    public Result table(String id, String runId, List<String> parts, RequestScope scope) {
+        String sql = com.unify.querystudio.server.application.design.SqlService.tableSql(parts);
+        return run(id, new RunRequest(runId, sql, null, null, 100, Map.of(), Map.of()), scope);
+    }
 
     public Result run(String id, RunRequest request, RequestScope scope) {
         String user = scope.owner();
