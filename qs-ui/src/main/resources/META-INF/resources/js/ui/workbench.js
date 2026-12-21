@@ -98,16 +98,16 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     setView('design'); chooseTab($('designTab')); closeBackstage(); clearResults('Ready to run');
     closeSqlEditor();
 
-    render();
+    render(false);
   }
-  function render() {
+  function render(preserveFocus = true) {
     updateCommands();
     $('queryName').textContent = q.name;
     $('historyButton').disabled = !q.id;
     $('sqlOnlyNotice').hidden = !q.sqlOnly;
     if (q.sqlOnly) $('sqlOnlyNotice').innerHTML = `${ico('info')} <span><strong>SQL only.</strong> ${esc(q.sqlOnly.reason)} The query still runs and saves; edit it in SQL view.</span>`;
     $('canvasSection').hidden = !!q.sqlOnly; $('gridSection').hidden = !!q.sqlOnly;
-    renderDrift(); renderSidebar(); renderCards(); renderGrid(); syncTools();
+    renderDrift(); renderSidebar(); renderCards(); renderGrid(preserveFocus); syncTools();
   }
   function syncTools() {
     for (const [id, on] of [['toggleTotals', q.totals], ['toggleCrosstab', q.crosstab], ['selectType', !q.crosstab]]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', String(on)); }
@@ -267,12 +267,12 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     await edit('addColumns', alias, fields, beforeId);
     if (!beforeId) requestAnimationFrame(() => { $('gridScroll').scrollLeft = $('gridScroll').scrollWidth; });
   }
-  function renderGrid() {
+  function renderGrid(preserveFocus = true) {
     // The response can arrive after Tab has already moved focus to another cell.
-    const focused = document.activeElement;
+    const focused = preserveFocus ? document.activeElement : null;
     const cell = focused?.closest?.('#designGrid [data-row]');
     const column = cell?.closest('[data-column]')?.dataset.column;
-    gridSurface.update(gridHtml(q,selectedColumn,{tableNames}));
+    gridSurface.update(gridHtml(q,selectedColumn,{tableNames}),preserveFocus);
     if (column && (focused.tagName === 'SELECT' || focused.tagName === 'INPUT')) {
       const selector = '[data-column="'+CSS.escape(column)+'"] [data-row="'+CSS.escape(cell.dataset.row)+'"] ';
       const replacement = $('designGrid').querySelector(selector + focused.tagName);

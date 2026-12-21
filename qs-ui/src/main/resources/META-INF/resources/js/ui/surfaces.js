@@ -24,6 +24,34 @@ export function mountSql(host, emit) {
   host.addEventListener('blur', e => { if (!e.relatedTarget?.closest('#contextMenu')) emit({type:'apply'}); });
 }
 
+// Replacing an active input forces a change event, submitting unfinished text.
+// Update the siblings of the active column and cell without detaching the input.
+function updateSiblings(live, next) {
+  while (live.previousSibling) live.previousSibling.remove();
+  while (live.nextSibling) live.nextSibling.remove();
+  while (next.previousSibling) live.parentNode.prepend(next.previousSibling);
+  while (next.nextSibling) live.parentNode.append(next.nextSibling);
+}
+
+function keepActiveCell(host, html) {
+  const input = host.ownerDocument?.activeElement;
+  if (input?.type !== 'text' || !host.contains(input)) return false;
+  const column = input.closest('.grid-column');
+  const cell = input.closest('[data-row]');
+  if (!column || !cell) return false;
+  const markup = host.ownerDocument.createElement('template');
+  markup.innerHTML = html;
+  const selector = column.dataset.column ? '[data-column="'+CSS.escape(column.dataset.column)+'"]' : '.grid-column.blank';
+  const next = markup.content.querySelector(selector);
+  const nextCell = next?.querySelector('[data-row="'+CSS.escape(cell.dataset.row)+'"]');
+  const nextInput = nextCell?.querySelector('input');
+  if (!nextInput || nextInput.disabled || nextInput.defaultValue !== input.defaultValue) return false;
+  column.className = next.className;
+  updateSiblings(column,next);
+  updateSiblings(cell,nextCell);
+  return true;
+}
+
 export function mountGrid(host, emit) {
   host.addEventListener('input', ({target}) => {
     const col = target.closest('[data-column]');
@@ -37,9 +65,9 @@ export function mountGrid(host, emit) {
     const accepted = emit({type:target.dataset.prop,id,value:checked ? target.checked : target.value});
     if (checked && accepted === false) target.checked = !target.checked;
   });
-  return {update({html,template}) {
+  return {update({html,template}, preserveFocus = true) {
     host.style.gridTemplateColumns = template;
-    host.innerHTML = html;
+    if (!preserveFocus || !keepActiveCell(host,html)) host.innerHTML = html;
   }};
 }
 
