@@ -17,6 +17,42 @@ public abstract class GridCases extends BrowserTest {
     }
 
     @Test
+    protected void g40_keyboardSelectionWaitsForTheFieldListAndEscapeCancelsIt() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        hold("/choices");
+        fieldInput(0).focus();
+        page.keyboard().press("Alt+ArrowDown");
+        waitUntilHeld();
+        page.keyboard().press("Escape");
+        page.keyboard().press("Alt+ArrowDown");
+        page.keyboard().press("ArrowDown");
+        page.keyboard().press("ArrowDown");
+        page.keyboard().press("Enter");
+        release();
+        assertThat(fieldInput(0)).hasValue("city");
+        assertThat(fieldList()).isHidden();
+        assertThat(sql()).containsText("\"city\"");
+    }
+
+    @Test
+    protected void g41_aFailedTotalsLookupCanBeRetriedWithoutChangingTheDesign() {
+        emptyDesign();
+        addTable("Orders");
+        addField("Orders", "total");
+        answer("**/choices", 503, "{\"message\":\"Options unavailable\"}");
+        page.locator("#toggleTotals").click();
+        assertThat(toast()).containsText("Options unavailable");
+        cell(0, "total").getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Retry totals"))
+                .click(new Locator.ClickOptions().setTimeout(3000));
+        var total = cell(0, "total").locator("select");
+        assertThat(total).hasValue("GROUP_BY");
+        total.selectOption("SUM");
+        assertThat(sql()).containsText("SUM(");
+    }
+
+    @Test
     protected void g39_fieldMenusRetryAndRecoveredTotalsFollowTheNewFieldType() {
         emptyDesign();
         addTable("Orders");
