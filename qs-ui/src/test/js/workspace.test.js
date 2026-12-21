@@ -32,7 +32,7 @@ function harness(api={}) {
   const controller = new AbortController();
   const services = {
     uuid:()=> '00000000-0000-4000-8000-000000000001', recall:()=>({}), messageOf,parameterError,
-    preferences:prefs, files, server, schedule(fn,ms){ screen.delay = ms; },cancel(){},
+    preferences:prefs, files, server, schedule(fn,ms){ screen.delay = ms; screen.scheduled = fn; },cancel(){},
     signal:controller.signal,dispose:()=>controller.abort()
   };
   const workspace = createWorkspace(session,services,screen);
@@ -132,6 +132,39 @@ async function connected(api) {
   assert.equal(state.session.snapshot().connectionId,'northstar');
   return state;
 }
+
+test('continued typing during an outage is retained behind the first uncertain checkpoint',async()=>{
+  const writes=[];
+  const editor={
+    async checkpoint(grid,text) {
+      writes.push(text);
+      if (writes.length===1) return {ok:false,retry:async()=>{
+        writes.push('replayed');
+        return {ok:true,data:{id:'editor'}};
+      }};
+      return {ok:true,data:{id:'editor'}};
+    }
+  };
+  const {send,screen}=await connected({
+    editor:()=>editor,
+    parse:async()=>({ok:false,status:422,data:{message:'Incomplete SQL'}})
+  });
+  let text='SELECT ';
+  screen.editing=()=>true;
+  screen.draftPending=true;
+  screen.draft=()=>text;
+  screen.original=()=>'';
+  send('draft');
+  await screen.scheduled();
+  await new Promise(resolve=>setImmediate(resolve));
+  text='SELECT name FROM ';
+  send('draft');
+  await screen.scheduled();
+  assert.deepEqual(writes,['SELECT ']);
+  send('retryDraft');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(writes,['SELECT ','replayed',text]);
+});
 
 test('a lost save and receipt keep the editor dirty, then reconcile without a second create',async()=>{
   let created = 0, checked = 0;
