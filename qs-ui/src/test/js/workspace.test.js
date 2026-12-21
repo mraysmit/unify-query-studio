@@ -373,3 +373,28 @@ test('renaming the open query keeps its local edits and saves against the rename
   assert.deepEqual(versions,[2]);
   assert.equal(screen.model.q.sqlOnly.sql,'select 2');
 });
+
+test('discard applies only to the draft that raised the New prompt',async()=>{
+  const started=Promise.withResolvers(), released=Promise.withResolvers();
+  let prompt=null;
+  const {send,screen}=await connected({
+    editor:()=>({prompt:()=>prompt,send:async({action})=>{
+      if(action==='NEW') prompt='UNSAVED';
+      if(action==='DISCARD') {
+        started.resolve();
+        await released.promise;
+        prompt=null;
+      }
+      return {ok:true};
+    }})
+  });
+  send('edit','options',{sqlOnly:{sql:'select 1'}});
+  screen.unsaved=(_,allowed,id)=>send('answer',id,'discard');
+  const creating=send('newQuery');
+  await started.promise;
+  send('edit','options',{sqlOnly:{sql:'select 2'}});
+  released.resolve();
+  await creating;
+  assert.equal(screen.model.q.sqlOnly?.sql,'select 2');
+  assert.equal(screen.model.dirty,true);
+});
