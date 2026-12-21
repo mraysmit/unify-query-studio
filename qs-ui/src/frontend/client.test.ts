@@ -11,7 +11,7 @@ test('the generated command contract carries revisions and server decisions',asy
     log.push([method,path,body])
     return ok(replies.shift())
   },()=>id)
-  expect((await client.send({action:'SAVE'})).data?.prompt).toEqual('NAME')
+  expect((await client.send({action:'SAVE'})).data).toMatchObject({prompt:'NAME'})
   await client.send({action:'CANCEL'})
   expect(log).toEqual([
     ['POST','api/v1/workspaces',{connectionId:'db'}],
@@ -38,4 +38,23 @@ test('a declined start or a wrong workspace cannot advance the local view',async
   expect((await client.send({action:'NEW'})).kind).toBe('invalid')
   expect((await client.send({action:'NEW'})).status).toBe(409)
   expect((await client.send({action:'NEW'})).kind).toBe('invalid')
+})
+
+test('a saved query can reopen with a missing table and no column details',async()=>{
+  const drift=[{table:['orders'],column:null,problem:'TABLE_MISSING',savedType:null,currentType:null}]
+  const replies=[ok(start),ok({...start,revision:1,drift})]
+  const client=createEditor('db',async()=>replies.shift()!,()=>id)
+  expect(await client.send({action:'OPEN',queryId:id})).toMatchObject({ok:true,data:{drift}})
+})
+
+test('resuming accepts only the same workspace and connection at this revision or later',async()=>{
+  const replies=[start,{...start,revision:1},start,{...start,revision:2,connectionId:'other'},
+    {...start,revision:2,prompt:'NAME',decision:id}]
+  const client=createEditor('db',async()=>ok(replies.shift()),()=>id)
+  expect(await client.resume()).toBe(false)
+  await client.send({action:'NEW'})
+  expect(await client.resume()).toBe(false)
+  expect(await client.resume()).toBe(false)
+  expect(await client.resume()).toBe(true)
+  expect(client.prompt()).toBe('NAME')
 })
