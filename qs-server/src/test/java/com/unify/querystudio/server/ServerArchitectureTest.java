@@ -34,6 +34,15 @@ class ServerArchitectureTest {
     }
 
     @Test
+    void serverIsAnIndependentJavaLibrary() {
+        var classes = Path.of("target/classes");
+        assertThat(classes.resolve("com/unify/querystudio/server/http")).doesNotExist();
+        assertThat(classes.resolve("META-INF/resources")).doesNotExist();
+        assertThat(getClass().getClassLoader().getResource("jakarta/ws/rs/Path.class")).isNull();
+        assertThat(getClass().getClassLoader().getResource("io/quarkus/runtime/Quarkus.class")).isNull();
+    }
+
+    @Test
     void serverUsesOnlyDeclaredDependencies() {
         assertThat(violations(Path.of("target/classes/com/unify/querystudio/server"))).isEmpty();
     }
