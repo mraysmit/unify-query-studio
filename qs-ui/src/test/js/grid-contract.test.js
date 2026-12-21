@@ -26,11 +26,11 @@ test('offline edits wait for retry, keep the next change in order and never rest
   await Promise.all([first,second]);
   assert.deepEqual(calls,['first','retry','second']);
   const last=grid.checkpoint('third');
+  const abandoned=grid.checkpoint('abandoned');
   await new Promise(resolve=>setImmediate(resolve));
-  session.replaceEditor();
   grid.reset();
   grid.retry();
-  await last;
+  await Promise.all([last,abandoned]);
   assert.deepEqual(calls,['first','retry','second','third']);
 });
 

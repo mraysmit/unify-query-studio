@@ -49,6 +49,32 @@ public abstract class OutputCases extends BrowserTest {
     }
 
     @Test
+    protected void s12_fileSavePreservesHistoryUntilRecoveredSqlIsCorrected() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "city");
+        String name = unique("Draft history");
+        SavingCases.saveAs(page, name);
+        editSql();
+        Locator editor = page.locator("#sqlEditor");
+        page.waitForResponse(r -> r.url().endsWith("/drafts") && r.request().postData().contains("pendingSql"),
+                () -> editor.fill("SELECT * FROM"));
+        reload();
+        assertThat(editor).hasValue("SELECT * FROM");
+        fromFile("backstageSave");
+        page.locator("#fixSql").click();
+        assertThat(editor).isFocused();
+        assertThat(editor).hasValue("SELECT * FROM");
+        editor.fill("SELECT \"name\" FROM " + table("Customers"));
+        editor.press("Control+Enter");
+        assertThat(sql()).containsText("\"name\"");
+        fromFile("backstageSave");
+        assertThat(toast()).containsText("Saved version 2");
+        fromFile("historyButton");
+        assertThat(page.locator("#dialogBody .version")).hasCount(2);
+    }
+
+    @Test
     protected void s12_anOutageKeepsTheTextAndRetrySendsTheOriginalWriteAgain() {
         emptyDesign();
         String partial = "SELECT city FROM Customers WHERE";
