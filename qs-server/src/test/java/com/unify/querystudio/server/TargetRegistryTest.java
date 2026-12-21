@@ -11,6 +11,17 @@ import static org.assertj.core.api.Assertions.*;
 
 class TargetRegistryTest {
     @Test
+    void distinguishExpiredAttemptsFromConflictsWithoutRequiringAnHttpAdapter() {
+        var registry = new TargetRegistry<String>(() -> 0L, value -> {});
+        var id = UUID.randomUUID();
+        assertThatThrownBy(() -> registry.commit(id)).isInstanceOf(TargetRegistry.Problem.class)
+                .extracting("reason").asString().isEqualTo("NOT_FOUND");
+        registry.begin(id);
+        assertThatThrownBy(() -> registry.commit(id)).isInstanceOf(TargetRegistry.Problem.class)
+                .extracting("reason").asString().isEqualTo("CONFLICT");
+    }
+
+    @Test
     void expiryReleasesEveryPrivateTargetWithoutTouchingTheLiveOne() {
         var released = new ArrayList<String>();
         var clock = new AtomicLong();

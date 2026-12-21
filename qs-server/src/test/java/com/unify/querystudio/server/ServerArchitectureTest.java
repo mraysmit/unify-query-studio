@@ -43,6 +43,15 @@ class ServerArchitectureTest {
     }
 
     @Test
+    void serviceContractsReturnDomainOutcomesAndMeasurements() {
+        var outcome = com.unify.querystudio.server.application.preview.PreviewService.Result.class;
+        var compile = com.unify.querystudio.server.application.design.DesignService.Result.class;
+        assertThat(outcome.getRecordComponents()).noneMatch(field -> field.getName().equals("status"));
+        assertThat(compile.getRecordComponents()).noneMatch(field -> field.getName().equals("timing")
+                && field.getType() == String.class);
+    }
+
+    @Test
     void serverUsesOnlyDeclaredDependencies() {
         assertThat(violations(Path.of("target/classes/com/unify/querystudio/server"))).isEmpty();
     }
