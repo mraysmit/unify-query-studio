@@ -9,6 +9,7 @@ import com.unify.querystudio.server.application.design.Catalogs;
 import com.unify.querystudio.server.application.design.DiagnosticJson;
 import com.unify.querystudio.server.application.library.QueryData.*;
 import com.unify.querystudio.server.application.library.QueryLibrary;
+import com.unify.querystudio.server.application.library.QueryLibrary.Write;
 import com.unify.querystudio.server.application.library.RequestScope;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -47,12 +48,20 @@ public class SavedQueries {
     }
 
     public Receipt outcome(RequestScope scope, UUID id) {
-        return store.outcome(scope, id).orElseThrow(Missing::new);
+        return store.receipt(scope, new Write(id, null)).orElseThrow(Missing::new);
     }
 
-    public UUID create(RequestScope scope, Write write, SaveRequest request) {
+    public UUID create(RequestScope scope, UUID key, SaveRequest request) {
         require(request);
-        var compiled = compile(scope, request.connectionId(), request.sql());
+        var target = databases.target(request.connectionId());
+        Write write = key == null ? null : store.identify(key, "create", request);
+        // Check access first. A committed write needs no fresh catalog or compilation.
+        // The store checks again under its transaction lock for concurrent deliveries.
+        if (write != null) {
+            var receipt = store.receipt(scope, write);
+            if (receipt.isPresent()) return receipt.get().id();
+        }
+        var compiled = compile(scope, target, request.sql());
         return store.create(scope, write, request.name(), request.description(), request.connectionId(),
                 request.sql(), request.layout(), compiled.references());
     }
@@ -67,13 +76,19 @@ public class SavedQueries {
         return view.withDrift(Drift.check(view.references(), catalogs.withSavedQueries(target, scope)));
     }
 
-    public Update update(RequestScope scope, UUID id, Write write, SaveRequest request) {
+    public Update update(RequestScope scope, UUID id, UUID key, SaveRequest request) {
         String connectionId = store.connectionOf(id, scope).orElseThrow(Missing::new);
         require(request);
         if (request.baseVersion() == null) {
             throw new Invalid("baseVersion is required: the version this edit started from.");
         }
-        var compiled = compile(scope, connectionId, request.sql());
+        var target = databases.target(connectionId);
+        Write write = key == null ? null : store.identify(key, "update/" + id, request);
+        if (write != null) {
+            var receipt = store.receipt(scope, write);
+            if (receipt.isPresent()) return new Saved(receipt.get().version());
+        }
+        var compiled = compile(scope, target, request.sql());
         return store.update(id, scope, write, request.baseVersion(), request.name(), request.description(),
                 request.sql(), request.layout(), compiled.references());
     }
@@ -117,8 +132,7 @@ public class SavedQueries {
         }
     }
 
-    private CompiledQuery compile(RequestScope scope, String connectionId, String sql) {
-        var target = databases.target(connectionId);
+    private CompiledQuery compile(RequestScope scope, Targets.Target target, String sql) {
         try {
             return new QueryCompiler(catalogs.withSavedQueries(target, scope), target.dialect()).compile(sql);
         } catch (CompilationException e) {

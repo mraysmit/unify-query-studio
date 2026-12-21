@@ -48,7 +48,7 @@ public class SavedQueriesResource {
 
     @POST
     public Response create(SaveRequest request) {
-        var id = queries.create(libraryRequest.scope(), libraryRequest.write("create", request), request);
+        var id = queries.create(libraryRequest.scope(), libraryRequest.writeId(), request);
         return Response.status(201).entity(new SavedResponse(id.toString(), 1)).build();
     }
 
@@ -67,8 +67,7 @@ public class SavedQueriesResource {
     @Path("{id}")
     public Response update(@PathParam("id") String id, SaveRequest request) {
         UUID uuid = uuid(id);
-        var write = libraryRequest.write("update/" + uuid, request);
-        return switch (queries.update(libraryRequest.scope(), uuid, write, request)) {
+        return switch (queries.update(libraryRequest.scope(), uuid, libraryRequest.writeId(), request)) {
             case Saved s -> Response.ok(new SavedResponse(id, s.version())).build();
             case Stale s -> Response.status(409).entity(
                     new ConflictResponse("Someone saved a newer version since you opened this query.", s.current())).build();

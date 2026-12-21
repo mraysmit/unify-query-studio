@@ -1,24 +1,18 @@
 package com.unify.querystudio.server.http;
 
-import com.unify.querystudio.server.application.library.QueryData;
 import com.unify.querystudio.server.application.library.RequestScope;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.BadRequestException;
-import tools.jackson.databind.ObjectMapper;
 
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.HexFormat;
 import java.util.UUID;
 
 @RequestScoped
 public class LibraryRequest {
     @Inject SecurityIdentity identity;
     @Inject RoutingContext context;
-    @Inject ObjectMapper json;
 
     UUID header(String name) {
         var values = context.request().headers().getAll(name);
@@ -38,15 +32,7 @@ public class LibraryRequest {
         return new RequestScope(identity.getPrincipal().getName(), workspace == null ? "" : workspace.toString());
     }
 
-    public QueryData.Write write(String operation, Object body) {
-        UUID id = header("X-Query-Studio-Write");
-        if (id == null) return null;
-        try {
-            var digest = MessageDigest.getInstance("SHA-256");
-            byte[] signature = digest.digest(json.writeValueAsBytes(new Object[]{operation, body}));
-            return new QueryData.Write(id, HexFormat.of().formatHex(signature));
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException(e);
-        }
+    public UUID writeId() {
+        return header("X-Query-Studio-Write");
     }
 }

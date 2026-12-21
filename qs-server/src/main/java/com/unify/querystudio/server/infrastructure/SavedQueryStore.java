@@ -10,6 +10,8 @@ import jakarta.inject.Inject;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
+import java.security.MessageDigest;
+import java.security.NoSuchAlgorithmException;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
@@ -18,6 +20,7 @@ import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -357,6 +360,17 @@ public class SavedQueryStore implements QueryLibrary {
         }
     }
 
+    /** Keep the V7 fingerprint representation stable across HTTP and headless saves. */
+    public Write identify(UUID key, String operation, SaveRequest request) {
+        try {
+            var digest = MessageDigest.getInstance("SHA-256");
+            byte[] signature = digest.digest(json.writeValueAsBytes(new Object[]{operation, request}));
+            return new Write(key, HexFormat.of().formatHex(signature));
+        } catch (NoSuchAlgorithmException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private void recordWrite(Connection c, RequestScope scope, Write write, UUID id, int version) throws SQLException {
         if (write == null) return;
         try (PreparedStatement s = c.prepareStatement("""
@@ -386,9 +400,9 @@ public class SavedQueryStore implements QueryLibrary {
         }
     }
 
-    public Optional<Receipt> outcome(RequestScope scope, UUID writeId) {
+    public Optional<Receipt> receipt(RequestScope scope, Write write) {
         try (Connection c = db.getConnection()) {
-            return replay(c, scope, new Write(writeId, null));
+            return replay(c, scope, write);
         } catch (SQLException e) {
             throw new IllegalStateException(e);
         }

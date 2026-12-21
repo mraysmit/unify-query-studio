@@ -10,6 +10,10 @@ import java.util.Set;
 import java.util.UUID;
 
 public interface QueryLibrary {
+    record Write(UUID id, String signature) {}
+    Write identify(UUID key, String operation, SaveRequest request);
+    Optional<Receipt> receipt(RequestScope scope, Write write);
+
     UUID create(RequestScope scope, Write write, String name, String description, String connectionId, String sql,
                 Map<String, Object> layout, List<FieldReference> references);
     Update update(UUID id, RequestScope scope, Write write, int baseVersion, String name, String description, String sql,
@@ -23,6 +27,5 @@ public interface QueryLibrary {
     Set<String> ids(RequestScope scope, String connectionId);
     Optional<String> connectionOf(UUID id, RequestScope scope);
     boolean delete(UUID id, RequestScope scope);
-    Optional<Receipt> outcome(RequestScope scope, UUID writeId);
     long revision(RequestScope scope);
 }

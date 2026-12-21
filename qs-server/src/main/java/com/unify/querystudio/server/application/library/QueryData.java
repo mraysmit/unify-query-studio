@@ -24,7 +24,6 @@ public final class QueryData {
     }
 
     public record Summary(String id, String name, String description, String connectionId, int version) {}
-    public record Write(UUID id, String signature) {}
     public record Receipt(UUID id, int version) {}
     public sealed interface Update {}
     public record Saved(int version) implements Update {}

@@ -37,7 +37,7 @@ class SavedQueriesHeadlessTest {
         var targets = new SQLite(NorthstarDatabase.create(directory.resolve("northstar.db")));
         var queries = new SavedQueries(store, targets, new Catalogs(targets, store));
         var owner = new RequestScope("owner", "");
-        var write = new Write(UUID.randomUUID(), "initial");
+        var write = UUID.randomUUID();
         var first = new SaveRequest("Cities", "northstar", "SELECT \"city\" FROM \"Customers\"",
                 Map.of("width", 80), null, "My query");
         var id = queries.create(owner, write, first);
@@ -48,7 +48,7 @@ class SavedQueriesHeadlessTest {
                 .isInstanceOf(SavedQueries.Missing.class);
 
         var edit = new SaveRequest(first.name(), first.connectionId(), first.sql(), first.layout(), 1, "Edited");
-        var update = new Write(UUID.randomUUID(), "update");
+        var update = UUID.randomUUID();
         assertThat(queries.update(owner, id, update, edit)).isEqualTo(new Saved(2));
         assertThat(queries.update(owner, id, null, edit)).isInstanceOf(Stale.class);
         var copy = new RequestScope("owner", UUID.randomUUID().toString());
