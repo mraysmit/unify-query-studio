@@ -6,9 +6,7 @@ const text=z.string().nullish()
 const flag=z.boolean().nullish()
 const index=z.number().int().nonnegative()
 const end=z.object({source:z.string(),column:z.string()})
-const grid:z.ZodType<Schemas['GridResult']>=z.object({
-  revision:index,changed:z.boolean(),
-  design:z.object({
+export const designSchema=z.object({
     sources:z.array(z.object({alias:z.string(),table:z.array(z.string()).nonempty()})),
     joins:z.array(z.object({type:z.string(),left:end,right:end})),
     columns:z.array(z.object({id:z.string(),table:text,field:text,expression:text,alias:text,
@@ -18,6 +16,9 @@ const grid:z.ZodType<Schemas['GridResult']>=z.object({
     topValues:index.nullish(),topPercent:z.number().nullish(),
     parameterTypes:z.record(z.string(),z.string()).nullish(),columnHeadings:z.array(z.string()).nullish()
   })
+const grid:z.ZodType<Schemas['GridResult']>=z.object({
+  revision:index,changed:z.boolean(),
+  design:designSchema
 })
 const rows:z.ZodType<Schemas['PreviewRows']>=z.object({
   runId:z.uuid(),truncated:z.boolean(),durationMs:index,

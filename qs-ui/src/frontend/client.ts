@@ -1,6 +1,8 @@
 import {z} from 'zod'
+import {designSchema} from './designer'
 import type {components} from '../../target/generated/api'
 
+type WorkspaceEdit = components['schemas']['WorkspaceEdit']
 type Command = components['schemas']['Command']
 type View = components['schemas']['View']
 type Request = (method:string, path:string, body:unknown) => Promise<{ok:boolean,status:number,data:unknown,kind?:string}>
@@ -14,6 +16,8 @@ const draft = z.object({sql:z.string(),description:z.string().nullish(),layout:z
 const snapshot: z.ZodType<View> = z.object({
   id, revision:integer, connectionId:z.string(), version:integer, queryId:id.nullable(),
   dirty:z.boolean(), name:z.string().nullable(), draft:draft.nullable(),
+  grid:z.object({design:designSchema,lastColumn:integer,layout:z.record(z.string(),z.unknown()).nullish(),
+    description:z.string().nullish()}).nullish(),
   drift:z.array(z.object({table:z.array(z.string()), column:z.string().nullable(), problem:z.string(),
     savedType:z.string().nullish(), currentType:z.string().nullish()})).optional(),
   prompt:z.enum(['NAME','UNSAVED']).nullable(),decision:id.nullable()
@@ -28,7 +32,7 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
   let view: View | undefined
   const invalid:Result = {ok:false,status:0,kind:'invalid',data:{message:'The editor response could not be verified.'}}
 
-  async function post(path:string, body:unknown, revision:number):Promise<Result> {
+  async function post(path:string, body:unknown, revision:number, grid=false):Promise<Result> {
     let response = await request('POST',path,body)
     // The existing scoped write receipt resolves a lost SAVE. Other operations can replay verbatim.
     if (response.status === 0 && path !== root && (body as Command).action !== 'SAVE') response = await request('POST',path,body)
@@ -38,8 +42,10 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
       return {...response,ok:false,data:parsed.data ?? message.data ?? {message:'The workspace could not be updated.'}}
     }
     const value = snapshot.safeParse(response.data).data
-    if (!value || value.connectionId !== connectionId || value.revision !== revision
-        || (view && (view.id !== value.id || view.revision + 1 !== revision))) return invalid
+    if (!value || value.connectionId !== connectionId ||
+        (view && (view.id !== value.id || view.revision + 1 !== revision))) return invalid
+    if (grid && value.revision === revision - 1) return {ok:true,status:response.status,data:value}
+    if (value.revision !== revision || (grid && !value.grid)) return invalid
     view = value
     return {ok:true,status:response.status,data:value}
   }
@@ -53,13 +59,34 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
     const body: Command = {...intent,id:key,revision:view.revision,decision:view.decision}
     return post(root+'/'+view.id+'/commands',body,view.revision+1)
   }
-  async function resume() {
-    if (!view) return false
-    const result = await request('GET',root+'/'+view.id,undefined)
+  async function edit(intent: Omit<WorkspaceEdit,'id'|'revision'>) {
+    if (!view) {
+      const initial = await post(root,{connectionId},0)
+      if (!initial.ok) return initial
+      view = initial.data
+    }
+    const revision = view.revision
+    const body:WorkspaceEdit = {...intent,id:uuid(),revision}
+    const result = await post(root+'/'+view.id+'/edits',body,revision+1,true)
+    return result.ok ? {...result,changed:result.data.revision !== revision} : result
+  }
+  async function resume(workspace = view?.id, retryable?:()=>void) {
+    if (!workspace || !id.safeParse(workspace).success || (view && workspace !== view.id)) return false
+    const result = await request('GET',root+'/'+workspace,undefined)
+    if (result.status === 0 || result.status >= 500) retryable?.()
     const current = result.ok && snapshot.safeParse(result.data).data
-    if (!current || current.id !== view.id || current.connectionId !== connectionId || current.revision < view.revision) return false
+    if (!current || current.id !== workspace || current.connectionId !== connectionId || (view && current.revision < view.revision)) return false
     view = current
     return true
   }
-  return {send,resume, prompt:()=>view?.prompt}
+  // Save and grid updates consume revisions from the same stream.
+  let tail:Promise<unknown> = Promise.resolve()
+  function queue<T>(operation:()=>Promise<T>):Promise<T> {
+    const pending = tail.then(operation,operation)
+    tail = pending
+    return pending
+  }
+  return {send:(...args:Parameters<typeof send>)=>queue(()=>send(...args)),
+    edit:(...args:Parameters<typeof edit>)=>queue(()=>edit(...args)),
+    resume, current:()=>view, prompt:()=>view?.prompt}
 }

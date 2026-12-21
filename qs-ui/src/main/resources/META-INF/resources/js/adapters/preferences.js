@@ -1,5 +1,5 @@
 // Browser policy may deny access even to the storage getter.
-export function preferences(storage = () => localStorage) {
+export function preferences(storage = () => localStorage, tab = () => sessionStorage) {
   function read(key) {
     try { return storage().getItem(key); } catch { return null; }
   }
@@ -28,6 +28,16 @@ export function preferences(storage = () => localStorage) {
     savePanels: panels => write('qs.panelSizes', JSON.stringify(panels)),
     collapsed: () => read('qs.navShut') === 'true',
     collapse: value => write('qs.navShut', String(value)),
+    // One opaque identifier per tab. SQL, layout and parameters never go into browser storage.
+    draftId() {
+      try { return tab().getItem('qs.draft'); } catch { return null; }
+    },
+    rememberDraft(id) {
+      try {
+        if (id) tab().setItem('qs.draft',id);
+        else tab().removeItem('qs.draft');
+      } catch { /* Storage can be disabled. Editing still works. */ }
+    },
     lastConnection: () => read('qs.connection'),
     rememberConnection: id => write('qs.connection', id),
     recent(key) {

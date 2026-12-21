@@ -163,9 +163,35 @@ export function createWorkspace(session,services,screen) {
 
     if (conn) screen.backstagePage('openPage'); else showStart();
   }
-  let publishing = false;
+  let publishing = false, openingId = 0;
+
+  async function recoverGrid(api, id, token, current, retryable) {
+    const active = api.editor(id,uuid);
+    if (!await active.resume(token,retryable) || !current()) return;
+    const view = active.current();
+    if (!view.dirty || !view.grid) return;
+    const {design,layout,lastColumn,description} = view.grid;
+    const target = {...Design.blank(),id:view.queryId,version:view.version || null,description:description || '',
+      drift:view.drift || [],...(view.name ? {name:view.name} : {})};
+    const hydrated = await sqlWorkflow.hydrate(design,target,current,{api,connection:id});
+    if (!current()) return;
+    if (hydrated.status !== 'design') return retryable();
+    // SQL imports allocate fresh IDs. A resumed grid must keep the persisted IDs, including gaps.
+    const query = hydrated.query;
+    query.columns.forEach((c,i)=>{ c.id = design.columns[i].id; });
+    query.nextColumn = lastColumn;
+    query.criteria = design.criteria.map(row=>({...row}));
+    query.parameterTypes = {...design.parameterTypes};
+    const positions = query.columns.map(c=>layout?.byId?.[c.id]);
+    const placed = transition(query,'placeCards',{sources:layout?.sources,
+      columns:positions.map(p=>p?.width),columnProps:positions.map(p=>p?.props)}).query;
+    // Abandon an interrupted prompt, keeping the draft and leaving saved history untouched.
+    if (view.prompt && !await applyEditor(active,{action:'CANCEL'})) return retryable();
+    return {query:placed,active};
+  }
 
   async function useConnection(id, {automatic = false, destination = project, available = connections, attempt, current = () => !signal.aborted} = {}) {
+    const opening = ++openingId;
     const next = available.find(c => c.id === id);
 
     screen.opening(next.name,!!demoSession);
@@ -187,6 +213,11 @@ export function createWorkspace(session,services,screen) {
         screen.publishing(false);
       }
     }
+    const token = automatic && !destination && !demoSession && api.editor && prefs.draftId?.();
+    const stillOpening = () => openingId === opening && current() && screen.isOpening();
+    let retry = false;
+    const recovered = token && outcome.status === 'opened' && await recoverGrid(api,id,token,stillOpening,()=>{retry=true;});
+    if (!stillOpening()) return;
     screen.opened();
     if (outcome.status === 'failed') {
       const {failure} = outcome;
@@ -211,7 +242,19 @@ export function createWorkspace(session,services,screen) {
     catalog = outcome.catalog;
     saved = visibleQueries(outcome.queries);
     display(); screen.connected();
-    load(freshQuery()); screen.markSelection();
+    if (recovered) {
+      screen.tableNames(options.showTableNames);
+      load(recovered.query,recovered.active,true);
+      grid.resume(recovered.active);
+      toast('Recovered your unsaved query.');
+    } else {
+      load(freshQuery());
+      if (retry) {
+        prefs.rememberDraft(token);
+        toast('Could not retrieve your draft. Reload to retry before starting a new query.');
+      } else if (token) toast('The previous draft could not be reopened.');
+    }
+    screen.markSelection();
     if (!automatic) showAddTables();
     return true;
   }
@@ -238,14 +281,15 @@ export function createWorkspace(session,services,screen) {
   }
   function catalogTable(source) { return catalog.tables.find(t => Design.sameName(t.qualifiedName, source.table)) || null; }
 
-  function load(query, active = createEditor()) {
+  function load(query, active = createEditor(), recovered = false) {
+    if (!demoSession && !project) prefs.rememberDraft?.(recovered ? active.current().id : null);
     editor = active;
     sqlWorkflow.reset();
     session.replaceEditor();
     parameterValues = recall(demoSession ? 'demo' : recentKey, project?.workspace, conn?.id,
       query.id || session.snapshot().editor);
 
-    q = query; dirty = false; compiled = null; diagnostics = []; result = null;
+    q = query; dirty = recovered; compiled = null; diagnostics = []; result = null;
     preview.cancel(); display(); screen.resetEditor(); compileNow();
   }
   function edit(kind,...args) {
@@ -257,7 +301,8 @@ export function createWorkspace(session,services,screen) {
     session.changed(kind);
     dirty = true; display();
   }
-  const grid = createGrid(session,()=>({api:server,connection:conn?.id,query:q}), (query,kind)=>{
+  const grid = createGrid(session,()=>({api:server,connection:conn?.id,query:q,editor}), (query,kind)=>{
+    if (editor?.current?.()?.grid) prefs.rememberDraft?.(editor.current().id);
     q = query;
     invalidate();
     if (['setCriteria','column','declareParameter','setUniqueValues','setUniqueRecords'].includes(kind)) screen.syncTools();
@@ -471,6 +516,7 @@ export function createWorkspace(session,services,screen) {
     editor = destination;
     edit('metadata',{id:result.id, version:result.version, name:q.name === originalName ? result.name : q.name});
     dirty = result.dirty;
+    if (!dirty && destination) prefs.rememberDraft?.(null);
     await loadSaved();
     if (session.snapshot().editor !== target || dirty || sqlDraft()) return false;
     if (!id) render();
