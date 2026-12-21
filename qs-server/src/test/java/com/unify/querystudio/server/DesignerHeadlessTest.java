@@ -140,6 +140,44 @@ class DesignerHeadlessTest {
     }
     private final RequestScope owner = new RequestScope("analyst", "");
 
+    @Test
+    void sourceEditsPreserveWorkingColumnsAndCriteriaAcrossRenames(@TempDir Path directory) {
+        var db = new PGSimpleDataSource();
+        db.setUrl(NorthstarPostgres.url("postgres"));
+        Flyway.configure().dataSource(db).load().migrate();
+        var json = new ObjectMapper();
+        var library = new SavedQueryStore(db, json);
+        var target = new Database("sqlite", "jdbc:sqlite:" + NorthstarDatabase.create(directory.resolve("sources.db")));
+        var designs = new DesignService(library, target, new Catalogs(target, library), new Events(), target);
+        var seed = json.readValue("""
+                {"sources":[{"alias":"Customers","table":["Customers"]}],"joins":[],
+                 "columns":[{"id":"k7","table":"Customers","field":"city","alias":"","sort":"","crosstab":""},
+                            {"id":"k9","table":"Customers"},
+                            {"id":"k21","expression":"Customers.customer_id + 1"}],
+                 "criteria":[{"k7":"= Customers.name","k9":"waiting"},{}],"parameterTypes":{"p":"VARCHAR"}}
+                """, DesignJson.class);
+        var add = json.readValue("""
+                {"action":"ADD_SOURCE","add":{"table":["Orders"],"autoJoin":true}}
+                """, DesignEdits.Edit.class);
+        var joined = designs.edit(target.id(), new DesignEdits.Request(4L, seed, add), owner);
+        assertThat(joined.revision()).isEqualTo(5);
+        assertThat(joined.design().joins()).hasSize(1);
+        assertThat(joined.design().columns()).isEqualTo(seed.columns());
+        var rename = json.readValue("""
+                {"action":"RENAME_SOURCE","source":"Customers","text":"Buyers"}
+                """, DesignEdits.Edit.class);
+        var next = designs.edit(target.id(), new DesignEdits.Request(5L, joined.design(), rename), owner).design();
+        assertThat(next.columns()).extracting(DesignJson.ColumnJson::id).containsExactly("k7","k9","k21");
+        assertThat(next.columns().getFirst().table()).isEqualTo("Buyers");
+        assertThat(next.columns().get(1).table()).isEqualTo("Buyers");
+        assertThat(next.columns().getLast().expression()).contains("Buyers").doesNotContain("Customers");
+        assertThat(next.criteria().getFirst().get("k7")).contains("Buyers").doesNotContain("Customers");
+        assertThat(next.criteria().getFirst()).containsEntry("k9","waiting");
+        assertThat(next.declaredTypes()).isEqualTo(seed.declaredTypes());
+        assertThat(next.joins().getFirst().toString()).contains("Buyers").doesNotContain("Customers");
+        assertThat(seed.sources().getFirst().alias()).isEqualTo("Customers");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"sqlite", "postgresql"})
     void buildParseAndExecuteSeattleWithoutHttp(String engine, @TempDir Path directory) throws SQLException {

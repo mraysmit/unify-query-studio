@@ -27,3 +27,11 @@ test('validate both the field list and the aggregate identifiers before renderin
   expect(checkDesigner('choices',ok({...menus,other:['UNKNOWN']})).ok).toBe(false)
   expect(checkDesigner('choices',ok({...menus,sources:[{...source,fields:[5]}]})).ok).toBe(false)
 })
+
+test('source replies preserve card metadata and reject malformed references',()=>{
+  const field={name:'customer_id',type:'INTEGER',key:false,nullable:false,references:{table:['Customers'],column:'customer_id'}}
+  const grid={revision:1,changed:true,design:{sources:[{alias:'O',table:['Orders']}],columns:[],criteria:[],joins:[]},
+    added:{alias:'O',fields:[field]}}
+  expect(checkDesigner('edits',ok(grid))).toEqual(ok(grid))
+  expect(checkDesigner('edits',ok({...grid,added:{alias:'O',fields:[{...field,references:{}}]}})).ok).toBe(false)
+})

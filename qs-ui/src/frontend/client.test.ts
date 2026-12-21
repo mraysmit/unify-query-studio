@@ -134,3 +134,12 @@ test('a transport failure without an API response still gives the user a message
   const client=createEditor('db',async()=>({ok:false,status:0,data:null}),()=>id)
   expect(await client.send({action:'NEW'})).toMatchObject({ok:false,data:{message:'The workspace could not be updated.'}})
 })
+
+test('a workspace source edit retains its returned card metadata',async()=>{
+  const added={alias:'C',fields:[{name:'city',type:'VARCHAR',key:false,nullable:true}]}
+  const grid={design:{sources:[{alias:'C',table:['Customers']}],columns:[],joins:[],criteria:[]},lastColumn:0,added}
+  const replies=[ok(start),ok({...start,revision:1,dirty:true,grid})]
+  const client=createEditor('db',async()=>replies.shift()!,()=>id)
+  await client.edit({edit:{action:'ADD_SOURCE',add:{table:['Customers']}}})
+  expect(client.current()?.grid?.added).toEqual(added)
+})

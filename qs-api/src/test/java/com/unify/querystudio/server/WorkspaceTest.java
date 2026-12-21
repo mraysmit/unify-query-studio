@@ -65,6 +65,31 @@ class WorkspaceTest {
     }
 
     @Test
+    void addAndRenameShareTheWorkspaceRevisionAndReplayWithoutDuplicatingCards() {
+        var workspace = start();
+        var path = workspace + "/edits";
+        var add = Map.of("action","ADD_SOURCE","add",Map.of("table",java.util.List.of("Customers"),"x",77,"y",88));
+        var first = Map.of("revision",0,"id",UUID.randomUUID(),"edit",add);
+        for (int delivery = 0; delivery < 2; delivery++) {
+            as("alice").body(first).post(path).then().statusCode(200)
+                    .body("revision", equalTo(1)).body("grid.design.sources.alias",contains("Customers"))
+                    .body("grid.added.fields.name",hasItem("city"))
+                    .body("grid.layout.sources.Customers.x",equalTo(77));
+        }
+        as("bob").body(first).post(path).then().statusCode(404);
+        var rename = Map.of("action","RENAME_SOURCE","source","Customers","text","Buyers");
+        var second = Map.of("revision",1,"id",UUID.randomUUID(),"edit",rename);
+        as("alice").body(second).post(path).then().statusCode(200).body("revision",equalTo(2));
+        as("alice").body(second).post(path).then().statusCode(200).body("revision",equalTo(2));
+        as("alice").body(Map.of("revision",1,"id",UUID.randomUUID(),"edit",add)).post(path).then().statusCode(409);
+        as("alice").body(Map.of("revision",2,"id",UUID.randomUUID(),"edit",Map.of("action","ADD_SOURCE")))
+                .post(path).then().statusCode(400);
+        as("alice").get(workspace).then().statusCode(200).body("revision",equalTo(2))
+                .body("grid.design.sources.alias",contains("Buyers")).body("grid.layout.sources.Buyers.y",equalTo(88))
+                .body("grid.layout.sources",not(hasKey("Customers"))).body("grid.added",nullValue());
+    }
+
+    @Test
     void gridCommandsResumeWithinTheSameAccountAndRejectStaleOrReusedRequests() {
         var workspace = start();
         var path = workspace + "/edits";

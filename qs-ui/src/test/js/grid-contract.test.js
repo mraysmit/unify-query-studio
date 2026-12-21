@@ -113,3 +113,37 @@ test('Java grid trace matches native requests and the original visible design',a
   assert.ok(query.totals && query.uniqueRecords && !query.uniqueValues);
   assert.equal(query.joins[0].right.source,'O');
 });
+
+test('source additions, renames and field edits share one ordered stream of working copies',async()=>{
+  const session=createSession(), commands=[], hold=Promise.withResolvers();
+  let query=reference.blank();
+  const api={grid:async(id,design,edit,revision)=>{
+    commands.push(edit);
+    if(edit.action==='ADD_SOURCE') {
+      await hold.promise;
+      return {ok:true,data:{revision:1,changed:true,design:{...design,sources:[{alias:'C',table:['Customers']}]},
+        added:{alias:'C',fields:[{name:'city',type:'VARCHAR',nullable:true,key:false}]}}};
+    }
+    assert.equal(design.sources[0].alias,'C');
+    if(edit.action==='TYPE') return {ok:true,data:{revision:2,changed:true,
+      design:{...design,columns:[{id:'k4',field:'city',table:'C',show:true}]}}};
+    return {ok:true,data:{revision:3,changed:true,design:{...design,sources:[{alias:'B',table:['Customers']}],
+      columns:[{...design.columns[0],table:'B'}],criteria:[{k4:'from server'},{}]}}};
+  }};
+  const grid=createGrid(session,()=>({query,api,connection:'db'}),next=>{query=next;session.changed('semantic');},
+    ()=>assert.fail('failed to apply working copy'));
+  assert.ok(grid.handles('addSource') && grid.handles('renameSource'));
+  const add=grid.submit('addSource',[{table:['Customers'],autoJoin:false},{x:42,y:17}]);
+  const field=grid.submit('addTypedColumn',['city']);
+  const rename=grid.submit('renameSource',['C','B']);
+  assert.equal(commands.length,1);
+  hold.resolve();
+  await Promise.all([add,field,rename]);
+  assert.deepEqual(commands.map(e=>e.action),['ADD_SOURCE','TYPE','RENAME_SOURCE']);
+  assert.deepEqual(commands[0].add,{table:['Customers'],autoJoin:false,x:42,y:17});
+  assert.equal(query.sources[0].x,42);
+  assert.equal(query.sources[0].alias,'B');
+  assert.equal(query.sources[0].fields[0].name,'city');
+  assert.equal(query.columns[0].id,'k4');
+  assert.equal(query.criteria[0].k4,'from server');
+});
