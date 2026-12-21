@@ -7,6 +7,38 @@ import {createSession} from '../../main/resources/META-INF/resources/js/applicat
 
 const trace = JSON.parse(readFileSync(new URL('../../../../qs-server/src/test/resources/grid-trace.json',import.meta.url),'utf8'));
 
+test('standalone edits use the stored grid until an external transition needs a new seed',async()=>{
+  const session=createSession(), requests=[];
+  let query=reference.blank(), stored;
+  const editor={
+    current:()=>stored,
+    async edit(intent){
+      requests.push(intent);
+      const design=intent.seed ?? stored.grid.design;
+      stored={id:'editor',revision:requests.length,grid:{design:{...design,totals:!design.totals}}};
+      return {ok:true,changed:true,data:stored};
+    }
+  };
+  const grid=createGrid(session,()=>({query,editor}),next=>{
+    query=next;
+    session.changed('semantic');
+  },()=>assert.fail('refused'));
+  await grid.submit('toggleTotals',[]);
+  await grid.submit('toggleTotals',[]);
+  query.topValues=8;
+  session.changed('semantic');
+  await grid.submit('toggleTotals',[]);
+  assert.equal(requests[0].seed.totals,false);
+  assert.equal(requests[1].seed,undefined);
+  assert.equal(requests[2].seed.topValues,8);
+  assert.equal(query.totals,true);
+  const reloaded=createGrid(session,()=>({query,editor}),next=>{query=next;},()=>assert.fail('refused'));
+  reloaded.resume(editor);
+  await reloaded.submit('toggleTotals',[]);
+  assert.equal(requests[3].seed,undefined);
+  assert.equal(query.totals,false);
+});
+
 test('Java grid trace matches native requests and the original visible design',async()=>{
   const session=createSession();
   const original=reference.blank();

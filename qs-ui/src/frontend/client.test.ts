@@ -92,6 +92,15 @@ test('resuming accepts only the same workspace and connection at this revision o
   expect(client.prompt()).toBe('NAME')
 })
 
+test('only temporary resume failures offer another reload',async()=>{
+  for (const status of [0,403,404,503]) {
+    const client=createEditor('db',async()=>({ok:false,status,data:null}),()=>id)
+    let retry=false
+    expect(await client.resume(id,()=>{retry=true})).toBe(false)
+    expect(retry).toBe(status===0 || status===503)
+  }
+})
+
 test('a transport failure without an API response still gives the user a message',async()=>{
   const client=createEditor('db',async()=>({ok:false,status:0,data:null}),()=>id)
   expect(await client.send({action:'NEW'})).toMatchObject({ok:false,data:{message:'The workspace could not be updated.'}})

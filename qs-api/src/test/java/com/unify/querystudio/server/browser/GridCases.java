@@ -17,6 +17,41 @@ public abstract class GridCases extends BrowserTest {
     }
 
     @Test
+    protected void g36_aRecoveredEditSavesANewVersionOfTheOriginalQuery() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "city");
+        String name = unique("Recover");
+        SavingCases.saveAs(page, name);
+        addField("Customers", "name");
+        assertThat(sql()).containsText("\"name\"");
+        reload();
+        assertThat(page.locator("#queryName")).containsText(name);
+        assertThat(fieldInput(1)).hasValue("name");
+        fromFile("backstageSave");
+        assertThat(toast()).containsText("Saved version 2");
+        fromFile("historyButton");
+        assertThat(page.locator("#dialogBody .version")).hasCount(2);
+        reload();
+        assertThat(page.locator("#queryName")).hasText("Untitled query");
+        assertThat(card("Customers")).hasCount(0);
+    }
+
+    @Test
+    protected void g35_aTemporaryRecoveryFailureLeavesTheDraftAvailableOnTheNextReload() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "city");
+        assertThat(sql()).containsText("\"city\"");
+        answer("**/api/v1/workspaces/*", 503, "{\"message\":\"Temporarily unavailable\"}");
+        reload();
+        assertThat(toast()).containsText("Reload to retry");
+        reload();
+        assertThat(fieldInput(0)).hasValue("city");
+        assertThat(sql()).containsText("\"city\"");
+    }
+
+    @Test
     protected void g34_reloadingRecoversConfirmedFieldsCriteriaAndUnsavedStateUntilDiscarded() {
         emptyDesign();
         addTable("Customers");

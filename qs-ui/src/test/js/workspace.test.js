@@ -37,8 +37,19 @@ function harness(api={}) {
   };
   const workspace = createWorkspace(session,services,screen);
   const send = (type,...args)=>workspace.dispatch({type,args});
-  return {workspace,session,send,writes,screen,notices,files};
+  return {workspace,session,send,writes,screen,notices,files,prefs};
 }
+
+test('a temporary failure reopening a draft keeps the tab reference for another reload',async()=>{
+  let token='previous';
+  const {workspace,prefs,notices} = harness({editor:()=>({
+    async resume(id, retry) { assert.equal(id,'previous'); retry?.(); return false; }
+  })});
+  Object.assign(prefs,{lastConnection:()=> 'northstar',draftId:()=>token,rememberDraft:id=>{token=id;}});
+  await workspace.start();
+  assert.equal(token,'previous');
+  assert.match(notices.at(-1),/Reload to retry/);
+});
 
 test('the screen receives frozen display data and only the title and identity of each recent project',async()=>{
   const {workspace,send,screen} = harness();
