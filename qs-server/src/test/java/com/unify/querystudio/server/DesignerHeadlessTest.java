@@ -1,0 +1,127 @@
+package com.unify.querystudio.server;
+
+import com.unify.querystudio.catalog.CatalogReader;
+import com.unify.querystudio.compiler.CompiledQuery;
+import com.unify.querystudio.dialects.DialectSupport;
+import com.unify.querystudio.execution.*;
+import com.unify.querystudio.server.application.connections.Personal;
+import com.unify.querystudio.server.application.connections.Targets;
+import com.unify.querystudio.server.application.design.*;
+import com.unify.querystudio.server.application.execution.AuditLog;
+import com.unify.querystudio.server.application.execution.Execution;
+import com.unify.querystudio.server.application.library.RequestScope;
+import com.unify.querystudio.server.application.preview.PreviewService;
+import com.unify.querystudio.server.application.preview.Runs;
+import com.unify.querystudio.server.infrastructure.SavedQueryStore;
+import com.unify.querystudio.testkit.NorthstarDatabase;
+import com.unify.querystudio.testkit.NorthstarPostgres;
+import org.apache.calcite.schema.SchemaPlus;
+import org.flywaydb.core.Flyway;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.postgresql.ds.PGSimpleDataSource;
+import tools.jackson.databind.ObjectMapper;
+
+import java.nio.file.Path;
+import java.sql.DriverManager;
+import java.sql.SQLException;
+import java.time.Duration;
+import java.util.*;
+import java.util.function.Function;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+class DesignerHeadlessTest {
+    private final RequestScope owner = new RequestScope("analyst", "");
+
+    @ParameterizedTest
+    @ValueSource(strings = {"sqlite", "postgresql"})
+    void buildParseAndExecuteSeattleWithoutHttp(String engine, @TempDir Path directory) throws SQLException {
+        var db = new PGSimpleDataSource();
+        db.setUrl(NorthstarPostgres.url("postgres"));
+        Flyway.configure().dataSource(db).load().migrate();
+        var library = new SavedQueryStore(db, new ObjectMapper());
+        var target = new Database(engine, engine.equals("sqlite")
+                ? "jdbc:sqlite:" + NorthstarDatabase.create(directory.resolve("orders.db")) : NorthstarPostgres.create());
+        var catalogs = new Catalogs(target, library);
+        var audit = new Events();
+        var designs = new DesignService(library, target, catalogs, audit, target);
+        var sql = new SqlService(target, catalogs);
+        var previews = new PreviewService(target, catalogs, new Runs(), target, audit, library);
+        DesignJson design = null;
+        for (String table : List.of("Customers", "Orders")) {
+            var added = designs.addSource(target.id(), new DesignService.AddSource(design, target.table(table), null, true), owner);
+            assertThat(added.valid()).isTrue();
+            design = ((DesignService.Added) added.answer()).design();
+        }
+        assertThat(design.joins()).hasSize(1);
+        design = DesignEdits.addFields(design, "Customers", List.of("name", "city"), null);
+        design = DesignEdits.addFields(design, "Orders", List.of("order_date", "total"), null);
+        design = DesignEdits.totals(design);
+        design = DesignEdits.criteria(design, 0, design.columns().get(1).id(), "'Seattle'");
+        var response = designs.compile(target.id(), 7L, design, owner);
+        assertThat(response.valid()).as("%s", response.answer()).isTrue();
+        var compiled = (DesignService.Compiled) response.answer();
+        assertThat(compiled.revision()).isEqualTo(7);
+        var parsed = sql.parse(target.id(), new SqlService.SqlText(compiled.canonicalSql()), owner);
+        assertThat(parsed.representable()).isTrue();
+        assertThat(parsed.fields()).containsKeys("Customers", "Orders");
+        assertThat(parsed.design().columns()).hasSize(4);
+        assertThat(sql.parse(target.id(), new SqlService.SqlText("select from"), owner).diagnostics()).isNotEmpty();
+
+        var request = new PreviewService.RunRequest(UUID.randomUUID().toString(), compiled.canonicalSql(),
+                null, null, 100, Map.of(), Map.of());
+        var result = previews.run(target.id(), request, owner);
+        assertThat(result.outcome()).isEqualTo(PreviewService.Outcome.COMPLETED);
+        var actual = result.rows().values().stream().map(row -> tuple(row.get(0),row.get(1),row.get(2),row.get(3))).toList();
+        assertThat(actual).containsExactlyInAnyOrder("Amelia Chen|Seattle|2026-10-03|248",
+                "Amelia Chen|Seattle|2026-10-18|69", "Mia Johnson|Seattle|2026-10-25|218", "Mia Johnson|Seattle|2026-11-12|199");
+        var expected = new ArrayList<String>();
+        try (var c = DriverManager.getConnection(target.url()); var s = c.createStatement();
+             var rows = s.executeQuery("""
+                     SELECT c.name,c.city,o.order_date,o.total FROM "Customers" c
+                     JOIN "Orders" o ON o.customer_id=c.customer_id WHERE c.city='Seattle'
+                     """)) {
+            while (rows.next()) expected.add(tuple(rows.getObject(1),rows.getObject(2),rows.getObject(3),rows.getObject(4)));
+        }
+        assertThat(actual).containsExactlyInAnyOrderElementsOf(expected);
+        assertThat(audit.events).containsExactly("OK");
+        assertThat(sql.example(target.id())).contains("Products");
+        assertThat(previews.table(target.id(), UUID.randomUUID().toString(), target.table("Customers"), owner)
+                .rows().values()).isNotEmpty();
+    }
+
+    private static String tuple(Object name, Object city, Object date, Object total) {
+        return name + "|" + city + "|" + date + "|" + new java.math.BigDecimal(total.toString()).stripTrailingZeros().toPlainString();
+    }
+
+    private static final class Events implements AuditLog {
+        final List<String> events = new ArrayList<>();
+        public void run(Attempt a, String sql, Integer rows, Duration d, String outcome, String message) { events.add(outcome); }
+        public void columnHeadings(Attempt a, String sql, Integer rows, Duration d, String outcome, String message) {
+            throw new AssertionError("Unexpected crosstab");
+        }
+    }
+
+    private record Database(String engine, String url) implements Targets, Targets.Target, Execution {
+        public String id() { return "orders"; }
+        List<String> table(String name) { return engine.equals("sqlite") ? List.of(name) : List.of("public", name); }
+        public DialectSupport dialect() { return DialectSupport.forId(engine); }
+        public Target target(String id) { assertThat(id).isEqualTo(id()); return this; }
+        public Target runnable(String id) { return target(id); }
+        public SchemaPlus schema(Target t) {
+            try { return CatalogReader.read(() -> DriverManager.getConnection(url), dialect()); }
+            catch (SQLException e) { throw new Unavailable(e); }
+        }
+        public Set<String> usable() { return Set.of(id()); }
+        public Personal.ConnectionInfo describe(String id) { throw new UnsupportedOperationException(); }
+        public int maxRows() { return 100; }
+        public Duration timeout() { return Duration.ofSeconds(5); }
+        public RunResult execute(Target target, CompiledQuery query, int rows, Function<RunHandle, RunResult> consume) {
+            try (var c = DriverManager.getConnection(url)) {
+                return consume.apply(new QueryRunner(dialect()).start(c, query, rows, timeout()));
+            } catch (SQLException e) { throw new Unavailable(e); }
+        }
+    }
+}
