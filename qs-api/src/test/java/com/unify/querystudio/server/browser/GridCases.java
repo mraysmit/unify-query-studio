@@ -17,6 +17,35 @@ public abstract class GridCases extends BrowserTest {
     }
 
     @Test
+    protected void g39_fieldMenusRetryAndRecoveredTotalsFollowTheNewFieldType() {
+        emptyDesign();
+        addTable("Orders");
+        addField("Orders", "total");
+        page.route("**/choices", route -> route.fulfill(new com.microsoft.playwright.Route.FulfillOptions()
+                .setStatus(503).setContentType("application/json").setBody("{\"message\":\"Field list unavailable\"}")));
+        var drop = cell(0, "field").locator(".field-drop");
+        drop.click();
+        assertThat(page.locator("#toast")).containsText("Field list unavailable");
+        assertThat(fieldList()).isHidden();
+        page.unroute("**/choices");
+        drop.click();
+        assertThat(fieldList()).isVisible();
+        page.keyboard().press("Escape");
+        page.locator("#toggleTotals").click();
+        var total = cell(0, "total").locator("select");
+        total.selectOption("SUM");
+        assertThat(sql()).containsText("SUM(");
+        reload();
+        assertThat(total).hasValue("SUM");
+        drop.click();
+        fieldList().getByText("status").click();
+        assertThat(cell(0, "field").locator("input")).hasValue("status");
+        assertThat(total).hasValue("GROUP_BY");
+        assertThat(total.locator("option[value=SUM]")).hasCount(0);
+        assertThat(sql()).containsText("GROUP BY");
+    }
+
+    @Test
     protected void g38_sourcesPositionAndQueryPropertiesRecoverWithoutAnotherFieldEdit() {
         emptyDesign();
         page.waitForResponse("**/drafts", () -> addTable("Customers"));
