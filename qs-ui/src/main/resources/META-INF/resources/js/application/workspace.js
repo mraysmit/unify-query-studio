@@ -520,9 +520,14 @@ export function createWorkspace(session,services,screen) {
 
   async function beginQuery(mode) {
     if (applyingSql) await applyingSql;
-    const active = editor;
+    // A pending New must never detach a saved query from its version if typing resumes.
+    const active = q.id ? createEditor() : editor;
     const start = session.snapshot();
-    const current = () => session.snapshot().editor === start.editor && session.snapshot().visit === start.visit;
+    const current = () => {
+      const now = session.snapshot();
+      return now.editor === start.editor && now.visit === start.visit &&
+        now.edit === start.edit && now.draft === start.draft;
+    };
     function showBlank(next) {
       if (mode === 'all') screen.closeTables();
       load(freshQuery(),next);
@@ -540,7 +545,7 @@ export function createWorkspace(session,services,screen) {
     }
     if (!current() || !await applyEditor(active,{action:'NEW'}) || !current()) return;
     if (active.prompt() !== 'UNSAVED') {
-      if (session.snapshot().edit === start.edit && session.snapshot().draft === start.draft) showBlank(active);
+      showBlank(active);
       return;
     }
     return session.dispatch('confirm.unsaved',async op=>{
@@ -551,8 +556,10 @@ export function createWorkspace(session,services,screen) {
       if (!current()) return;
       if (!await applyEditor(active,{action:choice === 'discard' ? 'DISCARD' : 'CANCEL'})) return;
       if (!op.current() || !current()) return;
-      if (choice === 'save' && (!await save() || !await applyEditor(editor,{action:'NEW'}))) return;
-      if (current()) showBlank(editor);
+      if (choice !== 'save') return showBlank(active);
+      if (!await save() || !current()) return;
+      const next = createEditor();
+      if (next && await applyEditor(next,{action:'NEW'}) && current()) showBlank(next);
     });
   }
 
