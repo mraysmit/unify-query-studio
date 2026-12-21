@@ -18,7 +18,7 @@ public class SignInTenants implements TenantResolver {
 
     @Override
     public String resolve(RoutingContext context) {
-        boolean api = context.normalizedPath().startsWith("/api/");
+        boolean api = context.normalizedPath().startsWith("/api/") || context.normalizedPath().equals("/q/openapi");
         if (!api) {
             return "web";
         }

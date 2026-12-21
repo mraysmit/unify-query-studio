@@ -1,0 +1,118 @@
+openapi: 3.1.0
+info:
+  title: Query Studio Workspace API
+  version: 1.0.0
+security:
+  - bearer: []
+  - session: []
+paths:
+  /api/v1/workspaces:
+    post:
+      operationId: startEditor
+      parameters:
+        - $ref: '#/components/parameters/Project'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [connectionId]
+              properties:
+                connectionId: {type: string}
+      responses:
+        '201': {$ref: '#/components/responses/View'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/workspaces/{id}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Project'
+    get:
+      operationId: resumeEditor
+      responses:
+        '200': {$ref: '#/components/responses/View'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/workspaces/{id}/commands:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Project'
+    post:
+      operationId: applyCommand
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Command'}
+      responses:
+        '200': {$ref: '#/components/responses/View'}
+        '409': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+components:
+  securitySchemes:
+    bearer: {type: http, scheme: bearer}
+    session: {type: apiKey, in: cookie, name: q_session_web}
+  parameters:
+    Id:
+      name: id
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
+    Project:
+      name: X-Query-Studio-Project
+      in: header
+      schema: {type: string, format: uuid}
+  responses:
+    View:
+      description: Authoritative editor snapshot
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/View'}
+    Failure:
+      description: Request rejected
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Failure'}
+  schemas:
+    Draft:
+      type: object
+      required: [sql]
+      properties:
+        sql: {type: string}
+        layout: {type: [object, 'null'], additionalProperties: true}
+        description: {type: [string, 'null']}
+    Command:
+      type: object
+      required: [id, revision, action]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 0}
+        action: {type: string, enum: [EDIT, SAVE, OPEN, NEW, CANCEL, DISCARD]}
+        draft: {$ref: '#/components/schemas/Draft'}
+        name: {type: string}
+        queryId: {type: string, format: uuid}
+        decision: {type: [string, 'null'], format: uuid}
+    View:
+      type: object
+      required: [id, revision, connectionId, version, dirty, name, draft, queryId, prompt, decision]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 0}
+        connectionId: {type: string}
+        version: {type: integer, minimum: 0}
+        dirty: {type: boolean}
+        name: {type: [string, 'null']}
+        draft:
+          oneOf:
+            - {$ref: '#/components/schemas/Draft'}
+            - {type: 'null'}
+        queryId: {type: [string, 'null'], format: uuid}
+        prompt: {enum: [NAME, UNSAVED, null]}
+        decision: {type: [string, 'null'], format: uuid}
+    Failure:
+      type: object
+      required: [code, message, requestId]
+      properties:
+        code: {type: string}
+        message: {type: string}
+        requestId: {type: string, format: uuid}
+        current: {type: [object, 'null'], additionalProperties: true}

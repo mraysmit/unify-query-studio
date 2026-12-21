@@ -11,12 +11,15 @@ import java.util.Map;
 public class TargetProblemMapper implements ExceptionMapper<Problem> {
     @Override
     public Response toResponse(Problem problem) {
-        int status = switch (problem.reason) {
+        return Response.status(status(problem.reason)).entity(Map.of("message", problem.getMessage())).build();
+    }
+
+    static int status(Problem.Reason reason) {
+        return switch (reason) {
             case INVALID_INPUT -> 400;
             case NOT_FOUND -> 404;
             case FORBIDDEN -> 403;
             case CONFLICT -> 409;
         };
-        return Response.status(status).entity(Map.of("message", problem.getMessage())).build();
     }
 }
