@@ -417,3 +417,25 @@ test('a rapid sequence of edits waits for the server and cannot overwrite anothe
   assert.deepEqual(seen,[['northstar','TOTALS',0]]);
   assert.equal(screen.model.q.totals,false);
 });
+
+test('server owns typed expressions, joins and parameter declarations in a connected editor',async()=>{
+  const messages=[];
+  const {send,screen}=await connected({
+    grid:async(id,design,edit,revision)=>{
+      messages.push([edit.action,revision]);
+      if(edit.action==='TYPE') design.columns=[{id:'k1',expression:'33',alias:'Amount',show:true}];
+      if(edit.action==='PARAMETER') design.parameterTypes={n:'INTEGER'};
+      if(edit.action==='JOIN') design.joins=[{type:'INNER',left:edit.left,right:edit.right}];
+      return {ok:true,data:{design,revision:revision+1}};
+    }
+  });
+  await Promise.all([
+    send('edit','addTypedColumn','Amount: 33'),
+    send('edit','declareParameter','n','INTEGER'),
+    send('edit','addJoin',{source:'C',column:'id'},{source:'O',column:'id'})
+  ]);
+  assert.deepEqual(messages,[['TYPE',0],['PARAMETER',1],['JOIN',2]]);
+  assert.equal(screen.model.q.columns[0].alias,'Amount');
+  assert.equal(screen.model.q.joins[0].type,'INNER');
+  assert.deepEqual(screen.model.q.parameterTypes,{n:'INTEGER'});
+});
