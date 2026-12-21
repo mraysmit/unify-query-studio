@@ -1002,16 +1002,25 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
   async function openFieldList(input) {
     closeFieldList();
     const id = input.closest('[data-column]')?.dataset.column, c = q.columns.find(x => x.id === id);
-    const pending = fieldMenu = {input,id,choices:[],at:-1};
+    const pending = fieldMenu = {moves:[],confirm:false};
     const choices = await send('fieldChoices',c);
     if (fieldMenu !== pending) return;
     if (!choices?.length || !input.isConnected) { closeFieldList(); return; }
     const list = $('fieldList');
     list.innerHTML = choices.map((v, i) => `<div role="option" id="fieldOption${i}" data-index="${i}">${esc(v)}</div>`).join('');
     fieldMenu = {input, id, choices, at: choices.indexOf(input.value)};
+    for (const step of pending.moves) moveFieldChoice(step);
+    if (pending.confirm) {
+      if (fieldMenu.at >= 0) await chooseField(fieldMenu.at);
+      else closeFieldList();
+      return;
+    }
     const r = input.closest('.grid-cell').getBoundingClientRect();
     Object.assign(list.style, {left: r.left + 'px', top: r.bottom + 'px', minWidth: r.width + 'px'});
     list.hidden = false; showFieldChoice();
+  }
+  function moveFieldChoice(step) {
+    fieldMenu.at = Math.max(0, Math.min(fieldMenu.choices.length - 1, fieldMenu.at + step));
   }
   function showFieldChoice() {
     $('fieldList').querySelectorAll('[role=option]').forEach((el, i) => { el.classList.toggle('active', i === fieldMenu.at); el.setAttribute('aria-selected', String(i === fieldMenu.at)); });
@@ -1028,17 +1037,33 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     const column = id ?? q.columns.at(-1)?.id;
     if (column) document.querySelector(`.grid-column[data-column="${CSS.escape(column)}"] [data-row="field"] input`)?.focus();
   }
-  $('designGrid').addEventListener('click', e => { const drop = e.target.closest('.field-drop'); if (drop) openFieldList(drop.parentElement.querySelector('input')); });
+  $('designGrid').addEventListener('click', e => {
+    if (e.target.closest('[data-retry-totals]')) send('retryChoices');
+    const drop = e.target.closest('.field-drop');
+    if (drop) openFieldList(drop.parentElement.querySelector('input'));
+  });
   listen(document, 'keydown', e => {
     if (fieldMenu) {
       const moves = {ArrowDown: 1, ArrowUp: -1};
-      if (e.key === 'Tab') { closeFieldList(); return; }
-      if (e.key in moves) fieldMenu.at = Math.max(0, Math.min(fieldMenu.choices.length - 1, fieldMenu.at + moves[e.key]));
-      else if (e.key === 'Enter' && fieldMenu.at >= 0) { e.preventDefault(); e.stopPropagation(); chooseField(fieldMenu.at); return; }
-      else if (e.key === 'Enter' || e.key === 'Escape') closeFieldList();
-      else return;
+      if (!(e.key in moves) && e.key !== 'Enter' && e.key !== 'Escape') {
+        if (e.key === 'Tab' || e.key.length === 1) closeFieldList();
+        return;
+      }
       e.preventDefault(); e.stopPropagation();
-      if (fieldMenu) showFieldChoice();
+      if (e.key === 'Escape') { closeFieldList(); return; }
+      if (!fieldMenu.choices) {
+        // Keep the sequence until the lookup supplies the selected field and list boundaries.
+        if (e.key === 'Enter') fieldMenu.confirm = true;
+        else if (!fieldMenu.confirm) fieldMenu.moves.push(moves[e.key]);
+        return;
+      }
+      if (e.key === 'Enter') {
+        if (fieldMenu.at >= 0) chooseField(fieldMenu.at);
+        else closeFieldList();
+        return;
+      }
+      moveFieldChoice(moves[e.key]);
+      showFieldChoice();
     } else if (e.key === 'ArrowDown' && e.altKey && e.target.matches('#designGrid [data-row="field"] input')) {
       e.preventDefault(); e.stopPropagation(); openFieldList(e.target);
     }

@@ -20,7 +20,8 @@ export function createChoices(session,read,refresh,failed) {
       return;
     }
     if (!reply.ok) {
-      entry = null;
+      request.failed = true;
+      if (read().query.totals) refresh();
       failed(reply);
       return;
     }
@@ -37,8 +38,18 @@ export function createChoices(session,read,refresh,failed) {
     return entry;
   }
   return {
-    gridChoices:()=>menus().data ?? null,
+    gridChoices() {
+      const request = menus();
+      return request.failed ? {failed:true} : request.data ?? null;
+    },
+    retryChoices() {
+      if (entry?.failed) {
+        entry = null;
+        refresh();
+      }
+    },
     async fieldChoices(column) {
+      if (entry?.failed) entry = null;
       const request = menus();
       const data = await request.pending;
       if (!data || entry !== request || !matches(snapshot())) return;
