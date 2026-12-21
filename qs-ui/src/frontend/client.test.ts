@@ -4,6 +4,21 @@ import {createEditor} from './client'
 const id = '4ca47800-0750-4867-935b-634042226fed'
 const start = {id, revision:0, connectionId:'db', queryId:null, name:null, draft:null, version:0, dirty:false, prompt:null, decision:null}
 const ok = (data:unknown) => ({ok:true,status:200,data})
+test('an uncertain checkpoint retries its original request and preserves the unfinished text',async()=>{
+  const grid={design:{sources:[],columns:[],joins:[],criteria:[]},lastColumn:0}
+  const pendingSql={text:'SELECT 1 WHERE  ',baseDirty:false}
+  const replies=[ok(start),{ok:false,status:503,data:null},ok({...start,grid,pendingSql,revision:1,dirty:true})]
+  const sent:unknown[]=[]
+  let sequence=0
+  const client=createEditor('db',async(_method,_path,body)=>{sent.push(body);return replies.shift()!},()=>String(++sequence))
+  const request=await client.checkpoint(grid,pendingSql.text)
+  expect(request.ok).toBe(false)
+  if (request.ok || !request.retry) throw Error('no recovery action')
+  await request.retry()
+  expect(sent[1]).toEqual({id:'1',grid,pendingSql:pendingSql.text,revision:0})
+  expect(sent[2]).toEqual(sent[1])
+  expect(client.current()?.pendingSql).toEqual(pendingSql)
+})
 test('a layout or SQL checkpoint shares its revision stream with subsequent grid commands',async()=>{
   const grid={design:{sources:[],columns:[],joins:[],criteria:[]},lastColumn:0,
     title:'Imported',sqlOnly:{sql:'SELECT 1 UNION SELECT 2',reason:'Union'}}

@@ -7,6 +7,33 @@ import {createSession} from '../../main/resources/META-INF/resources/js/applicat
 
 const trace = JSON.parse(readFileSync(new URL('../../../../qs-server/src/test/resources/grid-trace.json',import.meta.url),'utf8'));
 
+test('offline edits wait for retry, keep the next change in order and never restart an abandoned draft',async()=>{
+  const session=createSession(), calls=[], paused=Promise.withResolvers();
+  const query=reference.blank();
+  const editor={checkpoint:async (grid,text)=>{
+    calls.push(text);
+    if (text==='second') return {ok:true,data:{id:'editor'}};
+    return {ok:false,retry:async()=>{calls.push('retry');return {ok:true,data:{id:'editor'}};}};
+  }};
+  const grid=createGrid(session,()=>({editor,query}),()=>{},()=>assert.fail('discarded edit'),
+    ()=>{},state=>{if(state==='paused') paused.resolve();});
+  const first=grid.checkpoint('first');
+  const second=grid.checkpoint('second');
+  await paused.promise;
+  assert.deepEqual(calls,['first']);
+  assert.equal(await grid.ready(),false);
+  grid.retry();
+  await Promise.all([first,second]);
+  assert.deepEqual(calls,['first','retry','second']);
+  const last=grid.checkpoint('third');
+  await new Promise(resolve=>setImmediate(resolve));
+  session.replaceEditor();
+  grid.reset();
+  grid.retry();
+  await last;
+  assert.deepEqual(calls,['first','retry','second','third']);
+});
+
 test('a layout checkpoint waits for the preceding grid edit and never persists card field metadata',async()=>{
   const session=createSession(), writes=[];
   let query=reference.blank(), finish;
