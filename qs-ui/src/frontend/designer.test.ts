@@ -1,0 +1,21 @@
+import {expect, test} from 'vitest'
+import {checkDesigner} from './designer'
+
+const runId = '4ca47800-0750-4867-935b-634042226fed'
+const data = {runId,columns:[{name:'price',type:'DECIMAL'}],rows:[['99.99'],[null]],durationMs:3,truncated:false}
+const ok = (value:unknown) => ({ok:true,status:200,data:value})
+
+test('accept typed example, grid and rows, including exact numbers and nulls',()=>{
+  const grid={revision:1,design:{sources:[],columns:[],criteria:[],joins:[]}}
+  expect(checkDesigner('edits',ok(grid))).toEqual(ok(grid))
+  expect(checkDesigner('example',ok({sql:'SELECT 1'})).ok).toBe(true)
+  expect(checkDesigner('runs',ok(data))).toEqual(ok(data))
+})
+
+test('reject malformed success payloads and keep a server parameter diagnostic',()=>{
+  expect(checkDesigner('runs',ok({...data,rows:[[]]})).ok).toBe(false)
+  expect(checkDesigner('edits',ok({revision:2,design:{columns:[{}]}})).ok).toBe(false)
+  expect(checkDesigner('example',ok({sql:42})).ok).toBe(false)
+  const invalid={ok:false,status:422,data:{parameter:'price',message:'Invalid price'}}
+  expect(checkDesigner('runs',invalid)).toEqual(invalid)
+})
