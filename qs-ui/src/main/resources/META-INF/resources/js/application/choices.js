@@ -14,7 +14,11 @@ export function createChoices(session,read,refresh,failed) {
   }
   async function load(request) {
     const reply = await request.api.choices(request.connection,request.sources);
-    if (entry !== request || !matches(snapshot())) return;
+    if (entry !== request) return;
+    if (!matches(snapshot())) {
+      entry = null;
+      return;
+    }
     if (!reply.ok) {
       entry = null;
       failed(reply);
