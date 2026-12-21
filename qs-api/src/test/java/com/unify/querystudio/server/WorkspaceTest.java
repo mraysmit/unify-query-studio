@@ -24,6 +24,32 @@ class WorkspaceTest {
     }
 
     @Test
+    void gridCommandsResumeWithinTheSameAccountAndRejectStaleOrReusedRequests() {
+        var workspace = start();
+        var path = workspace + "/edits";
+        var key = UUID.randomUUID();
+        var seed = Map.of("sources", java.util.List.of(Map.of("alias","Customers","table",java.util.List.of("Customers"))),
+                "columns", java.util.List.of(), "joins", java.util.List.of(), "criteria", java.util.List.of());
+        var first = Map.of("revision", 0, "id", key, "seed", seed,
+                "edit", Map.of("action","TYPE","text","Customers.city"));
+        as("alice").body(first).post(path).then().statusCode(200).body("revision", equalTo(1))
+                .body("dirty", is(true)).body("grid.design.columns[0].field", equalTo("city"));
+        as("alice").body(first).post(path).then().statusCode(200).body("revision", equalTo(1));
+        as("bob").get(workspace).then().statusCode(404);
+        as("bob").body(first).post(path).then().statusCode(404);
+        as("alice").body(Map.of("revision", 0, "id", key, "edit", Map.of("action","TOTALS")))
+                .post(path).then().statusCode(409);
+        as("alice").body(Map.of("revision", 0, "id", UUID.randomUUID(), "edit", Map.of("action","TOTALS")))
+                .post(path).then().statusCode(409);
+        as("alice").body(Map.of("id", UUID.randomUUID(), "edit", Map.of("action","TOTALS")))
+                .post(path).then().statusCode(400);
+        as("alice").body(Map.of("revision", 1, "id", UUID.randomUUID(), "edit", Map.of("action","TOTALS")))
+                .post(path).then().statusCode(200).body("revision", equalTo(2));
+        as("alice").get(workspace).then().statusCode(200).header("Cache-Control", "no-store")
+                .body("grid.design.totals", is(true)).body("grid.design.columns.size()", equalTo(1));
+    }
+
+    @Test
     void openApiDescribesTheTransport() {
         as("alice").get("/q/openapi?format=json").then().statusCode(200)
                 .body("openapi", startsWith("3.1"))

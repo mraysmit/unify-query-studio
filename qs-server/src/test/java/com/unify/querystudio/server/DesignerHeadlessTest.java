@@ -12,6 +12,12 @@ import com.unify.querystudio.server.application.execution.Execution;
 import com.unify.querystudio.server.application.library.RequestScope;
 import com.unify.querystudio.server.application.preview.PreviewService;
 import com.unify.querystudio.server.application.preview.Runs;
+import com.unify.querystudio.server.application.Problem;
+import com.unify.querystudio.server.application.queries.SavedQueries;
+import com.unify.querystudio.server.application.workspace.Editors;
+import com.unify.querystudio.server.application.workspace.GridEditor;
+import com.unify.querystudio.server.infrastructure.EditorStore;
+import org.junit.jupiter.api.Test;
 import com.unify.querystudio.server.infrastructure.SavedQueryStore;
 import com.unify.querystudio.testkit.NorthstarDatabase;
 import com.unify.querystudio.testkit.NorthstarPostgres;
@@ -31,8 +37,55 @@ import java.util.*;
 import java.util.function.Function;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class DesignerHeadlessTest {
+    @Test
+    void editsSurviveRestartAndUseTheStoredGridUntilDiscarded(@TempDir Path directory) {
+        var db = new PGSimpleDataSource();
+        db.setUrl(NorthstarPostgres.url("postgres"));
+        Flyway.configure().dataSource(db).load().migrate();
+        var json = new ObjectMapper();
+        var library = new SavedQueryStore(db, json);
+        var target = new Database("sqlite", "jdbc:sqlite:" + NorthstarDatabase.create(directory.resolve("draft.db")));
+        var catalogs = new Catalogs(target, library);
+        var designs = new DesignService(library, target, catalogs, new Events(), target);
+        var queries = new SavedQueries(library, target, catalogs);
+        var editors = new Editors(new EditorStore(db, json, library), target, queries);
+        var grids = new GridEditor(editors, designs);
+        var start = editors.start(owner, target.id());
+        var added = designs.addSource(target.id(), new DesignService.AddSource(null, target.table("Customers"), null, true), owner);
+        var seed = ((DesignService.Added) added.answer()).design();
+        var add = json.readValue("""
+                {"action":"ADD_FIELDS","source":"Customers","fields":["city"]}
+                """, DesignEdits.Edit.class);
+        var first = new GridEditor.GridCommand(UUID.randomUUID(), 0, seed, add, Map.of("zoom", 90), "Cities");
+        var saved = grids.edit(owner, start.id(), first);
+        assertThat(saved.dirty()).isTrue();
+        assertThat(saved.grid().design().columns().getFirst().field()).isEqualTo("city");
+        var again = new Editors(new EditorStore(db, json, library), target, queries);
+        var resumed = new GridEditor(again, designs);
+        assertThat(again.get(owner, start.id())).isEqualTo(saved);
+        assertThat(resumed.edit(owner, start.id(), first)).isEqualTo(saved);
+        assertThatThrownBy(() -> resumed.edit(owner, start.id(),
+                new GridEditor.GridCommand(UUID.randomUUID(), 0, seed, add, null, null)))
+                .isInstanceOfSatisfying(Problem.class, p -> assertThat(p.reason).isEqualTo(Problem.Reason.CONFLICT));
+        var filter = json.readValue("""
+                {"action":"CRITERIA","row":0,"column":"k1","text":"'Seattle'"}
+                """, DesignEdits.Edit.class);
+        var edited = resumed.edit(owner, start.id(), new GridEditor.GridCommand(UUID.randomUUID(), 1, null, filter, null, null));
+        assertThat(edited.grid().design().criteria().getFirst()).containsEntry("k1", "'Seattle'");
+        assertThat(edited.revision()).isEqualTo(2);
+        var unchanged = resumed.edit(owner, start.id(), new GridEditor.GridCommand(UUID.randomUUID(), 2, null, filter, null, null));
+        assertThat(unchanged).isEqualTo(edited);
+        var prompt = again.apply(owner, start.id(), new Editors.Command(UUID.randomUUID(), 2, Editors.Action.NEW, null, null, null, null));
+        assertThat(prompt.grid()).isEqualTo(edited.grid());
+        assertThatThrownBy(() -> resumed.edit(owner, start.id(), new GridEditor.GridCommand(UUID.randomUUID(), 3, null, filter, null, null)))
+                .isInstanceOf(Problem.class);
+        var blank = again.apply(owner, start.id(), new Editors.Command(UUID.randomUUID(), 3, Editors.Action.DISCARD, null, null, prompt.decision(), null));
+        assertThat(blank.grid()).isNull();
+        assertThat(blank.dirty()).isFalse();
+    }
     private final RequestScope owner = new RequestScope("analyst", "");
 
     @ParameterizedTest

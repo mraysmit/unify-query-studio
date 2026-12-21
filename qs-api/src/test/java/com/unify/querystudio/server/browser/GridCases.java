@@ -17,6 +17,32 @@ public abstract class GridCases extends BrowserTest {
     }
 
     @Test
+    protected void g34_reloadingRecoversConfirmedFieldsCriteriaAndUnsavedStateUntilDiscarded() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "city");
+        cell(0, "c0").locator("input").fill("'Seattle'");
+        assertThat(sql()).containsText("Seattle");
+        reload();
+        assertThat(card("Customers")).isVisible();
+        assertThat(fieldInput(0)).hasValue("city");
+        assertThat(cell(0, "c0").locator("input")).hasValue("'Seattle'");
+        assertThat(sql()).containsText("Seattle");
+        newDesignFromFile();
+        page.locator("#dialogFoot [data-close]").click();
+        addField("Customers", "name");
+        assertThat(sql()).containsText("\"name\"");
+        reload();
+        assertThat(fieldInput(1)).hasValue("name");
+        newDesignFromFile();
+        page.locator("#discardContinue").click();
+        assertThat(card("Customers")).hasCount(0);
+        reload();
+        assertThat(page.locator("#queryName")).hasText("Untitled query");
+        assertThat(card("Customers")).hasCount(0);
+    }
+
+    @Test
     protected void g19_aDelayedEditPreservesTypingAndCaretInTheNextColumn() {
         emptyDesign();
         addTable("Customers");
