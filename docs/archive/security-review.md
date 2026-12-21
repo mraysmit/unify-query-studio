@@ -1,6 +1,6 @@
 # Security review, 2026-12-13
 
-> **Archived on 20 December 2026.** Open findings remain tracked in [P2 of the production plan](../production-implementation-plan.md#p2--qualify-multi-user-access).
+> **Archived on 20 December 2026.** Open findings remain tracked in [P2 of the production plan](../IMPLEMENTATION_PLAN.md#p2--qualify-multi-user-access).
 
 Phase 3's deferred gate: a review of `qs-server` (its endpoints, configuration and page) and of the code that decides what SQL reaches a database (`qs-compiler`, `qs-execution`, `qs-dialects`). It was done by reading the code; nothing was attacked in a running deployment. Each finding below says whether it has been fixed, and how it was confirmed.
 
