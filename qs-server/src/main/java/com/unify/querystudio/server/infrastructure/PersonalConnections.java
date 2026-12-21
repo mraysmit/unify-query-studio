@@ -1,5 +1,6 @@
 package com.unify.querystudio.server.infrastructure;
 
+import com.unify.querystudio.server.application.Problem;
 import com.unify.querystudio.catalog.CatalogReader;
 import com.unify.querystudio.dialects.DialectSupport;
 import io.agroal.api.AgroalDataSource;
@@ -92,7 +93,7 @@ public class PersonalConnections implements Personal {
     }
 
     private Workspace workspace() {
-        if (!enabled()) throw failure(403, "Not permitted.");
+        if (!enabled()) throw new Problem(Problem.Reason.FORBIDDEN, "Not permitted.");
         return workspaces.computeIfAbsent(owner(), key -> new Workspace());
     }
 
@@ -113,7 +114,7 @@ public class PersonalConnections implements Personal {
     public String commit(UUID attempt) {
         Workspace space = workspace();
         synchronized (space) {
-            if (space.upload != null && attempt.equals(space.upload.attempt())) throw failure(409, "Upload in progress.");
+            if (space.upload != null && attempt.equals(space.upload.attempt())) throw new Problem(Problem.Reason.CONFLICT, "Upload in progress.");
             return space.entries.commit(attempt);
         }
     }
@@ -133,31 +134,27 @@ public class PersonalConnections implements Personal {
         return workspace().entries.status(attempt);
     }
 
-    private static TargetRegistry.Problem failure(int status, String message) {
-        return new TargetRegistry.Problem(status, message);
-    }
-
     private static void checkName(String name) {
         if (name == null || name.isBlank() || name.length() > 100) {
-            throw failure(400, "Enter a connection name of up to 100 characters.");
+            throw new Problem(Problem.Reason.INVALID_INPUT, "Enter a connection name of up to 100 characters.");
         }
     }
 
     public ConnectionInfo postgres(Postgres input, String expected) {
         Workspace space = workspace();
         if (input == null || input.host() == null || !input.host().matches("[A-Za-z0-9][A-Za-z0-9.-]{0,252}")
-                || input.port() < 1 || input.port() > 65535) throw failure(400, "Check the server and port.");
+                || input.port() < 1 || input.port() > 65535) throw new Problem(Problem.Reason.INVALID_INPUT, "Check the server and port.");
         checkName(input.name());
         if (input.database() == null || !input.database().matches("[A-Za-z0-9_-][A-Za-z0-9_.-]{0,62}")
                 || input.username() == null || input.username().isBlank() || input.username().length() > 128) {
-            throw failure(400, "Check the database name and username.");
+            throw new Problem(Problem.Reason.INVALID_INPUT, "Check the database name and username.");
         }
         String host = input.host().toLowerCase(java.util.Locale.ROOT);
         String address = host + ":" + input.port();
         boolean local = host.equals("localhost") || host.equals("127.0.0.1");
         if (!(local && config.personal().loopback())
                 && !config.personal().postgresqlServers().orElse(Set.of()).contains(address)) {
-            throw failure(403, "This PostgreSQL server and port are not enabled. Ask your administrator to allow " + address + ".");
+            throw new Problem(Problem.Reason.FORBIDDEN, "This PostgreSQL server and port are not enabled. Ask your administrator to allow " + address + ".");
         }
         String url = "jdbc:postgresql://" + address + "/" + input.database();
         Map<String, String> properties = Map.of("user", input.username(), "password", input.password() == null ? "" : input.password(),
@@ -175,13 +172,13 @@ public class PersonalConnections implements Personal {
         checkName(name);
         if (upload == null || part == null || part.length == 0 || part.length > 192 * 1024 || total < HEADER.length || total > MAX_BYTES
                 || offset < 0 || offset > total - part.length) {
-            throw failure(400, "Choose a SQLite database up to 64 MiB.");
+            throw new Problem(Problem.Reason.INVALID_INPUT, "Choose a SQLite database up to 64 MiB.");
         }
         Upload current;
         synchronized (space) {
             if (offset == 0) {
                 if (!Arrays.equals(HEADER, Arrays.copyOf(part, HEADER.length))) {
-                    throw failure(400, "Choose a valid SQLite database file.");
+                    throw new Problem(Problem.Reason.INVALID_INPUT, "Choose a valid SQLite database file.");
                 }
                 space.entries.begin(request.attempt());
                 if (space.upload != null) discard(space.upload.file());
@@ -189,7 +186,7 @@ public class PersonalConnections implements Personal {
             }
             current = space.upload;
             if (current == null || !current.id().equals(upload) || !java.util.Objects.equals(current.attempt(), request.attempt()) || total != current.total() || Files.size(current.file()) != offset) {
-                throw failure(400, "The SQLite upload was interrupted. Choose the file again.");
+                throw new Problem(Problem.Reason.INVALID_INPUT, "The SQLite upload was interrupted. Choose the file again.");
             }
             try (OutputStream out = new DigestOutputStream(Files.newOutputStream(current.file(), StandardOpenOption.APPEND), current.digest())) {
                 out.write(part);
@@ -208,20 +205,20 @@ public class PersonalConnections implements Personal {
         boolean published = false;
         try {
             if (expected != null && !expected.equals(id)) {
-                throw failure(409, "That database does not match the project connection. Check the original database and try again.");
+                throw new Problem(Problem.Reason.CONFLICT, "That database does not match the project connection. Check the original database and try again.");
             }
             DialectSupport support = DialectSupport.forId(dialect);
             source = factory.create(config.pool().maxSize(), config.pool().acquisitionTimeout(), url, support, properties);
             CatalogReader.read(source::getConnection, support);
             Entry entry = new Entry(name.strip(), dialect, url, config.personal().roles(), source, file, postgres);
             synchronized (space) {
-                if (config.connections().containsKey(id)) throw failure(409, "This connection ID is reserved.");
+                if (config.connections().containsKey(id)) throw new Problem(Problem.Reason.CONFLICT, "This connection ID is reserved.");
                 space.entries.stage(request.attempt(), id, entry);
                 published = true;
             }
             return new ConnectionInfo(id, entry.name(), entry.dialect(), true, entry.postgres());
         } catch (SQLException e) {
-            throw failure(400, file == null ? "Could not open PostgreSQL. Check the server, database and sign-in details."
+            throw new Problem(Problem.Reason.INVALID_INPUT, file == null ? "Could not open PostgreSQL. Check the server, database and sign-in details."
                     : "Could not read the SQLite database. Choose an unencrypted, consistent database file.");
         } finally {
             if (!published) {

@@ -1,8 +1,8 @@
 package com.unify.querystudio.server.application.design;
 
+import com.unify.querystudio.server.application.Problem;
 import com.unify.querystudio.server.application.connections.Targets;
 import com.unify.querystudio.server.application.library.RequestScope;
-import com.unify.querystudio.server.application.connections.TargetRegistry;
 import com.unify.querystudio.server.application.execution.AuditLog;
 import com.unify.querystudio.server.application.execution.Execution;
 import com.unify.querystudio.server.application.library.QueryLibrary;
@@ -26,7 +26,6 @@ import org.apache.calcite.util.mapping.IntPair;
 
 import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
 import java.util.Map;
 import java.util.UUID;
 
@@ -107,7 +106,8 @@ public class DesignService {
     @Inject
     Execution execution;
 
-    public record Result(boolean valid, Object answer, String timing) {}
+    public record Timing(long catalogNanos, long compileNanos) {}
+    public record Result(boolean valid, Object answer, Timing timing) {}
 
     /** A crosstab's Column Headings read from the data, each a SQL literal; or why they can't be read. */
     private record Headings(List<String> headings, List<DiagnosticJson> problems) {
@@ -133,7 +133,7 @@ public class DesignService {
         Targets.Target target;
         try {
             target = databases.runnable(id);
-        } catch (TargetRegistry.Problem e) {
+        } catch (Problem e) {
             audit.columnHeadings(attempt, null, null, null, "DENIED", null);
             return Headings.unreadable("Column Headings can't be read from the data without the right to run queries on "
                     + "this connection; type the headings in Column Headings.");
@@ -195,18 +195,18 @@ public class DesignService {
         try {
             view = design.toDesignView();
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw new TargetRegistry.Problem(400, "Malformed design: " + e.getMessage());
+            throw new Problem(Problem.Reason.INVALID_INPUT, "Malformed design: " + e.getMessage());
         }
         long start = System.nanoTime();
         SchemaPlus schema = catalogs.withSavedQueries(target, scope);
         long read = System.nanoTime();
-        int status = 200;
+        boolean valid = true;
         Compiled compiled;
         // In one answer, so that the SQL and the headings it was compiled with are of the same design.
         List<String> fromData = null;
         Headings headings = readsHeadings(view) ? readHeadings(scope, id, design, view, schema) : null;
         if (headings != null && !headings.problems().isEmpty()) {
-            status = 422;
+            valid = false;
             compiled = new Compiled(null, null, List.of(), headings.problems());
         } else {
             if (headings != null) {
@@ -222,23 +222,15 @@ public class DesignService {
                         .map(p -> new ColumnInfo(p.name(), p.type().getSqlTypeName().getName())).toList();
                 compiled = new Compiled(r.canonicalSql(), r.query().sql(), columns, parameters, List.of(), fromData, null);
             } catch (DesignException e) {
-                status = 422;
+                valid = false;
                 compiled = new Compiled(writtenSql(view), null, List.of(), List.of(diagnostic(design, e)));
             } catch (CompilationException e) {
-                status = 422;
+                valid = false;
                 compiled = new Compiled(DesignToSql.toSql(view), null, List.of(),
                         e.diagnostics().stream().map(DiagnosticJson::sql).toList());
             }
         }
-        return new Result(status == 200, compiled.answering(revision), serverTiming(start, read, System.nanoTime()));
-    }
-
-    /**
-     * Where a compile's time went, in the standard Server-Timing header (shown in the browser's
-     * developer tools): reading the catalog, and compiling. Requirement N5 is measured with it.
-     */
-    static String serverTiming(long start, long read, long end) {
-        return String.format(Locale.ROOT, "catalog;dur=%.1f, compile;dur=%.1f", (read - start) / 1e6, (end - read) / 1e6);
+        return new Result(valid, compiled.answering(revision), new Timing(read - start, System.nanoTime() - read));
     }
 
     /**
@@ -278,13 +270,13 @@ public class DesignService {
     public Result renameSource(String id, RenameSource request) {
         databases.target(id);
         if (request == null || request.design() == null || request.from() == null || request.to() == null) {
-            throw new TargetRegistry.Problem(400, "Send the design, the source's name and its new name.");
+            throw new Problem(Problem.Reason.INVALID_INPUT, "Send the design, the source's name and its new name.");
         }
         DesignView before;
         try {
             before = request.design().toDesignView();
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw new TargetRegistry.Problem(400, "Malformed design: " + e.getMessage());
+            throw new Problem(Problem.Reason.INVALID_INPUT, "Malformed design: " + e.getMessage());
         }
         try {
             return new Result(true, new Renamed(DesignJson.from(Canvas.renameSource(before, request.from(), request.to()))), null);
@@ -297,14 +289,14 @@ public class DesignService {
         Targets.Target target = databases.target(id);
         if (request == null || (request.table() == null) == (request.query() == null)
                 || request.table() != null && (request.table().isEmpty() || request.table().contains(null))) {
-            throw new TargetRegistry.Problem(400, "Name a table or a saved query to add, not both.");
+            throw new Problem(Problem.Reason.INVALID_INPUT, "Name a table or a saved query to add, not both.");
         }
         DesignView before;
         try {
             before = request.design() == null ? DesignView.of(List.of(), List.of(), List.of())
                     : request.design().toDesignView();
         } catch (IllegalArgumentException | NullPointerException e) {
-            throw new TargetRegistry.Problem(400, "Malformed design: " + e.getMessage());
+            throw new Problem(Problem.Reason.INVALID_INPUT, "Malformed design: " + e.getMessage());
         }
         SchemaPlus schema = catalogs.withSavedQueries(target, scope);
         DesignView after;

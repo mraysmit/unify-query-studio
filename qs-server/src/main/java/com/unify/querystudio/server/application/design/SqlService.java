@@ -1,8 +1,8 @@
 package com.unify.querystudio.server.application.design;
 
+import com.unify.querystudio.server.application.Problem;
 import com.unify.querystudio.server.application.connections.Targets;
 import com.unify.querystudio.server.application.library.RequestScope;
-import com.unify.querystudio.server.application.connections.TargetRegistry;
 import com.unify.querystudio.compiler.CompilationException;
 import com.unify.querystudio.compiler.QueryCompiler;
 import com.unify.querystudio.design.SqlToDesign;
@@ -33,7 +33,7 @@ public class SqlService {
     public Parsed parse(String id, SqlText body, RequestScope scope) {
         Targets.Target target = databases.target(id);
         if (body == null || body.sql() == null) {
-            throw new TargetRegistry.Problem(400, "No SQL given.");
+            throw new Problem(Problem.Reason.INVALID_INPUT, "No SQL given.");
         }
         List<DiagnosticJson> diagnostics = List.of();
         try {

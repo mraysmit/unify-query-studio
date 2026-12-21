@@ -1,5 +1,6 @@
 package com.unify.querystudio.server.application.preview;
 
+import com.unify.querystudio.server.application.Problem;
 import com.unify.querystudio.server.application.execution.AuditLog;
 import com.unify.querystudio.server.application.execution.Execution;
 import com.unify.querystudio.server.application.library.QueryLibrary;
@@ -24,7 +25,6 @@ import com.unify.querystudio.server.application.design.Catalogs;
 import com.unify.querystudio.server.application.design.DiagnosticJson;
 import com.unify.querystudio.server.application.library.RequestScope;
 import com.unify.querystudio.server.application.connections.Targets;
-import com.unify.querystudio.server.application.connections.TargetRegistry;
 
 @jakarta.inject.Singleton
 public class PreviewService {
@@ -46,7 +46,8 @@ public class PreviewService {
             return new Rows(columns, result.rows(), result.truncated(), result.elapsed().toMillis());
         }
     }
-    public record Result(int status, String message, List<DiagnosticJson> diagnostics, String parameter, Rows rows) {}
+    public enum Outcome { COMPLETED, INVALID, ALREADY_RUNNING, CANCELLED, TIMED_OUT, FAILED }
+    public record Result(Outcome outcome, String message, List<DiagnosticJson> diagnostics, String parameter, Rows rows) {}
     @Inject Targets databases;
     @Inject Catalogs catalogs;
     @Inject Runs runs;
@@ -63,13 +64,13 @@ public class PreviewService {
         Targets.Target target;
         try {
             target = databases.runnable(id);
-        } catch (TargetRegistry.Problem e) {
+        } catch (Problem e) {
             audit.run(attempt, null, null, null, "DENIED", null);
             throw e;
         }
         if (runId == null || (request.sql() == null) == (request.queryId() == null)) {
             audit.run(attempt, null, null, null, "INVALID", "Malformed request");
-            throw new TargetRegistry.Problem(400, "A run needs a UUID run ID and either SQL or a saved query ID, not both.");
+            throw new Problem(Problem.Reason.INVALID_INPUT, "A run needs a UUID run ID and either SQL or a saved query ID, not both.");
         }
         if (request.queryId() != null) {
             // A saved query that is not the user's, not on this connection, or has no such version is not found.
@@ -77,7 +78,7 @@ public class PreviewService {
                     : savedQueries.version(queryId, scope, request.version()).filter(q -> q.connectionId().equals(id));
             if (saved.isEmpty()) {
                 audit.run(attempt, null, null, null, "DENIED", "Saved query not found");
-                throw new TargetRegistry.Problem(404, "Saved query not found");
+                throw new Problem(Problem.Reason.NOT_FOUND, "Saved query not found");
             }
             attempt = attempt.withSavedQuery(saved.get().sql(), queryId, saved.get().version());
         }
@@ -94,7 +95,7 @@ public class PreviewService {
                     .withParameterTypes(parameterTypes).compile(attempt.canonicalSql());
         } catch (CompilationException e) {
             audit.run(attempt, null, null, null, "INVALID", e.getMessage());
-            return failure(422, e.getMessage(), e.diagnostics().stream().map(DiagnosticJson::sql).toList());
+            return failure(Outcome.INVALID, e.getMessage(), e.diagnostics().stream().map(DiagnosticJson::sql).toList());
         } catch (Targets.Unavailable e) {
             audit.run(attempt, null, null, null, "UNREACHABLE", null);
             throw e;
@@ -103,7 +104,7 @@ public class PreviewService {
             query = query.bind(parameterValues);
         } catch (ParameterException e) {
             audit.run(attempt, null, null, null, "INVALID", e.getMessage());
-            return new Result(422, e.getMessage(), List.of(), e.parameter(), null);
+            return new Result(Outcome.INVALID, e.getMessage(), List.of(), e.parameter(), null);
         }
         int limit = execution.maxRows();
         int maxRows = requestedRows == null ? limit : Math.clamp(requestedRows, 0, limit);
@@ -111,21 +112,21 @@ public class PreviewService {
         long start = System.nanoTime();
         if (!runs.reserve(runId, attempt.user())) {
             audit.run(attempt, null, null, null, "INVALID", "Duplicate run ID");
-            return failure(409, "A run with this ID is already in progress.", List.of());
+            return failure(Outcome.ALREADY_RUNNING, "A run with this ID is already in progress.", List.of());
         }
         try {
             RunResult result = execution.execute(target, query, maxRows, handle -> runs.await(runId, handle));
             audit.run(attempt, query.targetSql(), result.rows().size(), result.elapsed(), "OK", null);
-            return new Result(200, null, List.of(), null, Rows.from(result));
+            return new Result(Outcome.COMPLETED, null, List.of(), null, Rows.from(result));
         } catch (QueryCancelledException e) {
             audit.run(attempt, query.targetSql(), null, since(start), "CANCELLED", null);
-            return failure(409, "The run was cancelled.", List.of());
+            return failure(Outcome.CANCELLED, "The run was cancelled.", List.of());
         } catch (QueryTimeoutException e) {
             audit.run(attempt, query.targetSql(), null, since(start), "TIMEOUT", null);
-            return failure(504, "The query took longer than " + execution.timeout().toSeconds() + " seconds and was stopped.", List.of());
+            return failure(Outcome.TIMED_OUT, "The query took longer than " + execution.timeout().toSeconds() + " seconds and was stopped.", List.of());
         } catch (QueryFailedException e) {
             audit.run(attempt, query.targetSql(), null, since(start), "FAILED", e.getCause().getMessage());
-            return failure(502, "The database could not run the query: " + e.getCause().getMessage(), List.of());
+            return failure(Outcome.FAILED, "The database could not run the query: " + e.getCause().getMessage(), List.of());
         } catch (Targets.Unavailable e) {
             audit.run(attempt, query.targetSql(), null, since(start), "UNREACHABLE", null);
             throw e;
@@ -138,8 +139,8 @@ public class PreviewService {
         return Duration.ofNanos(System.nanoTime() - start);
     }
 
-    private static Result failure(int status, String message, List<DiagnosticJson> diagnostics) {
-        return new Result(status, message, diagnostics, null, null);
+    private static Result failure(Outcome outcome, String message, List<DiagnosticJson> diagnostics) {
+        return new Result(outcome, message, diagnostics, null, null);
     }
 
     private static UUID uuidOrNull(String s) {

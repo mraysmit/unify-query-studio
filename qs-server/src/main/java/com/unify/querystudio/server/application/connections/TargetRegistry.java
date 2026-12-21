@@ -1,5 +1,6 @@
 package com.unify.querystudio.server.application.connections;
 
+import com.unify.querystudio.server.application.Problem;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -12,14 +13,6 @@ import java.util.function.LongSupplier;
 public final class TargetRegistry<T> {
     private static final long TTL = 600_000;
     private static final int LIMIT = 8;
-
-    public static final class Problem extends RuntimeException {
-        public final int status;
-        public Problem(int status, String message) {
-            super(message);
-            this.status = status;
-        }
-    }
 
     private static final class Attempt<T> {
         String status = "pending";
@@ -42,12 +35,12 @@ public final class TargetRegistry<T> {
         expire();
         if (!attempts.containsKey(id)) {
             if (attempts.size() >= 128 || attempts.values().stream().filter(a -> a.status.equals("pending")).count() >= LIMIT) {
-                throw new Problem(409, "Too many pending connections. Try again later.");
+                throw new Problem(Problem.Reason.CONFLICT, "Too many pending connections. Try again later.");
             }
             attempts.put(id, new Attempt<>());
         }
         Attempt<T> a = attempts.get(id);
-        if (!a.status.equals("pending")) throw new Problem(409, "This attempt has already finished.");
+        if (!a.status.equals("pending")) throw new Problem(Problem.Reason.CONFLICT, "This attempt has already finished.");
         a.expires = now.getAsLong() + TTL;
     }
 
@@ -61,7 +54,7 @@ public final class TargetRegistry<T> {
 
     public synchronized void forget(String id) {
         T value = live.remove(id);
-        if (value == null) throw new Problem(404, "Connection unavailable.");
+        if (value == null) throw new Problem(Problem.Reason.NOT_FOUND, "Connection unavailable.");
         release.accept(value);
     }
 
@@ -71,9 +64,9 @@ public final class TargetRegistry<T> {
             return;
         }
         var a = get(id);
-        if (!a.status.equals("pending")) throw new Problem(409, "This attempt has already finished.");
+        if (!a.status.equals("pending")) throw new Problem(Problem.Reason.CONFLICT, "This attempt has already finished.");
         if (!a.staged.containsKey(key) && attempts.values().stream().mapToInt(it -> it.staged.size()).sum() >= LIMIT) {
-            throw new Problem(409, "Too many staged connections.");
+            throw new Problem(Problem.Reason.CONFLICT, "Too many staged connections.");
         }
         var old = a.staged.put(key, value);
         if (old != null) release.accept(old);
@@ -82,7 +75,7 @@ public final class TargetRegistry<T> {
     private void publish(Map<String,T> entries) {
         var keys = new HashSet<>(live.keySet());
         keys.addAll(entries.keySet());
-        if (keys.size() > LIMIT) throw new Problem(409, "Forget a personal connection before adding another. The limit is eight.");
+        if (keys.size() > LIMIT) throw new Problem(Problem.Reason.CONFLICT, "Forget a personal connection before adding another. The limit is eight.");
         var previous = new HashMap<>(live);
         live.putAll(entries);
         for (String key : entries.keySet()) if (previous.containsKey(key)) release.accept(previous.get(key));
@@ -91,7 +84,7 @@ public final class TargetRegistry<T> {
     private Attempt<T> get(UUID id) {
         expire();
         var a = attempts.get(id);
-        if (a == null) throw new Problem(404, "Unknown registration attempt.");
+        if (a == null) throw new Problem(Problem.Reason.NOT_FOUND, "Unknown registration attempt.");
         return a;
     }
 
@@ -100,7 +93,7 @@ public final class TargetRegistry<T> {
     public synchronized String commit(UUID id) {
         var a = get(id);
         if (a.status.equals("pending")) {
-            if (a.staged.isEmpty()) throw new Problem(409, "The connection is not ready.");
+            if (a.staged.isEmpty()) throw new Problem(Problem.Reason.CONFLICT, "The connection is not ready.");
             publish(a.staged);
             a.staged.clear();
             a.status = "committed";

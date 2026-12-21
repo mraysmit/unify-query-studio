@@ -1,5 +1,6 @@
 package com.unify.querystudio.server;
 
+import com.unify.querystudio.server.application.Problem;
 import com.unify.querystudio.server.application.connections.TargetRegistry;
 import org.junit.jupiter.api.Test;
 
@@ -14,11 +15,11 @@ class TargetRegistryTest {
     void distinguishExpiredAttemptsFromConflictsWithoutRequiringAnHttpAdapter() {
         var registry = new TargetRegistry<String>(() -> 0L, value -> {});
         var id = UUID.randomUUID();
-        assertThatThrownBy(() -> registry.commit(id)).isInstanceOf(TargetRegistry.Problem.class)
-                .extracting("reason").asString().isEqualTo("NOT_FOUND");
+        assertThatThrownBy(() -> registry.commit(id)).isInstanceOfSatisfying(Problem.class,
+                error -> assertThat(error.reason).isEqualTo(Problem.Reason.NOT_FOUND));
         registry.begin(id);
-        assertThatThrownBy(() -> registry.commit(id)).isInstanceOf(TargetRegistry.Problem.class)
-                .extracting("reason").asString().isEqualTo("CONFLICT");
+        assertThatThrownBy(() -> registry.commit(id)).isInstanceOfSatisfying(Problem.class,
+                error -> assertThat(error.reason).isEqualTo(Problem.Reason.CONFLICT));
     }
 
     @Test
@@ -52,10 +53,10 @@ class TargetRegistryTest {
         registry.begin(attempt);
         registry.stage(attempt, "new1", "one");
         registry.stage(attempt, "new2", "two");
-        assertThatThrownBy(() -> registry.commit(attempt)).isInstanceOf(TargetRegistry.Problem.class);
+        assertThatThrownBy(() -> registry.commit(attempt)).isInstanceOf(Problem.class);
         assertThat(registry.ids()).hasSize(7);
         assertThat(registry.cancel(attempt)).isEqualTo("cancelled");
         assertThat(released).containsExactlyInAnyOrder("one","two");
-        assertThatThrownBy(() -> registry.stage(attempt, "new3", "late")).isInstanceOf(TargetRegistry.Problem.class);
+        assertThatThrownBy(() -> registry.stage(attempt, "new3", "late")).isInstanceOf(Problem.class);
     }
 }

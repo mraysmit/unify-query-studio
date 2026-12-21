@@ -1,7 +1,7 @@
 package com.unify.querystudio.server.infrastructure;
 
+import com.unify.querystudio.server.application.Problem;
 import com.unify.querystudio.server.application.connections.Targets;
-import com.unify.querystudio.server.application.connections.TargetRegistry;
 import com.unify.querystudio.server.application.connections.Personal;
 
 import com.unify.querystudio.dialects.DialectSupport;
@@ -52,7 +52,7 @@ public class TargetDatabases implements Targets {
         QueryStudioConfig.Connection c = config.connections().get(id);
         if (c == null) c = personal.find(id);
         if (c == null || !mayUse(c)) {
-            throw new TargetRegistry.Problem(404, "Connection not found.");
+            throw new Problem(Problem.Reason.NOT_FOUND, "Connection not found.");
         }
         return new Target(id, c, DialectSupport.forId(c.dialect()));
     }
@@ -61,7 +61,7 @@ public class TargetDatabases implements Targets {
     public Target runnable(String id) {
         Target target = target(id);
         if (!inAny(target.config().runRoles())) {
-            throw new TargetRegistry.Problem(403, "You may design queries on this connection but not run them.");
+            throw new Problem(Problem.Reason.FORBIDDEN, "You may design queries on this connection but not run them.");
         }
         return target;
     }

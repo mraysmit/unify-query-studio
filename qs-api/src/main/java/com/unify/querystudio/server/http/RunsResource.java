@@ -27,8 +27,17 @@ public class RunsResource {
     @POST
     public Response run(@PathParam("id") String id, RunRequest request) {
         var result = preview.run(id, request, library.scope());
-        return result.rows() != null ? Response.ok(response(request.runId(), result.rows())).build()
-                : Response.status(result.status()).entity(new Failure(result.message(), result.diagnostics(), result.parameter())).build();
+        return switch (result.outcome()) {
+            case COMPLETED -> Response.ok(response(request.runId(), result.rows())).build();
+            case INVALID -> failure(422, result);
+            case ALREADY_RUNNING, CANCELLED -> failure(409, result);
+            case TIMED_OUT -> failure(504, result);
+            case FAILED -> failure(502, result);
+        };
+    }
+
+    private static Response failure(int status, PreviewService.Result result) {
+        return Response.status(status).entity(new Failure(result.message(), result.diagnostics(), result.parameter())).build();
     }
 
     private static RunResponse response(String runId, PreviewService.Rows result) {

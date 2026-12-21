@@ -15,7 +15,8 @@ public class DesignResource {
                             com.unify.querystudio.server.application.design.DesignJson design) {
         var result = service.compile(id, revision, design, library.scope());
         return Response.status(result.valid() ? 200 : 422).entity(result.answer())
-                .header("Server-Timing", result.timing()).build();
+                .header("Server-Timing", String.format(java.util.Locale.ROOT, "catalog;dur=%.1f, compile;dur=%.1f",
+                        result.timing().catalogNanos() / 1e6, result.timing().compileNanos() / 1e6)).build();
     }
 
     @POST @Path("design:add-source")
