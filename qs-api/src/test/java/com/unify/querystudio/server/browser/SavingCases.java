@@ -49,14 +49,15 @@ public abstract class SavingCases extends BrowserTest {
         ordersDesign();
         var name = unique("Receipt");
         var posted = new java.util.ArrayList<String>();
-        page.route("**/api/queries", route -> {
-            if (!route.request().method().equals("POST")) {
+        page.route("**/api/v1/workspaces/*/commands", route -> {
+            var body = new tools.jackson.databind.ObjectMapper().readValue(route.request().postData(), java.util.Map.class);
+            if (!"SAVE".equals(body.get("action")) || body.get("decision") == null) {
                 route.resume();
                 return;
             }
-            posted.add(route.request().headerValue("X-Query-Studio-Write"));
+            posted.add((String) body.get("id"));
             var response = route.fetch();
-            org.assertj.core.api.Assertions.assertThat(response.status()).isEqualTo(201);
+            org.assertj.core.api.Assertions.assertThat(response.status()).isEqualTo(200);
             response.dispose();
             route.abort();
         });

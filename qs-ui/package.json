@@ -6,11 +6,42 @@
   "scripts": {
     "test": "node --test \"src/test/js/**/*.test.js\"",
     "coverage": "node --test --experimental-test-coverage \"src/test/js/**/*.test.js\"",
-    "browser-coverage": "node src/test/js/unit-coverage.mjs target/js-unit-coverage && node src/test/js/browser-coverage.mjs ../qs-api/target/js-coverage target/js-unit-coverage --matrix --parts --check"
+    "browser-coverage": "node src/test/js/unit-coverage.mjs target/js-unit-coverage && node src/test/js/browser-coverage.mjs ../qs-api/target/js-coverage target/js-unit-coverage --matrix --parts --check",
+    "generate": "openapi-typescript ../qs-api/src/main/resources/META-INF/openapi.yaml -o target/generated/api.ts",
+    "quality": "tsc --noEmit && eslint src/frontend --max-warnings 0",
+    "build": "npm run generate && npm run quality && vite build",
+    "test:components": "vitest run --coverage"
   },
   "devDependencies": {
     "acorn": "8.16.0",
     "acorn-walk": "8.3.4",
-    "eslint-scope": "7.2.2"
+    "eslint-scope": "7.2.2",
+    "@eslint/js": "10.0.1",
+    "@testing-library/jest-dom": "6.6.3",
+    "@testing-library/react": "16.3.0",
+    "@testing-library/user-event": "14.6.1",
+    "@types/node": "22.10.2",
+    "@types/react": "18.3.23",
+    "@types/react-dom": "18.3.7",
+    "@typescript-eslint/eslint-plugin": "8.67.0",
+    "@typescript-eslint/parser": "8.67.0",
+    "@vitejs/plugin-react": "4.3.4",
+    "@vitest/coverage-v8": "3.2.7",
+    "axe-core": "4.12.1",
+    "eslint": "10.9.0",
+    "eslint-plugin-react-hooks": "7.1.1",
+    "eslint-plugin-react-refresh": "0.5.4",
+    "jsdom": "30.0.1",
+    "openapi-typescript": "7.9.1",
+    "typescript": "5.7.2",
+    "vite": "6.4.3",
+    "vitest": "3.2.7",
+    "yaml": "2.9.0"
+  },
+  "packageManager": "npm@10.9.4",
+  "dependencies": {
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "zod": "4.2.1"
   }
 }

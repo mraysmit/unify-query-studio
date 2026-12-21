@@ -1,0 +1,41 @@
+import {expect, test} from 'vitest'
+import {createEditor} from './client'
+
+const id = '4ca47800-0750-4867-935b-634042226fed'
+const start = {id, revision:0, connectionId:'db', queryId:null, name:null, draft:null, version:0, dirty:false, prompt:null, decision:null}
+const ok = (data:unknown) => ({ok:true,status:200,data})
+test('the generated command contract carries revisions and server decisions',async()=>{
+  const log:unknown[]=[]
+  const replies = [start,{...start,revision:1,prompt:'NAME',decision:id},{...start,revision:2}]
+  const client = createEditor('db',async(method,path,body)=>{
+    log.push([method,path,body])
+    return ok(replies.shift())
+  },()=>id)
+  expect((await client.send({action:'SAVE'})).data?.prompt).toEqual('NAME')
+  await client.send({action:'CANCEL'})
+  expect(log).toEqual([
+    ['POST','api/v1/workspaces',{connectionId:'db'}],
+    ['POST','api/v1/workspaces/'+id+'/commands',{action:'SAVE',revision:0,id,decision:null}],
+    ['POST','api/v1/workspaces/'+id+'/commands',{action:'CANCEL',revision:1,id,decision:id}]
+  ])
+})
+test('reconcile an interrupted command by replaying the same body, then reject an invalid response',async()=>{
+  const sent:unknown[]=[]
+  const responses=[ok(start),{ok:false,status:0,data:null},ok({...start,revision:1}),ok({revision:20})]
+  const client=createEditor('db',async(_method,_url,body)=>{
+    sent.push(body)
+    return responses.shift()!
+  },()=>id)
+  expect((await client.send({action:'NEW'})).ok).toBe(true)
+  expect(sent[1]).toEqual(sent[2])
+  expect((await client.send({action:'EDIT',draft:{sql:'select 1'}})).kind).toBe('invalid')
+})
+test('a declined start or a wrong workspace cannot advance the local view',async()=>{
+  const responses=[{ok:false,status:403,data:{message:'denied'}},ok({...start,connectionId:'another'}),ok(start),
+    {ok:false,status:409,data:{code:'CONFLICT',requestId:id,message:'stale'}},ok({...start,revision:1,id:'a1a34e37-a9cd-4d4d-9a17-e664119f6bbf'})]
+  const client=createEditor('db',async()=>responses.shift()!,()=>id)
+  expect((await client.send({action:'NEW'})).status).toBe(403)
+  expect((await client.send({action:'NEW'})).kind).toBe('invalid')
+  expect((await client.send({action:'NEW'})).status).toBe(409)
+  expect((await client.send({action:'NEW'})).kind).toBe('invalid')
+})

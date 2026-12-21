@@ -43,6 +43,10 @@ class PackagedDesignerIT extends BrowserTest {
 
     private void verifyFileMenu(String route) {
         path = route;
+        var actions = new java.util.ArrayList<Object>();
+        page.onRequest(r -> {
+            if (r.url().endsWith("/commands")) actions.add((new tools.jackson.databind.ObjectMapper().readValue(r.postData(), java.util.Map.class)).get("action"));
+        });
         emptyDesign();
         newDesignFromFile();
         addTable("Customers");
@@ -50,13 +54,14 @@ class PackagedDesignerIT extends BrowserTest {
         assertThat(sql()).containsText("city");
         String name = unique("Cities");
         var writes = new AtomicInteger();
-        page.route("**/api/queries", request -> {
-            if (!request.request().method().equals("POST")) {
+        page.route("**/api/v1/workspaces/*/commands", request -> {
+            var body = new tools.jackson.databind.ObjectMapper().readValue(request.request().postData(), java.util.Map.class);
+            if (!"SAVE".equals(body.get("action")) || body.get("decision") == null) {
                 request.resume();
                 return;
             }
             var committed = request.fetch();
-            org.assertj.core.api.Assertions.assertThat(committed.status()).isEqualTo(201);
+            org.assertj.core.api.Assertions.assertThat(committed.status()).isEqualTo(200);
             committed.dispose();
             writes.incrementAndGet();
             request.abort();
@@ -73,6 +78,7 @@ class PackagedDesignerIT extends BrowserTest {
         assertThat(card("Customers")).isVisible();
         fromFile("historyButton");
         assertThat(page.locator("#dialogBody .version")).hasCount(1);
+        org.assertj.core.api.Assertions.assertThat(actions).containsSubsequence("NEW", "EDIT", "SAVE", "SAVE", "OPEN");
         org.assertj.core.api.Assertions.assertThat(writes.get()).isEqualTo(1);
     }
 }

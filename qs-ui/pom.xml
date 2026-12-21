@@ -18,47 +18,61 @@
   </properties>
 
   <build>
+    <resources>
+      <resource><directory>src/main/resources</directory></resource>
+      <resource>
+        <directory>target/generated-resources</directory>
+        <excludes><exclude>**/*.map</exclude></excludes>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
-        <!-- The designer page's script modules have unit tests run by Node's built-in test runner (Node 22 or later). -->
-        <groupId>org.codehaus.mojo</groupId>
-        <artifactId>exec-maven-plugin</artifactId>
-        <version>3.6.2</version>
+        <groupId>com.github.eirslett</groupId>
+        <artifactId>frontend-maven-plugin</artifactId>
+        <version>1.15.1</version>
+        <configuration>
+          <installDirectory>target/frontend</installDirectory>
+          <nodeVersion>v22.22.2</nodeVersion>
+          <npmVersion>10.9.4</npmVersion>
+        </configuration>
         <executions>
           <execution>
-            <id>page-test-dependencies</id>
-            <phase>generate-test-resources</phase>
-            <goals><goal>exec</goal></goals>
+            <id>frontend-tools</id>
+            <phase>generate-resources</phase>
+            <goals><goal>install-node-and-npm</goal></goals>
+          </execution>
+          <execution>
+            <id>frontend-dependencies</id>
+            <phase>generate-resources</phase>
+            <goals><goal>npm</goal></goals>
             <configuration>
-              <skip>${skipTests}</skip>
-              <executable>npm</executable>
-              <workingDirectory>${project.basedir}</workingDirectory>
-              <arguments>
-                <argument>install</argument>
-                <argument>--include=dev</argument>
-                <argument>--ignore-scripts</argument>
-                <argument>--no-audit</argument>
-                <argument>--no-fund</argument>
-                <argument>--no-save</argument>
-                <argument>--prefer-offline</argument>
-                <argument>--offline=${settings.offline}</argument>
-              </arguments>
+              <arguments>ci --include=dev --ignore-scripts --no-audit --no-fund --prefer-offline --offline=${settings.offline}</arguments>
             </configuration>
           </execution>
           <execution>
-            <id>page-unit-tests</id>
+            <id>typed-browser</id>
+            <phase>generate-resources</phase>
+            <goals><goal>npm</goal></goals>
+            <configuration>
+              <arguments>run build</arguments>
+            </configuration>
+          </execution>
+          <execution>
+            <id>native-tests</id>
             <phase>test</phase>
-            <goals>
-              <goal>exec</goal>
-            </goals>
+            <goals><goal>npm</goal></goals>
             <configuration>
               <skip>${skipTests}</skip>
-              <executable>node</executable>
-              <workingDirectory>${project.basedir}</workingDirectory>
-              <arguments>
-                <argument>--test</argument>
-                <argument>src/test/js/**/*.test.js</argument>
-              </arguments>
+              <arguments>test</arguments>
+            </configuration>
+          </execution>
+          <execution>
+            <id>component-tests</id>
+            <phase>test</phase>
+            <goals><goal>npm</goal></goals>
+            <configuration>
+              <skip>${skipTests}</skip>
+              <arguments>run test:components</arguments>
             </configuration>
           </execution>
         </executions>
