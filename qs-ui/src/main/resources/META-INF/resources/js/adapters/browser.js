@@ -26,6 +26,7 @@ export function browserLifetime({listen}) {
         if (dispatch({type:'shouldWarn',args:[]})) { event.preventDefault(); event.returnValue = ''; }
       });
       listen(window,'pagehide',event=>{ if (!event.persisted) dispatch({type:'pageHidden',args:[]}); });
+      listen(window,'online',()=>dispatch({type:'retryDraft',args:[]}));
       listen(window,'resize',resize);
     },
     release() {

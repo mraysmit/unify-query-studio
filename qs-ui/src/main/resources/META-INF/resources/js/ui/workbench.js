@@ -1461,8 +1461,18 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
   mountSql($('sqlEditor'),({type}) => {
     if (type === 'draft') { send('draft'); }
     if (type === 'apply' && editingSql) applySql();
-    if (type === 'escape') closeSqlEditor();
+    if (type === 'escape') send('revertSql');
   });
+  $('retryDraft').onclick = () => send('retryDraft');
+  function syncDraft(state) {
+    $('draftSync').hidden = state === 'idle';
+    $('retryDraft').disabled = state === 'retrying';
+    $('syncMessage').textContent = state === 'retrying' ? 'Retrying changes…' : 'Changes pending in this tab';
+  }
+  function restoreSql(text) {
+    openSqlEditor();
+    $('sqlEditor').value = text;
+  }
   $('copySql').onclick = copySql; $('exportSql').onclick = exportSql;
   $('helpButton').onclick = help;
   $('queryName').addEventListener('input', () => { edit('metadata',{name:$('queryName').textContent.trim().slice(0, 200) || 'Untitled query'}); });
@@ -1548,7 +1558,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
 
   }
   return {toast,form,saveHelp,showStart,closeBackstage,closeDialog,showAddTables,renderSidebar,clearResults,
-    mark,render,showSql,openSqlEditor,closeSqlEditor,sqlDraft,projectError,busyProject,update,showProject,showCompiled,
+    mark,render,showSql,openSqlEditor,closeSqlEditor,restoreSql,syncDraft,sqlDraft,projectError,busyProject,update,showProject,showCompiled,
     refreshRows,forget,backstagePage,opening,connected,setCatalog,markSelection,resetEditor,syncTools,
     publishing:busy=>{progress.querySelector('button').disabled=busy;},
     opened:()=>progress.close(),isOpening:()=>progress.open,

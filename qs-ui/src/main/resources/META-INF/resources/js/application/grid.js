@@ -32,8 +32,55 @@ const commands = {
 
 // File, SQL and presentation updates share the same grid queue. Only the originating editor
 // can consume a reply, and the next write reads the result of every earlier edit.
-export function createGrid(session, read, commit, failed, remembered = () => {}) {
-  let tail, confirmed;
+export function createGrid(session, read, commit, failed, remembered = () => {}, sync = () => {}) {
+  let tail, confirmed, resumeWrite, generation = 0;
+  function scoped() {
+    const start = session.snapshot(), token = generation;
+    return () => {
+      const now = session.snapshot();
+      return token === generation && start.editor === now.editor && start.visit === now.visit;
+    };
+  }
+  const waiting = new Set();
+  // Keep the original request at the front of the queue. A later edit must never
+  // advance the workspace revision until an uncertain commit has been reconciled.
+  async function deliver(response,current) {
+    while (!response.ok && response.retry && current()) {
+      const proceed = new Promise(resolve=>{ resumeWrite = resolve; });
+      sync('paused');
+      for (const pause of waiting) pause(false);
+      if (!await proceed || !current()) return;
+      response = await response.retry();
+    }
+    return response;
+  }
+  function retry() {
+    if (!resumeWrite) return;
+    const proceed = resumeWrite;
+    resumeWrite = null;
+    sync('retrying');
+    proceed(true);
+  }
+  function reset() {
+    generation++;
+    resumeWrite?.(false);
+    resumeWrite = null;
+    confirmed = undefined;
+    sync('idle');
+  }
+  async function ready() {
+    while (tail) {
+      if (resumeWrite) return false;
+      let rejectWait;
+      const paused = new Promise(resolve=>{rejectWait=resolve; waiting.add(resolve);});
+      try {
+        if (!await Promise.race([tail.then(()=>true),paused])) return false;
+      } finally {
+        waiting.delete(rejectWait);
+      }
+    }
+    return true;
+  }
   function resume(editor) {
     confirmed = {editor,revision:session.snapshot().semantic};
   }
@@ -46,32 +93,34 @@ export function createGrid(session, read, commit, failed, remembered = () => {})
     return {sources:layout(query).sources,
       byId:Object.fromEntries(query.columns.filter(c=>c.width || c.props).map(c=>[c.id,{width:c.width,props:c.props}]))};
   }
-  async function submitToEditor(editor, query, edit, revision) {
+  async function submitToEditor(editor, query, edit, revision, current) {
     const reuse = confirmed?.editor === editor && confirmed.revision === revision && editor.current()?.grid;
-    const reply = await editor.edit({edit,layout:positions(query),description:query.description,...(reuse ? {} : {seed:seed(query)})});
-    if (!reply.ok) return reply;
+    const reply = await deliver(await editor.edit({edit,layout:positions(query),description:query.description,
+      ...(reuse ? {} : {seed:seed(query)})}),current);
+    if (!reply?.ok) return reply;
     return {ok:true,data:{revision:revision+Number(reply.changed), changed:reply.changed, design:reply.data.grid?.design}};
   }
   function enqueue(task) {
     const result = tail ? tail.then(task,task) : task();
     tail = result;
-    const clear = () => { if (tail === result) tail = null; };
+    const clear = () => {
+      if (tail === result) { tail = null; sync('idle'); }
+    };
     result.then(clear,clear);
     return result;
   }
-  function checkpoint() {
+  function checkpoint(pendingSql) {
     const {editor} = read();
     if (!editor?.checkpoint) return;
-    const start = session.snapshot();
-    const current = () => session.snapshot().editor === start.editor && session.snapshot().visit === start.visit
-      && read().editor === editor;
+    const active = scoped();
+    const current = () => active() && read().editor === editor;
     return enqueue(async () => {
       if (!current()) return;
       const {query} = read();
       const revision = session.snapshot().semantic;
-      const reply = await editor.checkpoint({design:seed(query),lastColumn:query.nextColumn ?? 0,
-        layout:positions(query),description:query.description,title:query.name,sqlOnly:query.sqlOnly});
-      if (!current()) return;
+      const reply = await deliver(await editor.checkpoint({design:seed(query),lastColumn:query.nextColumn ?? 0,
+        layout:positions(query),description:query.description,title:query.name,sqlOnly:query.sqlOnly},pendingSql),current);
+      if (!reply || !current()) return;
       if (!reply.ok) {
         confirmed = undefined;
         return failed(reply);
@@ -82,19 +131,15 @@ export function createGrid(session, read, commit, failed, remembered = () => {})
     });
   }
   function submit(kind,args) {
-    const start = session.snapshot();
-    const current = () => {
-      const now = session.snapshot();
-      return start.editor === now.editor && start.visit === now.visit;
-    };
+    const current = scoped();
     const task = async () => {
       if (!current()) return;
       const {api,connection,query,editor} = read();
       const rev = session.snapshot().semantic;
       const edit = {...commands[kind](...args),lastColumn:query.nextColumn ?? 0};
-      const response = editor?.edit ? await submitToEditor(editor,query,edit,rev)
+      const response = editor?.edit ? await submitToEditor(editor,query,edit,rev,current)
         : await api.grid(connection,seed(query),edit,rev);
-      if (!current()) return;
+      if (!response || !current()) return;
       if (!response.ok) return failed(response);
       const {revision,design:next} = response.data;
       if (response.data.changed === false && revision === rev) return false;
@@ -124,5 +169,5 @@ export function createGrid(session, read, commit, failed, remembered = () => {})
     };
     return enqueue(task);
   }
-  return {submit,resume,checkpoint,handles:kind=>Object.hasOwn(commands,kind), pending:()=>tail};
+  return {submit,resume,checkpoint,ready,retry,reset,handles:kind=>Object.hasOwn(commands,kind), pending:()=>tail};
 }

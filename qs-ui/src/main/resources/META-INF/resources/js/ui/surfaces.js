@@ -21,7 +21,7 @@ export function mountSql(host, emit) {
     }
     if (e.key === 'Escape') { e.preventDefault(); emit({type:'escape'}); }
   });
-  host.addEventListener('blur', e => { if (!e.relatedTarget?.closest('#contextMenu')) emit({type:'apply'}); });
+  host.addEventListener('blur', e => { if (!e.relatedTarget?.closest('#contextMenu, #retryDraft')) emit({type:'apply'}); });
 }
 
 // Replacing an active input forces a change event, submitting unfinished text.

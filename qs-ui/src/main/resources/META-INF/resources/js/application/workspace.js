@@ -247,7 +247,13 @@ export function createWorkspace(session,services,screen) {
       screen.tableNames(options.showTableNames);
       load(recovered.query,recovered.active,true);
       grid.resume(recovered.active);
-      toast('Recovered your unsaved query.');
+      const pending = recovered.active.current().pendingSql;
+      if (pending) {
+        await compiling;
+        if (recovered.active !== editor || !current()) return;
+        screen.restoreSql(pending.text);
+        toast('Recovered unfinished SQL. Apply it or press Escape to discard the text.');
+      } else toast('Recovered your unsaved query.');
     } else {
       load(freshQuery());
       if (retry) {
@@ -286,13 +292,14 @@ export function createWorkspace(session,services,screen) {
     if (!demoSession && !project) prefs.rememberDraft?.(recovered ? active.current().id : null);
     if (metadataTimer != null) cancel(metadataTimer);
     metadataTimer = null;
+    grid.reset();
     editor = active;
     sqlWorkflow.reset();
     session.replaceEditor();
     parameterValues = recall(demoSession ? 'demo' : recentKey, project?.workspace, conn?.id,
       query.id || session.snapshot().editor);
 
-    q = query; dirty = recovered; compiled = null; diagnostics = []; result = null;
+    q = query; dirty = recovered && (active.current().pendingSql?.baseDirty ?? true); compiled = null; diagnostics = []; result = null;
     preview.cancel(); display(); screen.resetEditor(); compileNow();
   }
   function edit(kind,...args) {
@@ -310,7 +317,8 @@ export function createWorkspace(session,services,screen) {
     invalidate();
     if (['setCriteria','column','declareParameter','setUniqueValues','setUniqueRecords','setTop','setHeadings','setOutputAll'].includes(kind)) screen.syncTools();
     else render();
-  }, response=>{ toast(messageOf(response)); render(); }, id=>prefs.rememberDraft?.(id));
+  }, response=>{ toast(messageOf(response)); render(); }, id=>prefs.rememberDraft?.(id), state=>screen.syncDraft?.(state));
+  session.onDispose(grid.reset);
 
   let metadataTimer;
   function checkpoint(defer = false) {
@@ -321,11 +329,13 @@ export function createWorkspace(session,services,screen) {
       metadataTimer = schedule(()=>checkpoint(),250);
       return;
     }
-    return track(grid.checkpoint());
+    return track(grid.checkpoint(sqlDraft() ? screen.draft() : undefined));
   }
-  async function flushGrid() {
+  async function flushGrid(quiet = false) {
     if (metadataTimer != null) checkpoint();
-    while (grid.pending()) await grid.pending();
+    if (await grid.ready()) return true;
+    if (!quiet) toast('Retry the pending changes before continuing.');
+    return false;
   }
   function userEdit(kind,...args) {
     if (kind === 'addTypedColumn' && !args[0].trim()) return null;
@@ -379,18 +389,41 @@ export function createWorkspace(session,services,screen) {
     applyingSql ??= applyEditedSql().finally(() => { applyingSql = null; });
     return applyingSql;
   }
+  async function revertSql(close = true) {
+    sqlWorkflow.stopTyping();
+    const active = editor, draft = session.snapshot().draft;
+    if (grid.pending() && !await flushGrid()) return;
+    if (active !== editor || draft !== session.snapshot().draft) return;
+    if (active?.current?.()?.pendingSql) {
+      const response = await active.send({action:'REVERT_SQL'});
+      if (active !== editor) return;
+      if (!response.ok) { toast(messageOf(response)); return; }
+      prefs.rememberDraft?.(response.data.dirty ? response.data.id : null);
+      if (draft !== session.snapshot().draft) return;
+    }
+    if (close) closeSqlEditor();
+    if (conn) compileNow();
+  }
   async function applyEditedSql(live = false) {
-    if (metadataTimer != null || grid.pending()) await flushGrid();
+    if ((metadataTimer != null || grid.pending()) && !await flushGrid(live)) {
+      // Keep text typed during the outage behind the write whose acknowledgement is missing.
+      if (sqlDraft()) checkpoint();
+      return;
+    }
     const sql = screen.draft();
-    if (live && (!screen.editing() || applyingSql || !sql.trim())) return;
-    if (!live && sql === screen.original()) { closeSqlEditor(); return; }
+    if (live && (!screen.editing() || applyingSql)) return;
+    if (sql === screen.original()) return revertSql(!live);
+    if (!sql.trim()) {
+      diagnostics = [{element:'sql',message:'Enter a query or press Escape to return to the design.'}];
+      display(); mark(); checkpoint(); return;
+    }
     const outcome = await sqlWorkflow.parse(sql,live);
     if (outcome.status === 'stale' || !screen.editing() || screen.draft() !== sql) return;
     if (outcome.status === 'failed' || outcome.status === 'advice') {
       const r = outcome.response;
       diagnostics = r ? r.data?.diagnostics || [{element:'sql',message:messageOf(r)}]
         : [{element:'sql',message:outcome.query.sqlOnly.reason + ' Press Ctrl+Enter to keep the query as SQL only.'}];
-      display(); mark(); return;
+      display(); mark(); checkpoint(); return;
     }
     if (live) screen.acceptSql(sql);
     else closeSqlEditor();
@@ -398,14 +431,14 @@ export function createWorkspace(session,services,screen) {
     return changed();
   }
   async function copySql() {
-    if (metadataTimer != null || grid.pending()) await flushGrid();
+    if ((metadataTimer != null || grid.pending()) && !await flushGrid()) return;
     await compileNow();
     const sql = exportText(q,compiled)?.text;
     if (!sql) { toast('There is no SQL yet: add fields, or fix the marked problems.'); return; }
     try { await files.clipboard.writeText(sql); toast('SQL copied to the clipboard.'); } catch { toast('The clipboard is not available here. Use Export to download the SQL.'); }
   }
   async function exportSql() {
-    if (metadataTimer != null || grid.pending()) await flushGrid();
+    if ((metadataTimer != null || grid.pending()) && !await flushGrid()) return;
     await compileNow();
     const file = exportText(q,compiled);
     if (!file) { toast('There is no SQL yet: add fields, or fix the marked problems.'); return; }
@@ -442,7 +475,7 @@ export function createWorkspace(session,services,screen) {
   session.onDispose(preview.leaveTable);
 
   async function run() {
-    if (metadataTimer != null || grid.pending()) await flushGrid();
+    if ((metadataTimer != null || grid.pending()) && !await flushGrid()) return;
     if (preview.running()) {
       preview.cancel();
       screen.running(false);
@@ -469,7 +502,7 @@ export function createWorkspace(session,services,screen) {
   }
 
   async function savableSql() {
-    if (metadataTimer != null || grid.pending()) await flushGrid();
+    if ((metadataTimer != null || grid.pending()) && !await flushGrid()) return null;
     if (screen.editing()) await applySql();
     if (sqlDraft()) { toast('Fix the SQL before saving.'); return null; }
     await compileNow();
@@ -599,7 +632,7 @@ export function createWorkspace(session,services,screen) {
   }
 
   async function beginQuery(mode) {
-    if (metadataTimer != null || grid.pending()) await flushGrid();
+    if ((metadataTimer != null || grid.pending()) && !await flushGrid()) return;
     if (applyingSql) await applyingSql;
     // A pending New must never detach a saved query from its version if typing resumes.
     const active = q.id ? createEditor() : editor;
@@ -615,7 +648,7 @@ export function createWorkspace(session,services,screen) {
       if (mode === 'sql') screen.editQuerySql();
       else showAddTables();
     }
-    // Unparsed text stays local until the SQL editor has a representable draft.
+    // Unfinished text must be resolved separately from the last applied design.
     if (!active || sqlDraft()) return confirmUnsaved(() => showBlank(createEditor()));
     if (active.prompt() && !await applyEditor(active,{action:'CANCEL'})) return;
     if (dirty) {
@@ -646,7 +679,7 @@ export function createWorkspace(session,services,screen) {
 
   /** Run the action once the user has dealt with unsaved changes. */
   async function confirmUnsaved(action) {
-    if (metadataTimer != null || grid.pending()) await flushGrid();
+    if ((metadataTimer != null || grid.pending()) && !await flushGrid()) return;
     // Leaving SQL view starts a parse. Until it finishes even a valid edit may not have marked the design dirty.
     if (applyingSql) await applyingSql;
     const draft = sqlDraft();
@@ -920,7 +953,7 @@ export function createWorkspace(session,services,screen) {
 
   const actions = {
     async saveFromFile() {
-      if (metadataTimer != null || grid.pending()) await flushGrid();
+      if ((metadataTimer != null || grid.pending()) && !await flushGrid()) return;
       await applyingSql;
       if (sqlDraft()) return screen.saveHelp('draft');
       if (hasQueryContent()) return save();
@@ -932,6 +965,7 @@ export function createWorkspace(session,services,screen) {
     addSource,edit:userEdit,loadCatalog,save,run,applySql,copySql,exportSql,
     draft:() => { session.changed('draft'); sqlWorkflow.typing(() => applyEditedSql(true)); },
     stopTyping:sqlWorkflow.stopTyping, parsed:() => applyingSql,
+    revertSql, retryDraft:grid.retry,
     leaveTable:preview.leaveTable,
     table:async table => {
       const outcome = await preview.table(table);
