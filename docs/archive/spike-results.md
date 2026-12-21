@@ -1,8 +1,8 @@
 # Phase 1 spike results
 
-> **Archived on 20 December 2026.** See the [technical design](../technical-design.md) for current decisions.
+> **Archived on 20 December 2026.** See the [technical design](../TECHNICAL_DESIGN.md) for current decisions.
 
-2026-11-28 · Companion to the [technical design](../technical-design.md). Stack: Calcite 1.42.0, sqlite-jdbc 3.54.1.0, Java 27 (the project has since moved to Java 25). Spike 2 and the Top Values ties work were later dropped with Access SQL support.
+2026-11-28 · Companion to the [technical design](../TECHNICAL_DESIGN.md). Stack: Calcite 1.42.0, sqlite-jdbc 3.54.1.0, Java 27 (the project has since moved to Java 25). Spike 2 and the Top Values ties work were later dropped with Access SQL support.
 
 All four spikes answered their question with **yes**. 43 spike tests passed against the Northstar sample database. Each compiled query was checked by running it on SQLite and comparing the rows with hand-written SQL. The design holds; the changes it needs are listed per spike and applied to the technical design.
 
