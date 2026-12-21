@@ -47,16 +47,23 @@ The browser calls `qs-api` over HTTP. The API invokes `qs-server` in the same JV
 | [qs-execution](qs-execution) | Read-only JDBC execution with row and time limits and cancellation |
 | [qs-server](qs-server) | Java application services, permissions, query processing, version storage, target adapters and audit |
 | [qs-api](qs-api) | Quarkus REST resources, OIDC, runtime configuration and application packaging |
-| [qs-ui](qs-ui) | Static resource jar containing both designers, packaged with the API |
+| [qs-ui](qs-ui) | React File menu, typed workspace client and both designers, packaged as static resources |
 | [qs-testkit](qs-testkit) | The Northstar sample database (SQLite and PostgreSQL) and the golden-SQL test harness |
 | [learning-tests](learning-tests) | Tests that pin down how Calcite and the JDBC drivers behave, kept from the spikes |
 
-The [Access](qs-ui/src/main/resources/META-INF/resources/index.html) and [Unify](qs-ui/src/main/resources/META-INF/resources/unify.html) designers use plain HTML and native ES modules with no frontend build step. Each page loads its own `main.js` entry. Both entries load the [shared bootstrap](qs-ui/src/main/resources/META-INF/resources/js/bootstrap.js) that mounts the session, browser services and designer. The query model, rendering, API calls, text helpers, projects and walkthroughs are shared across both pages.
+The [Access](qs-ui/src/main/resources/META-INF/resources/index.html) and [Unify](qs-ui/src/main/resources/META-INF/resources/unify.html) designers load the [shared bootstrap](qs-ui/src/main/resources/META-INF/resources/js/bootstrap.js). They share a [React File menu](qs-ui/src/frontend/FileMenu.tsx) and a [TypeScript client](qs-ui/src/frontend/client.ts) for standalone query workspaces. Maven builds the Vite bundle for both pages. The rest of the designer, portable project handling and tours still use native ES modules.
 
 ### API
 
+The [workspace contract](qs-api/src/main/resources/META-INF/openapi.yaml) is available at `/q/openapi?format=json`. The Java service scopes each editor to the signed-in user, project scope and connection. New Query and Save send the current draft, including SQL and layout. Keystrokes between those actions stay in the current tab. Reloading the page does not automatically restore unsent edits.
+
+Commands carry an operation ID and expected revision. Answer a prompt with its decision ID. Retry an interrupted command with the same ID and body. A successful save updates the editor and writes the query version and receipt in one transaction. An editor expires after 24 hours without a command. The next editor creation removes expired drafts and command records. Saved queries have their own lifetime.
+
 | Method and path | Purpose |
 | --- | --- |
+| `POST /api/v1/workspaces` | Start an editor for an authorized connection |
+| `GET /api/v1/workspaces/{id}` | Read the current editor revision, draft and pending prompt |
+| `POST /api/v1/workspaces/{id}/commands` | Apply NEW, EDIT, SAVE, OPEN, CANCEL or DISCARD |
 | `GET /api/connections` | Connections the user may use |
 | `GET /api/connections/{id}/catalog` | Tables and views on a connection |
 | `POST /api/connections/{id}/design:compile` | Design → canonical SQL, target SQL, result types, parameters, diagnostics |
@@ -78,14 +85,14 @@ See the [technical design](docs/technical-design.md#api-contract-sketch) for the
 - Quarkus 4 (in `qs-api` only), plain JDBC with no ORM, Flyway
 - SQLite and PostgreSQL JDBC drivers
 - JUnit 6, AssertJ, jqwik (property tests), Playwright (browser tests), Testcontainers
-- Node's built-in test runner for the page's script modules
+- React, strict TypeScript, Vite, Zod, Vitest, React Testing Library and axe-core. Native modules use Node's built-in test runner.
 
 ## Prerequisites
 
 - **JDK 25**
 - **Maven 3.9+**
 - **Docker**, running. Server integration tests use PostgreSQL containers. In `qs-api`, Quarkus Dev Services starts the application's PostgreSQL database and a Keycloak, and Testcontainers starts the PostgreSQL target database for the PostgreSQL tests.
-- **Node.js 22+ and npm** on the `PATH`. Maven installs the locked parser dependencies with lifecycle scripts disabled and runs the JavaScript tests. The browser application uses native ES modules.
+- Maven installs Node.js 22.22.2 and npm 10.9.4 locally for `qs-ui`. Put Node.js 22.22.2 and npm on the `PATH` for manual npm commands and the browser coverage profile. Production serves the generated resources from Quarkus.
 
 ## Building and testing
 
@@ -109,11 +116,13 @@ The JavaScript unit tests can be run alone from `qs-ui`:
 
 ```sh
 npm ci --ignore-scripts     # once on a fresh checkout if Maven has not run
-npm test                    # unit tests
+npm run build               # generate API types, check TypeScript, lint and bundle
+npm run test:components     # client, React, accessibility and coverage
+npm test                    # native module tests
 npm run coverage            # unit tests with coverage
 ```
 
-Run the full browser and discovery suites together. After Maven succeeds, the coverage command compares the Chromium captures with each route and method in the JUnit matrix. It then requires 100% line and within-line coverage across Chromium and Node for every production script. The output directories keep separate runs. Only the current run counts. Rerun Maven if the HTML, CSS or JavaScript has changed. A filtered run is useful for diagnosis and will fail the full matrix check.
+Run the full browser and discovery suites together. After Maven succeeds, the coverage command compares the Chromium captures with each route and method in the JUnit matrix. It then requires 100% line and within-line coverage across Chromium and Node for the native modules. Vitest measures the TypeScript client and React components separately. The output directories keep separate runs. Only the current run counts. Rerun Maven if the HTML, CSS or JavaScript has changed. A filtered run is useful for diagnosis and will fail the full matrix check.
 
 ```sh
 mvn -o -pl qs-api -am test "-Dsurefire.failIfNoSpecifiedTests=false" "-Dtest=BrowserMatrixTest,ApiArchitectureTest,ServerArchitectureTest,com.unify.querystudio.server.ui.*Test,com.unify.querystudio.server.unifyui.*Test" "-Dui.js-coverage=target/js-coverage"
