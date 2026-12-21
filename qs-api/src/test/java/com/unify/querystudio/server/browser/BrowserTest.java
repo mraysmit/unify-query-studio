@@ -221,6 +221,8 @@ public abstract class BrowserTest {
     void newDesignFromFile() {
         fromFile("newQuery");
         page.locator("#startDesign").click();
+        // New is a server command. Escape or a drag must address the new canvas, or the pending decision.
+        assertThat(page.locator("#addTables:visible, #discardContinue:visible").first()).isVisible();
     }
 
     /**
