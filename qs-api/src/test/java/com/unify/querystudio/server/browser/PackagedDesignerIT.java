@@ -8,7 +8,11 @@ import io.quarkus.test.junit.QuarkusIntegrationTest;
 import io.quarkus.test.oidc.server.OidcWiremockTestResource;
 import org.junit.jupiter.api.Test;
 
+import com.microsoft.playwright.Route;
+import tools.jackson.databind.ObjectMapper;
+
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
@@ -43,9 +47,11 @@ class PackagedDesignerIT extends BrowserTest {
 
     private void verifyFileMenu(String route) {
         path = route;
-        var actions = new java.util.ArrayList<Object>();
+        var json = new ObjectMapper();
+        var stale = new AtomicBoolean(true);
+        var actions = new java.util.ArrayList<String>();
         page.onRequest(r -> {
-            if (r.url().endsWith("/commands")) actions.add((new tools.jackson.databind.ObjectMapper().readValue(r.postData(), java.util.Map.class)).get("action"));
+            if (r.url().endsWith("/commands")) actions.add(json.readTree(r.postData()).path("action").asString());
         });
         emptyDesign();
         newDesignFromFile();
@@ -55,8 +61,15 @@ class PackagedDesignerIT extends BrowserTest {
         String name = unique("Cities");
         var writes = new AtomicInteger();
         page.route("**/api/v1/workspaces/*/commands", request -> {
-            var body = new tools.jackson.databind.ObjectMapper().readValue(request.request().postData(), java.util.Map.class);
-            if (!"SAVE".equals(body.get("action")) || body.get("decision") == null) {
+            var body = json.readTree(request.request().postData());
+            if (stale.getAndSet(false)) {
+                // Exercise a real revision conflict before retrying the unchanged local design.
+                var earlier = (tools.jackson.databind.node.ObjectNode) body;
+                earlier.put("revision", 0);
+                request.resume(new Route.ResumeOptions().setPostData(json.writeValueAsString(earlier)));
+                return;
+            }
+            if (!"SAVE".equals(body.path("action").asString()) || body.path("decision").isNull()) {
                 request.resume();
                 return;
             }
@@ -66,6 +79,11 @@ class PackagedDesignerIT extends BrowserTest {
             writes.incrementAndGet();
             request.abort();
         });
+        fromFile("backstageSave");
+        assertThat(toast()).containsText("The editor changed");
+        assertThat(sql()).containsText("city");
+        assertThat(card("Customers")).isVisible();
+        assertThat(page.locator("#saveName")).isHidden();
         fromFile("backstageSave");
         page.locator("#saveName").fill(name);
         page.locator("#confirmSave").click();

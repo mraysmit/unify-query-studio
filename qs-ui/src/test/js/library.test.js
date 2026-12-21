@@ -95,3 +95,17 @@ test('failed and overtaken library requests cannot update the current editor',as
   api.versions = async()=>({ok:true,data:[]});
   assert.equal((await library.read('id',2)).status,'missing');
 });
+
+test('after a lost save the editor must recover its revision before another write',async()=>{
+  const keys=[];
+  let available=false;
+  const editor={
+    send:async(command,key)=>{keys.push(key);return {ok:false,status:0};},
+    resume:async()=>available
+  };
+  const {library,body}=fixture({receipt:()=>({ok:true,data:{id:'q',version:1}})});
+  assert.equal((await library.write(null,body,editor)).status,'unknown');
+  available=true;
+  assert.equal((await library.write(null,body,editor)).status,'saved');
+  assert.deepEqual(keys,['op1']);
+});

@@ -58,3 +58,8 @@ test('resuming accepts only the same workspace and connection at this revision o
   expect(await client.resume()).toBe(true)
   expect(client.prompt()).toBe('NAME')
 })
+
+test('a transport failure without an API response still gives the user a message',async()=>{
+  const client=createEditor('db',async()=>({ok:false,status:0,data:null}),()=>id)
+  expect(await client.send({action:'NEW'})).toMatchObject({ok:false,data:{message:'The workspace could not be updated.'}})
+})
