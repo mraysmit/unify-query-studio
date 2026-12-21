@@ -26,7 +26,12 @@ const rows:z.ZodType<Schemas['PreviewRows']>=z.object({
   rows:z.array(z.array(z.union([z.string(),z.number(),z.boolean(),z.null()])))
 }).refine(result=>result.rows.every(row=>row.length===result.columns.length))
 const example:z.ZodType<Schemas['Example']>=z.object({sql:z.string().min(1)})
-const schemas={edits:grid,runs:rows,example}
+const totals=z.array(z.enum(['GROUP_BY','SUM','AVG','MIN','MAX','COUNT','STDEV','VAR','EXPRESSION','WHERE']))
+const choices:z.ZodType<Schemas['GridChoices']>=z.object({
+  qualified:z.array(z.string()),expression:totals,other:totals,
+  sources:z.array(z.object({alias:z.string(),fields:z.array(z.string()),totals:z.record(z.string(),totals)}))
+})
+const schemas={edits:grid,runs:rows,example,choices}
 type Response={ok:boolean,status:number,data:unknown,kind?:string}
 
 export function checkDesigner(operation:keyof typeof schemas, response:Response) {

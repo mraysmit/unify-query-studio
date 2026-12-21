@@ -147,16 +147,6 @@ test('addTypedColumn adds what is typed into the empty column, and nothing for b
 
 // ---- Totals and Show
 
-test('totalsFor offers Sum, Avg, StDev and Var only for numbers and expressions', () => {
-  const q = query(ORDERS, CUSTOMERS);
-  const [total] = design.addColumns(q, 'Orders', ['total']);
-  const [name] = design.addColumns(q, 'Customers', ['name']);
-  const values = c => design.totalsFor(q, c).map(([v]) => v);
-  assert.deepEqual(values(total), ['GROUP_BY', 'SUM', 'AVG', 'MIN', 'MAX', 'COUNT', 'STDEV', 'VAR', 'EXPRESSION', 'WHERE']);
-  assert.deepEqual(values(name), ['GROUP_BY', 'MIN', 'MAX', 'COUNT', 'EXPRESSION', 'WHERE']);
-  assert.ok(values({table: null, field: null, expression: 'x'}).includes('SUM'));
-});
-
 test('toggleTotals turns totals on with every column at Group By, and off again', () => {
   const q = query(ORDERS);
   const [c] = design.addColumns(q, 'Orders', ['total']);
@@ -167,17 +157,6 @@ test('toggleTotals turns totals on with every column at Group By, and off again'
   assert.equal(q.totals, false);
 });
 
-test('setTotal to Where clears Show, and a Where column cannot be shown while totals are on', () => {
-  const q = query(ORDERS);
-  const [c] = design.addColumns(q, 'Orders', ['total']);
-  design.toggleTotals(q);
-  design.setTotal(c, 'WHERE');
-  assert.equal(c.show, false);
-  assert.equal(design.canShow(q, c), false);
-  assert.match(design.WHERE_SHOWN, /can't display the field for which you entered Where/);
-  design.toggleTotals(q);
-  assert.equal(design.canShow(q, c), true);
-});
 
 test('rowLabels lists the grid rows, with Total only when totals are on and one or row per extra criteria row', () => {
   const q = query(ORDERS);
@@ -604,15 +583,6 @@ test('renameSource applies the server\'s renamed design, keeping the columns, th
 
 // ---- The Field and Table drop-downs
 
-test('the Field list is Table.* and the fields of the column\'s source, or of every source, each named with it', () => {
-  const q = query(CUSTOMERS, ORDERS);
-  const [name] = design.addColumns(q, 'Customers', ['name']);
-  assert.deepEqual(design.fieldChoices(q, name), ['Customers.*', 'customer_id', 'name', 'city']);
-  assert.deepEqual(design.fieldChoices(q, null), ['Customers.*', 'Customers.customer_id', 'Customers.name', 'Customers.city',
-    'Orders.*', 'Orders.order_id', 'Orders.customer_id', 'Orders.total']);
-  assert.deepEqual(design.fieldChoices(q, design.addTypedColumn(q, 'total * 2')), design.fieldChoices(q, null));
-});
-
 test('the Table row changes a column\'s source, keeping its field if the source has it, as in Access', () => {
   const q = query(CUSTOMERS, ORDERS, {...ORDERS, alias: 'Orders_1'});
   const [id, total, all] = [...design.addColumns(q, 'Customers', ['customer_id']), ...design.addColumns(q, 'Orders', ['total', '*'])];
@@ -620,7 +590,6 @@ test('the Table row changes a column\'s source, keeping its field if the source 
   assert.deepEqual([id.table, id.field], ['Orders', 'customer_id']);
   design.setTable(q, total, 'Customers');
   assert.deepEqual([total.table, total.field, design.isEmpty(total)], ['Customers', null, true]);
-  assert.deepEqual(design.fieldChoices(q, total)[0], 'Customers.*');
   design.setTable(q, all, 'Orders_1');
   assert.deepEqual([all.table, all.field], ['Orders_1', '*']);
 });

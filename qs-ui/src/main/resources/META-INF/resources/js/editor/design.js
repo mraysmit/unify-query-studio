@@ -4,12 +4,6 @@ export * from './wire.js';
 export * from './layout.js';
 export * from './navigation.js';
 export * from './input.js';
-import {NUMERIC} from '../contracts/types.js';
-
-export const TOTALS = [['GROUP_BY', 'Group By'], ['SUM', 'Sum'], ['AVG', 'Avg'], ['MIN', 'Min'], ['MAX', 'Max'], ['COUNT', 'Count'],
-  ['STDEV', 'StDev'], ['VAR', 'Var'], ['EXPRESSION', 'Expression'], ['WHERE', 'Where']];
-const NUMBERS_ONLY = new Set(['SUM', 'AVG', 'STDEV', 'VAR']);
-export const WHERE_SHOWN = "Query Studio can't display the field for which you entered Where in the Total row. To show the field, add it to the grid a second time.";
 
 export function blank() {
   return {id: null, version: null, name: 'Untitled query', description: '', sources: [], joins: [], columns: [], criteria: [{}, {}],
@@ -37,19 +31,9 @@ export function fieldText(c) { return c.expression != null ? c.expression : c.fi
 export function fieldType(q, c) { return q.sources.find(s => s.alias === c.table)?.fields.find(f => f.name === c.field)?.type; }
 
 
-// ---- Totals and Show
-
-/** The Total options for a column: Sum, Avg, StDev and Var only for numbers and expressions. */
-export function totalsFor(q, c) {
-  const numeric = c.expression != null || NUMERIC.has(fieldType(q, c));
-  return TOTALS.filter(([v]) => numeric || !NUMBERS_ONLY.has(v));
-}
 export function columnHeadingsText(q) {
   return q.columnHeadings.join(', ');
 }
-/** A Where column cannot be shown while totals are on ({@link WHERE_SHOWN} says why). */
-export function canShow(q, c) { return !(q.totals && c.total === 'WHERE'); }
-/** The grid's row labels; the Table row only while Table Names is on, as in Access. */
 /** The criteria rows the grid shows: the query's, and empty ones below them to nine in all, as Access's grid shows. */
 export const GRID_CRITERIA_ROWS = 9;
 export function criteriaShown(q) { return Math.max(q.criteria.length, GRID_CRITERIA_ROWS); }
@@ -166,16 +150,4 @@ export function renameSource(q, from, to, view) {
   sent.forEach((c, i) => { c.table = view.columns[i].table; c.expression = view.columns[i].expression ?? null; });
   q.criteria.forEach((row, r) => sent.forEach((c, i) => { const text = view.criteria[r]?.['c' + (i + 1)]; if (text != null) row[c.id] = text; }));
   for (const c of q.columns) if (c.table === from) c.table = to; // an empty column waiting for one of its fields
-}
-
-// ---- The Field and Table drop-downs
-
-/**
- * The Field drop-down's list, as in Access: Table.* and the fields of the column's source when its Table row
- * names one; otherwise (the empty column, an expression) every source's, each field named with its source.
- */
-export function fieldChoices(q, c) {
-  const source = c?.table && q.sources.find(s => s.alias === c.table);
-  if (source) return [source.alias + '.*', ...source.fields.map(f => f.name)];
-  return q.sources.flatMap(s => [s.alias + '.*', ...s.fields.map(f => s.alias + '.' + f.name)]);
 }

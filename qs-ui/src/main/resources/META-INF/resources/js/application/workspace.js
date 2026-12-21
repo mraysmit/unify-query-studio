@@ -1,3 +1,4 @@
+import {createChoices} from './choices.js';
 import {createGrid} from './grid.js';
 import {suspension} from './suspension.js';
 import {createSql, exportText} from './sql.js';
@@ -55,6 +56,8 @@ export function createWorkspace(session,services,screen) {
     }});
   }
   let project = null, server = serverFor(null), reconnect = null;
+  const choices = createChoices(session,()=>({api:server,connection:conn?.id,catalog,query:q}),
+    ()=>screen.renderGrid(), response=>toast(messageOf(response)));
   const library = createLibrary(session, () => server, uuid);
 
   // ---- Connections ----
@@ -1021,8 +1024,7 @@ export function createWorkspace(session,services,screen) {
     picked:Design.isPicked, all:alias=>Design.selectAll(q,alias).fields,
     pickedWith:Design.pickedWith, select:(picked,alias,field,mods)=>Design.clickField(q,picked,alias,field,mods),
     oneEnd:j=>Design.oneEnd(q,j), resultProps:count=>Design.resultProps(q,count),
-    fieldKind:c=>Design.fieldType(q,c), fieldChoices:c=>Design.fieldChoices(q,c),
-    show:id=>Design.canShow(q,q.columns.find(c=>c.id===id)) || Design.WHERE_SHOWN,
+    fieldKind:c=>Design.fieldType(q,c), ...choices,
     top:()=>Design.topValuesText(q), headings:()=>Design.columnHeadingsText(q),
     gridKey:Design.moveInGrid, letter:Design.itemByLetter, placeholder:Design.placeholderAt,
     elements:()=>Design.builderElements(q),categories:(functions,element)=>Design.builderCategories(q,functions,element),

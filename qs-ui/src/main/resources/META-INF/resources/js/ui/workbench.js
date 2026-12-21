@@ -272,7 +272,8 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     const focused = preserveFocus ? document.activeElement : null;
     const cell = focused?.closest?.('#designGrid [data-row]');
     const column = cell?.closest('[data-column]')?.dataset.column;
-    gridSurface.update(gridHtml(q,selectedColumn,{tableNames}),preserveFocus);
+    const choices = q.totals ? send('gridChoices') : null;
+    gridSurface.update(gridHtml(q,selectedColumn,{tableNames,choices}),preserveFocus);
     if (column && (focused.tagName === 'SELECT' || focused.tagName === 'INPUT')) {
       const selector = '[data-column="'+CSS.escape(column)+'"] [data-row="'+CSS.escape(cell.dataset.row)+'"] ';
       const replacement = $('designGrid').querySelector(selector + focused.tagName);
@@ -763,10 +764,6 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
   $('designGrid').addEventListener('change', e => { if (e.target.dataset.blank != null) addTyped(e.target); });
   const gridSurface = mountGrid($('designGrid'),({type,id,row,value}) => {
 
-    if (type === 'show' && value) {
-      const allowed = send('show',id);
-      if (allowed !== true) { toast(allowed); return false; }
-    }
     if (type === 'criteria') edit('setCriteria',row,id,value);
     else if (['sort','show','crosstab'].includes(type)) edit('column',id,type,value);
     else if (type === 'field') {
@@ -1002,9 +999,14 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
   // The Field cell's drop-down, as in Access: Alt+Down or ▾ opens it on the cell's own field; the arrow keys move,
   // Enter or a click chooses, and Esc or a click elsewhere closes it.
   let fieldMenu = null;
-  function openFieldList(input) {
+  async function openFieldList(input) {
+    closeFieldList();
     const id = input.closest('[data-column]')?.dataset.column, c = q.columns.find(x => x.id === id);
-    const choices = send('fieldChoices',c), list = $('fieldList');
+    const pending = fieldMenu = {input,id,choices:[],at:-1};
+    const choices = await send('fieldChoices',c);
+    if (fieldMenu !== pending) return;
+    if (!choices?.length || !input.isConnected) { closeFieldList(); return; }
+    const list = $('fieldList');
     list.innerHTML = choices.map((v, i) => `<div role="option" id="fieldOption${i}" data-index="${i}">${esc(v)}</div>`).join('');
     fieldMenu = {input, id, choices, at: choices.indexOf(input.value)};
     const r = input.closest('.grid-cell').getBoundingClientRect();
@@ -1030,6 +1032,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
   listen(document, 'keydown', e => {
     if (fieldMenu) {
       const moves = {ArrowDown: 1, ArrowUp: -1};
+      if (e.key === 'Tab') { closeFieldList(); return; }
       if (e.key in moves) fieldMenu.at = Math.max(0, Math.min(fieldMenu.choices.length - 1, fieldMenu.at + moves[e.key]));
       else if (e.key === 'Enter' && fieldMenu.at >= 0) { e.preventDefault(); e.stopPropagation(); chooseField(fieldMenu.at); return; }
       else if (e.key === 'Enter' || e.key === 'Escape') closeFieldList();
@@ -1558,7 +1561,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
 
   }
   return {toast,form,saveHelp,showStart,closeBackstage,closeDialog,showAddTables,renderSidebar,clearResults,
-    mark,render,showSql,openSqlEditor,closeSqlEditor,restoreSql,syncDraft,sqlDraft,projectError,busyProject,update,showProject,showCompiled,
+    mark,render,renderGrid,showSql,openSqlEditor,closeSqlEditor,restoreSql,syncDraft,sqlDraft,projectError,busyProject,update,showProject,showCompiled,
     refreshRows,forget,backstagePage,opening,connected,setCatalog,markSelection,resetEditor,syncTools,
     publishing:busy=>{progress.querySelector('button').disabled=busy;},
     opened:()=>progress.close(),isOpening:()=>progress.open,

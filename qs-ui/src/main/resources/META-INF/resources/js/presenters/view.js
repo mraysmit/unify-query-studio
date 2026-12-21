@@ -63,8 +63,8 @@ function tableSelect(q, c) {
 export function gridTemplate(q) {
   return `102px ${[...q.columns.map(c => c.width ? c.width + 'px' : 'var(--column-width)'), 'var(--column-width)'].join(' ')} minmax(var(--column-width), 1fr)`;
 }
-export function gridHtml(q, selectedId, {tableNames = true} = {}) {
-  return gridMarkup(gridModel(q,selectedId,tableNames));
+export function gridHtml(q, selectedId, {tableNames = true, choices} = {}) {
+  return gridMarkup(gridModel(q,selectedId,tableNames,choices));
 }
 export function gridMarkup(q) {
   const {labels,tableNames,selectedId} = q;
@@ -75,7 +75,7 @@ export function gridMarkup(q) {
       <div class="grid-cell head" data-row="head" draggable="true" title="Click to select the column; drag to move it"><span class="column-name" role="button" tabindex="0" aria-label="Select the column ${esc(c.alias || text)}"></span><span class="col-resize" role="separator" aria-orientation="vertical" tabindex="0" aria-label="Resize the column ${esc(text)}"></span></div>
       <div class="grid-cell" data-row="field"><input data-prop="field" value="${esc(c.cell)}" aria-label="Field" autocomplete="off" spellcheck="false">${FIELD_DROP}</div>
       ${tableNames ? `<div class="grid-cell" data-row="table">${tableSelect(q, c)}</div>` : ''}
-      ${q.totals ? `<div class="grid-cell" data-row="total">${select('total', c, totals, all)}</div>` : ''}
+      ${q.totals ? `<div class="grid-cell" data-row="total">${select('total', c, totals, all || !totals.length)}</div>` : ''}
       ${q.crosstab ? `<div class="grid-cell" data-row="crosstab">${select('crosstab', c, CROSSTAB, all)}</div>` : ''}
       <div class="grid-cell" data-row="sort">${select('sort', c, [['', ''], ['ASC', 'Ascending'], ['DESC', 'Descending']], all)}</div>
       ${q.crosstab ? '' : `<div class="grid-cell" data-row="show"><input type="checkbox" data-prop="show" aria-label="Show ${esc(text)}" ${c.show ? 'checked' : ''}></div>`}
