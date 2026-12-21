@@ -547,3 +547,20 @@ test('field and total menus share a scoped lookup, drop stale replies and retry 
   await send('fieldChoices',null);
   assert.equal(requests.length,4);
 });
+
+test('returning to an earlier set of sources can retry a lookup invalidated during SQL editing',async()=>{
+  const delayed=Promise.withResolvers();
+  let calls=0;
+  const {send}=await connected({choices:async()=>{
+    if(++calls===1) return delayed.promise;
+    return {ok:true,data:{sources:[],qualified:['C.city']}};
+  }});
+  const view={joins:[],columns:[]}, source={alias:'C',table:['Customers']};
+  send('edit','applyDesign',view,[source]);
+  const pending=send('fieldChoices',null);
+  send('edit','applyDesign',view,[]);
+  delayed.resolve({ok:true,data:{sources:[],qualified:['C.name']}});
+  assert.equal(await pending,undefined);
+  send('edit','applyDesign',view,[source]);
+  assert.deepEqual(await send('fieldChoices',null),['C.city']);
+});
