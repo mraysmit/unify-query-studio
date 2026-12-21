@@ -17,6 +17,37 @@ public abstract class GridCases extends BrowserTest {
     }
 
     @Test
+    protected void g37_sourcesPositionAndQueryPropertiesRecoverWithoutAnotherFieldEdit() {
+        emptyDesign();
+        addTable("Customers");
+        assertThat(card("Customers")).isVisible();
+        Locator header = card("Customers").locator(".table-head");
+        header.focus();
+        double x = card("Customers").boundingBox().x;
+        page.keyboard().press("ArrowRight");
+        page.keyboard().press("F4");
+        Locator description = page.locator("#propDescription");
+        page.locator("#canvasViewport").click(new Locator.ClickOptions().setPosition(5, 5));
+        assertThat(description).isVisible();
+        page.waitForResponse("**/drafts", new Page.WaitForResponseOptions().setTimeout(5000),
+                () -> description.fill("Customer report"));
+        reload();
+        assertThat(card("Customers")).isVisible();
+        org.assertj.core.api.Assertions.assertThat(card("Customers").boundingBox().x)
+                .isCloseTo(x + 10, org.assertj.core.api.Assertions.within(1.0));
+        assertThat(columns()).hasCount(0);
+        page.keyboard().press("F4");
+        assertThat(description).hasValue("Customer report");
+        page.locator("#propOutputAll").selectOption("yes");
+        assertThat(sql()).containsText("SELECT");
+        page.locator("#topValues").selectOption("25%");
+        assertThat(page.locator("#propTopValues")).hasValue("25%");
+        reload();
+        assertThat(page.locator("#topValues")).hasValue("25%");
+        assertThat(sql()).containsText("SELECT");
+    }
+
+    @Test
     protected void g36_aRecoveredEditSavesANewVersionOfTheOriginalQuery() {
         emptyDesign();
         addTable("Customers");

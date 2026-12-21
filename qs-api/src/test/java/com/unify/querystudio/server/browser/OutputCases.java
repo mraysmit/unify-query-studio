@@ -26,6 +26,21 @@ public abstract class OutputCases extends BrowserTest {
     }
 
     @Test
+    protected void s11_appliedSqlAndSqlOnlyQueriesRecoverWithoutAnotherGridEdit() {
+        emptyDesign();
+        editSql("SELECT \"city\" FROM " + table("Customers"));
+        assertThat(sql()).containsText("\"city\"");
+        reload();
+        assertThat(card("Customers")).isVisible();
+        assertThat(sql()).containsText("\"city\"");
+        editSql("SELECT \"name\" FROM " + table("Customers") + " UNION SELECT \"name\" FROM " + table("Products"));
+        assertThat(page.locator("#sqlOnlyNotice")).isVisible();
+        reload();
+        assertThat(page.locator("#sqlOnlyNotice")).isVisible();
+        assertThat(sql()).containsText("UNION");
+    }
+
+    @Test
     protected void s1_theSqlTabShowsTheCompleteSqlWithLineNumbers() {
         emptyDesign();
         addTable("Customers");

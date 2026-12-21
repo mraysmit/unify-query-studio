@@ -85,6 +85,25 @@ class DesignerHeadlessTest {
         var blank = again.apply(owner, start.id(), new Editors.Command(UUID.randomUUID(), 3, Editors.Action.DISCARD, null, null, prompt.decision(), null));
         assertThat(blank.grid()).isNull();
         assertThat(blank.dirty()).isFalse();
+        var snapshot = new GridEditor.Checkpoint(UUID.randomUUID(), blank.revision(),
+                new GridEditor.Grid(seed, 2, Map.of("sources", Map.of("Customers", Map.of("x",55))),
+                        "My draft", "By city", null));
+        var onlySource = resumed.checkpoint(owner, blank.id(), snapshot);
+        assertThat(onlySource.dirty()).isTrue();
+        assertThat(onlySource.draft()).isNull();
+        assertThat(onlySource.grid().design().columns()).isEmpty();
+        assertThat(onlySource.grid().design().sources()).hasSize(1);
+        assertThat(onlySource.queryId()).isNull();
+        assertThat(grids.checkpoint(owner, blank.id(), snapshot)).isEqualTo(onlySource);
+        assertThatThrownBy(() -> grids.checkpoint(owner, blank.id(),
+                new GridEditor.Checkpoint(UUID.randomUUID(), blank.revision(), snapshot.grid())))
+                .isInstanceOfSatisfying(Problem.class, p -> assertThat(p.reason).isEqualTo(Problem.Reason.CONFLICT));
+        var city = grids.edit(owner, blank.id(),
+                new GridEditor.GridCommand(UUID.randomUUID(), onlySource.revision(), null, add, null, null));
+        assertThat(city.grid().title()).isEqualTo("By city");
+        assertThat(city.grid().design().columns().getFirst().id()).isEqualTo("k3");
+        assertThat(city.grid().layout()).isEqualTo(snapshot.grid().layout());
+        assertThat(again.get(owner, blank.id())).isEqualTo(city);
     }
     private final RequestScope owner = new RequestScope("analyst", "");
 

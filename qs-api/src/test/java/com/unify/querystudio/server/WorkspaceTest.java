@@ -24,6 +24,26 @@ class WorkspaceTest {
     }
 
     @Test
+    void checkpointsAreScopedRevisionedAndValidatedBeforeTheyCanReplaceTheDraft() {
+        var path = start();
+        var target = path + "/drafts";
+        var design = Map.of("sources",java.util.List.of(),"joins",java.util.List.of(),
+                "columns",java.util.List.of(),"criteria",java.util.List.of());
+        var body = Map.of("id",UUID.randomUUID(),"revision",0,"grid",Map.of("design",design,"lastColumn",0,
+                "title","Product list","description","Draft","sqlOnly",Map.of("sql","SELECT 1 UNION SELECT 2","reason","Union")));
+        as("alice").body(body).post(target).then().statusCode(200).body("dirty",is(true)).body("revision",equalTo(1));
+        as("alice").body(body).post(target).then().statusCode(200).body("revision",equalTo(1));
+        as("bob").body(body).post(target).then().statusCode(404);
+        as("alice").body(Map.of("id",UUID.randomUUID(),"revision",1,"grid",Map.of("design",Map.of())))
+                .post(target).then().statusCode(400);
+        as("alice").body(Map.of("id",UUID.randomUUID(),"revision",1,"grid",Map.of("design",design,"lastColumn",-1)))
+                .post(target).then().statusCode(400);
+        as("alice").get(path).then().statusCode(200).body("revision",equalTo(1))
+                .body("grid.title",equalTo("Product list")).body("grid.sqlOnly.sql",equalTo("SELECT 1 UNION SELECT 2"))
+                .body("draft",nullValue()).body("queryId",nullValue());
+    }
+
+    @Test
     void gridCommandsResumeWithinTheSameAccountAndRejectStaleOrReusedRequests() {
         var workspace = start();
         var path = workspace + "/edits";

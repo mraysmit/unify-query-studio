@@ -24,6 +24,42 @@ class GridEditsTest {
     }
 
     @Test
+    void optionsAreParsedInJavaAndBadLimitsLeaveTheLastSelectionIntact() {
+        apply("""
+                {"action":"TOP_VALUES","text":" 12.5 % "}
+                """);
+        assertThat(grid.topPercent()).isEqualByComparingTo("12.5");
+        apply("""
+                {"action":"TOP_VALUES","text":".07"}
+                """);
+        assertThat(grid.topPercent()).isEqualByComparingTo("7");
+        apply("""
+                {"action":"TOP_VALUES","text":"3"}
+                """);
+        assertThat(grid.topValues()).isEqualTo(3);
+        assertThat(grid.topPercent()).isNull();
+        for (var value : List.of("lots","-3","150%","0%","1.5","9999999999999")) {
+            assertThatThrownBy(() -> apply(json.writeValueAsString(Map.of("action","TOP_VALUES","text",value))))
+                    .isInstanceOf(Problem.class);
+            assertThat(grid.topValues()).isEqualTo(3);
+        }
+        for (var all : List.of("All","0","")) {
+            apply(json.writeValueAsString(Map.of("action","TOP_VALUES","text",all)));
+            assertThat(grid.topValues()).isNull();
+            assertThat(grid.topPercent()).isNull();
+        }
+        apply("""
+                {"action":"HEADINGS","text":" 'Completed', 'It''s, here',3 ,, DATE '2026-11-01' "}
+                """);
+        assertThat(grid.columnHeadings()).containsExactly("'Completed'", "'It''s, here'", "3", "DATE '2026-11-01'");
+        apply("""
+                {"action":"OUTPUT_ALL","enabled":true}
+                """);
+        assertThat(grid.outputAllFields()).isTrue();
+        assertThat(grid.columnHeadings()).hasSize(4);
+    }
+
+    @Test
     void typedColumnsUseUnambiguousFieldsAndPreserveAliasesCriteriaAndIdentity() {
         apply("""
                 {"action":"TYPE","text":"Home: C.city"}
