@@ -8,7 +8,7 @@ Query Studio is a designer, not a query tool. What it produces is a valid SQL st
 
 ## Designer modules
 
-The [production plan](docs/production-implementation-plan.md#implementation-order) tracks the transfer of browser workflows into Java. The three artifacts build separately. Both pages still share the client editor and workspace described in the [earlier modular design](docs/modularisation-design.md). The [implementation record](docs/modularisation-tasks.md) links the qualification evidence to the [original review](docs/modularisation-review.md) and [source inventory](docs/modularisation-inventory.csv).
+The [production plan](docs/IMPLEMENTATION_PLAN.md#implementation-order) tracks the transfer of browser workflows into Java. The three artifacts build separately. Both pages still share the client editor and workspace described in the [earlier modular design](docs/archive/2026-12-21/modularisation-design.md). The [implementation record](docs/archive/2026-12-21/modularisation-tasks.md) links the qualification evidence to the [original review](docs/archive/2026-12-21/modularisation-review.md) and [source inventory](docs/modularisation-inventory.csv).
 
 ## Features
 
@@ -30,7 +30,7 @@ Choose **New project** on the start screen, give it a name and open a database. 
 * **Close project** returns to the start screen. **Recent projects** holds the last ten opened or saved snapshots in this browser for this account. Clear the list to remove those browser copies. Opening from disk reads the selected file.
 * To try the example with the locally configured Northstar database, open [samples/Northstar.qstudio](samples/Northstar.qstudio), double-click **Seattle customers** and choose **Run**. Version 1 lists all cities.
 
-Keep the downloaded file and any original SQLite databases. The project is readable JSON and can contain business data in SQL, descriptions and connection details. Database contents, connection passwords and entered parameter values stay outside it. Reconnecting requires the same account and SQLite file contents or the PostgreSQL sign-in. See [project storage](docs/projects.md) for details.
+Keep the downloaded file and any original SQLite databases. The project is readable JSON and can contain business data in SQL, descriptions and connection details. Database contents, connection passwords and entered parameter values stay outside it. Reconnecting requires the same account and SQLite file contents or the PostgreSQL sign-in. See [project storage](docs/USER_GUIDE.md#what-gets-saved) for details.
 
 ## Architecture
 
@@ -76,7 +76,7 @@ Commands carry an operation ID and expected revision. Answer a prompt with its d
 | `GET /api/queries/revision`, `GET /api/queries/writes/{id}` | Check the library revision or recover the receipt for a query write |
 | `POST /api/queries/restore`, `DELETE /api/queries/project` | Restore one project version or release a working copy |
 
-See the [technical design](docs/technical-design.md#api-contract-sketch) for the request and response bodies.
+See the [technical design](docs/TECHNICAL_DESIGN.md#api-contract-sketch) for the request and response bodies.
 
 ## Tech stack
 
@@ -187,7 +187,7 @@ Choose **Switch databases and keep your edits** to see **File › Open** and the
 
 Reserve `northstar` and `northstar-secondary` for disposable Northstar samples. Either can use SQLite or PostgreSQL. If only `northstar` is available, the demo closes and reopens it to demonstrate the same save prompt. Other connections stay outside the tour.
 
-The tour makes temporary server saves under the signed-in account. It removes only its own saved IDs on completion or Stop. Audit records remain. Check the results panel for any cleanup failure. The [coverage map](docs/demo-coverage.md) distinguishes the walkthroughs from behaviours verified separately in Chromium.
+The tour makes temporary server saves under the signed-in account. It removes only its own saved IDs on completion or Stop. Audit records remain. Check the results panel for any cleanup failure. The [coverage map](docs/IMPLEMENTATION_PLAN.md#automated-demo-coverage) distinguishes the walkthroughs from behaviours verified separately in Chromium.
 
 ## Configuration
 
@@ -217,17 +217,15 @@ In production, also set the OIDC provider (`quarkus.oidc.auth-server-url`, `quar
 
 Delivery phases 0 to 6 are complete: design sign-off, spikes, the Calcite core on SQLite, the server and two-way SQL, the designer UI, PostgreSQL as a second database, and Access designer fidelity. The shared suite and the UI behaviour checklist pass on both databases.
 
-Phase 6 (2026-12-12) added the 27 Access query designer behaviours that a comparison with Access found missing: shortcut menus read from Access itself, the grid's controls, Expression Builder, source aliases, one-at-a-time parameter prompts with declared types, column properties, designer options, Top Values as a percentage, Unique Records and crosstab queries. They are in the [UI concept specification](docs/ui-concept-specification.md)'s checklist; the [technical design](docs/technical-design.md) records how each is written in standard SQL.
+Phase 6 (2026-12-12) added the 27 Access query designer behaviours that a comparison with Access found missing: shortcut menus read from Access itself, the grid's controls, Expression Builder, source aliases, one-at-a-time parameter prompts with declared types, column properties, designer options, Top Values as a percentage, Unique Records and crosstab queries. They are in the [UI concept specification](docs/FUNCTIONAL_DESIGN.md)'s checklist; the [technical design](docs/TECHNICAL_DESIGN.md) records how each is written in standard SQL.
 
-The [production implementation plan](docs/production-implementation-plan.md) tracks open UX, security and accessibility work, along with pilot, rollout and recovery criteria.
+The [production implementation plan](docs/IMPLEMENTATION_PLAN.md) tracks open UX, security and accessibility work, along with pilot, rollout and recovery criteria.
 
 ## Documentation
 
-- [Technical design](docs/technical-design.md): architecture, the Calcite pipeline, the security model, the API and the delivery plan
-- [UI concept specification](docs/ui-concept-specification.md): what users see and do, and the behaviour checklist
-- [Access query designer reference](docs/access-reference.md): the Access behaviour the designer copies
-- [Query Studio projects](docs/projects.md) covers file storage and recovery.
-- [Documentation archive](docs/archive/) contains earlier handovers, spike results and dated reviews.
+[User guide](docs/USER_GUIDE.md) · [Functional design](docs/FUNCTIONAL_DESIGN.md) · [Technical design](docs/TECHNICAL_DESIGN.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
+
+The [documentation archive](docs/archive/) holds earlier handovers, comparisons, spike results and reviews.
 
 ## Contributing
 
