@@ -3,7 +3,7 @@ package com.unify.querystudio.server.application.preview;
 import com.unify.querystudio.server.application.execution.AuditLog;
 import com.unify.querystudio.server.application.execution.Execution;
 import com.unify.querystudio.server.application.library.QueryLibrary;
-import com.unify.querystudio.server.application.library.QueryLibrary.QueryView;
+import com.unify.querystudio.server.application.library.QueryData.QueryView;
 import com.unify.querystudio.compiler.CompilationException;
 import com.unify.querystudio.compiler.CompiledQuery;
 import com.unify.querystudio.compiler.ParameterException;
@@ -38,7 +38,15 @@ public class PreviewService {
                              Map<String, Object> parameterValues, Map<String, String> parameterTypes) {
     }
 
-    public record Result(int status, String message, List<DiagnosticJson> diagnostics, String parameter, RunResult rows) {}
+    public record Column(String name, String type) {}
+    public record Rows(List<Column> columns, List<List<Object>> values, boolean truncated, long durationMs) {
+        static Rows from(RunResult result) {
+            var columns = result.columns().stream()
+                    .map(c -> new Column(c.name(), c.type().getSqlTypeName().getName())).toList();
+            return new Rows(columns, result.rows(), result.truncated(), result.elapsed().toMillis());
+        }
+    }
+    public record Result(int status, String message, List<DiagnosticJson> diagnostics, String parameter, Rows rows) {}
     @Inject Targets databases;
     @Inject Catalogs catalogs;
     @Inject Runs runs;
@@ -108,7 +116,7 @@ public class PreviewService {
         try {
             RunResult result = execution.execute(target, query, maxRows, handle -> runs.await(runId, handle));
             audit.run(attempt, query.targetSql(), result.rows().size(), result.elapsed(), "OK", null);
-            return new Result(200, null, List.of(), null, result);
+            return new Result(200, null, List.of(), null, Rows.from(result));
         } catch (QueryCancelledException e) {
             audit.run(attempt, query.targetSql(), null, since(start), "CANCELLED", null);
             return failure(409, "The run was cancelled.", List.of());

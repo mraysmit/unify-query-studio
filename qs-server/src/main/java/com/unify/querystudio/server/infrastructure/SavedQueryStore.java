@@ -3,7 +3,8 @@ package com.unify.querystudio.server.infrastructure;
 import com.unify.querystudio.compiler.FieldReference;
 import com.unify.querystudio.server.application.library.QueryLibrary;
 import com.unify.querystudio.server.application.library.RequestScope;
-import io.agroal.api.AgroalDataSource;
+import com.unify.querystudio.server.application.library.QueryData.*;
+import javax.sql.DataSource;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 import tools.jackson.core.type.TypeReference;
@@ -41,11 +42,14 @@ public class SavedQueryStore implements QueryLibrary {
             FROM saved_query q JOIN query_version v ON v.query_id = q.id
             """;
 
-    @Inject
-    AgroalDataSource db;
+    private final DataSource db;
+    private final ObjectMapper json;
 
     @Inject
-    ObjectMapper json;
+    public SavedQueryStore(DataSource db, ObjectMapper json) {
+        this.db = db;
+        this.json = json;
+    }
 
     private void identify(PreparedStatement s, UUID id, RequestScope scope) throws SQLException {
         s.setObject(1, id);

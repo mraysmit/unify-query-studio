@@ -3,7 +3,7 @@ package com.unify.querystudio.server.http;
 import com.unify.querystudio.server.application.preview.PreviewService;
 import com.unify.querystudio.server.application.preview.PreviewService.RunRequest;
 import com.unify.querystudio.server.application.design.DiagnosticJson;
-import com.unify.querystudio.execution.RunResult;
+import com.unify.querystudio.server.application.preview.PreviewService.Column;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
@@ -13,9 +13,6 @@ import java.util.List;
 
 @Path("/api/connections/{id}/runs")
 public class RunsResource {
-    public record Column(String name, String type) {
-    }
-
     public record RunResponse(String runId, List<Column> columns, List<List<Object>> rows, boolean truncated,
                               long durationMs) {
     }
@@ -34,12 +31,10 @@ public class RunsResource {
                 : Response.status(result.status()).entity(new Failure(result.message(), result.diagnostics(), result.parameter())).build();
     }
 
-    private static RunResponse response(String runId, RunResult result) {
-        List<Column> columns = result.columns().stream()
-                .map(c -> new Column(c.name(), c.type().getSqlTypeName().getName())).toList();
-        List<List<Object>> rows = result.rows().stream()
+    private static RunResponse response(String runId, PreviewService.Rows result) {
+        List<List<Object>> rows = result.values().stream()
                 .map(row -> row.stream().map(JsonValues::of).toList()).toList();
-        return new RunResponse(runId, columns, rows, result.truncated(), result.elapsed().toMillis());
+        return new RunResponse(runId, result.columns(), rows, result.truncated(), result.durationMs());
     }
 
 }

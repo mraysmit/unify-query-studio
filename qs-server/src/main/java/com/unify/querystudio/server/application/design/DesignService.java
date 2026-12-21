@@ -6,7 +6,7 @@ import com.unify.querystudio.server.application.connections.TargetRegistry;
 import com.unify.querystudio.server.application.execution.AuditLog;
 import com.unify.querystudio.server.application.execution.Execution;
 import com.unify.querystudio.server.application.library.QueryLibrary;
-import com.unify.querystudio.server.application.library.QueryLibrary.QueryView;
+import com.unify.querystudio.server.application.library.QueryData.QueryView;
 import com.unify.querystudio.compiler.CompilationException;
 import com.unify.querystudio.compiler.QueryCompiler;
 import com.unify.querystudio.design.Canvas;

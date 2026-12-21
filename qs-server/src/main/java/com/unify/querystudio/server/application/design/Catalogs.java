@@ -4,7 +4,7 @@ import com.unify.querystudio.server.application.connections.Targets;
 import com.unify.querystudio.server.application.library.RequestScope;
 
 import com.unify.querystudio.server.application.library.QueryLibrary;
-import com.unify.querystudio.server.application.library.QueryLibrary.QueryView;
+import com.unify.querystudio.server.application.library.QueryData.QueryView;
 import com.unify.querystudio.compiler.SavedQuerySchema;
 import jakarta.inject.Inject;
 import org.apache.calcite.schema.SchemaPlus;
@@ -17,12 +17,14 @@ import java.util.UUID;
 @jakarta.inject.Singleton
 public class Catalogs {
 
-    @Inject
-    Targets databases;
+    private final Targets databases;
+    private final QueryLibrary savedQueries;
 
-
     @Inject
-    QueryLibrary savedQueries;
+    public Catalogs(Targets databases, QueryLibrary savedQueries) {
+        this.databases = databases;
+        this.savedQueries = savedQueries;
+    }
 
     /**
      * The database's tables and views only, as the table list shows them. Read lazily (requirement
