@@ -23,7 +23,7 @@ public class Editors {
     public enum Action { NEW, EDIT, SAVE, OPEN, CANCEL, DISCARD }
     public enum Prompt { NAME, UNSAVED }
     public record Draft(String sql, Map<String, Object> layout, String description) {}
-    public sealed interface Mutation permits Command, GridEditor.GridCommand {
+    public sealed interface Mutation permits Command, GridEditor.GridCommand, GridEditor.Checkpoint {
         UUID id();
         long revision();
     }

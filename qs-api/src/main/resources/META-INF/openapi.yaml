@@ -62,6 +62,21 @@ paths:
         '200': {$ref: '#/components/responses/View'}
         '409': {$ref: '#/components/responses/Failure'}
         default: {$ref: '#/components/responses/Failure'}
+  /api/v1/workspaces/{id}/drafts:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Project'
+    post:
+      operationId: checkpointDraft
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/Checkpoint'}
+      responses:
+        '200': {$ref: '#/components/responses/View'}
+        '409': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/v1/connections/{id}/edits:
     parameters:
       - $ref: '#/components/parameters/Connection'
@@ -160,6 +175,28 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Failure'}
   schemas:
+    Checkpoint:
+      type: object
+      required: [id, revision, grid]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 0}
+        grid: {$ref: '#/components/schemas/WorkingGrid'}
+    WorkingGrid:
+      type: object
+      required: [design, lastColumn]
+      properties:
+        design: {$ref: '#/components/schemas/Grid'}
+        lastColumn: {type: integer, minimum: 0}
+        layout: {type: [object, 'null'], additionalProperties: true}
+        description: {type: [string, 'null']}
+        title: {type: [string, 'null'], maxLength: 255}
+        sqlOnly:
+          type: [object, 'null']
+          required: [sql]
+          properties:
+            sql: {type: string, minLength: 1}
+            reason: {type: [string, 'null']}
     WorkspaceEdit:
       type: object
       required: [id, revision, edit]
@@ -184,7 +221,7 @@ components:
           properties:
             action:
               type: string
-              enum: [ADD_FIELDS, TOTALS, CRITERIA, TYPE, FIELD, TABLE, TOTAL, SHOW, SORT, ROLE, ALIAS, CROSSTAB, UNIQUE_VALUES, UNIQUE_RECORDS, PARAMETER, INSERT_ROW, DELETE_ROW, INSERT_COLUMN, REMOVE_COLUMN, MOVE, JOIN, JOIN_TYPE, REMOVE_JOIN, REMOVE_SOURCE]
+              enum: [ADD_FIELDS, TOTALS, CRITERIA, TYPE, FIELD, TABLE, TOTAL, SHOW, SORT, ROLE, ALIAS, CROSSTAB, UNIQUE_VALUES, UNIQUE_RECORDS, PARAMETER, INSERT_ROW, DELETE_ROW, INSERT_COLUMN, REMOVE_COLUMN, MOVE, JOIN, JOIN_TYPE, REMOVE_JOIN, REMOVE_SOURCE, TOP_VALUES, HEADINGS, OUTPUT_ALL]
             source: {type: string}
             fields: {type: array, items: {type: string}}
             column: {type: [string, 'null']}
@@ -317,13 +354,9 @@ components:
         dirty: {type: boolean}
         name: {type: [string, 'null']}
         grid:
-          type: [object, 'null']
-          required: [design, lastColumn]
-          properties:
-            design: {$ref: '#/components/schemas/Grid'}
-            lastColumn: {type: integer, minimum: 0}
-            layout: {type: [object, 'null'], additionalProperties: true}
-            description: {type: [string, 'null']}
+          oneOf:
+            - {$ref: '#/components/schemas/WorkingGrid'}
+            - {type: 'null'}
         draft:
           oneOf:
             - {$ref: '#/components/schemas/Draft'}

@@ -5,6 +5,7 @@ import com.unify.querystudio.server.application.design.DesignJson.ColumnJson;
 
 import com.unify.querystudio.server.application.design.DesignJson.EndJson;
 import com.unify.querystudio.server.application.design.DesignJson.JoinJson;
+import java.math.BigDecimal;
 import java.util.*;
 import java.util.regex.Pattern;
 
@@ -15,7 +16,7 @@ public final class DesignEdits {
     public enum Action {
         ADD_FIELDS, TOTALS, CRITERIA, TYPE, FIELD, TABLE, TOTAL, SHOW, SORT, ROLE, ALIAS, CROSSTAB,
         UNIQUE_VALUES, UNIQUE_RECORDS, PARAMETER, INSERT_ROW, DELETE_ROW, INSERT_COLUMN, REMOVE_COLUMN, MOVE,
-        JOIN, JOIN_TYPE, REMOVE_JOIN, REMOVE_SOURCE
+        JOIN, JOIN_TYPE, REMOVE_JOIN, REMOVE_SOURCE, TOP_VALUES, HEADINGS, OUTPUT_ALL
     }
     public record Edit(Action action, String source, List<String> fields, String column, Integer row, String text,
                        Boolean enabled, EndJson left, EndJson right, String before, Integer step, Integer lastColumn) {
@@ -33,15 +34,7 @@ public final class DesignEdits {
             throw invalid("Supply a design, revision and edit.");
         var d = request.design();
         var e = request.edit();
-        if (d.joins() == null || d.joins().stream().anyMatch(j -> j == null || j.left() == null || j.right() == null)
-                || d.columns() == null || d.sources() == null || d.criteria() == null
-                || d.columns().stream().anyMatch(c -> c == null || c.id() == null)
-                || d.sources().stream().anyMatch(s -> s == null || s.alias() == null)
-                || d.criteria().stream().anyMatch(row -> row == null || row.values().stream().anyMatch(Objects::isNull))
-                || d.columns().stream().map(ColumnJson::id).distinct().count() != d.columns().size())
-            throw invalid("Invalid design.");
-        if (e.lastColumn() != null && (e.lastColumn() < 0 || e.lastColumn() > Integer.MAX_VALUE - 262144))
-            throw invalid("Invalid column sequence.");
+        validate(d, e.lastColumn());
         DesignJson next = switch (e.action()) {
             case ADD_FIELDS -> addFields(d, e.source(), e.fields(), e.column(), e.lastColumn());
             case TOTALS -> totals(d);
@@ -50,6 +43,19 @@ public final class DesignEdits {
         };
         return next.equals(d) ? new Result(request.revision(), d, false)
                 : new Result(request.revision() + 1, next, true);
+    }
+
+    public static void validate(DesignJson d, Integer lastColumn) {
+        if (d == null || d.joins() == null || d.joins().stream().anyMatch(j -> j == null || j.left() == null || j.right() == null)
+                || d.columns() == null || d.sources() == null || d.criteria() == null
+                || d.columns().stream().anyMatch(c -> c == null || c.id() == null)
+                || d.sources().stream().anyMatch(s -> s == null || s.alias() == null || s.table() == null
+                        || s.table().isEmpty() || s.table().stream().anyMatch(Objects::isNull))
+                || d.criteria().stream().anyMatch(row -> row == null || row.values().stream().anyMatch(Objects::isNull))
+                || d.columns().stream().map(ColumnJson::id).distinct().count() != d.columns().size())
+            throw invalid("Invalid design.");
+        if (lastColumn != null && (lastColumn < 0 || lastColumn > Integer.MAX_VALUE - 262144))
+            throw invalid("Invalid column sequence.");
     }
 
     public static DesignJson addFields(DesignJson d, String alias, List<String> fields, String before) {
@@ -103,7 +109,13 @@ public final class DesignEdits {
         boolean on = Boolean.TRUE.equals(e.enabled());
         String text = Objects.requireNonNullElse(e.text(), "");
         int row = e.row() == null ? -1 : e.row();
+        var limit = new Limit(d.topValues(), d.topPercent());
+        var headings = d.columnHeadings();
+        var output = d.outputAllFields();
         switch (e.action()) {
+            case TOP_VALUES -> limit = limit(text.strip());
+            case HEADINGS -> headings = headings(text);
+            case OUTPUT_ALL -> output = on;
             case UNIQUE_VALUES -> { values = on; if (on) records = false; }
             case UNIQUE_RECORDS -> { records = on; if (on) values = false; }
             case PARAMETER -> {
@@ -180,8 +192,45 @@ public final class DesignEdits {
                 return Map.copyOf(rowCells);
             });
         }
-        return new DesignJson(sources, joins, columns, rows, totals, values, d.topValues(), d.outputAllFields(),
-                parameters, d.topPercent(), records, cross, d.columnHeadings());
+        return new DesignJson(sources, joins, columns, rows, totals, values, limit.rows(), output,
+                parameters, limit.percent(), records, cross, headings);
+    }
+
+    private record Limit(Integer rows, BigDecimal percent) {}
+
+    private static Limit limit(String value) {
+        if (value.isEmpty() || value.equals("All") || value.equals("0")) return new Limit(null, null);
+        if (value.matches("[0-9]{1,10}")) {
+            long rows = Long.parseLong(value);
+            if (rows > 0 && rows <= Integer.MAX_VALUE) return new Limit((int) rows, null);
+        }
+        if (value.length() <= 64) {
+            BigDecimal percent = null;
+            if (value.matches("[0-9]+(?:\\.[0-9]+)?\\s*%"))
+                percent = new BigDecimal(value.substring(0, value.length() - 1).strip());
+            else if (value.matches("0?\\.[0-9]+"))
+                percent = new BigDecimal(value).movePointRight(2);
+            if (percent != null && percent.signum() > 0 && percent.compareTo(BigDecimal.valueOf(100)) <= 0)
+                return new Limit(null, percent);
+        }
+        throw invalid("Top Values is a number of rows, a percentage such as 25%, or All.");
+    }
+
+    /** Commas in SQL string literals belong to the heading, including after an escaped quote. */
+    private static List<String> headings(String text) {
+        List<String> parts = new ArrayList<>();
+        boolean quoted = false;
+        int start = 0;
+        for (int i = 0; i <= text.length(); i++) {
+            if (i == text.length() || (!quoted && text.charAt(i) == ',')) {
+                String part = text.substring(start, i).strip();
+                if (!part.isEmpty()) parts.add(part);
+                start = i + 1;
+            } else if (text.charAt(i) == '\'') {
+                quoted = !quoted;
+            }
+        }
+        return List.copyOf(parts);
     }
 
     private static String joinType(String type) {
