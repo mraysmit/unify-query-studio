@@ -63,6 +63,15 @@ class DesignerHeadlessTest {
         var saved = grids.edit(owner, start.id(), first);
         assertThat(saved.dirty()).isTrue();
         assertThat(saved.grid().design().columns().getFirst().field()).isEqualTo("city");
+        for (var total : List.of("SUM", "AVG", "STDEV", "VAR", "MADE_UP")) {
+            var invalid = json.readValue("""
+                    {"action":"TOTAL","column":"k1","text":"%s"}
+                    """.formatted(total), DesignEdits.Edit.class);
+            var command = new GridEditor.GridCommand(UUID.randomUUID(), 1, null, invalid, null, null);
+            assertThatThrownBy(() -> grids.edit(owner, start.id(), command))
+                    .isInstanceOfSatisfying(Problem.class, p -> assertThat(p.reason).isEqualTo(Problem.Reason.INVALID_INPUT));
+            assertThat(editors.get(owner, start.id())).isEqualTo(saved);
+        }
         var again = new Editors(new EditorStore(db, json, library), target, queries);
         var resumed = new GridEditor(again, designs);
         assertThat(again.get(owner, start.id())).isEqualTo(saved);

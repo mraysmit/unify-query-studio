@@ -24,6 +24,34 @@ class GridEditsTest {
     }
 
     @Test
+    void changingTheFieldRetainsCompatibleTotalsAndClearsIncompatibleOnes() {
+        apply("""
+                {"action":"TYPE","text":"O.total"}
+                """);
+        apply("""
+                {"action":"TOTALS"}
+                """);
+        apply("""
+                {"action":"TOTAL","column":"k1","text":"SUM"}
+                """);
+        apply("""
+                {"action":"FIELD","column":"k1","text":"O.total * 2"}
+                """);
+        assertThat(grid.columns().getFirst().total()).isEqualTo("SUM");
+        apply("""
+                {"action":"FIELD","column":"k1","text":"C.name"}
+                """);
+        assertThat(grid.columns().getFirst().total()).isEqualTo("GROUP_BY");
+        apply("""
+                {"action":"TOTAL","column":"k1","text":"COUNT"}
+                """);
+        apply("""
+                {"action":"TABLE","column":"k1","text":"O"}
+                """);
+        assertThat(grid.columns().getFirst().total()).isEqualTo("COUNT");
+    }
+
+    @Test
     void optionsAreParsedInJavaAndBadLimitsLeaveTheLastSelectionIntact() {
         apply("""
                 {"action":"TOP_VALUES","text":" 12.5 % "}

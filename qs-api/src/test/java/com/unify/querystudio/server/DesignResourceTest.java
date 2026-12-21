@@ -25,6 +25,24 @@ class DesignResourceTest {
         return given().urlEncodingEnabled(false).auth().oauth2(Users.token("alice")).contentType(ContentType.JSON);
     }
 
+    @Test
+    void choicesFollowSourceOrderAliasesAndActualColumnTypes() {
+        String path = "/api/v1/connections/northstar/choices";
+        alice().body("""
+                {"sources":[{"alias":"C","table":["Customers"]},{"alias":"O","table":["Orders"]}]}
+                """).post(path).then().log().ifValidationFails().statusCode(200)
+                .body("qualified[0..6]", contains("C.*", "C.customer_id", "C.name", "C.email", "C.city", "C.country", "O.*"))
+                .body("sources[0].alias", equalTo("C"))
+                .body("sources[0].fields", contains("C.*", "customer_id", "name", "email", "city", "country"))
+                .body("sources[0].totals.city", contains("GROUP_BY", "MIN", "MAX", "COUNT", "EXPRESSION", "WHERE"))
+                .body("sources[1].totals.total", contains("GROUP_BY", "SUM", "AVG", "MIN", "MAX", "COUNT", "STDEV", "VAR", "EXPRESSION", "WHERE"));
+        alice().body("{\"sources\":[]}").post(path).then().statusCode(200)
+                .body("qualified", empty())
+                .body("other", contains("GROUP_BY", "MIN", "MAX", "COUNT", "EXPRESSION", "WHERE"))
+                .body("expression", contains("GROUP_BY", "SUM", "AVG", "MIN", "MAX", "COUNT", "STDEV", "VAR", "EXPRESSION", "WHERE"));
+        alice().body("{\"sources\":[null]}").post(path).then().statusCode(400);
+    }
+
     /** The prototype's "completed orders" starter query, as the designer sends it. */
     static String completedOrders(String totalCriteria, String totalField) {
         return """
