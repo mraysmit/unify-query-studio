@@ -9,7 +9,7 @@
   <version>0.1.0-SNAPSHOT</version>
   <packaging>pom</packaging>
   <name>Query Studio</name>
-  <description>Access-style visual query designer; Apache Calcite generates SQL for the target database. See docs/technical-design.md.</description>
+  <description>Access-style visual query designer; Apache Calcite generates SQL for the target database. See docs/TECHNICAL_DESIGN.md.</description>
 
   <modules>
     <module>learning-tests</module>
