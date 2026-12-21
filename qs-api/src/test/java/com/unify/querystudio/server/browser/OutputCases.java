@@ -26,6 +26,61 @@ public abstract class OutputCases extends BrowserTest {
     }
 
     @Test
+    protected void s12_unfinishedTextReopensOverTheLastDesignAndEscapeDiscardsOnlyTheText() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "city");
+        assertThat(sql()).containsText("\"city\"");
+        editSql();
+        Locator editor = page.locator("#sqlEditor");
+        String unfinished = "SELECT \"name\" FROM " + table("Customers") + " WHERE  ";
+        page.waitForResponse(r -> r.url().endsWith("/drafts") && r.request().postData().contains("pendingSql"),
+                new Page.WaitForResponseOptions().setTimeout(5000), () -> editor.fill(unfinished));
+        reload();
+        assertThat(editor).hasValue(unfinished);
+        assertThat(editor).isFocused();
+        assertThat(cell(0, "field").locator("input")).hasValue("city");
+        page.waitForResponse(r -> r.url().endsWith("/commands") && r.request().postData().contains("REVERT_SQL"),
+                () -> editor.press("Escape"));
+        reload();
+        assertThat(card("Customers")).isVisible();
+        assertThat(editor).isHidden();
+        assertThat(sql()).containsText("\"city\"");
+    }
+
+    @Test
+    protected void s12_anOutageKeepsTheTextAndRetrySendsTheOriginalWriteAgain() {
+        emptyDesign();
+        String partial = "SELECT city FROM Customers WHERE";
+        var requests = new java.util.ArrayList<String>();
+        page.route("**/drafts", route -> {
+            requests.add(route.request().postData());
+            if (requests.size() == 1) {
+                var response = route.fetch();
+                assertThat(response.status()).isEqualTo(200);
+                response.dispose();
+                route.fulfill(new com.microsoft.playwright.Route.FulfillOptions().setStatus(503)
+                        .setContentType("application/json").setBody("{}"));
+            } else route.resume();
+        });
+        Locator editor = typeSql(partial);
+        assertThat(page.locator("#retryDraft")).isVisible();
+        assertThat(editor).hasValue(partial);
+        page.locator("#retryDraft").click();
+        assertThat(page.locator("#retryDraft")).isHidden();
+        assertThat(requests.get(1)).isEqualTo(requests.getFirst());
+        reload();
+        assertThat(editor).hasValue(partial);
+        editor.fill("SELECT \"name\" FROM " + table("Customers"));
+        editor.press("Control+Enter");
+        assertThat(sql()).containsText("\"name\"");
+        reload();
+        assertThat(card("Customers")).isVisible();
+        assertThat(editor).isHidden();
+        assertThat(sql()).containsText("\"name\"");
+    }
+
+    @Test
     protected void s11_appliedSqlAndSqlOnlyQueriesRecoverWithoutAnotherGridEdit() {
         emptyDesign();
         editSql("SELECT \"city\" FROM " + table("Customers"));

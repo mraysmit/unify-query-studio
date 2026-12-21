@@ -104,6 +104,30 @@ class DesignerHeadlessTest {
         assertThat(city.grid().design().columns().getFirst().id()).isEqualTo("k3");
         assertThat(city.grid().layout()).isEqualTo(snapshot.grid().layout());
         assertThat(again.get(owner, blank.id())).isEqualTo(city);
+        var text = "SELECT city FROM Customers WHERE  ";
+        var pending = new GridEditor.Checkpoint(UUID.randomUUID(), city.revision(), city.grid(), text);
+        var unfinished = grids.checkpoint(owner, city.id(), pending);
+        assertThat(unfinished.pendingSql().text()).isEqualTo(text);
+        assertThat(unfinished.pendingSql().baseDirty()).isTrue();
+        assertThat(unfinished.grid()).isEqualTo(city.grid());
+        assertThat(resumed.checkpoint(owner, city.id(), pending)).isEqualTo(unfinished);
+        var save = new Editors.Command(UUID.randomUUID(), unfinished.revision(), Editors.Action.SAVE,
+                null, "Unfinished", null, null);
+        assertThatThrownBy(() -> again.apply(owner, city.id(), save)).isInstanceOf(Problem.class);
+        var reverted = again.apply(owner, city.id(), new Editors.Command(UUID.randomUUID(),
+                unfinished.revision(), Editors.Action.REVERT_SQL, null, null, null, null));
+        assertThat(reverted.pendingSql()).isNull();
+        assertThat(reverted.grid()).isEqualTo(city.grid());
+        assertThat(reverted.dirty()).isTrue();
+        var clean = editors.start(owner, target.id());
+        var empty = grids.checkpoint(owner, clean.id(), new GridEditor.Checkpoint(
+                UUID.randomUUID(), clean.revision(), snapshot.grid(), ""));
+        assertThat(empty.pendingSql().text()).isEmpty();
+        assertThat(empty.pendingSql().baseDirty()).isFalse();
+        var reset = again.apply(owner, clean.id(), new Editors.Command(UUID.randomUUID(),
+                empty.revision(), Editors.Action.REVERT_SQL, null, null, null, null));
+        assertThat(reset.dirty()).isFalse();
+        assertThat(reset.grid()).isNull();
     }
     private final RequestScope owner = new RequestScope("analyst", "");
 

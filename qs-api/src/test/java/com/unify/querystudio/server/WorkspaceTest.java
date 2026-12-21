@@ -24,6 +24,27 @@ class WorkspaceTest {
     }
 
     @Test
+    void unfinishedTextCannotBecomeSavedSqlAndCanBeClearedByACorrectedCheckpoint() {
+        var path = start();
+        var design = Map.of("sources",java.util.List.of(),"joins",java.util.List.of(),
+                "columns",java.util.List.of(),"criteria",java.util.List.of());
+        var grid = Map.of("design",design,"lastColumn",0,"title","Work");
+        String text = "SELECT 1\nWHERE  ";
+        as("alice").body(Map.of("id",UUID.randomUUID(),"revision",0,"grid",grid,"pendingSql",text))
+                .post(path+"/drafts").then().statusCode(200).body("pendingSql.text",equalTo(text))
+                .body("dirty",is(true)).body("pendingSql.baseDirty",is(false));
+        as("alice").body(Map.of("id",UUID.randomUUID(),"revision",1,"action","SAVE","name","Invalid"))
+                .post(path+"/commands").then().statusCode(409);
+        as("alice").body(Map.of("id",UUID.randomUUID(),"revision",1,"action","EDIT","draft",Map.of("sql","select 1")))
+                .post(path+"/commands").then().statusCode(409);
+        as("bob").get(path).then().statusCode(404);
+        as("alice").get(path).then().body("pendingSql.text",equalTo(text)).body("queryId",nullValue());
+        as("alice").body(Map.of("id",UUID.randomUUID(),"revision",1,"grid",grid))
+                .post(path+"/drafts").then().statusCode(200).body("pendingSql",nullValue())
+                .body("revision",equalTo(2)).body("dirty",is(true));
+    }
+
+    @Test
     void checkpointsAreScopedRevisionedAndValidatedBeforeTheyCanReplaceTheDraft() {
         var path = start();
         var target = path + "/drafts";
