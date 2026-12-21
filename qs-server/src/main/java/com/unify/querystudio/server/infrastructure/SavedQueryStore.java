@@ -73,7 +73,7 @@ public class SavedQueryStore implements QueryLibrary {
         });
     }
 
-    private void create(Connection c, UUID id, RequestScope scope, String name, String description, String connectionId,
+    void create(Connection c, UUID id, RequestScope scope, String name, String description, String connectionId,
                         String sql, Map<String, Object> layout, List<FieldReference> refs, Instant at) throws SQLException {
         UUID key = scope.workspace().isEmpty() ? id : UUID.randomUUID();
         try (PreparedStatement s = c.prepareStatement("""
@@ -122,6 +122,7 @@ public class SavedQueryStore implements QueryLibrary {
         if (workspace.isEmpty()) throw new IllegalArgumentException("Workspace required");
         inTransaction(scope, c -> {
             for (String sql : List.of(
+                    "DELETE FROM query_editor WHERE owner = ? AND workspace = ?",
                     "DELETE FROM query_version WHERE query_id IN (SELECT id FROM saved_query WHERE owner = ? AND workspace = ?)",
                     "DELETE FROM saved_query WHERE owner = ? AND workspace = ?",
                     "DELETE FROM query_library WHERE owner = ? AND workspace = ?")) {
@@ -227,39 +228,43 @@ public class SavedQueryStore implements QueryLibrary {
      */
     public Update update(UUID id, RequestScope scope, Write write, int baseVersion, String name, String description, String sql,
                          Map<String, Object> layout, List<FieldReference> references) {
-        return inTransaction(scope, c -> {
-            var receipt = replay(c, scope, write);
-            if (receipt.isPresent()) return new Saved(receipt.get().version());
-            int latest;
-            UUID key;
-            try (PreparedStatement s = c.prepareStatement(
-                    "SELECT latest_version, id FROM saved_query WHERE logical_id = ? AND owner = ? AND workspace = ? FOR UPDATE")) {
-                identify(s, id, scope);
-                try (ResultSet r = s.executeQuery()) {
-                    if (!r.next()) {
-                        return new NotFound();
-                    }
-                    latest = r.getInt(1);
-                    key = r.getObject(2, UUID.class);
+        return inTransaction(scope, c -> update(c, id, scope, write, baseVersion, name, description, sql, layout, references));
+    }
+
+    Update update(Connection c, UUID id, RequestScope scope, Write write, int baseVersion, String name,
+                  String description, String sql, Map<String, Object> layout, List<FieldReference> references)
+            throws SQLException {
+        var receipt = replay(c, scope, write);
+        if (receipt.isPresent()) return new Saved(receipt.get().version());
+        int latest;
+        UUID key;
+        try (PreparedStatement s = c.prepareStatement(
+                "SELECT latest_version, id FROM saved_query WHERE logical_id = ? AND owner = ? AND workspace = ? FOR UPDATE")) {
+            identify(s, id, scope);
+            try (ResultSet r = s.executeQuery()) {
+                if (!r.next()) {
+                    return new NotFound();
                 }
+                latest = r.getInt(1);
+                key = r.getObject(2, UUID.class);
             }
-            if (latest != baseVersion) {
-                return new Stale(latest(c, id, scope).orElseThrow());
-            }
-            int version = latest + 1;
-            try (PreparedStatement s = c.prepareStatement(
-                    "UPDATE saved_query SET latest_version = ?, name = ?, description = ? WHERE id = ?")) {
-                s.setInt(1, version);
-                s.setString(2, name);
-                s.setString(3, description);
-                s.setObject(4, key);
-                s.executeUpdate();
-            }
-            insertVersion(c, key, version, sql, layout, references, scope.owner(), Instant.now());
-            advance(c, scope);
-            recordWrite(c, scope, write, id, version);
-            return new Saved(version);
-        });
+        }
+        if (latest != baseVersion) {
+            return new Stale(latest(c, id, scope).orElseThrow());
+        }
+        int version = latest + 1;
+        try (PreparedStatement s = c.prepareStatement(
+                "UPDATE saved_query SET latest_version = ?, name = ?, description = ? WHERE id = ?")) {
+            s.setInt(1, version);
+            s.setString(2, name);
+            s.setString(3, description);
+            s.setObject(4, key);
+            s.executeUpdate();
+        }
+        insertVersion(c, key, version, sql, layout, references, scope.owner(), Instant.now());
+        advance(c, scope);
+        recordWrite(c, scope, write, id, version);
+        return new Saved(version);
     }
 
     /** Deletes a query of the owner's with every version; false if the owner has no such query. */
@@ -340,7 +345,7 @@ public class SavedQueryStore implements QueryLibrary {
         }
     }
 
-    private void advance(Connection c, RequestScope scope) throws SQLException {
+    void advance(Connection c, RequestScope scope) throws SQLException {
         try (PreparedStatement s = c.prepareStatement(
                 "UPDATE query_library SET revision = revision + 1 WHERE owner = ? AND workspace = ?")) {
             bind(s, scope);
@@ -371,7 +376,7 @@ public class SavedQueryStore implements QueryLibrary {
         }
     }
 
-    private void recordWrite(Connection c, RequestScope scope, Write write, UUID id, int version) throws SQLException {
+    void recordWrite(Connection c, RequestScope scope, Write write, UUID id, int version) throws SQLException {
         if (write == null) return;
         try (PreparedStatement s = c.prepareStatement("""
                 INSERT INTO query_write (owner, workspace, write_id, signature, logical_id, version)
@@ -385,7 +390,7 @@ public class SavedQueryStore implements QueryLibrary {
         }
     }
 
-    private Optional<Receipt> replay(Connection c, RequestScope scope, Write write) throws SQLException {
+    Optional<Receipt> replay(Connection c, RequestScope scope, Write write) throws SQLException {
         if (write == null) return Optional.empty();
         try (PreparedStatement s = c.prepareStatement("""
                 SELECT logical_id, version, signature FROM query_write
@@ -408,12 +413,12 @@ public class SavedQueryStore implements QueryLibrary {
         }
     }
 
-    private interface Work<T> {
+    interface Work<T> {
         T run(Connection c) throws SQLException;
     }
 
     /** Runs the work in one database transaction: committed if it returns, rolled back if it throws. */
-    private <T> T inTransaction(RequestScope scope, Work<T> work) {
+    <T> T inTransaction(RequestScope scope, Work<T> work) {
         try (Connection c = db.getConnection()) {
             c.setAutoCommit(false);
             try {

@@ -132,6 +132,11 @@ public class SavedQueries {
         }
     }
 
+    public List<com.unify.querystudio.compiler.FieldReference> references(RequestScope scope,
+                                                                           String connectionId, String sql) {
+        return compile(scope, databases.target(connectionId), sql).references();
+    }
+
     private CompiledQuery compile(RequestScope scope, Targets.Target target, String sql) {
         try {
             return new QueryCompiler(catalogs.withSavedQueries(target, scope), target.dialect()).compile(sql);
