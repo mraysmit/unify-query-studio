@@ -27,7 +27,7 @@ public final class DesignEdits {
     public record Request(Long revision, DesignJson design, Edit edit) {}
     public record Result(long revision, DesignJson design, boolean changed) {}
 
-    public static Result apply(Request request, Map<String, List<String>> names) {
+    public static Result apply(Request request, Map<String, Map<String, String>> types) {
         if (request == null || request.revision() == null || request.revision() < 0
                 || request.revision() >= 9007199254740991L || request.design() == null
                 || request.edit() == null || request.edit().action() == null)
@@ -39,7 +39,7 @@ public final class DesignEdits {
             case ADD_FIELDS -> addFields(d, e.source(), e.fields(), e.column(), e.lastColumn());
             case TOTALS -> totals(d);
             case CRITERIA -> criteria(d, e.row() == null ? -1 : e.row(), e.column(), e.text());
-            default -> change(d, e, names);
+            default -> change(d, e, types);
         };
         return next.equals(d) ? new Result(request.revision(), d, false)
                 : new Result(request.revision() + 1, next, true);
@@ -98,7 +98,7 @@ public final class DesignEdits {
         return copy(d, d.columns(), rows, d.totals(), d.crosstab());
     }
 
-    private static DesignJson change(DesignJson d, Edit e, Map<String, List<String>> names) {
+    private static DesignJson change(DesignJson d, Edit e, Map<String, Map<String, String>> types) {
         var columns = new ArrayList<>(d.columns());
         var sources = new ArrayList<>(d.sources());
         var rows = new ArrayList<>(d.criteria());
@@ -172,14 +172,20 @@ public final class DesignEdits {
                 columns.forEach(c -> used.add(c.id()));
                 while (used.contains("k" + next)) next++;
                 var blank = new ColumnJson("k" + next, null, null, null, null, "GROUP_BY", null, true, null);
-                columns.add(at, e.action() == Action.TYPE ? field(blank, text, names) : blank);
+                columns.add(at, e.action() == Action.TYPE ? field(blank, text, types) : blank);
             }
             case FIELD, TABLE, TOTAL, SHOW, SORT, ROLE, ALIAS -> {
                 int at = index(d, e.column());
                 var c = columns.get(at);
                 if (e.action() == Action.SHOW && on && totals && "WHERE".equals(c.total()))
                     throw invalid("Query Studio can't display the field for which you entered Where in the Total row. To show the field, add it to the grid a second time.");
-                columns.set(at, cell(c, e.action(), text, on, names));
+                if (e.action() == Action.TOTAL && !GridChoices.totals(c, types).contains(text))
+                    throw invalid("Choose a total available for this field.");
+                var updated = cell(c, e.action(), text, on, types);
+                if ((e.action() == Action.FIELD || e.action() == Action.TABLE) && updated.total() != null
+                        && !GridChoices.totals(updated, types).contains(updated.total()))
+                    updated = cell(updated, Action.TOTAL, "GROUP_BY", false, types);
+                columns.set(at, updated);
             }
             default -> throw invalid("Unknown grid action.");
         }
@@ -240,12 +246,12 @@ public final class DesignEdits {
     }
 
     private static ColumnJson cell(ColumnJson c, Action action, String text, boolean enabled,
-                                   Map<String, List<String>> names) {
-        if (action == Action.FIELD) return field(c, text, names);
+                                   Map<String, Map<String, String>> types) {
+        if (action == Action.FIELD) return field(c, text, types);
         String table = action == Action.TABLE ? text : c.table();
         String field = c.field();
         if (action == Action.TABLE && !"*".equals(field)
-                && (field == null || !names.getOrDefault(table, List.of()).contains(field))) field = null;
+                && (field == null || !types.getOrDefault(table, Map.of()).containsKey(field))) field = null;
         boolean where = action == Action.TOTAL && "WHERE".equals(text);
         return new ColumnJson(c.id(), table, field, c.expression(), action == Action.ALIAS ? text : c.alias(),
                 action == Action.TOTAL ? text : c.total(), action == Action.SORT ? text : c.sort(),
@@ -256,21 +262,21 @@ public final class DesignEdits {
     private static final Pattern ALIAS = Pattern.compile("^\\s*([A-Za-z_][A-Za-z0-9_ ]*?)\\s*:(?!:)\\s*(.+)$", Pattern.DOTALL);
     private static final Pattern QUALIFIED = Pattern.compile("^\"?([^\".]+)\"?\\.\"?([^\".]+)\"?$");
 
-    private static ColumnJson field(ColumnJson c, String text, Map<String, List<String>> names) {
+    private static ColumnJson field(ColumnJson c, String text, Map<String, Map<String, String>> types) {
         if (text.isBlank()) return c;
         var match = ALIAS.matcher(text);
         String alias = match.matches() ? match.group(1) : null;
         String body = (alias == null ? text : match.group(2)).strip();
         String table = null, field = body;
         var qualified = QUALIFIED.matcher(body);
-        if (qualified.matches() && names.containsKey(qualified.group(1))
-                && ("*".equals(qualified.group(2)) || names.get(qualified.group(1)).contains(qualified.group(2)))) {
+        if (qualified.matches() && types.containsKey(qualified.group(1))
+                && ("*".equals(qualified.group(2)) || types.get(qualified.group(1)).containsKey(qualified.group(2)))) {
             table = qualified.group(1);
             field = qualified.group(2);
-        } else if (c.table() != null && names.getOrDefault(c.table(), List.of()).contains(body)) {
+        } else if (c.table() != null && types.getOrDefault(c.table(), Map.of()).containsKey(body)) {
             table = c.table();
         } else {
-            var owners = names.entrySet().stream().filter(s -> s.getValue().contains(body)).toList();
+            var owners = types.entrySet().stream().filter(s -> s.getValue().containsKey(body)).toList();
             if (owners.size() == 1) table = owners.getFirst().getKey();
         }
         return new ColumnJson(c.id(), table, table == null ? null : field, table == null ? body : null,

@@ -20,7 +20,8 @@ class GridEditsTest {
     private void apply(String text) {
         var edit = json.readValue(text, DesignEdits.Edit.class);
         grid = DesignEdits.apply(new DesignEdits.Request(0L, grid, edit), Map.of(
-                "C", List.of("name", "city", "customer_id"), "O", List.of("total", "customer_id"))).design();
+                "C", Map.of("name", "VARCHAR", "city", "VARCHAR", "customer_id", "INTEGER"),
+                "O", Map.of("total", "DECIMAL", "customer_id", "INTEGER"))).design();
     }
 
     @Test

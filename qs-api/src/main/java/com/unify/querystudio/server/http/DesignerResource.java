@@ -1,6 +1,7 @@
 package com.unify.querystudio.server.http;
 
 import com.unify.querystudio.server.application.design.DesignEdits;
+import com.unify.querystudio.server.application.design.GridChoices;
 import com.unify.querystudio.server.application.design.SqlService;
 import com.unify.querystudio.server.application.preview.PreviewService;
 import com.unify.querystudio.server.application.design.DesignService;
@@ -14,6 +15,11 @@ public class DesignerResource {
     @Inject DesignService designs;
     @Inject PreviewService previews;
     @Inject LibraryRequest library;
+
+    @POST @Path("choices")
+    public GridChoices choices(@PathParam("id") String id, GridChoices.Request request) {
+        return designs.choices(id, request, library.scope());
+    }
 
     @POST @Path("edits")
     public DesignEdits.Result edit(@PathParam("id") String id, DesignEdits.Request request) {

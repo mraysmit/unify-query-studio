@@ -25,6 +25,7 @@ import org.apache.calcite.util.ImmutableBitSet;
 import org.apache.calcite.util.mapping.IntPair;
 
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -192,25 +193,42 @@ public class DesignService {
                 && count.applyAsLong(com.unify.querystudio.design.Crosstab.VALUE) == 1;
     }
 
+    public GridChoices choices(String id, GridChoices.Request request, RequestScope scope) {
+        var target = databases.target(id);
+        return GridChoices.from(fieldTypes(target, scope, request == null ? null : request.sources()));
+    }
+
+    private Map<String, Map<String, String>> fieldTypes(Targets.Target target, RequestScope scope,
+                                                       List<DesignJson.SourceJson> sources) {
+        if (sources == null) throw new Problem(Problem.Reason.INVALID_INPUT, "Supply the query sources.");
+        var types = new LinkedHashMap<String, Map<String, String>>();
+        if (sources.isEmpty()) return types;
+        var schema = catalogs.withSavedQueries(target, scope);
+        for (var source : sources) {
+            if (source == null || source.alias() == null || source.alias().isBlank() || types.containsKey(source.alias())
+                    || source.table() == null || source.table().isEmpty() || source.table().stream().anyMatch(java.util.Objects::isNull))
+                throw new Problem(Problem.Reason.INVALID_INPUT, "Choose a source with a unique alias.");
+            var columns = new LinkedHashMap<String, String>();
+            var table = table(schema, source.table());
+            if (table != null) {
+                for (var field : table.getRowType(new JavaTypeFactoryImpl()).getFieldList())
+                    columns.put(field.getName(), field.getType().getSqlTypeName().getName());
+            }
+            types.put(source.alias(), columns);
+        }
+        return types;
+    }
+
     public DesignEdits.Result edit(String id, DesignEdits.Request request, RequestScope scope) {
         var target = databases.target(id);
-        Map<String, List<String>> names = new HashMap<>();
-        if (request != null && request.edit() != null && request.edit().action() != null
-                && request.design() != null && request.design().sources() != null) {
+        Map<String, Map<String, String>> types = Map.of();
+        if (request != null && request.edit() != null && request.edit().action() != null && request.design() != null) {
             switch (request.edit().action()) {
-                case TYPE, FIELD, TABLE -> {
-                    var schema = catalogs.withSavedQueries(target, scope);
-                    for (var source : request.design().sources()) {
-                        if (source == null || source.table() == null || source.table().isEmpty()
-                                || source.table().stream().anyMatch(java.util.Objects::isNull))
-                            throw new Problem(Problem.Reason.INVALID_INPUT, "Choose a source.");
-                        names.put(source.alias(), fields(schema, source.table()).stream().map(FieldInfo::name).toList());
-                    }
-                }
+                case TYPE, FIELD, TABLE, TOTAL -> types = fieldTypes(target, scope, request.design().sources());
                 default -> { }
             }
         }
-        return DesignEdits.apply(request, names);
+        return DesignEdits.apply(request, types);
     }
 
     public Result compile(String id, Long revision, DesignJson design, RequestScope scope) {

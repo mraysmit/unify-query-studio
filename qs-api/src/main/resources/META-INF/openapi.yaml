@@ -77,6 +77,24 @@ paths:
         '200': {$ref: '#/components/responses/View'}
         '409': {$ref: '#/components/responses/Failure'}
         default: {$ref: '#/components/responses/Failure'}
+  /api/v1/connections/{id}/choices:
+    parameters:
+      - $ref: '#/components/parameters/Connection'
+      - $ref: '#/components/parameters/Project'
+    post:
+      operationId: gridChoices
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ChoiceRequest'}
+      responses:
+        '200':
+          description: Ordered field menus and permitted totals for the supplied sources
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/GridChoices'}
+        default: {$ref: '#/components/responses/DesignerError'}
   /api/v1/connections/{id}/edits:
     parameters:
       - $ref: '#/components/parameters/Connection'
@@ -175,6 +193,42 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Failure'}
   schemas:
+    GridSources:
+      type: array
+      items:
+        type: object
+        required: [alias, table]
+        properties:
+          alias: {type: string}
+          table: {type: array, items: {type: string}}
+    ChoiceRequest:
+      type: object
+      required: [sources]
+      properties:
+        sources: {$ref: '#/components/schemas/GridSources'}
+    TotalChoices:
+      type: array
+      items:
+        type: string
+        enum: [GROUP_BY, SUM, AVG, MIN, MAX, COUNT, STDEV, VAR, EXPRESSION, WHERE]
+    GridChoices:
+      type: object
+      required: [sources, qualified, expression, other]
+      properties:
+        qualified: {type: array, items: {type: string}}
+        expression: {$ref: '#/components/schemas/TotalChoices'}
+        other: {$ref: '#/components/schemas/TotalChoices'}
+        sources:
+          type: array
+          items:
+            type: object
+            required: [alias, fields, totals]
+            properties:
+              alias: {type: string}
+              fields: {type: array, items: {type: string}}
+              totals:
+                type: object
+                additionalProperties: {$ref: '#/components/schemas/TotalChoices'}
     Checkpoint:
       type: object
       required: [id, revision, grid]
@@ -253,14 +307,7 @@ components:
       type: object
       required: [sources, joins, columns, criteria]
       properties:
-        sources:
-          type: array
-          items:
-            type: object
-            required: [alias, table]
-            properties:
-              alias: {type: string}
-              table: {type: array, items: {type: string}}
+        sources: {$ref: '#/components/schemas/GridSources'}
         joins:
           type: array
           items:
