@@ -17,6 +17,27 @@ public abstract class GridCases extends BrowserTest {
     }
 
     @Test
+    protected void g19_aDelayedEditPreservesTypingAndCaretInTheNextColumn() {
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        addField("Customers", "city");
+        hold("/edits");
+        fieldInput(0).fill("country");
+        fieldInput(1).fill("emil");
+        fieldInput(1).press("ArrowLeft");
+        fieldInput(1).press("ArrowLeft");
+        release();
+        assertThat(fieldInput(0)).hasAttribute("value", "country");
+        assertThat(fieldInput(1)).isFocused();
+        assertThat(fieldInput(1)).hasValue("emil");
+        page.keyboard().type("a");
+        page.keyboard().press("Tab");
+        assertThat(fieldInput(1)).hasAttribute("value", "email");
+        assertThat(sql()).containsText("\"email\"");
+    }
+
+    @Test
     protected void g1_doubleClickingAFieldAddsAColumn() {
         emptyDesign();
         addTable("Customers");
