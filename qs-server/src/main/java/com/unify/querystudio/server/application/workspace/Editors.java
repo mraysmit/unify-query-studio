@@ -20,8 +20,9 @@ import static com.unify.querystudio.server.application.Problem.Reason.*;
 /** One editor per open copy. Library versions are independent of editor revisions. */
 @Singleton
 public class Editors {
-    public enum Action { NEW, EDIT, SAVE, OPEN, CANCEL, DISCARD }
+    public enum Action { NEW, EDIT, SAVE, OPEN, CANCEL, DISCARD, REVERT_SQL }
     public enum Prompt { NAME, UNSAVED }
+    public record PendingSql(String text, boolean baseDirty) {}
     public record Draft(String sql, Map<String, Object> layout, String description) {}
     public sealed interface Mutation permits Command, GridEditor.GridCommand, GridEditor.Checkpoint {
         UUID id();
@@ -30,10 +31,11 @@ public class Editors {
     public record Command(UUID id, long revision, Action action, Draft draft, String name,
                           UUID decision, UUID queryId) implements Mutation {}
     public record View(UUID id, long revision, String connectionId, UUID queryId, int version,
-                       String name, Draft draft, boolean dirty, Prompt prompt, UUID decision, List<Drift.Change> drift, GridEditor.Grid grid) {
+                       String name, Draft draft, boolean dirty, Prompt prompt, UUID decision, List<Drift.Change> drift,
+                       GridEditor.Grid grid, PendingSql pendingSql) {
         private View next(UUID query, int version, String name, Draft draft, boolean dirty, Prompt prompt) {
             return new View(id, revision + 1, connectionId, query, version, name, draft, dirty,
-                    prompt, prompt == null ? null : UUID.randomUUID(), List.of(), dirty ? grid : null);
+                    prompt, prompt == null ? null : UUID.randomUUID(), dirty ? drift : List.of(), dirty ? grid : null, dirty ? pendingSql : null);
         }
 
         private View ask(Prompt prompt) {
@@ -72,7 +74,7 @@ public class Editors {
     public View start(RequestScope scope, String connectionId) {
         if (connectionId == null || connectionId.isBlank()) throw invalid("Choose a database.");
         targets.target(connectionId);
-        var view = new View(UUID.randomUUID(), 0, connectionId, null, 0, null, null, false, null, null, List.of(), null);
+        var view = new View(UUID.randomUUID(), 0, connectionId, null, 0, null, null, false, null, null, List.of(), null, null);
         store.create(scope, view);
         return view;
     }
@@ -99,6 +101,8 @@ public class Editors {
     }
 
     private Change transition(RequestScope scope, View v, Command c) {
+        if (v.pendingSql() != null && (c.action() == Action.SAVE || c.action() == Action.EDIT))
+            throw new Problem(CONFLICT, "Apply or discard the unfinished SQL before saving.");
         if (c.action() == Action.SAVE) {
             if (v.draft() == null || v.draft().sql() == null || v.draft().sql().isBlank())
                 throw invalid("Add a field or enter SQL before saving.");
@@ -122,6 +126,12 @@ public class Editors {
                 if (v.prompt() == null) throw stale();
                 yield v.ask(null);
             }
+            case REVERT_SQL -> {
+                if (v.pendingSql() == null) throw stale();
+                boolean dirty = v.pendingSql().baseDirty();
+                yield new View(v.id(), v.revision() + 1, v.connectionId(), v.queryId(), v.version(),
+                        v.name(), v.draft(), dirty, null, null, v.drift(), dirty ? v.grid() : null, null);
+            }
             case EDIT -> {
                 if (c.draft() == null || c.draft().sql() == null) throw invalid("A draft is required.");
                 yield v.next(v.queryId(), v.version(), v.name(), c.draft(), true, null);
@@ -132,7 +142,7 @@ public class Editors {
                 QueryView saved = queries.get(scope, c.queryId());
                 if (!v.connectionId().equals(saved.connectionId())) throw new Problem(NOT_FOUND, "Query unavailable.");
                 yield new View(v.id(), v.revision() + 1, v.connectionId(), c.queryId(), saved.version(), saved.name(),
-                        new Draft(saved.sql(), saved.layout(), saved.description()), false, null, null, saved.drift(), null);
+                        new Draft(saved.sql(), saved.layout(), saved.description()), false, null, null, saved.drift(), null, null);
             }
             case SAVE -> throw new IllegalStateException();
         };

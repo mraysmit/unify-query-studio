@@ -22,7 +22,7 @@ import java.util.Map;
 @Consumes(MediaType.APPLICATION_JSON)
 public class WorkspaceResource {
     public record Start(String connectionId) {}
-    public record DraftInput(UUID id, Long revision, GridEditor.Grid grid) {}
+    public record DraftInput(UUID id, Long revision, GridEditor.Grid grid, String pendingSql) {}
     public record GridInput(UUID id, Long revision, DesignJson seed, DesignEdits.Edit edit,
                             Map<String, Object> layout, String description) {}
     public record Input(UUID id, Long revision, Action action, Draft draft, String name, UUID decision, UUID queryId) {}
@@ -49,7 +49,7 @@ public class WorkspaceResource {
         if (input == null || input.revision() == null)
             return failure(400, "INVALID_INPUT", "Supply a revision.", null);
         return response(200, grids.checkpoint(actor.scope(), id,
-                new GridEditor.Checkpoint(input.id(), input.revision(), input.grid())));
+                new GridEditor.Checkpoint(input.id(), input.revision(), input.grid(), input.pendingSql())));
     }
 
     @POST

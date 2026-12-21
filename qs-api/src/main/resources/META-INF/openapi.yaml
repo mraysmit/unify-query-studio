@@ -182,6 +182,9 @@ components:
         id: {type: string, format: uuid}
         revision: {type: integer, minimum: 0}
         grid: {$ref: '#/components/schemas/WorkingGrid'}
+        pendingSql:
+          description: Exact unaccepted editor input, including empty text. Omit on an applied design.
+          type: [string, 'null']
     WorkingGrid:
       type: object
       required: [design, lastColumn]
@@ -338,7 +341,7 @@ components:
       properties:
         id: {type: string, format: uuid}
         revision: {type: integer, minimum: 0}
-        action: {type: string, enum: [EDIT, SAVE, OPEN, NEW, CANCEL, DISCARD]}
+        action: {type: string, enum: [EDIT, SAVE, OPEN, NEW, CANCEL, DISCARD, REVERT_SQL]}
         draft: {$ref: '#/components/schemas/Draft'}
         name: {type: string}
         queryId: {type: string, format: uuid}
@@ -353,6 +356,12 @@ components:
         version: {type: integer, minimum: 0}
         dirty: {type: boolean}
         name: {type: [string, 'null']}
+        pendingSql:
+          type: [object, 'null']
+          required: [text, baseDirty]
+          properties:
+            text: {type: string}
+            baseDirty: {type: boolean}
         grid:
           oneOf:
             - {$ref: '#/components/schemas/WorkingGrid'}

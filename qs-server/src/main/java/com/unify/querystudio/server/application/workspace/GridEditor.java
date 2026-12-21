@@ -17,7 +17,11 @@ public final class GridEditor {
     public record SqlOnly(String sql, String reason) {}
     public record Grid(DesignJson design, int lastColumn, Map<String, Object> layout, String description,
                        String title, SqlOnly sqlOnly) {}
-    public record Checkpoint(UUID id, long revision, Grid grid) implements Editors.Mutation {}
+    public record Checkpoint(UUID id, long revision, Grid grid, String pendingSql) implements Editors.Mutation {
+        public Checkpoint(UUID id, long revision, Grid grid) {
+            this(id, revision, grid, null);
+        }
+    }
     public record GridCommand(UUID id, long revision, DesignJson seed, DesignEdits.Edit edit,
                               Map<String, Object> layout, String description) implements Editors.Mutation {}
 
@@ -75,16 +79,24 @@ public final class GridEditor {
         }
         if (current.prompt() != null) throw Editors.stale();
         var grid = transition.apply(current);
+        var pending = current.pendingSql();
+        if (command instanceof Checkpoint snapshot) {
+            boolean baseDirty = pending == null ? current.dirty() : pending.baseDirty();
+            pending = snapshot.pendingSql() == null ? null : new Editors.PendingSql(snapshot.pendingSql(), baseDirty);
+        } else if (pending != null && grid != null && !grid.equals(current.grid())) {
+            pending = new Editors.PendingSql(pending.text(), true);
+        }
         var next = current;
-        if (grid != null && !grid.equals(current.grid())) {
+        if (grid != null && (!grid.equals(current.grid()) || !java.util.Objects.equals(pending, current.pendingSql()))) {
             int sequence = grid.lastColumn();
             for (var column : grid.design().columns()) {
                 if (column.id().matches("k[0-9]{1,9}")) sequence = Math.max(sequence, Integer.parseInt(column.id().substring(1)));
             }
             var stored = new Grid(grid.design(), sequence, grid.layout(), grid.description(), grid.title(), grid.sqlOnly());
-            // The old compiled SQL cannot be saved after a working-copy change.
+            // Unfinished text is never eligible for Save. Keep a clean saved draft available for Escape.
             next = new Editors.View(id, current.revision() + 1, current.connectionId(), current.queryId(),
-                    current.version(), current.name(), null, true, null, null, current.drift(), stored);
+                    current.version(), current.name(), pending != null && !pending.baseDirty() ? current.draft() : null,
+                    true, null, null, current.drift(), stored, pending);
         }
         return editors.store.commit(scope, command, new Editors.Change(next, null));
     }

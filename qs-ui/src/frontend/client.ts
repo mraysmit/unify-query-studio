@@ -7,6 +7,7 @@ type Checkpoint = components['schemas']['Checkpoint']
 type Command = components['schemas']['Command']
 type View = components['schemas']['View']
 type Request = (method:string, path:string, body:unknown) => Promise<{ok:boolean,status:number,data:unknown,kind?:string}>
+type GridResult = (Result & {changed?:boolean,retry?:()=>Promise<GridResult>})
 type Result =
   | {ok:true,status:number,data:View,kind?:string}
   | {ok:false,status:number,data:{message:string,current?:unknown},kind?:string}
@@ -17,6 +18,7 @@ const draft = z.object({sql:z.string(),description:z.string().nullish(),layout:z
 const snapshot: z.ZodType<View> = z.object({
   id, revision:integer, connectionId:z.string(), version:integer, queryId:id.nullable(),
   dirty:z.boolean(), name:z.string().nullable(), draft:draft.nullable(),
+  pendingSql:z.object({text:z.string(),baseDirty:z.boolean()}).nullish(),
   grid:z.object({design:designSchema,lastColumn:integer,layout:z.record(z.string(),z.unknown()).nullish(),
     description:z.string().nullish(),title:z.string().nullish(),
     sqlOnly:z.object({sql:z.string().min(1),reason:z.string().nullish()}).nullish()}).nullish(),
@@ -61,16 +63,25 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
     const body: Command = {...intent,id:key,revision:view.revision,decision:view.decision}
     return post(root+'/'+view.id+'/commands',body,view.revision+1)
   }
-  async function writeGrid(intent: Omit<WorkspaceEdit,'id'|'revision'> | Pick<Checkpoint,'grid'>) {
-    if (!view) {
-      const initial = await post(root,{connectionId},0)
-      if (!initial.ok) return initial
-      view = initial.data
+  function writeGrid(intent: Omit<WorkspaceEdit,'id'|'revision'> | Omit<Checkpoint,'id'|'revision'>) {
+    // A timeout can follow commit. Retry the same mutation against its original revision.
+    const key = uuid()
+    let previous:View | undefined
+    const failed = (result:Result):GridResult => result.status === 0 || result.status >= 500
+      ? {...result,retry:()=>queue(attempt)} : result
+    async function attempt():Promise<GridResult> {
+      if (!view) {
+        const initial = await post(root,{connectionId},0)
+        if (!initial.ok) return failed(initial)
+        view = initial.data
+      }
+      previous ??= view
+      const revision = previous.revision
+      const body:WorkspaceEdit | Checkpoint = {...intent,id:key,revision}
+      const result = await post(root+'/'+previous.id+('grid' in intent ? '/drafts' : '/edits'),body,revision+1,true)
+      return result.ok ? {...result,changed:result.data.revision !== revision} : failed(result)
     }
-    const revision = view.revision
-    const body:WorkspaceEdit | Checkpoint = {...intent,id:uuid(),revision}
-    const result = await post(root+'/'+view.id+('grid' in intent ? '/drafts' : '/edits'),body,revision+1,true)
-    return result.ok ? {...result,changed:result.data.revision !== revision} : result
+    return attempt()
   }
   async function resume(workspace = view?.id, retryable?:()=>void) {
     if (!workspace || !id.safeParse(workspace).success || (view && workspace !== view.id)) return false
@@ -90,6 +101,6 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
   }
   return {send:(...args:Parameters<typeof send>)=>queue(()=>send(...args)),
     edit:(intent:Omit<WorkspaceEdit,'id'|'revision'>)=>queue(()=>writeGrid(intent)),
-    checkpoint:(grid:Checkpoint['grid'])=>queue(()=>writeGrid({grid})),
+    checkpoint:(grid:Checkpoint['grid'], pendingSql?:string)=>queue(()=>writeGrid({grid,pendingSql})),
     resume, current:()=>view, prompt:()=>view?.prompt}
 }
