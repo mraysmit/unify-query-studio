@@ -18,7 +18,11 @@ public final class DesignEdits {
         JOIN, JOIN_TYPE, REMOVE_JOIN, REMOVE_SOURCE
     }
     public record Edit(Action action, String source, List<String> fields, String column, Integer row, String text,
-                       Boolean enabled, EndJson left, EndJson right, String before, Integer step, Integer lastColumn) {}
+                       Boolean enabled, EndJson left, EndJson right, String before, Integer step, Integer lastColumn) {
+        public Edit withLastColumn(int sequence) {
+            return new Edit(action, source, fields, column, row, text, enabled, left, right, before, step, sequence);
+        }
+    }
     public record Request(Long revision, DesignJson design, Edit edit) {}
     public record Result(long revision, DesignJson design, boolean changed) {}
 

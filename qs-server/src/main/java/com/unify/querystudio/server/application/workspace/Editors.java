@@ -23,13 +23,17 @@ public class Editors {
     public enum Action { NEW, EDIT, SAVE, OPEN, CANCEL, DISCARD }
     public enum Prompt { NAME, UNSAVED }
     public record Draft(String sql, Map<String, Object> layout, String description) {}
+    public sealed interface Mutation permits Command, GridEditor.GridCommand {
+        UUID id();
+        long revision();
+    }
     public record Command(UUID id, long revision, Action action, Draft draft, String name,
-                          UUID decision, UUID queryId) {}
+                          UUID decision, UUID queryId) implements Mutation {}
     public record View(UUID id, long revision, String connectionId, UUID queryId, int version,
-                       String name, Draft draft, boolean dirty, Prompt prompt, UUID decision, List<Drift.Change> drift) {
+                       String name, Draft draft, boolean dirty, Prompt prompt, UUID decision, List<Drift.Change> drift, GridEditor.Grid grid) {
         private View next(UUID query, int version, String name, Draft draft, boolean dirty, Prompt prompt) {
             return new View(id, revision + 1, connectionId, query, version, name, draft, dirty,
-                    prompt, prompt == null ? null : UUID.randomUUID(), List.of());
+                    prompt, prompt == null ? null : UUID.randomUUID(), List.of(), dirty ? grid : null);
         }
 
         private View ask(Prompt prompt) {
@@ -50,11 +54,11 @@ public class Editors {
     public interface Store {
         void create(RequestScope scope, View initial);
         View read(RequestScope scope, UUID id);
-        View replay(RequestScope scope, UUID id, Command command);
-        View commit(RequestScope scope, Command command, Change change);
+        View replay(RequestScope scope, UUID id, Mutation command);
+        View commit(RequestScope scope, Mutation command, Change change);
     }
 
-    private final Store store;
+    final Store store;
     private final Targets targets;
     private final SavedQueries queries;
 
@@ -68,7 +72,7 @@ public class Editors {
     public View start(RequestScope scope, String connectionId) {
         if (connectionId == null || connectionId.isBlank()) throw invalid("Choose a database.");
         targets.target(connectionId);
-        var view = new View(UUID.randomUUID(), 0, connectionId, null, 0, null, null, false, null, null, List.of());
+        var view = new View(UUID.randomUUID(), 0, connectionId, null, 0, null, null, false, null, null, List.of(), null);
         store.create(scope, view);
         return view;
     }
@@ -128,7 +132,7 @@ public class Editors {
                 QueryView saved = queries.get(scope, c.queryId());
                 if (!v.connectionId().equals(saved.connectionId())) throw new Problem(NOT_FOUND, "Query unavailable.");
                 yield new View(v.id(), v.revision() + 1, v.connectionId(), c.queryId(), saved.version(), saved.name(),
-                        new Draft(saved.sql(), saved.layout(), saved.description()), false, null, null, saved.drift());
+                        new Draft(saved.sql(), saved.layout(), saved.description()), false, null, null, saved.drift(), null);
             }
             case SAVE -> throw new IllegalStateException();
         };

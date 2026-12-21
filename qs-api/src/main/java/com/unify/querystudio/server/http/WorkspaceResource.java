@@ -4,6 +4,9 @@ import com.unify.querystudio.server.application.Problem;
 import com.unify.querystudio.server.application.library.QueryData.QueryView;
 import com.unify.querystudio.server.application.queries.SavedQueries;
 import com.unify.querystudio.server.application.workspace.Editors;
+import com.unify.querystudio.server.application.workspace.GridEditor;
+import com.unify.querystudio.server.application.design.DesignJson;
+import com.unify.querystudio.server.application.design.DesignEdits;
 import com.unify.querystudio.server.application.workspace.Editors.*;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
@@ -12,16 +15,20 @@ import jakarta.ws.rs.core.Response;
 import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
 
 import java.util.UUID;
+import java.util.Map;
 
 @Path("/api/v1/workspaces")
 @Produces(MediaType.APPLICATION_JSON)
 @Consumes(MediaType.APPLICATION_JSON)
 public class WorkspaceResource {
     public record Start(String connectionId) {}
+    public record GridInput(UUID id, Long revision, DesignJson seed, DesignEdits.Edit edit,
+                            Map<String, Object> layout, String description) {}
     public record Input(UUID id, Long revision, Action action, Draft draft, String name, UUID decision, UUID queryId) {}
     public record Failure(String code, String message, UUID requestId, QueryView current) {}
 
     @Inject Editors editors;
+    @Inject GridEditor grids;
     @Inject LibraryRequest actor;
 
     @POST
@@ -33,6 +40,15 @@ public class WorkspaceResource {
     @Path("{id}")
     public Response get(@PathParam("id") UUID id) {
         return response(200, editors.get(actor.scope(), id));
+    }
+
+    @POST
+    @Path("{id}/edits")
+    public Response edit(@PathParam("id") UUID id, GridInput input) {
+        if (input == null || input.revision() == null)
+            return failure(400, "INVALID_INPUT", "Supply a revision.", null);
+        return response(200, grids.edit(actor.scope(), id, new GridEditor.GridCommand(
+                input.id(), input.revision(), input.seed(), input.edit(), input.layout(), input.description())));
     }
 
     @POST

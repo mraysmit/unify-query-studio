@@ -47,6 +47,21 @@ paths:
         '200': {$ref: '#/components/responses/View'}
         '409': {$ref: '#/components/responses/Failure'}
         default: {$ref: '#/components/responses/Failure'}
+  /api/v1/workspaces/{id}/edits:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Project'
+    post:
+      operationId: editWorkspaceGrid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkspaceEdit'}
+      responses:
+        '200': {$ref: '#/components/responses/View'}
+        '409': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/v1/connections/{id}/edits:
     parameters:
       - $ref: '#/components/parameters/Connection'
@@ -145,6 +160,18 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Failure'}
   schemas:
+    WorkspaceEdit:
+      type: object
+      required: [id, revision, edit]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 0}
+        seed:
+          description: Initial design or replacement after a non-grid edit. Omit to edit the stored grid.
+          $ref: '#/components/schemas/Grid'
+        edit: {$ref: '#/components/schemas/GridRequest/properties/edit'}
+        layout: {type: [object, 'null'], additionalProperties: true}
+        description: {type: [string, 'null']}
     GridRequest:
       type: object
       required: [revision, design, edit]
@@ -289,6 +316,14 @@ components:
         version: {type: integer, minimum: 0}
         dirty: {type: boolean}
         name: {type: [string, 'null']}
+        grid:
+          type: [object, 'null']
+          required: [design, lastColumn]
+          properties:
+            design: {$ref: '#/components/schemas/Grid'}
+            lastColumn: {type: integer, minimum: 0}
+            layout: {type: [object, 'null'], additionalProperties: true}
+            description: {type: [string, 'null']}
         draft:
           oneOf:
             - {$ref: '#/components/schemas/Draft'}

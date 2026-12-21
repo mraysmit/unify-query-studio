@@ -75,7 +75,7 @@ public class EditorStore implements Editors.Store {
         }
     }
 
-    private String signature(UUID id, Command command) {
+    private String signature(UUID id, Mutation command) {
         try {
             var digest = MessageDigest.getInstance("SHA-256");
             return HexFormat.of().formatHex(digest.digest(json.writeValueAsBytes(new Object[]{id, command})));
@@ -84,7 +84,7 @@ public class EditorStore implements Editors.Store {
         }
     }
 
-    public View replay(RequestScope scope, UUID id, Command command) {
+    public View replay(RequestScope scope, UUID id, Mutation command) {
         try (var c = db.getConnection()) {
             return replay(c, read(c, scope, id, false), command);
         } catch (SQLException e) {
@@ -92,7 +92,7 @@ public class EditorStore implements Editors.Store {
         }
     }
 
-    private View replay(Connection c, View current, Command command) throws SQLException {
+    private View replay(Connection c, View current, Mutation command) throws SQLException {
         try (var s = c.prepareStatement("""
                 SELECT signature, revision FROM editor_command WHERE editor = ? AND command_id = ?
                 """)) {
@@ -107,7 +107,7 @@ public class EditorStore implements Editors.Store {
         }
     }
 
-    public View commit(RequestScope scope, Command command, Change change) {
+    public View commit(RequestScope scope, Mutation command, Change change) {
         var next = change.next();
         return library.inTransaction(scope, c -> {
             var current = read(c, scope, next.id(), true);
