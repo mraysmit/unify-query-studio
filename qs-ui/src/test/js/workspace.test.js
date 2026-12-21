@@ -73,7 +73,7 @@ test('a single editor intent marks and invalidates only the affected revisions, 
   assert.equal(screen.delay,undefined);
   send('edit','addTypedColumn','');
   assert.equal(session.snapshot().edit,1);
-  send('edit','toggleTotals');
+  send('edit','options',{outputAllFields:true});
   assert.equal(session.snapshot().edit,2);
   assert.equal(session.snapshot().semantic,1);
   assert.match(screen.cleared,/refresh/);
@@ -438,4 +438,19 @@ test('server owns typed expressions, joins and parameter declarations in a conne
   assert.equal(screen.model.q.columns[0].alias,'Amount');
   assert.equal(screen.model.q.joins[0].type,'INNER');
   assert.deepEqual(screen.model.q.parameterTypes,{n:'INTEGER'});
+});
+
+test('the next grid request preserves the ID high water mark and omits UI properties',async()=>{
+  const sent=[];
+  const {send}=await connected({grid:async(id,design,edit,revision)=>{
+    sent.push(structuredClone({design,edit}));
+    design.columns=revision===0 ? [{id:'k4',field:'city',table:'C',show:true}] : [];
+    return {ok:true,data:{design,revision:revision+1}};
+  }});
+  await send('edit','addColumns','C',['city']);
+  send('edit','width','k4',173);
+  await send('edit','removeColumn','k4');
+  await send('edit','insertColumn',null);
+  assert.equal(sent[2].edit.lastColumn,4);
+  assert.equal(Object.hasOwn(sent[1].design.columns[0],'width'),false);
 });

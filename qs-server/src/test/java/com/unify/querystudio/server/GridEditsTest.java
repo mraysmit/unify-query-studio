@@ -100,4 +100,21 @@ class GridEditsTest {
         assertThat(grid.joins()).isEmpty();
         assertThat(grid.sources()).hasSize(1);
     }
+
+    @Test
+    void removingTheLastColumnDoesNotAllowALateEditToReachItsReplacement() {
+        apply("""
+                {"action":"ADD_FIELDS","source":"C","fields":["city","name"]}
+                """);
+        apply("""
+                {"action":"REMOVE_COLUMN","column":"k2"}
+                """);
+        apply("""
+                {"action":"ADD_FIELDS","source":"O","fields":["total"],"lastColumn":2}
+                """);
+        assertThat(grid.columns().getLast().id()).isEqualTo("k3");
+        assertThatThrownBy(() -> apply("""
+                {"action":"CRITERIA","column":"k2","row":0,"text":"Seattle"}
+                """)).isInstanceOf(Problem.class);
+    }
 }
