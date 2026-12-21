@@ -4,6 +4,20 @@ import {createEditor} from './client'
 const id = '4ca47800-0750-4867-935b-634042226fed'
 const start = {id, revision:0, connectionId:'db', queryId:null, name:null, draft:null, version:0, dirty:false, prompt:null, decision:null}
 const ok = (data:unknown) => ({ok:true,status:200,data})
+test('a layout or SQL checkpoint shares its revision stream with subsequent grid commands',async()=>{
+  const grid={design:{sources:[],columns:[],joins:[],criteria:[]},lastColumn:0,
+    title:'Imported',sqlOnly:{sql:'SELECT 1 UNION SELECT 2',reason:'Union'}}
+  const replies=[ok(start),ok({...start,revision:1,dirty:true,grid}),ok({...start,revision:2,dirty:true,grid})]
+  const log:unknown[]=[]
+  const client=createEditor('db',async(method,path,body)=>{
+    log.push([method,path,body])
+    return replies.shift()!
+  },()=>id)
+  await Promise.all([client.checkpoint(grid),client.edit({edit:{action:'TOTALS'}})])
+  expect(log[1]).toEqual(['POST','api/v1/workspaces/'+id+'/drafts',{grid,id,revision:0}])
+  expect(log[2]).toMatchObject(['POST','api/v1/workspaces/'+id+'/edits',{revision:1}])
+  expect(client.current()?.grid).toEqual(grid)
+})
 test('a fresh tab client resumes an acknowledged grid and uses the server revision on edit',async()=>{
   const design={sources:[],columns:[],joins:[],criteria:[]}
   const grid={design,lastColumn:0}

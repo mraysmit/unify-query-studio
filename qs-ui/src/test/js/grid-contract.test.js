@@ -7,6 +7,26 @@ import {createSession} from '../../main/resources/META-INF/resources/js/applicat
 
 const trace = JSON.parse(readFileSync(new URL('../../../../qs-server/src/test/resources/grid-trace.json',import.meta.url),'utf8'));
 
+test('a layout checkpoint waits for the preceding grid edit and never persists card field metadata',async()=>{
+  const session=createSession(), writes=[];
+  let query=reference.blank(), finish;
+  query.sources=[{alias:'C',table:['Customers'],fields:[{name:'name'}],x:0,y:5}];
+  const editor={
+    edit:({seed})=>new Promise(resolve=>{finish=()=>resolve({ok:true,changed:true,data:{grid:{design:{...seed,totals:true}}}});}),
+    checkpoint:async grid=>{ writes.push(grid); return {ok:true,data:{grid}}; }
+  };
+  const grid=createGrid(session,()=>({query,editor}),next=>{query=next;session.changed('semantic');},()=>assert.fail('failed'));
+  const edited=grid.submit('toggleTotals',[]);
+  query.sources[0].x=42;
+  const saved=grid.checkpoint();
+  assert.equal(writes.length,0);
+  finish();
+  await Promise.all([edited,saved]);
+  assert.equal(writes[0].layout.sources.C.x,42);
+  assert.equal(writes[0].design.totals,true);
+  assert.equal(writes[0].design.sources[0].fields,undefined);
+});
+
 test('standalone edits use the stored grid until an external transition needs a new seed',async()=>{
   const session=createSession(), requests=[];
   let query=reference.blank(), stored;
