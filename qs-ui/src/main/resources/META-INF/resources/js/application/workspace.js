@@ -170,9 +170,9 @@ export function createWorkspace(session,services,screen) {
     if (!await active.resume(token,retryable) || !current()) return;
     const view = active.current();
     if (!view.dirty || !view.grid) return;
-    const {design,layout,lastColumn,description} = view.grid;
+    const {design,layout,lastColumn,description,title,sqlOnly} = view.grid;
     const target = {...Design.blank(),id:view.queryId,version:view.version || null,description:description || '',
-      drift:view.drift || [],...(view.name ? {name:view.name} : {})};
+      drift:view.drift || [],...(title || view.name ? {name:title || view.name} : {})};
     const hydrated = await sqlWorkflow.hydrate(design,target,current,{api,connection:id});
     if (!current()) return;
     if (hydrated.status !== 'design') return retryable();
@@ -180,6 +180,7 @@ export function createWorkspace(session,services,screen) {
     const query = hydrated.query;
     query.columns.forEach((c,i)=>{ c.id = design.columns[i].id; });
     query.nextColumn = lastColumn;
+    query.sqlOnly = sqlOnly ?? null;
     query.criteria = design.criteria.map(row=>({...row}));
     query.parameterTypes = {...design.parameterTypes};
     const positions = query.columns.map(c=>layout?.byId?.[c.id]);
@@ -283,6 +284,8 @@ export function createWorkspace(session,services,screen) {
 
   function load(query, active = createEditor(), recovered = false) {
     if (!demoSession && !project) prefs.rememberDraft?.(recovered ? active.current().id : null);
+    if (metadataTimer != null) cancel(metadataTimer);
+    metadataTimer = null;
     editor = active;
     sqlWorkflow.reset();
     session.replaceEditor();
@@ -305,9 +308,25 @@ export function createWorkspace(session,services,screen) {
     if (editor?.current?.()?.grid) prefs.rememberDraft?.(editor.current().id);
     q = query;
     invalidate();
-    if (['setCriteria','column','declareParameter','setUniqueValues','setUniqueRecords'].includes(kind)) screen.syncTools();
+    if (['setCriteria','column','declareParameter','setUniqueValues','setUniqueRecords','setTop','setHeadings','setOutputAll'].includes(kind)) screen.syncTools();
     else render();
-  }, response=>{ toast(messageOf(response)); render(); });
+  }, response=>{ toast(messageOf(response)); render(); }, id=>prefs.rememberDraft?.(id));
+
+  let metadataTimer;
+  function checkpoint(defer = false) {
+    if (!editor?.checkpoint || demoSession || project) return;
+    if (metadataTimer != null) cancel(metadataTimer);
+    metadataTimer = null;
+    if (defer) {
+      metadataTimer = schedule(()=>checkpoint(),250);
+      return;
+    }
+    return track(grid.checkpoint());
+  }
+  async function flushGrid() {
+    if (metadataTimer != null) checkpoint();
+    while (grid.pending()) await grid.pending();
+  }
   function userEdit(kind,...args) {
     if (kind === 'addTypedColumn' && !args[0].trim()) return null;
     if (grid.handles(kind)) return conn ? track(grid.submit(kind,args)) : null;
@@ -315,13 +334,14 @@ export function createWorkspace(session,services,screen) {
     q = next.query;
     if (next.compile) invalidate();
     else markEdited();
+    checkpoint(kind === 'metadata');
     return next.value;
   }
   function invalidate() {
     result = null; markEdited('semantic'); preview.cancel(); clearResults('Query changed · run to refresh');
     scheduleCompile();
   }
-  function changed() { invalidate(); render(); }
+  function changed() { invalidate(); render(); return checkpoint(); }
 
   // ---- Compiling: the SQL tab and the marks on the design ----
   const sqlWorkflow = createSql(() => {
@@ -360,7 +380,7 @@ export function createWorkspace(session,services,screen) {
     return applyingSql;
   }
   async function applyEditedSql(live = false) {
-    while (grid.pending()) await grid.pending();
+    if (metadataTimer != null || grid.pending()) await flushGrid();
     const sql = screen.draft();
     if (live && (!screen.editing() || applyingSql || !sql.trim())) return;
     if (!live && sql === screen.original()) { closeSqlEditor(); return; }
@@ -375,17 +395,17 @@ export function createWorkspace(session,services,screen) {
     if (live) screen.acceptSql(sql);
     else closeSqlEditor();
     q = outcome.query;
-    changed();
+    return changed();
   }
   async function copySql() {
-    while (grid.pending()) await grid.pending();
+    if (metadataTimer != null || grid.pending()) await flushGrid();
     await compileNow();
     const sql = exportText(q,compiled)?.text;
     if (!sql) { toast('There is no SQL yet: add fields, or fix the marked problems.'); return; }
     try { await files.clipboard.writeText(sql); toast('SQL copied to the clipboard.'); } catch { toast('The clipboard is not available here. Use Export to download the SQL.'); }
   }
   async function exportSql() {
-    while (grid.pending()) await grid.pending();
+    if (metadataTimer != null || grid.pending()) await flushGrid();
     await compileNow();
     const file = exportText(q,compiled);
     if (!file) { toast('There is no SQL yet: add fields, or fix the marked problems.'); return; }
@@ -409,6 +429,7 @@ export function createWorkspace(session,services,screen) {
       if (!owner.current()) return;
       load(outcome.query);
       markEdited();
+      return checkpoint();
     });
   }
 
@@ -417,10 +438,11 @@ export function createWorkspace(session,services,screen) {
     return {api:server,connection:conn?.id,owner:[visit,editor,semantic].join('/')};
   },uuid,parameterError);
   session.onDispose(preview.cancel);
+  session.onDispose(()=>{ if (metadataTimer != null) cancel(metadataTimer); });
   session.onDispose(preview.leaveTable);
 
   async function run() {
-    while (grid.pending()) await grid.pending();
+    if (metadataTimer != null || grid.pending()) await flushGrid();
     if (preview.running()) {
       preview.cancel();
       screen.running(false);
@@ -447,7 +469,7 @@ export function createWorkspace(session,services,screen) {
   }
 
   async function savableSql() {
-    while (grid.pending()) await grid.pending();
+    if (metadataTimer != null || grid.pending()) await flushGrid();
     if (screen.editing()) await applySql();
     if (sqlDraft()) { toast('Fix the SQL before saving.'); return null; }
     await compileNow();
@@ -577,7 +599,7 @@ export function createWorkspace(session,services,screen) {
   }
 
   async function beginQuery(mode) {
-    while (grid.pending()) await grid.pending();
+    if (metadataTimer != null || grid.pending()) await flushGrid();
     if (applyingSql) await applyingSql;
     // A pending New must never detach a saved query from its version if typing resumes.
     const active = q.id ? createEditor() : editor;
@@ -624,7 +646,7 @@ export function createWorkspace(session,services,screen) {
 
   /** Run the action once the user has dealt with unsaved changes. */
   async function confirmUnsaved(action) {
-    while (grid.pending()) await grid.pending();
+    if (metadataTimer != null || grid.pending()) await flushGrid();
     // Leaving SQL view starts a parse. Until it finishes even a valid edit may not have marked the design dirty.
     if (applyingSql) await applyingSql;
     const draft = sqlDraft();
@@ -839,7 +861,10 @@ export function createWorkspace(session,services,screen) {
   function tidy() {
     connectionVisits.cancel(); screen.tidy(); sqlWorkflow.reset(); preview.cancel();
   }
-  const settle = () => Promise.allSettled([...pending,applyingSql,compiling,sqlWorkflow.idle()]);
+  const settle = async () => {
+    await flushGrid();
+    return Promise.allSettled([...pending,applyingSql,compiling,sqlWorkflow.idle()]);
+  };
   const suspended = suspension({
     settle:async () => { await settle(); tidy(); },
     remove:id=>server.deleteQuery(id),
@@ -895,7 +920,7 @@ export function createWorkspace(session,services,screen) {
 
   const actions = {
     async saveFromFile() {
-      while (grid.pending()) await grid.pending();
+      if (metadataTimer != null || grid.pending()) await flushGrid();
       await applyingSql;
       if (sqlDraft()) return screen.saveHelp('draft');
       if (hasQueryContent()) return save();
@@ -965,7 +990,6 @@ export function createWorkspace(session,services,screen) {
     fieldKind:c=>Design.fieldType(q,c), fieldChoices:c=>Design.fieldChoices(q,c),
     show:id=>Design.canShow(q,q.columns.find(c=>c.id===id)) || Design.WHERE_SHOWN,
     top:()=>Design.topValuesText(q), headings:()=>Design.columnHeadingsText(q),
-    parseTop:Design.readTopValues, parseHeadings:Design.readColumnHeadings,
     gridKey:Design.moveInGrid, letter:Design.itemByLetter, placeholder:Design.placeholderAt,
     elements:()=>Design.builderElements(q),categories:(functions,element)=>Design.builderCategories(q,functions,element),
     values:Design.builderValues,insert:Design.builderInsert,

@@ -3,6 +3,9 @@ import {layout} from '../editor/layout.js';
 
 const commands = {
   addColumns: (source,fields,column) => ({action:'ADD_FIELDS',source,fields,column}),
+  setTop: text => ({action:'TOP_VALUES',text}),
+  setHeadings: text => ({action:'HEADINGS',text}),
+  setOutputAll: enabled => ({action:'OUTPUT_ALL',enabled}),
   toggleTotals: () => ({action:'TOTALS'}),
   toggleCrosstab: () => ({action:'CROSSTAB'}),
   setUniqueValues: enabled => ({action:'UNIQUE_VALUES',enabled}),
@@ -27,9 +30,9 @@ const commands = {
   setCriteria: (row,column,text) => ({action:'CRITERIA',row,column,text})
 };
 
-// Send a point-in-time grid including blank insertion slots. Keep card positions and presentation
-// properties local. A returned revision is only applicable to the originating editor and design.
-export function createGrid(session, read, commit, failed) {
+// File, SQL and presentation updates share the same grid queue. Only the originating editor
+// can consume a reply, and the next write reads the result of every earlier edit.
+export function createGrid(session, read, commit, failed, remembered = () => {}) {
   let tail, confirmed;
   function resume(editor) {
     confirmed = {editor,revision:session.snapshot().semantic};
@@ -39,14 +42,44 @@ export function createGrid(session, read, commit, failed) {
       ({id,table,field,expression,alias,total,sort,show,crosstab}));
     return {...designJson(query),columns,criteria:query.criteria};
   }
+  function positions(query) {
+    return {sources:layout(query).sources,
+      byId:Object.fromEntries(query.columns.filter(c=>c.width || c.props).map(c=>[c.id,{width:c.width,props:c.props}]))};
+  }
   async function submitToEditor(editor, query, edit, revision) {
     const reuse = confirmed?.editor === editor && confirmed.revision === revision && editor.current()?.grid;
-    // Layout is keyed by column identity, since an edit may insert or reorder columns.
-    const positions = {sources:layout(query).sources,
-      byId:Object.fromEntries(query.columns.filter(c=>c.width || c.props).map(c=>[c.id,{width:c.width,props:c.props}]))};
-    const reply = await editor.edit({edit,layout:positions,description:query.description,...(reuse ? {} : {seed:seed(query)})});
+    const reply = await editor.edit({edit,layout:positions(query),description:query.description,...(reuse ? {} : {seed:seed(query)})});
     if (!reply.ok) return reply;
     return {ok:true,data:{revision:revision+Number(reply.changed), changed:reply.changed, design:reply.data.grid?.design}};
+  }
+  function enqueue(task) {
+    const result = tail ? tail.then(task,task) : task();
+    tail = result;
+    const clear = () => { if (tail === result) tail = null; };
+    result.then(clear,clear);
+    return result;
+  }
+  function checkpoint() {
+    const {editor} = read();
+    if (!editor?.checkpoint) return;
+    const start = session.snapshot();
+    const current = () => session.snapshot().editor === start.editor && session.snapshot().visit === start.visit
+      && read().editor === editor;
+    return enqueue(async () => {
+      if (!current()) return;
+      const {query} = read();
+      const revision = session.snapshot().semantic;
+      const reply = await editor.checkpoint({design:seed(query),lastColumn:query.nextColumn ?? 0,
+        layout:positions(query),description:query.description,title:query.name,sqlOnly:query.sqlOnly});
+      if (!current()) return;
+      if (!reply.ok) {
+        confirmed = undefined;
+        return failed(reply);
+      }
+      if (session.snapshot().semantic === revision) resume(editor);
+      remembered(reply.data.id);
+      return true;
+    });
   }
   function submit(kind,args) {
     const start = session.snapshot();
@@ -84,15 +117,12 @@ export function createGrid(session, read, commit, failed) {
       if (sources.some(card=>!card)) return failed({data:{message:'The query sources changed.'}});
       commit({...q,columns,nextColumn,sources,joins:next.joins,totals:next.totals,crosstab:next.crosstab,
         criteria:next.criteria,parameterTypes:next.parameterTypes,uniqueValues:next.uniqueValues,
-        uniqueRecords:next.uniqueRecords},kind);
+        uniqueRecords:next.uniqueRecords,outputAllFields:!!next.outputAllFields,
+        topValues:next.topValues ?? null,topPercent:next.topPercent ?? null,columnHeadings:next.columnHeadings ?? []},kind);
       resume(editor);
       return true;
     };
-    const result = tail ? tail.then(task,task) : task();
-    tail = result;
-    const clear = () => { if (tail === result) tail = null; };
-    result.then(clear,clear);
-    return result;
+    return enqueue(task);
   }
-  return {submit,resume,handles:kind=>Object.hasOwn(commands,kind), pending:()=>tail};
+  return {submit,resume,checkpoint,handles:kind=>Object.hasOwn(commands,kind), pending:()=>tail};
 }

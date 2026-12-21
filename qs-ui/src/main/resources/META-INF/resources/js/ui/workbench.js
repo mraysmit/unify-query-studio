@@ -1283,17 +1283,13 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
   $('toggleCrosstab').onclick = () => { edit('toggleCrosstab'); };
   function chooseType(crosstab) { if (q.crosstab !== crosstab) { edit('toggleCrosstab'); } }
   $('selectType').onclick = () => chooseType(false);
-  $('topValues').onchange = () => { edit('options', send('parseTop',$('topValues').value)); syncTools(); };
-  $('propTopValues').onchange = () => {
-    const top = send('parseTop',$('propTopValues').value);
-    if (!top) { toast('Top Values is a number of rows, a percentage such as 25%, or All.'); $('propTopValues').value = send('top'); return; }
-    edit('options', top); syncTools();
-  };
+  $('topValues').onchange = () => edit('setTop',$('topValues').value);
+  $('propTopValues').onchange = () => edit('setTop',$('propTopValues').value);
   $('propUnique').onchange = () => { edit('setUniqueValues', $('propUnique').value === 'yes'); syncTools(); };
   $('propUniqueRecords').onchange = () => { edit('setUniqueRecords', $('propUniqueRecords').value === 'yes'); syncTools(); };
-  $('propColumnHeadings').onchange = () => { edit('options',{columnHeadings:send('parseHeadings',$('propColumnHeadings').value)}); syncTools(); };
+  $('propColumnHeadings').onchange = () => edit('setHeadings',$('propColumnHeadings').value);
   $('fillHeadings').onclick = () => send('fillHeadings');
-  $('propOutputAll').onchange = () => { edit('options',{outputAllFields:$('propOutputAll').value === 'yes'}); syncTools(); };
+  $('propOutputAll').onchange = () => edit('setOutputAll',$('propOutputAll').value === 'yes');
   // Double-clicking a value with a drop-down list moves it to the list's next value, as in Access's property sheet.
   for (const list of document.querySelectorAll('#propertySheet select')) {
     list.addEventListener('dblclick', () => {

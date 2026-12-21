@@ -3,6 +3,7 @@ import {designSchema} from './designer'
 import type {components} from '../../target/generated/api'
 
 type WorkspaceEdit = components['schemas']['WorkspaceEdit']
+type Checkpoint = components['schemas']['Checkpoint']
 type Command = components['schemas']['Command']
 type View = components['schemas']['View']
 type Request = (method:string, path:string, body:unknown) => Promise<{ok:boolean,status:number,data:unknown,kind?:string}>
@@ -17,7 +18,8 @@ const snapshot: z.ZodType<View> = z.object({
   id, revision:integer, connectionId:z.string(), version:integer, queryId:id.nullable(),
   dirty:z.boolean(), name:z.string().nullable(), draft:draft.nullable(),
   grid:z.object({design:designSchema,lastColumn:integer,layout:z.record(z.string(),z.unknown()).nullish(),
-    description:z.string().nullish()}).nullish(),
+    description:z.string().nullish(),title:z.string().nullish(),
+    sqlOnly:z.object({sql:z.string().min(1),reason:z.string().nullish()}).nullish()}).nullish(),
   drift:z.array(z.object({table:z.array(z.string()), column:z.string().nullable(), problem:z.string(),
     savedType:z.string().nullish(), currentType:z.string().nullish()})).optional(),
   prompt:z.enum(['NAME','UNSAVED']).nullable(),decision:id.nullable()
@@ -59,15 +61,15 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
     const body: Command = {...intent,id:key,revision:view.revision,decision:view.decision}
     return post(root+'/'+view.id+'/commands',body,view.revision+1)
   }
-  async function edit(intent: Omit<WorkspaceEdit,'id'|'revision'>) {
+  async function writeGrid(intent: Omit<WorkspaceEdit,'id'|'revision'> | Pick<Checkpoint,'grid'>) {
     if (!view) {
       const initial = await post(root,{connectionId},0)
       if (!initial.ok) return initial
       view = initial.data
     }
     const revision = view.revision
-    const body:WorkspaceEdit = {...intent,id:uuid(),revision}
-    const result = await post(root+'/'+view.id+'/edits',body,revision+1,true)
+    const body:WorkspaceEdit | Checkpoint = {...intent,id:uuid(),revision}
+    const result = await post(root+'/'+view.id+('grid' in intent ? '/drafts' : '/edits'),body,revision+1,true)
     return result.ok ? {...result,changed:result.data.revision !== revision} : result
   }
   async function resume(workspace = view?.id, retryable?:()=>void) {
@@ -87,6 +89,7 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
     return pending
   }
   return {send:(...args:Parameters<typeof send>)=>queue(()=>send(...args)),
-    edit:(...args:Parameters<typeof edit>)=>queue(()=>edit(...args)),
+    edit:(intent:Omit<WorkspaceEdit,'id'|'revision'>)=>queue(()=>writeGrid(intent)),
+    checkpoint:(grid:Checkpoint['grid'])=>queue(()=>writeGrid({grid})),
     resume, current:()=>view, prompt:()=>view?.prompt}
 }

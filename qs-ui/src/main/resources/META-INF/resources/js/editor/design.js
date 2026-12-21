@@ -44,10 +44,6 @@ export function totalsFor(q, c) {
   const numeric = c.expression != null || NUMERIC.has(fieldType(q, c));
   return TOTALS.filter(([v]) => numeric || !NUMBERS_ONLY.has(v));
 }
-/** Column Headings as typed: SQL literals separated by commas, a comma inside quotes being part of its literal. */
-export function readColumnHeadings(text) {
-  return text.match(/(?:'(?:[^']|'')*'|[^,'])+/g)?.map(h => h.trim()).filter(Boolean) ?? [];
-}
 export function columnHeadingsText(q) {
   return q.columnHeadings.join(', ');
 }
