@@ -2,7 +2,7 @@ import {sameName, designJson, sourceOf, hasFields} from '../editor/design.js';
 import {transition} from '../editor/transition.js';
 
 export function createSql(read, schedule, cancel) {
-  let revision = 0, draft = 0, compileTimer, liveTimer, queue = Promise.resolve(), generation = 0;
+  let revision = 0, draft = 0, compileTimer, liveTimer, generation = 0;
   function scope() {
     const snapshot = {...read()}, token = generation;
     return {...snapshot, current:() => token === generation && snapshot.owner === read().owner};
@@ -30,18 +30,6 @@ export function createSql(read, schedule, cancel) {
     return current() && asked === revision && (answer.data?.revision ?? asked) === asked ? answer : null;
   }
 
-  // Source requests depend on aliases allocated by earlier requests in this editor.
-  function add(request, commit) {
-    const {current,api,connection} = scope();
-    const task = async () => {
-      if (!current()) return;
-      const {query} = read();
-      const answer = await api.addSource(connection,designJson(query),request);
-      if (current()) commit(answer);
-    };
-    queue = queue.then(task,task);
-    return queue;
-  }
   async function hydrate(view, target, wanted, {api,connection,typeOf}, fields) {
     const places = new Map(target.sources.map(s => [s.alias,s]));
     const sources = [];
@@ -77,8 +65,8 @@ export function createSql(read, schedule, cancel) {
     const sqlOnly = {sql,reason:response.data.reason};
     return {status:live ? 'advice':'only',query:transition(target,'options',{sqlOnly}).query};
   }
-  return {scheduleCompile, compile, typing, stopTyping, reset, parse, add, hydrate, scope,
-    pending:() => !!compileTimer, idle:() => queue};
+  return {scheduleCompile, compile, typing, stopTyping, reset, parse, hydrate, scope,
+    pending:() => !!compileTimer};
 }
 
 export function exportText(query,compiled) {

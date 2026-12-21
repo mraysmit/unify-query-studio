@@ -69,7 +69,6 @@ export function createServer(fetch, {unreachable = () => {}, workspace, expected
       request('POST', connection(connectionId, 'design:compile') + (revision == null ? '' : `?revision=${revision}`), design),
     /** Adds a table ({table: qualified name}) or a saved query ({query: id}) to `design` (null for its fields alone). */
     addSource: (connectionId, design, source) => request('POST', connection(connectionId, 'design:add-source'), {design, ...source}),
-    renameSource: (connectionId, design, from, to) => request('POST', connection(connectionId, 'design:rename-source'), {design, from, to}),
     parse: (connectionId, sql) => request('POST', connection(connectionId, 'sql:parse'), {sql}),
     choices: (id,sources) => designer(id,'choices',{sources}),
     grid: (id,design,edit,revision) => designer(id,'edits',{design,edit,revision}),

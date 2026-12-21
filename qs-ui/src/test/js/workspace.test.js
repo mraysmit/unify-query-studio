@@ -278,18 +278,16 @@ test('late refresh and rename replies cannot cross a database switch, even back 
     catalog:()=>first ? {ok:true,data:{tables:[]}} : deferred.promise,
     queries:()=>({ok:true,data:[{id:'q',name:'Old',connectionId:'northstar'}]}),
     query:()=>deferred.promise,
-    renameSource:()=>deferred.promise
+    grid:()=>deferred.promise
   });
   first=false;
   const refresh = send('loadCatalog');
   const rename = send('keepName','q','New');
-  const alias = send('renameSource','T','U');
   first=true;
   await send('handleConnection',{type:'connection.openRequested',key:'personal'});
   await send('handleConnection',{type:'connection.openRequested',key:'northstar'});
   deferred.resolve({ok:false,data:{message:'Old target'}});
   assert.equal(await refresh,false);
-  assert.equal(await alias,false);
   await rename;
   assert.equal(screen.model.saved[0].name,'Old');
   assert.deepEqual(notices,[]);
@@ -530,7 +528,7 @@ test('field and total menus share a scoped lookup, drop stale replies and retry 
     if(requests.length===2) return {ok:false,data:{message:'Unavailable'}};
     return {ok:true,data};
   }});
-  send('edit','addSource',source,[{name:'city'},{name:'other'}],[]);
+  send('edit','applyDesign',{joins:[],columns:[]},[{...source,fields:[{name:'city'},{name:'other'}]}]);
   const pending=send('fieldChoices',null);
   assert.equal(send('gridChoices'),null);
   assert.deepEqual(requests,[['northstar',[source]]]);
@@ -543,7 +541,7 @@ test('field and total menus share a scoped lookup, drop stale replies and retry 
   assert.deepEqual(await send('fieldChoices',null),['C.city']);
   assert.deepEqual(send('gridChoices'),data);
   assert.equal(requests.length,3);
-  send('edit','addSource',{alias:'O',table:['Orders']},[],[]);
+  send('edit','applyDesign',{joins:[],columns:[]},[source,{alias:'O',table:['Orders'],fields:[]}]);
   await send('fieldChoices',null);
   assert.equal(requests.length,4);
 });
@@ -563,4 +561,22 @@ test('returning to an earlier set of sources can retry a lookup invalidated duri
   assert.equal(await pending,undefined);
   send('edit','applyDesign',view,[source]);
   assert.deepEqual(await send('fieldChoices',null),['C.city']);
+});
+
+test('queued sources cannot start or apply after the active editor changes',async()=>{
+  const deferred=Promise.withResolvers(),calls=[];
+  const {send,screen,session,notices}=await connected({grid:(id,design,edit)=>{
+    calls.push(edit.action);
+    return deferred.promise;
+  }});
+  const first=send('addSource',{table:['Customers']});
+  const second=send('addSource',{table:['Orders']});
+  const rename=send('renameSource','Customers','Buyers');
+  session.replaceEditor();
+  deferred.resolve({ok:false,data:{message:'Previous editor'}});
+  await Promise.all([first,second]);
+  assert.equal(await rename,false);
+  assert.deepEqual(calls,['ADD_SOURCE']);
+  assert.deepEqual(screen.model.q.sources,[]);
+  assert.deepEqual(notices,[]);
 });

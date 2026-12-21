@@ -314,7 +314,8 @@ export function createWorkspace(session,services,screen) {
     session.changed(kind);
     dirty = true; display();
   }
-  const grid = createGrid(session,()=>({api:server,connection:conn?.id,query:q,editor}), (query,kind)=>{
+  const grid = createGrid(session,()=>({api:server,connection:conn?.id,query:q,editor,
+    typeOf:source=>catalogTable(source)?.type}), (query,kind)=>{
     if (editor?.current?.()?.grid) prefs.rememberDraft?.(editor.current().id);
     q = query;
     invalidate();
@@ -379,12 +380,7 @@ export function createWorkspace(session,services,screen) {
   }
 
   function addSource(request, position) {
-    return sqlWorkflow.add({...request,autoJoin:options.autoJoin}, r => {
-      if (!r.ok) { toast(messageOf(r)); return; }
-      const {source, joins, fields} = r.data;
-      edit('addSource', source, fields, joins, position, catalogTable(source)?.type);
-      changed();
-    });
+    return userEdit('addSource',{...request,autoJoin:options.autoJoin},position);
   }
 
   let applyingSql = null;
@@ -899,7 +895,7 @@ export function createWorkspace(session,services,screen) {
   }
   const settle = async () => {
     await flushGrid();
-    return Promise.allSettled([...pending,applyingSql,compiling,sqlWorkflow.idle()]);
+    return Promise.allSettled([...pending,applyingSql,compiling]);
   };
   const suspended = suspension({
     settle:async () => { await settle(); tidy(); },
@@ -946,12 +942,7 @@ export function createWorkspace(session,services,screen) {
   }
 
   async function renameSource(from,to) {
-    const owner = sqlWorkflow.scope();
-    const r = await server.renameSource(conn.id,Design.designJson(q),from,to);
-    if (!owner.current() || owner.query !== q) return false;
-    if (!r.ok) { toast(messageOf(r)); return false; }
-    userEdit('renameSource',from,to,r.data.design);
-    return true;
+    return !!await userEdit('renameSource',from,to);
   }
 
   const actions = {

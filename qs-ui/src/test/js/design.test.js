@@ -205,13 +205,10 @@ test('sourceOf places a new card in rows of three unless dropped somewhere, and 
   assert.equal(design.sourceOf({alias: 'Q', table: ['queries', 'abc']}, [], 0, null, null).kind, 'query');
 });
 
-test('addSource adds the card and the joins the server found', () => {
-  const q = query(CUSTOMERS);
-  const join = {type: 'INNER', left: {source: 'Customers', column: 'customer_id'}, right: {source: 'Orders', column: 'customer_id'}};
-  design.addSource(q, {alias: 'Orders', table: ['Orders']}, [{name: 'order_id', type: 'INTEGER', key: true}], [join], null, 'TABLE');
-  assert.deepEqual(q.sources.map(s => s.alias), ['Customers', 'Orders']);
-  assert.deepEqual(q.joins, [join]);
-  assert.deepEqual([q.sources[1].x, q.sources[1].y], [340, 30]);
+test('a card built from server metadata gets its default position and primary key', () => {
+  const card = design.sourceOf({alias: 'Orders', table: ['Orders']},
+    [{name:'order_id',type:'INTEGER',key:true}],1,null,'TABLE');
+  assert.deepEqual([card.x,card.y,card.pk],[340,30,['order_id']]);
 });
 
 test('removeSource removes the card with its grid columns and joins, and keeps the criteria of the rest', () => {
@@ -558,28 +555,6 @@ test('placeholderAt finds the «placeholder» a position is in, for the Builder 
 });
 
 // ---- Renaming a source
-
-test('renameSource applies the server\'s renamed design, keeping the columns, their ids and the card', () => {
-  const q = query(CUSTOMERS, ORDERS);
-  design.arrange(q);
-  q.joins.push({type: 'INNER', left: {source: 'Customers', column: 'customer_id'}, right: {source: 'Orders', column: 'customer_id'}});
-  const [name] = design.addColumns(q, 'Customers', ['name']);
-  const expr = design.addTypedColumn(q, 'UPPER("Customers"."city")');
-  const [total] = design.addColumns(q, 'Orders', ['total']);
-  const empty = design.insertColumn(q, null);
-  design.setTable(q, empty, 'Customers');
-  design.setCriteria(q, 0, name.id, '<> "Customers"."city"');
-  design.setCriteria(q, 1, total.id, '> 1');
-  const view = {columns: [{table: 'Buyers'}, {table: null, expression: 'UPPER("Buyers"."city")'}, {table: 'Orders'}],
-    criteria: [{c1: '<> "Buyers"."city"'}]};
-  design.renameSource(q, 'Customers', 'Buyers', view);
-  assert.deepEqual(q.sources.map(s => [s.alias, s.x]), [['Buyers', 40], ['Orders', 340]]);
-  assert.deepEqual(q.joins[0].left, {source: 'Buyers', column: 'customer_id'});
-  assert.deepEqual(q.columns.map(c => c.id), [name.id, expr.id, total.id, empty.id]);
-  assert.deepEqual(q.columns.map(c => c.table), ['Buyers', null, 'Orders', 'Buyers']);
-  assert.equal(expr.expression, 'UPPER("Buyers"."city")');
-  assert.deepEqual(q.criteria, [{[name.id]: '<> "Buyers"."city"'}, {[total.id]: '> 1'}]);
-});
 
 // ---- The Field and Table drop-downs
 

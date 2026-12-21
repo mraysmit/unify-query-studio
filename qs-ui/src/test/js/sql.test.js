@@ -64,18 +64,6 @@ test('recoverable 422, failed fields, invalid drafts and SQL-only success are di
   assert.equal((await w.parse('sql',true)).status,'advice');
 });
 
-test('queued additions are serialized and never issued for the previous editor',async () => {
-  const {state,workflow:w,pending,hydrated,api} = fixture();
-  let calls = 0;
-  api.addSource = () => { calls++; hydrated.resolve(); return pending.promise; };
-  const a = w.add({table:['t']},()=>assert.fail()), b = w.add({table:['s']},()=>assert.fail());
-  await hydrated.promise;
-  state.owner++;
-  pending.resolve({ok:true,data:{}});
-  await Promise.all([a,b]);
-  assert.equal(calls,1);
-});
-
 test('a known dropped table remains a repairable card with no fields',async () => {
   const {state,workflow:w,api,design} = fixture();
   state.query.drift = [{problem:'TABLE_MISSING',table:['a.b','c']}];

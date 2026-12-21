@@ -1,7 +1,10 @@
-import {designJson} from '../editor/wire.js';
+import {designJson,sourceOf} from '../editor/design.js';
 import {layout} from '../editor/layout.js';
 
 const commands = {
+  addSource: (request,place) => ({action:'ADD_SOURCE',add:{...request,
+    ...(place ? {x:Math.round(place.x),y:Math.round(place.y)} : {})}}),
+  renameSource: (source,text) => ({action:'RENAME_SOURCE',source,text}),
   addColumns: (source,fields,column) => ({action:'ADD_FIELDS',source,fields,column}),
   setTop: text => ({action:'TOP_VALUES',text}),
   setHeadings: text => ({action:'HEADINGS',text}),
@@ -98,7 +101,7 @@ export function createGrid(session, read, commit, failed, remembered = () => {},
     const reply = await deliver(await editor.edit({edit,layout:positions(query),description:query.description,
       ...(reuse ? {} : {seed:seed(query)})}),current);
     if (!reply?.ok) return reply;
-    return {ok:true,data:{revision:revision+Number(reply.changed), changed:reply.changed, design:reply.data.grid?.design}};
+    return {ok:true,data:{revision:revision+Number(reply.changed), changed:reply.changed, design:reply.data.grid?.design,added:reply.data.grid?.added}};
   }
   function enqueue(task) {
     const result = tail ? tail.then(task,task) : task();
@@ -158,7 +161,14 @@ export function createGrid(session, read, commit, failed, remembered = () => {},
       }));
       const nextColumn = columns.reduce((n,c)=>Math.max(n,Number(c.id.slice(1)) || 0),q.nextColumn || 0);
       const cards = new Map(q.sources.map(card=>[card.alias,card]));
-      const sources = next.sources.map(source=>cards.get(source.alias));
+      const added = response.data.added;
+      const sources = next.sources.map((source,index)=>{
+        if (added?.alias === source.alias)
+          return sourceOf(source,added.fields,index,args[1],read().typeOf?.(source));
+        if (kind === 'renameSource' && source.alias === edit.text && cards.has(edit.source))
+          return {...cards.get(edit.source),...source};
+        return cards.get(source.alias);
+      });
       if (sources.some(card=>!card)) return failed({data:{message:'The query sources changed.'}});
       commit({...q,columns,nextColumn,sources,joins:next.joins,totals:next.totals,crosstab:next.crosstab,
         criteria:next.criteria,parameterTypes:next.parameterTypes,uniqueValues:next.uniqueValues,

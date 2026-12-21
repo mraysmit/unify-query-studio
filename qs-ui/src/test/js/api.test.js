@@ -54,7 +54,7 @@ test('each call goes to its endpoint, with the connection id encoded', async () 
   await server.compile('a b', design, 7);
   await server.addSource('a b', design, {table: ['Orders']});
   await server.addSource('a b', null, {query: 'q1'});
-  await server.renameSource('a b', design, 'Customers', 'Buyers');
+  await server.grid('a b',design,{action:'RENAME_SOURCE',source:'Customers',text:'Buyers'},3);
   await server.parse('a b', 'SELECT 1');
   await server.run('a b', {runId: 'r1', sql: 'SELECT 1'});
   await server.cancel('r1');
@@ -71,7 +71,7 @@ test('each call goes to its endpoint, with the connection id encoded', async () 
     'POST api/connections/a%20b/design:compile?revision=7',
     'POST api/connections/a%20b/design:add-source',
     'POST api/connections/a%20b/design:add-source',
-    'POST api/connections/a%20b/design:rename-source',
+    'POST api/v1/connections/a%20b/edits',
     'POST api/connections/a%20b/sql:parse',
     'POST api/v1/connections/a%20b/runs',
     'DELETE api/runs/r1',
@@ -83,7 +83,7 @@ test('each call goes to its endpoint, with the connection id encoded', async () 
     'DELETE api/queries/q1']);
   assert.deepEqual(JSON.parse(calls[4].body), {design, table: ['Orders']});
   assert.deepEqual(JSON.parse(calls[5].body), {design: null, query: 'q1'});
-  assert.deepEqual(JSON.parse(calls[6].body), {design, from: 'Customers', to: 'Buyers'});
+  assert.deepEqual(JSON.parse(calls[6].body), {design,edit:{action:'RENAME_SOURCE',source:'Customers',text:'Buyers'},revision:3});
 });
 
 test('messageOf gives the server\'s message, else its diagnostics, else the status', () => {

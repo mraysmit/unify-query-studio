@@ -1,7 +1,7 @@
 import * as Design from './design.js';
 
 const operations = new Set([
-  'addSource','renameSource','applyDesign',
+  'applyDesign',
   'arrange','resizeCard','sizeToFit','placeCards'
 ]);
 const layout = new Set(['width','property','position','metadata','arrange','resizeCard','sizeToFit','placeCards']);
