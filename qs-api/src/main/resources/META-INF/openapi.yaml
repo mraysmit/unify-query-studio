@@ -239,11 +239,36 @@ components:
         pendingSql:
           description: Exact unaccepted editor input, including empty text. Omit on an applied design.
           type: [string, 'null']
+    AddedCard:
+      type: object
+      required: [alias, fields]
+      properties:
+        alias: {type: string}
+        fields:
+          type: array
+          items:
+            type: object
+            required: [name, type, key, nullable]
+            properties:
+              name: {type: string}
+              type: {type: string}
+              key: {type: boolean}
+              nullable: {type: boolean}
+              references:
+                type: [object, 'null']
+                required: [table, column]
+                properties:
+                  table: {type: array, items: {type: string}}
+                  column: {type: string}
     WorkingGrid:
       type: object
       required: [design, lastColumn]
       properties:
         design: {$ref: '#/components/schemas/Grid'}
+        added:
+          description: Source metadata on an ADD_SOURCE response only
+          readOnly: true
+          oneOf: [{$ref: '#/components/schemas/AddedCard'}, {type: 'null'}]
         lastColumn: {type: integer, minimum: 0}
         layout: {type: [object, 'null'], additionalProperties: true}
         description: {type: [string, 'null']}
@@ -278,8 +303,17 @@ components:
           properties:
             action:
               type: string
-              enum: [ADD_FIELDS, TOTALS, CRITERIA, TYPE, FIELD, TABLE, TOTAL, SHOW, SORT, ROLE, ALIAS, CROSSTAB, UNIQUE_VALUES, UNIQUE_RECORDS, PARAMETER, INSERT_ROW, DELETE_ROW, INSERT_COLUMN, REMOVE_COLUMN, MOVE, JOIN, JOIN_TYPE, REMOVE_JOIN, REMOVE_SOURCE, TOP_VALUES, HEADINGS, OUTPUT_ALL]
+              enum: [ADD_SOURCE, RENAME_SOURCE, ADD_FIELDS, TOTALS, CRITERIA, TYPE, FIELD, TABLE, TOTAL, SHOW, SORT, ROLE, ALIAS, CROSSTAB, UNIQUE_VALUES, UNIQUE_RECORDS, PARAMETER, INSERT_ROW, DELETE_ROW, INSERT_COLUMN, REMOVE_COLUMN, MOVE, JOIN, JOIN_TYPE, REMOVE_JOIN, REMOVE_SOURCE, TOP_VALUES, HEADINGS, OUTPUT_ALL]
             source: {type: string}
+            add:
+              type: object
+              description: Set table or query for ADD_SOURCE. Supply both coordinates when dropping a card.
+              properties:
+                table: {type: array, items: {type: string}, minItems: 1}
+                query: {type: string}
+                autoJoin: {type: boolean}
+                x: {type: integer}
+                y: {type: integer}
             fields: {type: array, items: {type: string}}
             column: {type: [string, 'null']}
             text: {type: [string, 'null']}
@@ -300,6 +334,8 @@ components:
       type: object
       required: [revision, design, changed]
       properties:
+        added:
+          oneOf: [{$ref: '#/components/schemas/AddedCard'}, {type: 'null'}]
         changed: {type: boolean}
         revision: {type: integer}
         design: {$ref: '#/components/schemas/Grid'}

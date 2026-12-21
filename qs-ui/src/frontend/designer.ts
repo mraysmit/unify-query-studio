@@ -16,7 +16,14 @@ export const designSchema=z.object({
     topValues:index.nullish(),topPercent:z.number().nullish(),
     parameterTypes:z.record(z.string(),z.string()).nullish(),columnHeadings:z.array(z.string()).nullish()
   })
+export const addedCard=z.object({
+  alias:z.string(),fields:z.array(z.object({
+    name:z.string(),type:z.string(),key:z.boolean(),nullable:z.boolean(),
+    references:z.object({table:z.array(z.string()),column:z.string()}).nullish()
+  }))
+}).nullish()
 const grid:z.ZodType<Schemas['GridResult']>=z.object({
+  added:addedCard,
   revision:index,changed:z.boolean(),
   design:designSchema
 })

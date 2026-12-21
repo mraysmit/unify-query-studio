@@ -219,11 +219,17 @@ public class DesignService {
         return types;
     }
 
+    public DesignEdits.Card card(String id, DesignJson.SourceJson source, RequestScope scope) {
+        var schema = catalogs.withSavedQueries(databases.target(id), scope);
+        return new DesignEdits.Card(source.alias(), fields(schema, source.table()));
+    }
+
     public DesignEdits.Result edit(String id, DesignEdits.Request request, RequestScope scope) {
         var target = databases.target(id);
         Map<String, Map<String, String>> types = Map.of();
         if (request != null && request.edit() != null && request.edit().action() != null && request.design() != null) {
             switch (request.edit().action()) {
+                case ADD_SOURCE, RENAME_SOURCE -> { return SourceEdits.apply(this, id, request, scope); }
                 case TYPE, FIELD, TABLE, TOTAL -> types = fieldTypes(target, scope, request.design().sources());
                 default -> { }
             }

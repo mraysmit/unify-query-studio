@@ -14,27 +14,39 @@ public final class DesignEdits {
     private DesignEdits() {}
 
     public enum Action {
-        ADD_FIELDS, TOTALS, CRITERIA, TYPE, FIELD, TABLE, TOTAL, SHOW, SORT, ROLE, ALIAS, CROSSTAB,
+        ADD_SOURCE, RENAME_SOURCE, ADD_FIELDS, TOTALS, CRITERIA, TYPE, FIELD, TABLE, TOTAL, SHOW, SORT, ROLE, ALIAS, CROSSTAB,
         UNIQUE_VALUES, UNIQUE_RECORDS, PARAMETER, INSERT_ROW, DELETE_ROW, INSERT_COLUMN, REMOVE_COLUMN, MOVE,
         JOIN, JOIN_TYPE, REMOVE_JOIN, REMOVE_SOURCE, TOP_VALUES, HEADINGS, OUTPUT_ALL
     }
+    public record Addition(List<String> table, String query, Boolean autoJoin, Integer x, Integer y) {}
+    public record Card(String alias, List<DesignService.FieldInfo> fields) {}
     public record Edit(Action action, String source, List<String> fields, String column, Integer row, String text,
-                       Boolean enabled, EndJson left, EndJson right, String before, Integer step, Integer lastColumn) {
+                       Boolean enabled, EndJson left, EndJson right, String before, Integer step, Integer lastColumn,
+                       @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
+                       Addition add) {
         public Edit withLastColumn(int sequence) {
-            return new Edit(action, source, fields, column, row, text, enabled, left, right, before, step, sequence);
+            return new Edit(action, source, fields, column, row, text, enabled, left, right, before, step, sequence, add);
         }
     }
     public record Request(Long revision, DesignJson design, Edit edit) {}
-    public record Result(long revision, DesignJson design, boolean changed) {}
+    public record Result(long revision, DesignJson design, boolean changed, Card added) {
+        public Result(long revision, DesignJson design, boolean changed) {
+            this(revision, design, changed, null);
+        }
+    }
 
-    public static Result apply(Request request, Map<String, Map<String, String>> types) {
+    static void validate(Request request) {
         if (request == null || request.revision() == null || request.revision() < 0
                 || request.revision() >= 9007199254740991L || request.design() == null
                 || request.edit() == null || request.edit().action() == null)
             throw invalid("Supply a design, revision and edit.");
+        validate(request.design(), request.edit().lastColumn());
+    }
+
+    public static Result apply(Request request, Map<String, Map<String, String>> types) {
+        validate(request);
         var d = request.design();
         var e = request.edit();
-        validate(d, e.lastColumn());
         DesignJson next = switch (e.action()) {
             case ADD_FIELDS -> addFields(d, e.source(), e.fields(), e.column(), e.lastColumn());
             case TOTALS -> totals(d);

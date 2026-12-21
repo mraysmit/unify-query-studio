@@ -1,5 +1,5 @@
 import {z} from 'zod'
-import {designSchema} from './designer'
+import {designSchema, addedCard} from './designer'
 import type {components} from '../../target/generated/api'
 
 type WorkspaceEdit = components['schemas']['WorkspaceEdit']
@@ -19,7 +19,7 @@ const snapshot: z.ZodType<View> = z.object({
   id, revision:integer, connectionId:z.string(), version:integer, queryId:id.nullable(),
   dirty:z.boolean(), name:z.string().nullable(), draft:draft.nullable(),
   pendingSql:z.object({text:z.string(),baseDirty:z.boolean()}).nullish(),
-  grid:z.object({design:designSchema,lastColumn:integer,layout:z.record(z.string(),z.unknown()).nullish(),
+  grid:z.object({added:addedCard,design:designSchema,lastColumn:integer,layout:z.record(z.string(),z.unknown()).nullish(),
     description:z.string().nullish(),title:z.string().nullish(),
     sqlOnly:z.object({sql:z.string().min(1),reason:z.string().nullish()}).nullish()}).nullish(),
   drift:z.array(z.object({table:z.array(z.string()), column:z.string().nullable(), problem:z.string(),
