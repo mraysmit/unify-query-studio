@@ -1,6 +1,6 @@
 # Query Studio functional design
 
-**Version 1.0 · Behavior specification · Updated 21 December 2026**
+**Version 1.0 · Behavior specification · Updated 22 December 2026**
 
 The [behavior checklist](#behaviour-checklist) governs the Access and Unify designer themes. The [technical design](TECHNICAL_DESIGN.md) describes how queries are compiled. See the [demo assignments](IMPLEMENTATION_PLAN.md#automated-demo-coverage) for test coverage and the [Access reference](archive/2026-12-21/access-reference.md) for the source comparison.
 
@@ -8,7 +8,7 @@ The [behavior checklist](#behaviour-checklist) governs the Access and Unify desi
 
 - [Product requirements](#product-requirements) · [Purpose and principles](#purpose-and-principles) · [Screen layout](#screen-layout) · [Connecting and the table list](#connecting-and-the-table-list)
 - [Relationships canvas](#relationships-canvas) · [Query design grid](#query-design-grid) · [Query properties and parameters](#query-properties-and-parameters) · [Crosstab queries](#crosstab-queries)
-- [Views](#views) · [Saving and opening queries](#saving-and-opening-queries) · [Shortcut menus](#shortcut-menus) · [Keyboard and accessibility](#keyboard-and-accessibility)
+- [Views](#views) · [Saving and opening queries](#saving-and-opening-queries) · [Open queries in tabs](#open-queries-in-tabs) · [Shortcut menus](#shortcut-menus) · [Keyboard and accessibility](#keyboard-and-accessibility)
 - [Automated demo](#automated-demo) · [Where the prototype and Access differ](#where-the-prototype-and-access-differ) · [Behaviour checklist](#behaviour-checklist)
 
 ## Product requirements
@@ -53,7 +53,7 @@ The screen is Access's workspace, as the [Access reference](archive/2026-12-21/a
 - **Title bar.** A Quick Access Toolbar with *Save* at the left, then *Query Studio* and the connection's name, as Access shows the database's name.
 - **Ribbon.** Access's tabs (L9): *File*, which opens Backstage view (L10) with Query info, Open, New query, Save query, Close database and Options, *Home*, *Create*, *External Data*, *Database Tools*, and *Query Design*, which is chosen while a query is open. The quick guide is the title bar's *?*. *Query Design* has Access's groups, in Access's order: **Results** (*View*, whose arrow lists Design View, SQL View and Datasheet View; *Run*); **Query Type** (*Select* and *Crosstab*, the one in use pressed); **Query Setup** (*Add Tables*, *Insert Rows*, *Delete Rows*, *Builder*, *Insert Columns*, *Delete Columns*, *Return*); **Show/Hide** (*Totals*, *Parameters*, *Property Sheet*, *Table Names*). Make Table, Append, Update, Delete, Union, Pass-Through and Data Definition are left out: they change data or are SQL-only, and Query Studio reads. Three commands Access lacks stay in Query Setup: *Join*, so a join can be made without dragging (WCAG 2.1.1), *Arrange*, and *Import SQL*, which opens a `.sql` file as a new query (S10). *Unique Values* leaves the ribbon: as in Access, it is a property.
 - **Navigation Pane** down the left: a search box, then the groups *Tables* and *Queries*, each folding up at its header, with plain rows of icon and name; « shuts the pane to a narrow bar and opens it again.
-- **Query window** in the rest of the space, under a document tab with the query's name (*Query1* style naming is not copied: a new query is *Untitled query*). Nothing scrolls the page; the panes scroll inside the window.
+- **Query window** in the rest of the space, under a document tab with the query's name (*Query1* style naming is not copied: a new query is *Untitled query*). Several queries can be open at once in the [planned tabs](#open-queries-in-tabs). Nothing scrolls the page; the panes scroll inside the window.
 - **Views.** *Design view* shows the upper pane (field lists and join lines) and the lower pane (the grid), with one split bar between them and no headings or captions. *SQL view* and *Datasheet view* replace the design in the same window, as in Access. The View button, the status bar's view buttons and the upper pane's shortcut menu switch between them; Run shows Datasheet view.
 - **Panes on the right.** *Add Tables* and the *Property Sheet* dock at the right of the query window, which narrows to make room, as Access for Microsoft 365's task panes do.
 - **Status bar.** The query's state at the left (*Ready to run*, *Running…*, *N rows · N ms*); at the right the connection's database type, *Overtype* while it is on, and the view buttons Datasheet, SQL and Design.
@@ -280,11 +280,47 @@ Queries are saved on the server with every version kept, and reopen in the view 
 - **Save.** *Save* or Ctrl+S saves a new version. The first save of an untitled query asks for a name.
 - **New query.** *New query* starts an empty design and opens the Add Tables pane.
 - **Opening.** Clicking a saved query in the sidebar opens it with its layout restored. The open query is highlighted in the list.
-- **Unsaved changes.** Opening another query, starting a new one or changing connection with unsaved changes offers *Cancel*, *Discard & continue* and *Save & continue*. An unfinished SQL edit disables *Save & continue* and explains how to return to the draft. Leaving the page with unsaved changes invokes the browser's own prompt.
+- **Unsaved changes.** Opening another query, starting a new one or changing connection with unsaved changes offers *Cancel*, *Discard & continue* and *Save & continue*. An unfinished SQL edit disables *Save & continue* and explains how to return to the draft. Leaving the page with unsaved changes invokes the browser's own prompt. The [planned tabs](#open-queries-in-tabs) remove the question when opening or starting a query.
 - **Someone else saved first.** If another user saved a newer version since this one was opened, Save offers to open the newer version or save this one as a copy. Nothing is overwritten silently.
 - **Schema changes.** If a table or field the query uses no longer exists or has changed type, the query opens with the affected cards, lines and cells marked and the reason shown. Nothing is dropped silently.
 - **Versions.** A query's history lists its versions with author and time; any version can be opened or restored.
 - **Sharing.** The owner can share a query with named users or groups, as viewers or editors. Deferred until there are other users: not built, and not in the checklist.
+
+## Open queries in tabs
+
+**Decided 22 December 2026. Not built yet.** A user can keep as many queries open as they wish, each under its own document tab. There is no limit on the number of tabs. Today the page holds one query and asks about unsaved changes before it opens another.
+
+- **Opening.** *New query*, opening a saved query and *Import SQL* each open a new tab. The other tabs are left as they are, so none of these asks about unsaved changes. Opening a query that is already open selects its tab.
+- **One database at a time.** All tabs use the database named in the title bar. Switching or closing the database closes every tab.
+- **Each tab is separate.** It keeps its own design, view, unfinished SQL, selection, scroll position, results and status. The Navigation Pane, designer options and remembered parameter values are shared.
+- **Saving.** *Save* and Ctrl+S save the query in the selected tab only. A tab with unsaved changes is marked. A new query is *Untitled query*, then *Untitled query 2* and so on, until it is saved under a name.
+- **Closing.** Closing a tab with unsaved changes offers *Save*, *Discard* and *Cancel*. *Close All*, closing the database and switching database ask about each unsaved query in turn, showing its tab. No tab closes until every question is answered and, for a switch, the new database is ready. *Cancel* leaves every tab open. A query already saved along the way stays saved.
+- **Running.** A query keeps running when the user selects another tab, and its rows appear in its own tab. Closing the tab stops it. A user's simultaneous runs are limited. Open tabs are not.
+- **Reloading.** A reload brings back every query tab with its unsaved changes and selects the same one. Results are not kept. Read-only table tabs close, as they do now.
+- **Older and newer versions.** A version chosen in *History*, or the newer version offered after a save conflict, opens in that query's own tab after the usual question about unsaved changes.
+
+**Planned checklist items.** Move each item to the [behaviour checklist](#behaviour-checklist) with its first failing browser test, and assign it in the [coverage map](IMPLEMENTATION_PLAN.md#automated-demo-coverage).
+
+| Item | Behaviour |
+| --- | --- |
+| T1 | *New query*, a saved query and *Import SQL* open in a new tab without a question. The other tabs keep their unsaved changes. |
+| T2 | Opening a query that is already open selects its tab and adds none. |
+| T3 | Going to another tab and back keeps the design, view, unfinished SQL, selection, scroll position and results. |
+| T4 | A run started in one tab finishes there while another tab is selected. A run over the user's limit says so and can be tried again. |
+| T5 | *Save* saves only the selected tab. Unsaved tabs are marked on screen and in their accessible names. |
+| T6 | A tab closes from its × or its menu, asking only if it has unsaved changes. The tab to its right is selected next, or the one to its left if it was last. |
+| T7 | *Close All*, *Close database* and a database switch ask about each unsaved query. *Cancel* at any question, or a failed switch, leaves every tab open. |
+| T8 | A reload restores every query tab in order, with unsaved designs and unfinished SQL, and selects the same tab. |
+| T9 | Renaming an open query renames its tab, and its next save reports no conflict. An open query can't be deleted, whichever tab is selected. |
+| T10 | Another version opens in the query's own tab. |
+| T11 | After the last tab closes, the query window is empty and offers *New query* and *Open*. Commands that need a query are disabled. |
+| T12 | With more tabs than fit, the strip scrolls, the selected tab stays in view and a list names every open query. The page does not scroll sideways at 320 px. |
+| T13 | Left, Right, Home and End move along the tab strip, and focus stays visible. |
+| T14 | A saved query used as a source is read as last saved. Saving it in one tab updates the tabs that use it. |
+
+**Checklist items that change when this is built:** Q3, L10 and S10 (no question before a new, opened or imported query); C11, C13, C19 and C21 (switching covers every open query); Q13 (leaving the page with unsaved changes in any tab); M2 and M3 (*Close* and *Close All*); D1, D12 and D22 (the demo leaves every tab as it was).
+
+**Check in Access before building:** how it asks about several unsaved objects on *Close All*, which tab it selects after closing one, and its keys for moving between open objects. The [Access reference](archive/2026-12-21/access-reference.md#shortcut-menus-read-from-access) records only the tab menu. Browsers keep Ctrl+Tab and Ctrl+W for themselves. The unsaved mark and the list of open queries are Query Studio's additions.
 
 ## Shortcut menus
 
@@ -697,4 +733,4 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - D21. Pause and Stop remain accessible during a parameter prompt. Stopping restores the selected field's property sheet.
 - D22. A clean demo query cannot suppress the leave-page warning for the user's unsaved design.
 
-**Not yet in the checklist:** sharing (deferred until there are other users) and a WCAG 2.1 AA audit.
+**Not yet in the checklist:** [open queries in tabs](#open-queries-in-tabs) (T1–T14, planned), sharing (deferred until there are other users) and a WCAG 2.1 AA audit.

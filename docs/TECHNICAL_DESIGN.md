@@ -1,6 +1,6 @@
 # Query Studio technical design
 
-**Version 1.0 · Architecture and implementation reference · Updated 21 December 2026**
+**Version 1.0 · Architecture and implementation reference · Updated 22 December 2026**
 
 The [implementation plan](IMPLEMENTATION_PLAN.md) governs the migration to Java use cases and the shared React stack. Native JavaScript descriptions and dated delivery phases below describe the existing build. See the [project file guide](USER_GUIDE.md#what-gets-saved) for persistence and recovery.
 
@@ -8,7 +8,7 @@ The [implementation plan](IMPLEMENTATION_PLAN.md) governs the migration to Java 
 
 - [Summary](#summary) · [Requirements](#requirements) · [Architecture overview](#architecture-overview) · [Catalog](#catalog)
 - [Canonical query representation](#canonical-query-representation) · [Designer to SQL mapping](#designer-to-sql-mapping) · [Criteria and expressions](#criteria-and-expressions) · [Compilation pipeline](#compilation-pipeline)
-- [Execution](#execution) · [Security model](#security-model) · [Saved queries and schema drift](#saved-queries-and-schema-drift) · [Opening and switching databases](#opening-and-switching-databases)
+- [Execution](#execution) · [Security model](#security-model) · [Saved queries and schema drift](#saved-queries-and-schema-drift) · [Workspaces and open queries](#workspaces-and-open-queries) · [Opening and switching databases](#opening-and-switching-databases)
 - [Automated demo isolation](#automated-demo-isolation) · [API contract sketch](#api-contract-sketch) · [Database dialects](#database-dialects) · [Testing strategy](#testing-strategy)
 - [Decisions needed and risks](#decisions-needed-and-risks) · [Delivery plan](#delivery-plan)
 
@@ -281,6 +281,44 @@ Saved queries live in the server's own database as canonical Calcite SQL plus la
 - **Drift.** If a referenced table or column has gone or changed type, the query opens with the affected design elements marked and the validator's message attached; nothing is dropped silently. The user fixes it or opens it in SQL view.
 - **Portability.** The saved text is Calcite SQL, so a query can be opened against another connection whose tables have the same qualified names, on any supported database. Between a database with schemas and one without, the names differ, so it does not open (see *Canonical query representation*).
 
+## Workspaces and open queries
+
+**Decided 22 December 2026. Not built yet.** A workspace holds any number of open queries, shown as [tabs](FUNCTIONAL_DESIGN.md#open-queries-in-tabs). The server owns the workspace and every query in it. This separates two things that the current `/api/v1/workspaces` routes treat as one.
+
+| Term | Meaning | Current code |
+| --- | --- | --- |
+| Workspace | One database, one project scope and an ordered list of editors | None. `/api/v1/workspaces/{id}` addresses a single editor |
+| Editor | One open query: its grid or SQL, layout, unfinished SQL, base version, unsaved flag, prompt and revision | `Editors.View`, stored in `query_editor` |
+| Project scope | The library that saved queries belong to: one project, or the standalone library | `RequestScope.workspace` and the `workspace` columns. Rename the Java field to `project` |
+
+**Rules**
+
+1. **Revisions.** Each editor keeps its own revision and command receipts. The workspace has a separate revision that changes only when a query is opened or closed or the database changes. An edit in one tab therefore never conflicts with an edit in another.
+2. **Addressing.** Every command names its editor. The server does not record which tab is selected, so changing tabs writes nothing. The browser keeps the workspace ID and the selected editor ID in session storage, and no query content.
+3. **One editor per saved query.** A unique index on workspace and query ID enforces it. Opening the query again returns the existing editor.
+4. **No limit on editors.** Reading a workspace returns a summary of each editor. The full state is read when its tab is first selected. The 256 KiB request limit still bounds each change.
+5. **Closing.** A close command lists the editors and their revisions, and marks those whose changes the user agreed to discard. If another listed editor is unsaved, or a revision has moved, the server closes nothing and returns the unsaved editors. The browser saves through the ordinary Save command, then repeats the close. Switching database follows the same rule once the new database is ready, and closes the editors and changes the connection in one transaction.
+6. **Saved queries.** Saving or renaming a query updates the base version of its open editor in the same transaction. Delete is refused while an editor in the workspace has the query open. Other workspaces rely on the existing version conflict check.
+7. **Runs.** Each run records its editor and revision. Closing the editor cancels its run. Limit simultaneous runs per user before other people use tabs: nothing limits them today, and one user could take all eight connections in a database's default pool.
+8. **Expiry.** The workspace expires, not the editor. A command in any tab renews them all. With today's rule, a tab left untouched for 24 hours would disappear while its owner worked in another.
+9. **Two browser windows.** Each new window starts its own workspace. Duplicating a browser tab normally copies session storage, so both copies show the same workspace. The second write to one editor is refused as stale, and that page offers to load the current copy.
+
+**Storage.** Add Flyway V9 with a workspace table (ID, owner, project scope, connection ID, revision, expiry). Give `query_editor` a workspace ID, position and query ID. The migration puts each unexpired editor in a workspace of its own. Lock the workspace row before its editors.
+
+**HTTP contract**
+
+| Method and path | Purpose |
+| --- | --- |
+| `POST /api/v1/workspaces` | Start a workspace on a database |
+| `GET /api/v1/workspaces` | List the user's unexpired workspaces, so that unsaved work can be found after the browser closes |
+| `GET /api/v1/workspaces/{id}` | Database, project scope, revision and editor summaries in tab order: ID, name, query ID and unsaved flag |
+| `POST /api/v1/workspaces/{id}/editors` | Open a tab: empty, a saved query, or imported SQL. Returns the existing editor if the query is open |
+| `GET /api/v1/workspaces/{id}/editors/{editorId}` | The editor's full state |
+| `POST /api/v1/workspaces/{id}/editors/{editorId}/edits` and `/commands` | Grid edits and Save, Revert SQL, Open version, Cancel and Discard, as now. `NEW` goes: a new query is a new editor |
+| `POST /api/v1/workspaces/{id}/commands` | Close editors, or switch database |
+
+**Browser.** Draw only the selected tab and keep the others as data. The demo's `keepVisuals` and `restoreVisuals` in [workbench.js](../qs-ui/src/main/resources/META-INF/resources/js/ui/workbench.js) already save most of this state for one query. The session, the queue of unsent edits and the run become one per editor, so a failed write in one tab does not hold up another. Build the tab strip in React with one component for both themes.
+
 ## Opening and switching databases
 
 Both pages use the same workflow (F1, C1–C26). The start card and *File › Open* build their shortcuts from `GET /api/connections` and omit both reserved Northstar IDs, including the active sample. **Open database** groups authorised Northstar entries under **Demo databases**. Selecting one uses its existing connection ID and the usual unsaved-changes prompt without creating a personal target. The title bar's database button goes directly to *Open*. The browser remembers the last successfully opened connection ID in `qs.connection` and checks it against the authorised list on each visit.
@@ -446,6 +484,7 @@ All decisions are made. On 2026-11-28 Microsoft Access SQL syntax and semantics 
 | Application database for saved queries | PostgreSQL, plain JDBC and Flyway; no ORM | Decided |
 | Where Quarkus is used | Only in `qs-api`, the REST layer and application launcher | Decided |
 | Frontend technology | Chosen in the UI design, after the UI concept specification | Decided |
+| Queries open at once | As many as the user wishes, each in its own tab, on one database at a time. See [Workspaces and open queries](#workspaces-and-open-queries) | Decided 2026-12-22 |
 | First and Last totals | Access returns an arbitrary row of the group (stored order); its own docs call the result arbitrary, and the query's sort does not control it, because in a totals query the sort orders groups, not the rows inside one | Decided 2026-11-28: left out. The earlier "explicit order required" had no order to use, because the query's sort cannot supply it. Min and Max cover the reliable uses, as Access experts advise |
 | Unique Records (`DISTINCTROW`) | Jet-only. Options: leave it out with the property shown disabled and explained, or emulate with a semi-join where the shown fields come from one source | Decided 2026-11-28: left out at first. Reopened 2026-12-12 and decided after a spike: the shown source is the only source in FROM, and the others go in a correlated `EXISTS` with their joins to it and all the criteria (`SELECT … FROM A WHERE EXISTS (SELECT * FROM B … WHERE B.k = A.k AND …)`). Calcite writes it as written. Only when every shown field comes from one source and its joins to the others are inner; otherwise refused with the reason. SQL view reads the form back as Unique Records (G36). *Built 2026-12-12:* also refused for a totals query, Output All Fields and a shown or sorted expression; with one source it changes nothing, as in Access. The compiler's prompts, bound values and field references now see inside a subquery |
 | Case of text comparisons | Follow the target database (changed 2026-11-28 from "emulate Access") | Decided |
