@@ -120,14 +120,14 @@ public abstract class GridCases extends BrowserTest {
         Locator header = card("Customers").locator(".table-head");
         header.focus();
         double x = card("Customers").boundingBox().x;
-        page.waitForResponse("**/drafts", () -> page.keyboard().press("ArrowRight"));
+        page.waitForResponse("**/edits", () -> page.keyboard().press("ArrowRight"));
         reload();
         assertThat(card("Customers")).hasAttribute("style", Pattern.compile("left: 50px; top: 30px"));
         page.keyboard().press("F4");
         Locator description = page.locator("#propDescription");
         page.locator("#canvasViewport").click(new Locator.ClickOptions().setPosition(5, 5));
         assertThat(description).isVisible();
-        page.waitForResponse("**/drafts", new Page.WaitForResponseOptions().setTimeout(5000),
+        page.waitForResponse("**/edits", new Page.WaitForResponseOptions().setTimeout(5000),
                 () -> description.fill("Customer report"));
         reload();
         assertThat(card("Customers")).isVisible();

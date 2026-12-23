@@ -10,22 +10,22 @@ const summary = {id,revision:0,name:null,queryId:null,dirty:false}
 /** The two answers before the first command: a workspace, then an empty query in it. */
 const opening = () => [ok(workspace),ok({workspace:{...workspace,revision:1,editors:[summary]},editor:start})]
 const root = 'api/v1/workspaces', editor = root+'/'+place+'/editors/'+id
-test('an uncertain checkpoint retries its original request and preserves the unfinished text',async()=>{
+test('an uncertain write retries its original request and preserves the unfinished text',async()=>{
   const grid={design:{sources:[],columns:[],joins:[],criteria:[]},lastColumn:0}
   const pendingSql={text:'SELECT 1 WHERE  ',baseDirty:false}
   const replies=[...opening(),{ok:false,status:503,data:null},ok({...start,grid,pendingSql,revision:1,dirty:true})]
   const sent:unknown[]=[]
   let sequence=0
   const client=createEditor('db',async(_method,_path,body)=>{sent.push(body);return replies.shift()!},()=>String(++sequence))
-  const request=await client.checkpoint(grid,pendingSql.text)
+  const request=await client.edit({pendingSql:pendingSql.text,title:'Work'})
   expect(request.ok).toBe(false)
   if (request.ok || !request.retry) throw Error('no recovery action')
   await request.retry()
-  expect(sent[2]).toEqual({id:'1',grid,pendingSql:pendingSql.text,revision:0})
+  expect(sent[2]).toEqual({id:'1',title:'Work',pendingSql:pendingSql.text,revision:0})
   expect(sent[3]).toEqual(sent[2])
   expect(client.current()?.pendingSql).toEqual(pendingSql)
 })
-test('a layout or SQL checkpoint shares its revision stream with subsequent grid commands',async()=>{
+test('applied SQL shares its revision stream with subsequent grid commands',async()=>{
   const grid={design:{sources:[],columns:[],joins:[],criteria:[]},lastColumn:0,
     title:'Imported',sqlOnly:{sql:'SELECT 1 UNION SELECT 2',reason:'Union'}}
   const replies=[...opening(),ok({...start,revision:1,dirty:true,grid}),ok({...start,revision:2,dirty:true,grid})]
@@ -34,8 +34,8 @@ test('a layout or SQL checkpoint shares its revision stream with subsequent grid
     log.push([method,path,body])
     return replies.shift()!
   },()=>id)
-  await Promise.all([client.checkpoint(grid),client.edit({edit:{action:'TOTALS'}})])
-  expect(log[2]).toEqual(['POST',editor+'/drafts',{grid,id,revision:0}])
+  await Promise.all([client.edit({sql:grid.sqlOnly.sql,title:'Imported'}),client.edit({edit:{action:'TOTALS'}})])
+  expect(log[2]).toEqual(['POST',editor+'/edits',{sql:grid.sqlOnly.sql,title:'Imported',id,revision:0}])
   expect(log[3]).toMatchObject(['POST',editor+'/edits',{revision:1}])
   expect(client.current()?.grid).toEqual(grid)
 })
@@ -74,7 +74,7 @@ test('the first grid command opens a workspace and retries an interrupted edit w
   const sent:unknown[]=[]
   const replies=[...opening(),{ok:false,status:0,data:null},ok({...start,grid,revision:1,dirty:true})]
   const client=createEditor('db',async(_method,_path,body)=>{sent.push(body);return replies.shift()!},()=>id)
-  expect(await client.edit({seed:grid.design,edit:{action:'TOTALS'}})).toMatchObject({ok:true,changed:true})
+  expect(await client.edit({edit:{action:'TOTALS'}})).toMatchObject({ok:true,changed:true})
   expect(sent[2]).toEqual(sent[3])
   const unavailable=createEditor('db',async()=>({ok:false,status:403,data:{message:'Denied'}}),()=>id)
   expect(await unavailable.edit({edit:{action:'TOTALS'}})).toMatchObject({ok:false,status:403})
@@ -105,7 +105,7 @@ test('reconcile an interrupted command by replaying the same body, then reject a
   },()=>id)
   expect((await client.send({action:'NEW'})).ok).toBe(true)
   expect(sent[2]).toEqual(sent[3])
-  expect((await client.send({action:'EDIT',draft:{sql:'select 1'}})).kind).toBe('invalid')
+  expect((await client.send({action:'RENAMED'})).kind).toBe('invalid')
 })
 test('a declined start or a wrong workspace cannot advance the local view',async()=>{
   const [,opened]=opening()
@@ -219,4 +219,11 @@ test('a run opens the query if need be, and reports what the server refuses or g
   expect(await client.run({runId:id})).toMatchObject({ok:false,status:404})
   expect(await client.run({runId:id})).toMatchObject(stale)
   expect(await client.run({runId:id})).toMatchObject({ok:false,kind:'invalid'})
+})
+test('a blank query starts with the option to output all fields, and a lost copy is not sent twice',async()=>{
+  const lost={ok:false,status:0,data:null}, sent:unknown[]=[]
+  const replies=[...opening(),lost]
+  const client=createEditor('db',async(_method,_path,body)=>{sent.push(body);return replies.shift()!},()=>id,true)
+  expect(await client.send({action:'SAVE_AS',name:'Copy'})).toMatchObject({ok:false,status:0})
+  expect(sent.slice(1)).toEqual([{id,revision:0,outputAllFields:true},{action:'SAVE_AS',name:'Copy',id,revision:0,decision:null}])
 })

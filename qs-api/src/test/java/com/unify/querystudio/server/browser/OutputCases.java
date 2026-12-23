@@ -34,7 +34,7 @@ public abstract class OutputCases extends BrowserTest {
         editSql();
         Locator editor = page.locator("#sqlEditor");
         String unfinished = "SELECT \"name\" FROM " + table("Customers") + " WHERE  ";
-        page.waitForResponse(r -> r.url().endsWith("/drafts") && r.request().postData().contains("pendingSql"),
+        page.waitForResponse(r -> r.url().endsWith("/edits") && r.request().postData().contains("pendingSql"),
                 new Page.WaitForResponseOptions().setTimeout(5000), () -> editor.fill(unfinished));
         reload();
         assertThat(editor).hasValue(unfinished);
@@ -57,7 +57,7 @@ public abstract class OutputCases extends BrowserTest {
         SavingCases.saveAs(page, name);
         editSql();
         Locator editor = page.locator("#sqlEditor");
-        page.waitForResponse(r -> r.url().endsWith("/drafts") && r.request().postData().contains("pendingSql"),
+        page.waitForResponse(r -> r.url().endsWith("/edits") && r.request().postData().contains("pendingSql"),
                 () -> editor.fill("SELECT * FROM"));
         reload();
         assertThat(editor).hasValue("SELECT * FROM");
@@ -79,7 +79,7 @@ public abstract class OutputCases extends BrowserTest {
         emptyDesign();
         String partial = "SELECT city FROM Customers WHERE";
         var requests = new java.util.ArrayList<String>();
-        page.route("**/drafts", route -> {
+        page.route("**/edits", route -> {
             requests.add(route.request().postData());
             if (requests.size() == 1) {
                 var response = route.fetch();

@@ -96,6 +96,22 @@ test('failed and overtaken library requests cannot update the current editor',as
   assert.equal((await library.read('id',2)).status,'missing');
 });
 
+test('an open query is read from its own editor, and a copy is saved as a new query',async()=>{
+  const {library}=fixture({versions:()=>assert.fail('read the history')}), sent=[];
+  const grid={lastColumn:1};
+  const editor={send:async command=>{
+    sent.push(command);
+    return command.version===9 ? {ok:false,status:404,data:{message:'Gone'}}
+      : {ok:true,data:{queryId:'q',version:3,name:'Mine',drift:[],draft:{sql:'select 1'},grid}};
+  }};
+  const {status,view}=await library.read('q',2,editor);
+  assert.deepEqual([status,view],['opened',{sql:'select 1',id:'q',version:3,name:'Mine',drift:[],grid}]);
+  assert.equal((await library.read('q',9,editor)).status,'failed');
+  await library.write(null,{name:'Copy',layout:{}},editor,'SAVE_AS');
+  assert.deepEqual(sent,[{action:'OPEN',queryId:'q',version:2},{action:'OPEN',queryId:'q',version:9},
+    {action:'SAVE_AS',name:'Copy',layout:{}}]);
+});
+
 test('after a lost save the editor must recover its revision before another write',async()=>{
   const keys=[];
   let available=false;

@@ -4,7 +4,7 @@ import {createSession} from '../../main/resources/META-INF/resources/js/applicat
 import {messageOf,parameterError} from '../../main/resources/META-INF/resources/js/adapters/http.js';
 import {createWorkspace} from '../../main/resources/META-INF/resources/js/application/workspace.js';
 
-function harness(api={}) {
+function harness(api={},options={}) {
   const notices = [], cancelled = [];
   const writes = [], screen = {
     projectError: text=>{screen.error=text;}, busyProject:()=>{},
@@ -16,14 +16,15 @@ function harness(api={}) {
     clearResults(text){ screen.cleared = text; },
     mark(){}, showSql(){}, showCompiled(){}, syncTools(){}, form:{configure(){}}, showStart(){}, refreshRows(){}, update(model){ screen.model = model; },
     recent(rows){ screen.rows = rows; }, keepVisuals(){}, sqlDraft:()=>!!screen.draftPending,
-    showProject(){}, tidy(){}, restoreVisuals(){}, dispose(){}
+    acceptSql(sql){ screen.accepted = sql; }, showProject(){}, tidy(){}, restoreVisuals(){}, dispose(){}
   };
-  const prefs = {rememberConnection(){},recent:()=>[],options:()=>({}),lastConnection:()=>null,
+  const prefs = {rememberConnection(){},recent:()=>[],options:()=>options,lastConnection:()=>null,
     savePanels:()=>writes.push('panels'),saveOptions:()=>writes.push('options'),
     saveRecent:()=>writes.push('recent'),saveZoom:()=>writes.push('zoom')};
   const files = {recentProjects:async ()=>[{id:'p',name:'Private',queries:[{sql:'secret'}]}]};
   const server = () => ({
     queries: async()=>({ok:true,data:[]}),catalog:async()=>({ok:true,data:{tables:[]}}),
+    parse:async()=>({ok:true,data:{reason:'SQL only'}}),
     ...api,
     connections:async()=>({ok:true,data:[{id:'personal'},{id:'northstar',name:'Northstar',dialect:'sqlite'}]}),
     personal:async()=>({ok:true,data:{historyScope:'owner',enabled:true}})
@@ -75,8 +76,8 @@ test('tour commands cannot write personal preferences even when sent directly',a
 });
 
 test('a single editor intent marks and invalidates only the affected revisions, without UI follow-up',async()=>{
-  const {workspace,session,send,screen} = harness();
-  await workspace.start();
+  const {session,send,screen} = await connected({grid:async(id,design,edit,revision)=>
+    ({ok:true,data:{revision:revision+1,design:{...design,outputAllFields:edit.enabled}}})});
   send('edit','metadata',{description:'private note'});
   assert.equal(screen.model.dirty,true);
   assert.equal(session.snapshot().edit,1);
@@ -84,7 +85,7 @@ test('a single editor intent marks and invalidates only the affected revisions, 
   assert.equal(screen.delay,undefined);
   send('edit','addTypedColumn','');
   assert.equal(session.snapshot().edit,1);
-  send('edit','options',{outputAllFields:true});
+  await send('edit','setOutputAll',true);
   assert.equal(session.snapshot().edit,2);
   assert.equal(session.snapshot().semantic,1);
   assert.match(screen.cleared,/refresh/);
@@ -102,47 +103,62 @@ test('File Save requests the correct recovery view instead of handing policy to 
   assert.deepEqual(requested,['empty','draft']);
 });
 
+/** Answers a Column Headings edit as the server does. */
+const setHeadings = async(id,design,edit,revision)=>
+  ({ok:true,data:{revision:revision+1,design:{...design,columnHeadings:edit.text ? edit.text.split(', ') : []}}});
+
 test('Fill from data requests fresh headings and cannot replace a newer edit',async()=>{
-  let next;
-  const {workspace,send,screen} = harness({
+  let next, asked;
+  const {send,screen} = await connected({
     async compile(id,query,revision) {
       assert.deepEqual(query.columnHeadings,[]);
+      asked?.();
       const columnHeadings = await next;
       return {ok:true,data:{columnHeadings,revision}};
-    }
-  });
-  await workspace.start();
-  send('edit','options',{outputAllFields:true,columnHeadings:['old']});
-  next = ['new'];
+    },
+    grid:setHeadings
+  },{outputAllFields:true});
+  await send('edit','setHeadings','old');
+  next = ['new','newer'];
   await send('fillHeadings');
-  assert.deepEqual(screen.model.q.columnHeadings,['new']);
-  let release;
-  next = new Promise(resolve=>{ release = resolve; });
+  assert.deepEqual(screen.model.q.columnHeadings,['new','newer']);
+  const reading = Promise.withResolvers(), answer = Promise.withResolvers();
+  asked = reading.resolve;
+  next = answer.promise;
   const pending = send('fillHeadings');
-  send('edit','options',{columnHeadings:['manual']});
-  release(['late']);
+  await reading.promise;
+  await send('edit','setHeadings','manual');
+  answer.resolve(['late']);
   await pending;
   assert.deepEqual(screen.model.q.columnHeadings,['manual']);
 });
 
-async function connected(api) {
-  const state = harness(api);
+async function connected(api,options) {
+  const state = harness(api,options);
   await state.workspace.start();
   await state.send('handleConnection',{type:'connection.openRequested',key:'northstar'});
   assert.equal(state.session.snapshot().connectionId,'northstar');
   return state;
 }
+/** Replaces the query in SQL view and leaves the view, as the user does. */
+async function write({send,screen},sql) {
+  Object.assign(screen,{editing:()=>true,draft:()=>sql,original:()=>''});
+  await send('applySql');
+  screen.editing=()=>false;
+}
+/** What the server answers to a change it has stored. */
+const kept = async intent=>({ok:true,changed:true,data:{grid:{sqlOnly:intent.sql ? {sql:intent.sql} : null}}});
 
-test('continued typing during an outage is retained behind the first uncertain checkpoint',async()=>{
+test('continued typing during an outage is retained behind the first uncertain write',async()=>{
   const writes=[];
   const editor={
-    async checkpoint(grid,text) {
-      writes.push(text);
+    async edit(intent) {
+      writes.push(intent.pendingSql);
       if (writes.length===1) return {ok:false,retry:async()=>{
         writes.push('replayed');
-        return {ok:true,data:{id:'editor'}};
+        return kept(intent);
       }};
-      return {ok:true,data:{id:'editor'}};
+      return kept(intent);
     }
   };
   const {send,screen}=await connected({
@@ -168,7 +184,7 @@ test('continued typing during an outage is retained behind the first uncertain c
 
 test('a lost save and receipt keep the editor dirty, then reconcile without a second create',async()=>{
   let created = 0, checked = 0;
-  const {send,notices,screen} = await connected({
+  const state = await connected({
     createQuery(body,key) {
       assert.equal(body.sql,'select 1');
       assert.equal(key,'00000000-0000-4000-8000-000000000001');
@@ -180,7 +196,8 @@ test('a lost save and receipt keep the editor dirty, then reconcile without a se
       return ++checked === 1 ? {ok:false,status:503} : {ok:true,data:{id:'doc',version:1}};
     }
   });
-  send('edit','options',{sqlOnly:{sql:'select 1'}});
+  const {send,notices,screen} = state;
+  await write(state,'select 1');
   assert.equal(await send('save'),false);
   assert.match(notices.at(-1),/Save not confirmed/);
   assert.equal(screen.model.dirty,true);
@@ -192,10 +209,11 @@ test('a lost save and receipt keep the editor dirty, then reconcile without a se
 
 test('an acknowledgement advances the saved version without erasing a newer title',async()=>{
   const posted = Promise.withResolvers(), answer = Promise.withResolvers();
-  const {screen,send} = await connected({
+  const state = await connected({
     createQuery(body){ posted.resolve(body);return answer.promise; }
   });
-  send('edit','options',{sqlOnly:{sql:'select 2'}});
+  const {screen,send} = state;
+  await write(state,'select 2');
   const result = send('save');
   assert.equal((await posted.promise).name,'Report');
   send('edit','metadata',{name:'New title'});
@@ -212,11 +230,12 @@ test('changing visits detaches a pending save, history, and SQL hydration',async
     const wait = ()=>{started.resolve();return release.promise;};
     const query = {id:'id',version:1,name:'Earlier',drift:[],sql:'SELECT * FROM T'};
     const parse = {ok:true,data:{design:{sources:[{alias:'T',table:['T']}],joins:[],columns:[],criteria:[]}}};
-    const {session,screen,send,notices} = await connected({
+    const state = await connected({
       query:()=>({ok:true,data:query}), createQuery:wait, versions:wait,
-      parse:phase==='parse'?wait:()=>parse, addSource:wait
+      parse:phase==='parse'?wait:phase==='save'?()=>({ok:true,data:{reason:'SQL only'}}):()=>parse, addSource:wait
     });
-    if(phase==='save') send('edit','options',{sqlOnly:{sql:'select 1'}});
+    const {session,screen,send,notices} = state;
+    if(phase==='save') await write(state,'select 1');
     const action = phase==='save'?send('save'):send('open','id',phase==='history'?2:undefined);
     await started.promise;
     session.visit('elsewhere');
@@ -315,11 +334,11 @@ test('an old import cannot replace an editor changed during read, parse or unsav
 });
 
 test('cancelling a project name, or a required query save, keeps the document in place',async()=>{
-  const {send,screen,session} = await connected({});
+  const state = await connected({}), {send,screen,session} = state;
   screen.nameProject = async()=>null;
   await send('createProject');
   assert.equal(screen.model.project,null);
-  send('edit','options',{sqlOnly:{sql:'select 3'}});
+  await write(state,'select 3');
   screen.askName = async()=>null;
   await send('saveProject');
   assert.equal(screen.model.dirty,true);
@@ -352,7 +371,7 @@ test('unsuccessful candidate release is reported on both save failure and projec
 
 test('saving a project detaches its query from the standalone editor',async()=>{
   const writes = [];
-  const {send,screen,files} = await connected({
+  const state = await connected({
     revision:()=>({ok:true,data:{revision:0}}),
     editor:()=>({prompt:()=>null,send:async command=>{
       writes.push(command.action);
@@ -360,53 +379,60 @@ test('saving a project detaches its query from the standalone editor',async()=>{
     }}),
     createQuery:async()=>{writes.push('project');return {ok:true,data:{id:'new',version:1}};}
   });
+  const {send,screen,files} = state;
   screen.nameProject = async()=> 'Work';
   screen.endProgress = ()=>{};
   files.download = ()=>{};
   await send('saveProject');
   assert.equal(screen.model.project.name,'Work');
-  send('edit','options',{sqlOnly:{sql:'select 3'}});
+  await write(state,'select 3');
   await send('save');
   assert.deepEqual(writes,['project']);
   assert.equal(screen.model.q.id,'new');
 });
 
-/** What the server answers to a working copy it has stored. */
-const kept = async()=>({ok:true,data:{grid:{}}});
+/** An editor whose server keeps every change, and answers each command with what `answer` returns. */
+const keeping = (answer,more) => ({prompt:()=>null,current:()=>null,token:()=>'here',edit:kept,send:async command=>answer(command),...more});
+/** The answer to opening a query that only SQL can show. */
+const opened = (more={}) => ({ok:true,data:{queryId:'doc',draft:{sql:'select 1'},version:1,name:'Theirs',drift:[],
+  grid:{sqlOnly:{sql:'select 1',reason:'SQL only'}},...more}});
+const blank = {sources:[],joins:[],columns:[],criteria:[{},{}]};
 
 test('Save names the query and how it is shown, and leaves its SQL to the server',async()=>{
   const sent=[];
   let prompt=null;
-  const {send,screen}=await connected({
-    editor:()=>({prompt:()=>prompt,current:()=>null,
-      async checkpoint(grid) { sent.push(['keep',grid.sqlOnly.sql,grid.description]); return kept(); },
-      async send(command) {
-        sent.push(command);
-        prompt=command.name ? null : 'NAME';
-        return {ok:true,data:{queryId:'doc',version:1}};
-      }})
+  const state=await connected({
+    editor:()=>keeping(command=>{
+      sent.push(command);
+      prompt=command.name ? null : 'NAME';
+      return {ok:true,data:{queryId:'doc',version:1}};
+    },{prompt:()=>prompt,async edit(intent) { sent.push(intent); return kept(intent); }})
   });
+  const {send,screen}=state;
   screen.timer='due';
-  send('edit','options',{sqlOnly:{sql:'select 1'}});
+  await write(state,'select 1');
   send('edit','metadata',{description:'Ones'});
   assert.equal(await send('save'),true);
-  assert.deepEqual(sent,[['keep','select 1',''],['keep','select 1','Ones'],{action:'SAVE'},
-    {action:'SAVE',name:'Report',layout:{sources:{}}}]);
+  const layout={sources:{},byId:{}};
+  assert.deepEqual(sent,[{sql:'select 1',layout},{title:'Untitled query',description:'Ones',pendingSql:undefined,layout},
+    {action:'SAVE'},{action:'SAVE',name:'Report',layout:{sources:{}}}]);
   assert.equal(screen.model.dirty,false);
 });
 
 test('Save first gives the server a change it refused, and stops if it refuses it again',async()=>{
   const actions=[];
-  let refuse=true;
-  const {send,screen,notices}=await connected({
-    editor:()=>({prompt:()=>null,current:()=>null,
-      async checkpoint() { actions.push('keep'); return refuse ? {ok:false,data:{message:'Too long'}} : kept(); },
-      async send({action}) { actions.push(action); return {ok:true,data:{queryId:'doc',version:1}}; }})
+  let refuse=false;
+  const state=await connected({
+    editor:()=>keeping(({action})=>{ actions.push(action); return {ok:true,data:{queryId:'doc',version:1}}; },
+      {async edit(intent) { actions.push('keep'); return refuse ? {ok:false,data:{message:'Too long'}} : kept(intent); }})
   });
-  await send('edit','options',{sqlOnly:{sql:'select 1'}});
-  await new Promise(resolve=>setImmediate(resolve));
+  const {send,screen,notices}=state;
+  await write(state,'select 1');
+  refuse=true;
+  await send('edit','metadata',{name:'Much too long'});
+  await screen.scheduled();
   assert.equal(await send('save'),false);
-  assert.deepEqual([actions.splice(0),notices.at(-1)],[['keep','keep'],'Too long']);
+  assert.deepEqual([actions.splice(0),notices.at(-1)],[['keep','keep','keep'],'Too long']);
   refuse=false;
   assert.equal(await send('save'),true);
   assert.deepEqual(actions,['keep','SAVE','SAVE']);
@@ -415,65 +441,56 @@ test('Save first gives the server a change it refused, and stops if it refuses i
 
 test('New over a changed saved query asks first, and Save & continue saves that query',async()=>{
   const editors=[], asked=[];
-  const {send,screen}=await connected({
-    query:async()=>({ok:true,data:{id:'doc',version:1,name:'Mine',drift:[],sql:'select 1'}}),
-    parse:async()=>({ok:true,data:{reason:'SQL only'}}),
+  const state=await connected({
     editor:()=>{
       const seen=[];
       editors.push(seen);
-      return {prompt:()=>null,current:()=>null,checkpoint:kept,async send({action}) {
-        seen.push(action);
-        return {ok:true,data:{queryId:'doc',draft:{sql:'select 1'},version:2,name:'Mine',drift:[]}};
-      }};
+      return keeping(({action})=>{ seen.push(action); return opened(); });
     }
   });
+  const {send,screen}=state;
   screen.unsaved=(draft,allowed,id)=>{ asked.push(allowed); send('answer',id,'save'); };
   await send('open','doc');
-  send('edit','options',{sqlOnly:{sql:'select 2'}});
+  await write(state,'select 2');
   await send('newQuery');
   assert.deepEqual(asked,[true]);
   assert.deepEqual(editors[1],['OPEN','SAVE']);
   assert.equal(screen.model.q.id,null);
 });
 
-test('a copy kept after a save conflict is the whole working query, not only its SQL',async()=>{
-  const editors=[];
-  const {send,screen}=await connected({
-    query:async()=>({ok:true,data:{id:'doc',version:1,name:'Theirs',drift:[],sql:'select 1'}}),
-    parse:async()=>({ok:true,data:{reason:'SQL only'}}),
-    editor:()=>{
-      const seen=[], opened=()=>seen.some(([action])=>action==='OPEN');
-      editors.push(seen);
-      return {prompt:()=>null,current:()=>null,
-        async checkpoint(grid) { seen.push(['keep',grid.sqlOnly.sql]); return kept(); },
-        async send({action,name}) {
-          seen.push([action,name]);
-          if (action==='SAVE' && opened()) return {ok:false,status:409,data:{message:'Newer',current:{id:'doc',version:2,author:'bob'}}};
-          return {ok:true,data:{queryId:opened() ? 'doc' : 'copy',draft:{sql:'select 1'},version:1,name:'Theirs',drift:[]}};
-        }};
-    }
+test('after a save conflict the server saves its own copy of the work as a new query',async()=>{
+  const seen=[];
+  const state=await connected({
+    editor:()=>keeping(({action,name})=>{
+      seen.push([action,name]);
+      if (action==='SAVE') return {ok:false,status:409,data:{message:'Newer',current:{id:'doc',version:2,author:'bob'}}};
+      return opened(action==='SAVE_AS' ? {queryId:'copy'} : {});
+    })
   });
+  const {send,screen}=state;
   screen.conflict=async()=> 'copy';
   await send('open','doc');
-  send('edit','options',{sqlOnly:{sql:'select 2'}});
+  await write(state,'select 2');
   await send('save');
-  assert.deepEqual(editors.at(-1),[['keep','select 2'],['SAVE','Theirs (copy)']]);
+  assert.deepEqual(seen,[['OPEN',undefined],['SAVE','Theirs'],['SAVE_AS','Theirs (copy)']]);
   assert.equal(screen.model.q.id,'copy');
+  assert.equal(screen.model.q.name,'Theirs (copy)');
 });
 
 test('editing while the server is asked to save cannot mark newer SQL saved',async()=>{
   const pending=Promise.withResolvers(), started=Promise.withResolvers(), actions=[];
-  const {send,screen}=await connected({
-    editor:()=>({prompt:()=>null,current:()=>null,checkpoint:kept,send:async command=>{
-      actions.push(command.action);
-      if (command.action==='SAVE') {started.resolve();return pending.promise;}
-      return {ok:true,data:{queryId:'doc',version:1}};
-    }})
+  const state=await connected({
+    editor:()=>keeping(({action})=>{
+      actions.push(action);
+      started.resolve();
+      return pending.promise;
+    })
   });
-  send('edit','options',{sqlOnly:{sql:'select 1'}});
+  const {send,screen}=state;
+  await write(state,'select 1');
   const saved=send('save');
   await started.promise;
-  send('edit','options',{sqlOnly:{sql:'select 2'}});
+  await write(state,'select 2');
   pending.resolve({ok:true});
   assert.equal(await saved,false);
   assert.equal(screen.model.dirty,true);
@@ -481,36 +498,30 @@ test('editing while the server is asked to save cannot mark newer SQL saved',asy
   assert.deepEqual(actions,['SAVE']);
 });
 
-test('renaming the open query keeps its local edits and saves against the renamed version',async()=>{
+test('renaming the open query keeps its unsaved changes and moves its editor on to the renamed version',async()=>{
   const row={id:'doc',version:1,name:'Original',connectionId:'northstar',sql:'select 1'};
-  const versions=[];
-  const {send,screen}=await connected({
+  const seen=[];
+  const state=await connected({
     queries:async()=>({ok:true,data:[{...row}]}),query:async()=>({ok:true,data:{...row}}),
     saveQuery:async()=>({ok:true,data:{version:++row.version}}),
-    parse:async()=>({ok:true,data:{reason:'SQL only'}}),
-    editor:()=>{
-      let version;
-      return {prompt:()=>null,current:()=>null,checkpoint:kept,send:async command=>{
-        if(command.action==='OPEN') version=row.version;
-        if(command.action==='SAVE') versions.push(version);
-        return {ok:true,data:{queryId:'doc',draft:{sql:row.sql},version,name:row.name,drift:[]}};
-      }};
-    }
+    editor:()=>keeping(({action})=>{ seen.push(action); return opened({version:row.version,name:row.name}); })
   });
+  const {send,screen}=state;
   screen.rename=()=>{};
   await send('open','doc');
-  send('edit','options',{sqlOnly:{sql:'select 2'}});
+  await write(state,'select 2');
   await send('keepName','doc','Renamed');
   await send('save');
-  assert.deepEqual(versions,[2]);
+  assert.deepEqual(seen,['OPEN','RENAMED','SAVE']);
   assert.equal(screen.model.q.sqlOnly.sql,'select 2');
+  assert.equal(screen.model.q.name,'Renamed');
 });
 
 test('discard applies only to the draft that raised the New prompt',async()=>{
   const started=Promise.withResolvers(), released=Promise.withResolvers();
   let prompt=null;
-  const {send,screen}=await connected({
-    editor:()=>({prompt:()=>prompt,current:()=>null,checkpoint:kept,send:async({action})=>{
+  const state=await connected({
+    editor:()=>keeping(async({action})=>{
       if(action==='NEW') prompt='UNSAVED';
       if(action==='DISCARD') {
         started.resolve();
@@ -518,17 +529,135 @@ test('discard applies only to the draft that raised the New prompt',async()=>{
         prompt=null;
       }
       return {ok:true};
-    }})
+    },{prompt:()=>prompt})
   });
-  send('edit','options',{sqlOnly:{sql:'select 1'}});
+  const {send,screen}=state;
+  await write(state,'select 1');
   screen.unsaved=(_,allowed,id)=>send('answer',id,'discard');
   const creating=send('newQuery');
   await started.promise;
-  send('edit','options',{sqlOnly:{sql:'select 2'}});
+  await write(state,'select 2');
   released.resolve();
   await creating;
   assert.equal(screen.model.q.sqlOnly?.sql,'select 2');
   assert.equal(screen.model.dirty,true);
+});
+
+test('a new query starts on the server with the option to output all fields',async()=>{
+  const seen=[];
+  const state=await connected({
+    editor:(connection,uuid,outputAllFields)=>{
+      seen.push(outputAllFields);
+      return keeping(({action,...rest})=>{ seen.push([action,rest]); return {ok:true}; });
+    }
+  },{outputAllFields:true});
+  await state.send('newQuery');
+  assert.deepEqual(seen,[true,['NEW',{outputAllFields:true}]]);
+  assert.equal(state.screen.model.q.outputAllFields,true);
+});
+
+test('an opened query uses the columns the server gave it, so that edits name the right ones',async()=>{
+  const sent=[], design={...blank,sources:[{alias:'C',table:['Customers']}],columns:[{id:'k7',table:'C',field:'city'}]};
+  const fields={C:[{name:'city',type:'VARCHAR'}]};
+  const {send,screen}=await connected({
+    parse:async()=>({ok:true,data:{design:{...design,columns:[{id:'k1',table:'C',field:'city'}]},fields,lastColumn:1}}),
+    compile:async(id,query,revision)=>({ok:true,data:{revision}}),
+    editor:()=>keeping(()=>opened({draft:{sql:'select city',layout:{sources:{C:{x:7,y:8}}}},grid:{design,lastColumn:9}}),
+      {async edit(intent) { sent.push(intent); return {ok:true,changed:true,data:{grid:{design:{...design,totals:true},lastColumn:9}}}; }})
+  });
+  await send('open','doc');
+  assert.equal(screen.model.q.columns[0].id,'k7');
+  assert.deepEqual([screen.model.q.sources[0].x,screen.model.q.sources[0].fields[0].name],[7,'city']);
+  assert.equal(screen.model.dirty,false);
+  await send('edit','toggleTotals');
+  assert.deepEqual(sent,[{edit:{action:'TOTALS',lastColumn:9},layout:{sources:{C:{x:7,y:8}},byId:{}}}]);
+  assert.equal(screen.model.q.totals,true);
+});
+
+test('an earlier version opens as unsaved work the server already holds',async()=>{
+  const seen=[], remembered=[];
+  const state=await connected({
+    editor:()=>keeping(({action,version})=>{ seen.push([action,version]);
+      return version===9 ? {ok:false,status:404,data:{message:'Version 9 is no longer available.'}} : opened({version:4}); })
+  });
+  state.prefs.rememberDraft=place=>remembered.push(place);
+  await state.send('open','doc',2);
+  assert.deepEqual(seen,[['OPEN',2]]);
+  assert.deepEqual([state.screen.model.q.version,state.screen.model.dirty,remembered.at(-1)],[4,true,'here']);
+  assert.match(state.notices.at(-1),/Version 2 is open/);
+  state.screen.unsaved=(_,allowed,id)=>state.send('answer',id,'discard');
+  await state.send('open','doc',9);
+  assert.equal(state.notices.at(-1),'Version 9 is no longer available.');
+  assert.equal(state.screen.model.q.version,4);
+});
+
+test('SQL is applied on the server first, and what the user did meanwhile stays',async()=>{
+  const answer=Promise.withResolvers(), started=Promise.withResolvers(), sent=[];
+  const source={alias:'C',table:['Customers']}, fields={C:[{name:'city',type:'VARCHAR'}]};
+  const state=await connected({
+    parse:async()=>({ok:true,data:{design:{...blank,sources:[source],columns:[{id:'k1',table:'C',field:'city'}]},fields,lastColumn:1}}),
+    editor:()=>keeping(null,{async edit(intent) {
+      sent.push(intent);
+      if (sent.length===2) { started.resolve(); await answer.promise; }
+      return intent.sql ? {ok:true,changed:true,data:{grid:{design:{...blank,sources:[source],
+        columns:[{id:'k'+sent.length,table:'C',field:'city'}]},lastColumn:sent.length}}} : kept(intent);
+    }})
+  });
+  const {send,screen}=state;
+  await write(state,'select city from customers');
+  Object.assign(screen,{editing:()=>true,draft:()=>'select C.city from customers C'});
+  const applying=send('applySql');
+  await started.promise;
+  assert.equal(screen.model.q.columns[0].id,'k1');
+  send('edit','position','C',300,200);
+  send('edit','metadata',{name:'Towns'});
+  screen.draft=()=>'select C.city from customers C where';
+  answer.resolve();
+  await applying;
+  const {q}=screen.model;
+  assert.deepEqual([q.columns[0].id,q.nextColumn,q.sources[0].x,q.name],['k2',2,300,'Towns']);
+  // Newer text is not applied yet, so SQL view stays open with it.
+  assert.equal(screen.accepted,'select C.city from customers C');
+});
+
+test('SQL the server refuses, or that a design change overtakes, stays in SQL view',async()=>{
+  const reply=Promise.withResolvers();
+  let refuse=true;
+  const state=await connected({
+    editor:()=>keeping(null,{edit:async intent=>{
+      if (intent.edit) return reply.promise;
+      return refuse ? {ok:false,data:{message:'No such field'}} : kept(intent);
+    }})
+  });
+  const {send,screen,notices}=state;
+  screen.closeSqlEditor=()=>{ screen.closed=true; };
+  await write(state,'select 1');
+  assert.equal(notices.at(-1),'No such field');
+  refuse=false;
+  screen.editing=()=>true;
+  const parsing=send('applySql');
+  const totals=send('edit','toggleTotals');
+  reply.resolve({ok:true,changed:true,data:{grid:{design:{...blank,totals:true},lastColumn:0}}});
+  await Promise.all([parsing,totals]);
+  assert.equal(screen.closed,undefined);
+  assert.equal(screen.model.q.totals,true);
+});
+
+test('imported SQL reaches the server before it takes the place of the open query',async()=>{
+  const sent=[], remembered=[];
+  let refuse=true;
+  const {send,screen,files,prefs,notices}=await connected({
+    editor:()=>keeping(null,{async edit(intent) { sent.push(intent); return refuse ? {ok:false,data:{message:'Not now'}} : kept(intent); }})
+  });
+  prefs.rememberDraft=place=>remembered.push(place);
+  files.readText=()=>'select 1';
+  await send('importSql',{name:'Ones.sql'});
+  assert.deepEqual([notices.at(-1),screen.model.q.name,screen.model.dirty],['Not now','Untitled query',false]);
+  refuse=false;
+  await send('importSql',{name:'Ones.sql'});
+  assert.deepEqual(sent.at(-1),{sql:'select 1',title:'Ones'});
+  assert.deepEqual([screen.model.q.name,screen.model.q.sqlOnly.sql,screen.model.dirty],['Ones','select 1',true]);
+  assert.equal(remembered.at(-1),'here');
 });
 
 test('a rapid sequence of edits waits for the server and cannot overwrite another editor',async()=>{
@@ -705,13 +834,9 @@ test('the demo cannot start while an edit waits to be retried',async()=>{
 test('Fill from data waits for headings typed just before, which would otherwise replace its answer',async()=>{
   const typed=Promise.withResolvers();
   const {send,screen}=await connected({
-    grid:async(id,design,edit,revision)=>{
-      await typed.promise;
-      return {ok:true,data:{design:{...design,columnHeadings:['typed']},revision:revision+1}};
-    },
+    grid:async(...request)=>{ await typed.promise; return setHeadings(...request); },
     compile:async(id,query,revision)=>({ok:true,data:{columnHeadings:query.columnHeadings.length ? undefined : ['read'],revision}})
-  });
-  send('edit','options',{outputAllFields:true});
+  },{outputAllFields:true});
   const typing=send('edit','setHeadings',"'typed'");
   const filling=send('fillHeadings');
   typed.resolve();
@@ -727,8 +852,8 @@ test('Parameters asks for the SQL only after edits on their way, and not while o
       return {ok:true,data:{design:{...design,totals:true},revision:revision+1}};
     },
     compile:async(id,query,revision)=>{ compiled.push(query.totals); return {ok:true,data:{revision}}; }
-  });
-  send('edit','options',{outputAllFields:true});
+  },{outputAllFields:true});
+  compiled.length=0;
   send('edit','toggleTotals');
   const asking=send('compile');
   typed.resolve();
@@ -754,9 +879,8 @@ test('Copy and Export give the SQL with edits on their way in it, and none while
         return {ok:true,data:{design:{...design,totals:true},revision:revision+1}};
       },
       compile:async(id,query,revision)=>({ok:true,data:{revision,targetSql:query.totals ? 'with totals' : 'before'}})
-    });
+    },{outputAllFields:true});
     take(files);
-    send('edit','options',{outputAllFields:true});
     send('edit','toggleTotals');
     const giving=send(action);
     answered.resolve();
@@ -785,7 +909,7 @@ test('File Save and Fill from data do nothing while an edit waits to be retried'
 });
 
 test('leaving the page cancels the save of a draft that was about to happen',async()=>{
-  const {session,send,screen,cancelled}=await connected({editor:()=>({current:()=>null,checkpoint:async()=>({ok:true,data:{}})})});
+  const {session,send,screen,cancelled}=await connected({editor:()=>({current:()=>null,edit:kept})});
   screen.timer='due';
   send('edit','metadata',{description:'note'});
   assert.ok(!cancelled.includes('due'));
@@ -800,11 +924,10 @@ test('a query opened while the last one is renamed keeps its own name',async()=>
   const {send,screen}=await connected({
     queries:async()=>({ok:true,data:[{...row}]}),query:async()=>({ok:true,data:{...row}}),
     saveQuery:async()=>({ok:true,data:{version:++row.version}}),
-    parse:async()=>({ok:true,data:{reason:'SQL only'}}),
-    editor:()=>({prompt:()=>null,send:async command=>{
-      if(renaming && command.action==='OPEN') { reading.resolve(); await answer.promise; }
-      return {ok:true,data:{queryId:'doc',draft:{sql:row.sql},version:row.version,name:row.name,drift:[]}};
-    }})
+    editor:()=>keeping(async({action})=>{
+      if(renaming && action==='RENAMED') { reading.resolve(); await answer.promise; }
+      return opened({version:row.version,name:row.name});
+    })
   });
   screen.rename=()=>assert.fail('renamed the query opened since');
   await send('open','doc');
@@ -840,25 +963,26 @@ test('Run asks for the rows of the query the server holds, after every change, a
   const {send,screen}=await connected({
     compile:async(id,query,revision)=>({ok:true,data:{canonicalSql:'select :Low',targetSql:'select ?',parameters:[{name:'Low'}],revision}}),
     run:()=>assert.fail('sent SQL to the connection'),
-    editor:()=>({prompt:()=>null,current:()=>null,
-      async checkpoint() { sent.push('keep'); return kept(); },
+    editor:()=>keeping(null,{
+      async edit(intent) { sent.push(intent.description); return kept(intent); },
       async run(request) { sent.push(request); return {ok:true,data:{runId:request.runId,columns:[],rows:[[1]]}}; }})
-  });
-  Object.assign(screen,{setView(){},running(){},displayRows:data=>{ screen.shown=data.rows; },
+  },{outputAllFields:true});
+  Object.assign(screen,{timer:'due',setView(){},running(){},displayRows:data=>{ screen.shown=data.rows; },
     askParameter:async p=>{ assert.equal(p.name,'Low'); return '5'; }});
-  send('edit','options',{outputAllFields:true});
+  send('edit','metadata',{description:'Low ones'});
   await send('run');
-  assert.deepEqual(sent,['keep',{runId:'00000000-0000-4000-8000-000000000001',parameterValues:{Low:'5'}}]);
+  assert.deepEqual(sent,['Low ones',{runId:'00000000-0000-4000-8000-000000000001',parameterValues:{Low:'5'}}]);
   assert.deepEqual(screen.shown,[[1]]);
 });
 
 test('Run stops if the server refuses the latest change',async()=>{
   const {send,screen,notices}=await connected({
-    editor:()=>({prompt:()=>null,current:()=>null,checkpoint:async()=>({ok:false,data:{message:'Too long'}}),
-      run:()=>assert.fail('ran an older query')})
-  });
+    compile:async(id,query,revision)=>({ok:true,data:{canonicalSql:'select 1',revision}}),
+    editor:()=>keeping(null,{edit:async()=>({ok:false,data:{message:'Too long'}}),run:()=>assert.fail('ran an older query')})
+  },{outputAllFields:true});
   Object.assign(screen,{setView(){},running(){}});
-  send('edit','options',{sqlOnly:{sql:'select 1'}});
+  send('edit','metadata',{name:'Much too long'});
+  await screen.scheduled();
   await send('run');
   assert.equal(notices.at(-1),'Too long');
 });
