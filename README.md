@@ -229,6 +229,8 @@ Every `qs.*` key must be declared in `QueryStudioConfig`. An unknown key stops t
 
 In production, also set the OIDC provider (`quarkus.oidc.auth-server-url`, `quarkus.oidc.client-id`, `quarkus.oidc.credentials.secret`) and the application database (`quarkus.datasource.jdbc.url`, `username`, `password`). See [application.properties](qs-api/src/main/resources/application.properties).
 
+A program that calls the API with a bearer token needs a token issued for this application. Set up the provider to put the client ID in the token's `aud` claim, or set `quarkus.oidc.token.audience` to the name that it uses. The token must also have a `sub` claim. Any other token gets 401.
+
 ## Project status
 
 Delivery phases 0 to 6 are complete: design sign-off, spikes, the Calcite core on SQLite, the server and two-way SQL, the designer UI, PostgreSQL as a second database, and Access designer fidelity. The shared suite and the UI behaviour checklist pass on both databases.
