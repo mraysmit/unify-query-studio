@@ -87,7 +87,7 @@ public class SavedQueryStore implements QueryLibrary {
             s.setObject(8, key);
             if (s.executeUpdate() == 0) throw new Conflict();
         }
-        insertVersion(c, key, 1, sql, layout, refs, scope.owner(), at);
+        insertVersion(c, key, 1, sql, layout, refs, scope.actor().name(), at);
     }
 
     // A historical version may reference a column that has since disappeared. Import is data
@@ -108,7 +108,7 @@ public class SavedQueryStore implements QueryLibrary {
                     try (ResultSet r = s.executeQuery()) {
                         if (!r.next()) throw new Conflict();
                         insertVersion(c, r.getObject(1, UUID.class), view.version(), view.sql(), view.layout(),
-                                view.references(), scope.owner(), view.savedAt());
+                                view.references(), scope.actor().name(), view.savedAt());
                     }
                 }
             }
@@ -261,7 +261,7 @@ public class SavedQueryStore implements QueryLibrary {
             s.setObject(4, key);
             s.executeUpdate();
         }
-        insertVersion(c, key, version, sql, layout, references, scope.owner(), Instant.now());
+        insertVersion(c, key, version, sql, layout, references, scope.actor().name(), Instant.now());
         advance(c, scope);
         recordWrite(c, scope, write, id, version);
         return new Saved(version);

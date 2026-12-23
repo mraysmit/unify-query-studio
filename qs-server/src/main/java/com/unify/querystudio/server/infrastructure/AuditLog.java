@@ -18,7 +18,7 @@ import java.util.HexFormat;
 import java.util.UUID;
 
 /**
- * Writes audit events (technical design, security model): user, connection, the saved query and
+ * Writes audit events (technical design, security model): the account and its user name at the time, connection, the saved query and
  * version if one ran, a SHA-256 of the canonical SQL (not the SQL itself, so criteria values are not
  * kept), the target SQL that ran, row count, duration and outcome. Each event is its own
  * auto-committed statement, so a failed run is still recorded.
@@ -49,11 +49,11 @@ public class AuditLog implements com.unify.querystudio.server.application.execut
              PreparedStatement s = c.prepareStatement("""
                      INSERT INTO audit_event (id, at, user_name, action, connection_id, run_id, query_id,
                                               query_version, sql_sha256, target_sql, row_count, duration_ms,
-                                              outcome, message, request_id)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")) {
+                                              outcome, message, request_id, account)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")) {
             s.setObject(1, UUID.randomUUID());
             s.setTimestamp(2, Timestamp.from(Instant.now()));
-            s.setString(3, attempt.user());
+            s.setString(3, attempt.actor().name());
             s.setString(4, action);
             s.setString(5, attempt.connectionId());
             s.setString(6, attempt.runId());
@@ -66,6 +66,7 @@ public class AuditLog implements com.unify.querystudio.server.application.execut
             s.setString(13, outcome);
             s.setString(14, message);
             s.setObject(15, attempt.request(), Types.OTHER);
+            s.setString(16, attempt.actor().subject());
             s.executeUpdate();
         } catch (SQLException e) {
             // An audit log that silently loses events is worse than a failed request.

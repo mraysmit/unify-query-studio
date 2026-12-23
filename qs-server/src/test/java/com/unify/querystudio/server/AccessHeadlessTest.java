@@ -77,7 +77,7 @@ class AccessHeadlessTest {
         var json = new ObjectMapper();
         var library = new SavedQueryStore(db, json);
         var pools = new PoolFactory();
-        personal = new PersonalConnections(config, pools);
+        personal = new PersonalConnections(config, pools, new com.unify.querystudio.server.infrastructure.FormerOwners(db));
         targets = new TargetDatabases(config, pools, personal);
         var catalogs = new Catalogs(targets, library);
         var execution = new JdbcExecution(targets, config);

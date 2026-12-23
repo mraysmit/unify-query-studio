@@ -96,10 +96,9 @@ public class PreviewService {
 
     /** @param editor the open query this run belongs to, which stops it on closing */
     public Result run(String id, RunRequest request, RequestScope scope, UUID editor) {
-        String user = scope.owner();
         String runId = request != null && isUuid(request.runId()) ? request.runId() : null;
         UUID queryId = request == null ? null : uuidOrNull(request.queryId());
-        AuditLog.Attempt attempt = new AuditLog.Attempt(scope.request(), user, id, runId, request == null ? null : request.sql(),
+        AuditLog.Attempt attempt = new AuditLog.Attempt(scope.request(), scope.actor(), id, runId, request == null ? null : request.sql(),
                 queryId, request == null ? null : request.version());
         Targets.Target target;
         try {

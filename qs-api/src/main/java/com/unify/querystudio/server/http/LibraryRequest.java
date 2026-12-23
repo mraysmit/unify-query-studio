@@ -7,6 +7,7 @@ import io.quarkus.security.identity.SecurityIdentity;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
+import org.eclipse.microprofile.jwt.JsonWebToken;
 
 import java.util.UUID;
 
@@ -28,9 +29,15 @@ public class LibraryRequest {
         throw new Problem(Problem.Reason.INVALID_INPUT, "Invalid " + name + " header.");
     }
 
+    /** Every token names its account (application.properties). Only dev sign-in has no token: its user name stands in for the account. */
+    private Actor actor() {
+        var user = identity.getPrincipal();
+        return new Actor(user instanceof JsonWebToken token ? token.getSubject() : user.getName(), user.getName(), identity.getRoles());
+    }
+
     public RequestScope scope() {
         UUID project = header("X-Query-Studio-Project");
-        return new RequestScope(new Actor(identity.getPrincipal().getName(), identity.getRoles()),
+        return new RequestScope(actor(),
                 project == null ? "" : project.toString(), header("X-Query-Studio-Attempt"), RequestIds.of(context));
     }
 

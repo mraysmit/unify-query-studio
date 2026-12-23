@@ -134,7 +134,7 @@ public class DesignService {
      * each time it compiles one. It runs a query, so it needs the right to run one, and it is audited as a run.
      */
     private Headings readHeadings(RequestScope scope, String id, DesignJson design, DesignView view, SchemaPlus schema) {
-        AuditLog.Attempt attempt = new AuditLog.Attempt(scope.request(), scope.owner(), id, null, null, null, null);
+        AuditLog.Attempt attempt = new AuditLog.Attempt(scope.request(), scope.actor(), id, null, null, null, null);
         Targets.Target target;
         try {
             target = databases.runnable(scope, id);
@@ -157,7 +157,7 @@ public class DesignService {
             return Headings.unreadable("Column Headings can't be read from the data while the criteria have parameters; "
                     + "type the headings in Column Headings.");
         }
-        attempt = new AuditLog.Attempt(scope.request(), attempt.user(), id, null, sql, null, null);
+        attempt = new AuditLog.Attempt(scope.request(), scope.actor(), id, null, sql, null, null);
         com.unify.querystudio.execution.RunResult result;
         try {
             result = execution.execute(target, query, MAX_HEADINGS, com.unify.querystudio.execution.RunHandle::await);

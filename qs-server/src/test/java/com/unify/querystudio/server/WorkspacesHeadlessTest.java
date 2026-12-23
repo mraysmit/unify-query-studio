@@ -68,7 +68,7 @@ class WorkspacesHeadlessTest {
                 .build().getConfigMapping(QueryStudioConfig.class);
         db.setUrl(NorthstarPostgres.url("postgres"));
         Flyway.configure().dataSource(db).load().migrate();
-        personal = new PersonalConnections(config, new PoolFactory());
+        personal = new PersonalConnections(config, new PoolFactory(), new com.unify.querystudio.server.infrastructure.FormerOwners(db));
         targets = new TargetDatabases(config, new PoolFactory(), personal);
         restart();
     }

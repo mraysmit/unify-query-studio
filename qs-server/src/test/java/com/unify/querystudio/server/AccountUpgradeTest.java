@@ -51,7 +51,7 @@ class AccountUpgradeTest {
         flyway("8");
         run("""
                 INSERT INTO query_editor (id, owner, workspace, revision, state)
-                SELECT id, 'alice', '', 1, jsonb_build_object('id', id, 'revision', 1, 'connectionId', 'orders', 'name', 'Draft', 'dirty', true, 'drift', '[]'::jsonb)
+                SELECT id, 'alice', '', 1, jsonb_build_object('id', id, 'revision', 1, 'connectionId', 'orders', 'version', 0, 'name', 'Draft', 'dirty', true, 'drift', '[]'::jsonb)
                 FROM (SELECT gen_random_uuid() AS id) AS draft""");
     }
 

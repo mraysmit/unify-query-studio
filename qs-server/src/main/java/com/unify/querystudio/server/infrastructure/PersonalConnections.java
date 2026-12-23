@@ -63,12 +63,14 @@ public class PersonalConnections implements Personal {
 
     private final QueryStudioConfig config;
     private final PoolFactory factory;
+    private final FormerOwners former;
     private final ScheduledExecutorService expiry = Executors.newSingleThreadScheduledExecutor();
 
     @Inject
-    public PersonalConnections(QueryStudioConfig config, PoolFactory factory) {
+    public PersonalConnections(QueryStudioConfig config, PoolFactory factory, FormerOwners former) {
         this.config = config;
         this.factory = factory;
+        this.former = former;
     }
 
     @PostConstruct
@@ -161,7 +163,7 @@ public class PersonalConnections implements Personal {
         Map<String, String> properties = Map.of("user", input.username(), "password", input.password() == null ? "" : input.password(),
                 "sslmode", local ? "prefer" : "verify-full", "connectTimeout", "5", "loginTimeout", "8");
         // Credentials are driver properties. Neither the display name nor password is part of the stable identity.
-        String id = key(scope, (url + "\0" + input.username()).getBytes(StandardCharsets.UTF_8), "postgresql");
+        String id = key(scope, (url + "\0" + input.username()).getBytes(StandardCharsets.UTF_8), "postgresql", expected);
         space.entries.begin(scope.attempt());
         return register(scope, space, id, input.name(), "postgresql", url, properties, null,
                 new PostgresTarget(host, input.port(), input.database(), input.username()), expected);
@@ -195,7 +197,7 @@ public class PersonalConnections implements Personal {
             if (offset + part.length < total) return null;
             space.upload = null;
         }
-        String id = key(scope, current.digest().digest(), "sqlite");
+        String id = key(scope, current.digest().digest(), "sqlite", expected);
         return register(scope, space, id, name, "sqlite", "jdbc:sqlite:" + current.file(), Map.of(), current.file(), null, expected);
     }
 
@@ -230,9 +232,18 @@ public class PersonalConnections implements Personal {
     }
 
     // Reconnecting the same owner and target reconnects its saved queries after Forget or a restart.
-    private String key(RequestScope scope, byte[] target, String dialect) {
+    private String key(RequestScope scope, byte[] target, String dialect, String expected) {
+        // Queries and project files from before Flyway V11 hold an ID built from the user name of that time.
+        for (String name : former.of(scope.owner())) {
+            String id = key(name, target, dialect);
+            if (id.equals(expected) || expected == null && former.savedOn(scope.owner(), id)) return id;
+        }
+        return key(scope.owner(), target, dialect);
+    }
+
+    private static String key(String owner, byte[] target, String dialect) {
         MessageDigest digest = digest();
-        digest.update((scope.owner() + "\0" + dialect + "\0").getBytes(StandardCharsets.UTF_8));
+        digest.update((owner + "\0" + dialect + "\0").getBytes(StandardCharsets.UTF_8));
         return "personal-" + HexFormat.of().formatHex(digest.digest(target));
     }
 
