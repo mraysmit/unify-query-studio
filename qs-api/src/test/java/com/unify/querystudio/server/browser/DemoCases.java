@@ -308,6 +308,9 @@ public abstract class DemoCases extends BrowserTest {
     @Test
     protected void d23_editsThatTheServerAnswersSlowlyDoNotFailAnyStep() {
         emptyDesign();
+        // Once the server has compiled this design, it answers with the SQL of one edit before it answers the next edit.
+        page.evaluate("() => QueryStudioDemo.run({speed: 0.03, ids: ['fields']})");
+        assertThat(failures(results())).isEmpty();
         page.evaluate("""
                 () => { const send = window.fetch; window.fetch = async (path, options) => {
                   const reply = await send(path, options);
