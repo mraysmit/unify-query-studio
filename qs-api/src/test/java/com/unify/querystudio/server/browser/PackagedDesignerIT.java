@@ -96,7 +96,7 @@ class PackagedDesignerIT extends BrowserTest {
         assertThat(card("Customers")).isVisible();
         fromFile("historyButton");
         assertThat(page.locator("#dialogBody .version")).hasCount(1);
-        org.assertj.core.api.Assertions.assertThat(actions).containsSubsequence("NEW", "EDIT", "SAVE", "SAVE", "OPEN");
+        org.assertj.core.api.Assertions.assertThat(actions).containsSubsequence("NEW", "SAVE", "SAVE", "OPEN").doesNotContain("EDIT");
         org.assertj.core.api.Assertions.assertThat(writes.get()).isEqualTo(1);
     }
 }

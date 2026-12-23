@@ -85,7 +85,7 @@ public class WorkspaceResource {
     @Path("{id}/editors/{editorId}/commands")
     public Editor apply(@PathParam("id") UUID id, @PathParam("editorId") UUID editor, EditorCommand input) {
         var command = new Editors.Command(required(input).id(), revision(input.revision()), input.action(),
-                map(input.draft(), Draft::toServer), input.name(), input.decision(), input.queryId());
+                map(input.draft(), Draft::toServer), input.name(), input.decision(), input.queryId(), input.layout());
         return Editor.of(editors.apply(actor.scope(), new Address(id, editor), command));
     }
 

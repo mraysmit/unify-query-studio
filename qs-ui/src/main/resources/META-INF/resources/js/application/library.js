@@ -10,7 +10,7 @@ export function createLibrary(session, server, newId) {
   async function send(entry) {
     const {api, key, queryId, body, editor} = entry;
     if (editor) {
-      const saved = await editor.send({action:'SAVE',name:body.name},key);
+      const saved = await editor.send({action:'SAVE',name:body.name,layout:body.layout},key);
       if (!saved.ok) return saved;
       return {...saved,data:{id:saved.data.queryId,version:saved.data.version}};
     }

@@ -84,6 +84,11 @@ public class Errors {
     }
 
     @ServerExceptionMapper
+    public Response invalidDesign(Editors.InvalidDesign e) {
+        return of(INVALID_SQL, INVALID_SQL.status, e.getMessage(), e.diagnostics, null, null, null);
+    }
+
+    @ServerExceptionMapper
     public Response newer(Editors.VersionConflict e) {
         return of(VERSION_CONFLICT, VERSION_CONFLICT.status, "Someone saved a newer version since you opened this query.",
                 List.of(), null, e.current, null);

@@ -3,6 +3,8 @@ package com.unify.querystudio.server.application.workspace;
 import com.unify.querystudio.compiler.FieldReference;
 import com.unify.querystudio.server.application.Problem;
 import com.unify.querystudio.server.application.connections.Targets;
+import com.unify.querystudio.server.application.design.DesignService;
+import com.unify.querystudio.server.application.design.DiagnosticJson;
 import com.unify.querystudio.server.application.library.QueryData.QueryView;
 import com.unify.querystudio.server.application.library.RequestScope;
 import com.unify.querystudio.server.application.queries.SavedQueries;
@@ -13,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import static com.unify.querystudio.server.application.Problem.Reason.*;
 
@@ -32,8 +35,13 @@ public class Editors {
     }
     /** An editor is found only through the workspace that holds it. */
     public record Address(UUID workspace, UUID editor) {}
+    /** @param layout for SAVE, how the page shows the query. SAVE takes its SQL and description from the working copy. */
     public record Command(UUID id, long revision, Action action, Draft draft, String name,
-                          UUID decision, UUID queryId) implements Mutation {}
+                          UUID decision, UUID queryId, Map<String, Object> layout) implements Mutation {
+        public Command(UUID id, long revision, Action action, Draft draft, String name, UUID decision, UUID queryId) {
+            this(id, revision, action, draft, name, decision, queryId, null);
+        }
+    }
     /** A table or field that has changed in the database since the query was saved. {@code problem} is a Drift.Problem. */
     public record Drifted(List<String> table, String column, String problem, String savedType, String currentType) {}
     public record View(UUID id, long revision, String connectionId, UUID queryId, int version,
@@ -80,6 +88,15 @@ public class Editors {
         public VersionConflict(QueryView current) { this.current = current; }
     }
 
+    /** The grid cannot be saved until these problems are fixed. */
+    public static final class InvalidDesign extends RuntimeException {
+        public final List<DiagnosticJson> diagnostics;
+        InvalidDesign(List<DiagnosticJson> diagnostics) {
+            super(diagnostics.stream().map(DiagnosticJson::message).collect(Collectors.joining(" ")));
+            this.diagnostics = diagnostics;
+        }
+    }
+
     public record Change(View next, List<FieldReference> saveReferences) {}
     public interface Store {
         View read(RequestScope scope, Address at);
@@ -91,12 +108,14 @@ public class Editors {
     final Store store;
     private final Targets targets;
     private final SavedQueries queries;
+    private final DesignService designs;
 
     @Inject
-    public Editors(Store store, Targets targets, SavedQueries queries) {
+    public Editors(Store store, Targets targets, SavedQueries queries, DesignService designs) {
         this.store = store;
         this.targets = targets;
         this.queries = queries;
+        this.designs = designs;
     }
 
     public View get(RequestScope scope, Address at) {
@@ -124,17 +143,16 @@ public class Editors {
         if (v.pendingSql() != null && (c.action() == Action.SAVE || c.action() == Action.EDIT))
             throw new Problem(CONFLICT, "Apply or discard the unfinished SQL before saving.");
         if (c.action() == Action.SAVE) {
-            if (v.draft() == null || v.draft().sql() == null || v.draft().sql().isBlank())
-                throw invalid("Add a field or enter SQL before saving.");
+            var draft = working(scope, v, c.layout());
             String name = c.name() == null ? v.name() : c.name().strip();
             if (name == null || name.isBlank()) {
                 if (v.prompt() == Prompt.NAME) throw invalid("Enter a query name.");
                 return new Change(v.ask(Prompt.NAME), null);
             }
             if (name.length() > 255) throw invalid("The query name is too long.");
-            var refs = queries.references(scope, v.connectionId(), v.draft().sql());
+            var refs = queries.references(scope, v.connectionId(), draft.sql());
             return new Change(v.next(v.queryId() == null ? UUID.randomUUID() : v.queryId(),
-                    v.version() + 1, name, v.draft(), false, null), refs);
+                    v.version() + 1, name, draft, false, null), refs);
         }
         View next = switch (c.action()) {
             case NEW -> v.dirty() ? v.ask(Prompt.UNSAVED) : v.empty();
@@ -154,6 +172,7 @@ public class Editors {
             }
             case EDIT -> {
                 if (c.draft() == null || c.draft().sql() == null) throw invalid("A draft is required.");
+                if (v.grid() != null) throw new Problem(CONFLICT, "This query has a design. Change the design instead of sending SQL.");
                 yield v.next(v.queryId(), v.version(), v.name(), c.draft(), true, null);
             }
             case OPEN -> {
@@ -164,6 +183,25 @@ public class Editors {
             case SAVE -> throw new IllegalStateException();
         };
         return new Change(next, null);
+    }
+
+    /** What the server holds, as the SQL it means: the design compiled, or the text of a query only SQL can show. */
+    private Draft working(RequestScope scope, View v, Map<String, Object> layout) {
+        var grid = v.grid();
+        if (grid == null) {
+            var draft = v.draft();
+            if (draft == null || draft.sql() == null || draft.sql().isBlank())
+                throw invalid("Add a field or enter SQL before saving.");
+            return layout == null ? draft : new Draft(draft.sql(), layout, draft.description());
+        }
+        String sql;
+        if (grid.sqlOnly() != null) sql = grid.sqlOnly().sql();
+        else {
+            var compiled = designs.compileWorking(v.connectionId(), null, grid.design(), scope);
+            if (!compiled.valid()) throw new InvalidDesign(compiled.answer().diagnostics());
+            sql = compiled.answer().canonicalSql();
+        }
+        return new Draft(sql, layout == null ? grid.layout() : layout, grid.description());
     }
 
     static QueryView saved(SavedQueries queries, RequestScope scope, String connectionId, UUID id) {

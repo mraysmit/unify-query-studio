@@ -74,8 +74,10 @@ class WorkspacesHeadlessTest {
     private void restart() {
         var library = new SavedQueryStore(db, json);
         var store = new WorkspaceStore(db, json, library, Duration.ofHours(24));
-        queries = new SavedQueries(library, targets, new Catalogs(targets, library));
-        editors = new Editors(store, targets, queries);
+        var catalogs = new Catalogs(targets, library);
+        queries = new SavedQueries(library, targets, catalogs);
+        editors = new Editors(store, targets, queries,
+                new com.unify.querystudio.server.application.design.DesignService(library, targets, catalogs, null, null));
         workspaces = new Workspaces(store, targets, queries);
     }
 

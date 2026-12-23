@@ -55,7 +55,7 @@ class DesignerHeadlessTest {
         var designs = new DesignService(library, target, catalogs, new Events(), target);
         var queries = new SavedQueries(library, target, catalogs);
         var store = new WorkspaceStore(db, json, library, Duration.ofHours(24));
-        var editors = new Editors(store, target, queries);
+        var editors = new Editors(store, target, queries, designs);
         var workspaces = new Workspaces(store, target, queries);
         var grids = new GridEditor(editors, designs);
         var workspace = workspaces.start(owner, target.id());
@@ -78,7 +78,7 @@ class DesignerHeadlessTest {
                     .isInstanceOfSatisfying(Problem.class, p -> assertThat(p.reason).isEqualTo(Problem.Reason.INVALID_INPUT));
             assertThat(editors.get(owner, new Editors.Address(workspace.id(), start.id()))).isEqualTo(saved);
         }
-        var again = new Editors(new WorkspaceStore(db, json, library, Duration.ofHours(24)), target, queries);
+        var again = new Editors(new WorkspaceStore(db, json, library, Duration.ofHours(24)), target, queries, designs);
         var resumed = new GridEditor(again, designs);
         assertThat(again.get(owner, new Editors.Address(workspace.id(), start.id()))).isEqualTo(saved);
         assertThat(resumed.edit(owner, new Editors.Address(workspace.id(), start.id()), first)).isEqualTo(saved);
@@ -108,6 +108,9 @@ class DesignerHeadlessTest {
         assertThat(onlySource.draft()).isNull();
         assertThat(onlySource.grid().design().columns()).isEmpty();
         assertThat(onlySource.grid().design().sources()).hasSize(1);
+        var noFields = new Editors.Command(UUID.randomUUID(), onlySource.revision(), Editors.Action.SAVE, null, "No fields", null, null);
+        assertThatThrownBy(() -> again.apply(owner, new Editors.Address(workspace.id(), blank.id()), noFields))
+                .isInstanceOfSatisfying(Editors.InvalidDesign.class, e -> assertThat(e.diagnostics).isNotEmpty());
         assertThat(onlySource.queryId()).isNull();
         assertThat(grids.checkpoint(owner, new Editors.Address(workspace.id(), blank.id()), snapshot)).isEqualTo(onlySource);
         assertThatThrownBy(() -> grids.checkpoint(owner, new Editors.Address(workspace.id(), blank.id()),

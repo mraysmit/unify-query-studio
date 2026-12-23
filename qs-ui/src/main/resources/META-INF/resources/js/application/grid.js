@@ -91,6 +91,13 @@ export function createGrid(session, read, commit, failed, remembered = () => {},
     return {sources:layout(query).sources,
       byId:Object.fromEntries(query.columns.filter(c=>c.width || c.props).map(c=>[c.id,{width:c.width,props:c.props}]))};
   }
+  /** The query as an editor on the server keeps it until it is saved. */
+  function copy(query = read().query) {
+    return {design:designJson(query),lastColumn:query.nextColumn ?? 0,layout:positions(query),
+      description:query.description,title:query.name,sqlOnly:query.sqlOnly};
+  }
+  /** Whether the server has the query as it is now. A change it refused leaves its copy behind the page's. */
+  const stored = () => confirmed?.editor === read().editor && confirmed.revision === session.snapshot().semantic;
   async function submitToEditor(editor, query, edit, revision, current) {
     const reuse = confirmed?.editor === editor && confirmed.revision === revision && editor.current()?.grid;
     const reply = await deliver(await editor.edit({edit,layout:positions(query),description:query.description,
@@ -117,8 +124,7 @@ export function createGrid(session, read, commit, failed, remembered = () => {},
       if (!current()) return;
       const {query} = read();
       const revision = session.snapshot().semantic;
-      const reply = await deliver(await editor.checkpoint({design:designJson(query),lastColumn:query.nextColumn ?? 0,
-        layout:positions(query),description:query.description,title:query.name,sqlOnly:query.sqlOnly},pendingSql),current);
+      const reply = await deliver(await editor.checkpoint(copy(query),pendingSql),current);
       if (!reply || !current()) return;
       if (!reply.ok) {
         confirmed = undefined;
@@ -169,5 +175,5 @@ export function createGrid(session, read, commit, failed, remembered = () => {},
     };
     return enqueue(task);
   }
-  return {submit,resume,checkpoint,ready,retry,reset,handles:kind=>Object.hasOwn(commands,kind), pending:()=>tail, paused:()=>!!resumeWrite};
+  return {submit,resume,checkpoint,copy,stored,ready,retry,reset,handles:kind=>Object.hasOwn(commands,kind), pending:()=>tail, paused:()=>!!resumeWrite};
 }

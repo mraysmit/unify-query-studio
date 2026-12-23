@@ -659,6 +659,10 @@ components:
         name: {type: string}
         queryId: {type: string, format: uuid}
         decision: {type: [string, 'null'], format: uuid}
+        layout:
+          type: object
+          additionalProperties: true
+          description: For SAVE, how the page shows the query. The server supplies the SQL from its own copy.
     Editor:
       type: object
       required: [id, revision, connectionId, version, dirty, name, draft, queryId, prompt, decision]

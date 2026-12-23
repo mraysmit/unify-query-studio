@@ -208,7 +208,8 @@ public final class Contract {
         static Closed of(Workspaces.Closed c) { return new Closed(Workspace.of(c.workspace()), list(c.unsaved(), Tab::of)); }
     }
 
-    public record EditorCommand(UUID id, Long revision, Editors.Action action, Draft draft, String name, UUID decision, UUID queryId) {}
+    public record EditorCommand(UUID id, Long revision, Editors.Action action, Draft draft, String name, UUID decision, UUID queryId,
+                                Map<String, Object> layout) {}
 
     public record GridEdit(UUID id, Long revision, Design seed, Edit edit, Map<String, Object> layout, String description) {}
 

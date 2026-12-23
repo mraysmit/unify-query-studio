@@ -413,20 +413,43 @@ test('Save first gives the server a change it refused, and stops if it refuses i
   assert.equal(screen.model.dirty,false);
 });
 
+test('New over a changed saved query asks first, and Save & continue saves that query',async()=>{
+  const editors=[], asked=[];
+  const {send,screen}=await connected({
+    query:async()=>({ok:true,data:{id:'doc',version:1,name:'Mine',drift:[],sql:'select 1'}}),
+    parse:async()=>({ok:true,data:{reason:'SQL only'}}),
+    editor:()=>{
+      const seen=[];
+      editors.push(seen);
+      return {prompt:()=>null,current:()=>null,checkpoint:kept,async send({action}) {
+        seen.push(action);
+        return {ok:true,data:{queryId:'doc',draft:{sql:'select 1'},version:2,name:'Mine',drift:[]}};
+      }};
+    }
+  });
+  screen.unsaved=(draft,allowed,id)=>{ asked.push(allowed); send('answer',id,'save'); };
+  await send('open','doc');
+  send('edit','options',{sqlOnly:{sql:'select 2'}});
+  await send('newQuery');
+  assert.deepEqual(asked,[true]);
+  assert.deepEqual(editors[1],['OPEN','SAVE']);
+  assert.equal(screen.model.q.id,null);
+});
+
 test('a copy kept after a save conflict is the whole working query, not only its SQL',async()=>{
   const editors=[];
   const {send,screen}=await connected({
     query:async()=>({ok:true,data:{id:'doc',version:1,name:'Theirs',drift:[],sql:'select 1'}}),
     parse:async()=>({ok:true,data:{reason:'SQL only'}}),
     editor:()=>{
-      const seen=[], first=!editors.length;
+      const seen=[], opened=()=>seen.some(([action])=>action==='OPEN');
       editors.push(seen);
       return {prompt:()=>null,current:()=>null,
         async checkpoint(grid) { seen.push(['keep',grid.sqlOnly.sql]); return kept(); },
         async send({action,name}) {
           seen.push([action,name]);
-          if (action==='SAVE' && first) return {ok:false,status:409,data:{message:'Newer',current:{id:'doc',version:2,author:'bob'}}};
-          return {ok:true,data:{queryId:first ? 'doc' : 'copy',draft:{sql:'select 1'},version:1,name:'Theirs',drift:[]}};
+          if (action==='SAVE' && opened()) return {ok:false,status:409,data:{message:'Newer',current:{id:'doc',version:2,author:'bob'}}};
+          return {ok:true,data:{queryId:opened() ? 'doc' : 'copy',draft:{sql:'select 1'},version:1,name:'Theirs',drift:[]}};
         }};
     }
   });

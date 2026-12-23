@@ -336,6 +336,8 @@ export function createWorkspace(session,services,screen) {
     if (!quiet) toast('Retry the pending changes before continuing.');
     return false;
   }
+  /** Save and New work on the server's copy of the query, so it must have every change first. */
+  async function storeChanges() { return !dirty || grid.stored() || !!await checkpoint(); }
   function userEdit(kind,...args) {
     if (kind === 'addTypedColumn' && !args[0].trim()) return null;
     if (grid.handles(kind)) return conn ? grid.submit(kind,args) : null;
@@ -521,8 +523,7 @@ export function createWorkspace(session,services,screen) {
     };
     if (active && !library.unresolved()) {
       if (active.prompt() && !await applyEditor(active,{action:'CANCEL'})) return false;
-      const draft = {sql,layout:Design.layout(q,view),description:q.description};
-      if (!unchanged() || !await applyEditor(active,{action:'EDIT',draft}) || !unchanged()) return false;
+      if (!unchanged() || !await storeChanges() || !unchanged()) return false;
       if (!q.id && !await applyEditor(active,{action:'SAVE'})) return false;
     }
     if (!unchanged()) return false;
@@ -555,7 +556,8 @@ export function createWorkspace(session,services,screen) {
         if (choice === 'newer') await open(current.id);
         if (choice === 'copy') {
           const copy = createEditor();
-          if (copy && !await applyEditor(copy,{action:'EDIT',draft:{sql,layout:Design.layout(q,view),description:q.description}})) return false;
+          const kept = await copy?.checkpoint(grid.copy());
+          if (kept && !kept.ok) { toast(messageOf(kept)); return false; }
           return persist(null,sql,q.name + ' (copy)',view,copy);
         }
       }
@@ -628,8 +630,7 @@ export function createWorkspace(session,services,screen) {
   async function beginQuery(mode) {
     if ((metadataTimer != null || grid.pending()) && !await flushGrid()) return;
     if (applyingSql) await applyingSql;
-    // A pending New must never detach a saved query from its version if typing resumes.
-    const active = q.id ? createEditor() : editor;
+    const active = editor;
     const start = session.snapshot();
     const current = () => {
       const now = session.snapshot();
@@ -642,15 +643,11 @@ export function createWorkspace(session,services,screen) {
       if (mode === 'sql') screen.editQuerySql();
       else showAddTables();
     }
-    // Unfinished text must be resolved separately from the last applied design.
-    if (!active || sqlDraft()) return confirmUnsaved(() => showBlank(createEditor()));
+    // A pending New must never detach a saved query from its version if typing resumes. Unfinished text must be
+    // resolved separately from the last applied design.
+    if (!active || q.id || sqlDraft()) return confirmUnsaved(() => showBlank(createEditor()));
     if (active.prompt() && !await applyEditor(active,{action:'CANCEL'})) return;
-    if (dirty) {
-      await compileNow();
-      const sql = q.sqlOnly?.sql ?? compiled?.canonicalSql ?? '';
-      const draft = {sql,layout:Design.layout(q,null),description:q.description};
-      if (!current() || !await applyEditor(active,{action:'EDIT',draft})) return;
-    }
+    if (!current() || !await storeChanges()) return;
     if (!current() || !await applyEditor(active,{action:'NEW'}) || !current()) return;
     if (active.prompt() !== 'UNSAVED') {
       showBlank(active);
