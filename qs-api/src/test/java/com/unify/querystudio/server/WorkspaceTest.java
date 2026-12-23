@@ -180,6 +180,48 @@ class WorkspaceTest {
                 .body("grid.design.totals", is(true)).body("grid.design.columns.size()", equalTo(1));
     }
 
+    private static Map<String, ?> customers(String field) {
+        return Map.of("sources", java.util.List.of(Map.of("alias", "Customers", "table", java.util.List.of("Customers"))),
+                "columns", java.util.List.of(Map.of("id", "k1", "table", "Customers", "field", field, "show", true)),
+                "joins", java.util.List.of(), "criteria", java.util.List.of());
+    }
+
+    @Test
+    void saveStoresTheGridTheServerHoldsAndNoSqlFromTheClient() {
+        String editor = start(), commands = editor + "/commands";
+        var seed = Map.of("sources", customers("city").get("sources"), "columns", java.util.List.of(),
+                "joins", java.util.List.of(), "criteria", java.util.List.of());
+        as("alice").body(Map.of("revision", 0, "id", UUID.randomUUID(), "seed", seed, "description", "Where they are",
+                "edit", Map.of("action", "TYPE", "text", "Customers.city"))).post(editor + "/edits").then().statusCode(200);
+        var other = Map.of("sql", "SELECT \"name\" FROM \"Customers\"");
+        as("alice").body(Map.of("action", "EDIT", "draft", other, "id", UUID.randomUUID(), "revision", 1))
+                .post(commands).then().statusCode(409).body("code", equalTo("CONFLICT"));
+        String query = as("alice").body(Map.of("action", "SAVE", "draft", other, "name", "Cities " + UUID.randomUUID(),
+                        "layout", Map.of("view", "sql"), "id", UUID.randomUUID(), "revision", 1))
+                .post(commands).then().statusCode(200).body("version", equalTo(1)).body("dirty", is(false))
+                .extract().path("queryId");
+        as("alice").get("/api/queries/" + query).then().statusCode(200).body("sql", containsString("\"city\""))
+                .body("sql", not(containsString("\"name\""))).body("layout.view", equalTo("sql"))
+                .body("description", equalTo("Where they are"));
+    }
+
+    @Test
+    void saveRefusesAGridWithAProblemAndStoresTextThatOnlySqlCanShow() {
+        String editor = start(), commands = editor + "/commands";
+        as("alice").body(Map.of("id", UUID.randomUUID(), "revision", 0, "grid", Map.of("design", customers("missing"), "lastColumn", 1)))
+                .post(editor + "/drafts").then().statusCode(200);
+        as("alice").body(Map.of("action", "SAVE", "name", "Broken", "id", UUID.randomUUID(), "revision", 1))
+                .post(commands).then().statusCode(422).body("code", equalTo("INVALID_SQL")).body("diagnostics", not(empty()));
+        as("alice").get(editor).then().body("revision", equalTo(1)).body("dirty", is(true)).body("queryId", nullValue());
+
+        String union = "SELECT \"name\" FROM \"Customers\" UNION SELECT \"name\" FROM \"Products\"";
+        as("alice").body(Map.of("id", UUID.randomUUID(), "revision", 1, "grid", Map.of("design", customers("city"), "lastColumn", 1,
+                "sqlOnly", Map.of("sql", union, "reason", "Union")))).post(editor + "/drafts").then().statusCode(200);
+        String query = as("alice").body(Map.of("action", "SAVE", "name", "Names " + UUID.randomUUID(), "id", UUID.randomUUID(), "revision", 2))
+                .post(commands).then().statusCode(200).extract().path("queryId");
+        as("alice").get("/api/queries/" + query).then().statusCode(200).body("sql", equalTo(union));
+    }
+
     @Test
     void openApiDescribesTheTransport() {
         as("alice").get("/q/openapi?format=json").then().statusCode(200)
