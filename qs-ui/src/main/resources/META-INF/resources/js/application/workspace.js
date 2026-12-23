@@ -962,7 +962,11 @@ export function createWorkspace(session,services,screen) {
       if (outcome.status === 'failed') toast(messageOf(outcome.response));
       return outcome.status === 'rows' ? freeze(outcome.data) : null;
     },
-    compile:compileNow,
+    /** Compiles the query with every edit in it. False if an edit waits to be retried. */
+    async compile() {
+      if ((metadataTimer != null || grid.pending()) && !await flushGrid()) return false;
+      return compileNow();
+    },
     async fillHeadings() {
       if ((metadataTimer != null || grid.pending()) && !await flushGrid()) return;
       userEdit('options',{columnHeadings:[]});

@@ -14,7 +14,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
   const command = type => (...args) => send(type,...args);
   const edit = command('edit');
   const addSource = command('addSource'), save = () => send('save'), run = () => send('run');
-  const newQuery = () => send('newQuery'), open = command('open'), compileNow = () => send('compile');
+  const newQuery = () => send('newQuery'), open = command('open');
   const applySql = () => send('applySql'), copySql = () => send('copySql'), exportSql = () => send('exportSql');
   const loadCatalog = () => send('loadCatalog'), resetHistory = () => send('resetHistory');
   const saveProject = command('saveProject'), databaseList = command('databaseList'), showRecentProjects = command('showRecentProjects');
@@ -547,6 +547,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
   const PARAMETER_TYPES = [['', 'As used'], ['VARCHAR', 'Text'], ['INTEGER', 'Whole number'], ['BIGINT', 'Big whole number'],
     ['DECIMAL', 'Decimal number'], ['DOUBLE', 'Floating-point number'], ['DATE', 'Date'], ['TIME', 'Time'], ['TIMESTAMP', 'Date and time'], ['BOOLEAN', 'Yes/No']];
   /** As Access's Query Parameters dialog: each parameter with its type, which can be declared; as used, the criteria give it. */
+  const openParameters = () => track(send('compile').then(ready => { if (ready !== false) showParameters(); }));
   function showParameters() {
     const params = compiled?.parameters || [];
     const choice = p => `<select data-param-type="${esc(p.name)}" aria-label="Declared type of ${esc(p.name)}">${PARAMETER_TYPES.map(([v, l]) => `<option value="${v}" ${(q.parameterTypes[p.name] ?? '') === v ? 'selected' : ''}>${l}</option>`).join('')}</select>`;
@@ -934,7 +935,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
   }
   /** Access's upper pane menu; the query types that change data, Pass-Through and Data Definition are greyed. */
   function upperPaneMenu() {
-    return [['SQL View', VIEWS.sql], ['Datasheet View', VIEWS.datasheet], '|', ['Show Table…', showAddTables], ['Parameters…', async () => { await compileNow(); showParameters(); }], '|',
+    return [['SQL View', VIEWS.sql], ['Datasheet View', VIEWS.datasheet], '|', ['Show Table…', showAddTables], ['Parameters…', openParameters], '|',
       ['Query Type', null, {submenu: [['Select Query', () => chooseType(false)], ['Crosstab Query', () => { chooseType(true); }],
         ['Make Table Query…', null, GREY], ['Update Query', null, GREY], ['Append Query…', null, GREY], ['Delete Query', null, GREY]]}],
       ['SQL Specific', null, {submenu: [['Union', VIEWS.sql], ['Pass-Through', null, GREY], ['Data Definition', null, GREY]]}], '|',
@@ -1328,7 +1329,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
   $('toggleTableNames').onclick = () => { tableNames = !tableNames; syncTools(); renderGrid(); };
   $('propDescription').oninput = () => { edit('metadata',{description:$('propDescription').value}); };
   $('propertiesButton').onclick = () => toggleSheet(); $('closeSheet').onclick = () => toggleSheet(false);
-  $('parametersButton').onclick = () => track(compileNow().then(showParameters));
+  $('parametersButton').onclick = openParameters;
   $('addTable').onclick = showAddTables; $('addJoin').onclick = () => showNewJoin();
   $('resetLayout').onclick = () => { edit('arrange'); renderCards(); };
   $('importSql').onclick = () => {

@@ -74,6 +74,11 @@ export function createDemo(page,schedule) {
     return now;
   }
   /** A click, which moves the focus as a user's does. */
+  /** A check of what an edit led to. The server answers each edit, so it can show a moment later. */
+  async function checkEdit(label, test) {
+    for (let waited = 0; waited < 8000 && !test(); waited += await tick(40));
+    check(label, test);
+  }
   async function click(target, what) {
     const e = await point(target, what, 'Click: ' + what);
     e.focus({preventScroll: true});
@@ -538,7 +543,7 @@ export function createDemo(page,schedule) {
         await dblclick('#connections .join-label', 'Join Properties');
         await click('#dialog [name=joinType][value=LEFT]', 'Keep every customer');
         await click('#applyJoin', 'Apply');
-        check('An arrow marks the outer join', () => $('#connections .join-arrow'));
+        await checkEdit('An arrow marks the outer join', () => $('#connections .join-arrow'));
         await addFields('Customers', 'name');
         await addFields('Orders', 'order_id');
         await showSql(/"order_id"[^]*LEFT JOIN/, 'an outer join on customer IDs',
@@ -573,8 +578,9 @@ export function createDemo(page,schedule) {
         await click('#canvasViewport', 'Query background');
         await click('#propertiesButton', 'Query Properties');
         await choose('#propUniqueRecords', 'yes', 'Unique Records');
+        await until(() => $('#propUniqueRecords').value === 'yes', 'Unique Records');
         await choose('#propUnique', 'yes', 'Unique Values');
-        check('Unique Values turns off Unique Records', () => $('#propUniqueRecords').value === 'no');
+        await checkEdit('Unique Values turns off Unique Records', () => $('#propUniqueRecords').value === 'no');
         await click('#closeSheet', 'Close properties');
         await choose('#topValues', '25%', 'Return');
         await showSql(/QualifyExpression/, 'distinct rows with a percentage limit', s => /DENSE_RANK/i.test(s) && /25/.test(s) && /DESC/.test(s), 'After sorting by total, return the highest quarter of the distinct orders.');
@@ -701,7 +707,7 @@ export function createDemo(page,schedule) {
         await press(() => document.activeElement, 'F6', 'Return to the grid');
         await rightClick(cell(1, 'field'), 'Column menu');
         await click('#contextMenu [aria-label="Move Column Left"]', 'Move Column Left');
-        check('City comes first', () => fields().join() === 'city,name');
+        await checkEdit('City comes first', () => fields().join() === 'city,name');
         await rightClick('.pane-group-head', 'Navigation Pane group');
         await press('#contextMenu [aria-label="Sort By"]', 'ArrowRight', 'Open the sort submenu');
         await click('#contextSubmenu [aria-label="Sort Ascending"]', 'Sort Ascending');
