@@ -47,8 +47,9 @@ export function createWorkspace(session,services,screen) {
     compiled = answer; diagnostics = problems; display(); screen.showCompiled();
   }
   let editor;
+  /** The server's copy of a new query. The queries of a project or of the demo have none. */
   function createEditor() {
-    return conn && !demoSession && !project && server.editor?.(conn.id,uuid,options.outputAllFields);
+    if (conn && !demoSession && !project) return server.editor?.(conn.id,uuid,options.outputAllFields);
   }
   function serverFor(workspace, expectedId, attempt) {
     return services.server({workspace, expectedId, attempt, unreachable: () => {
