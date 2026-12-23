@@ -661,6 +661,20 @@ test('imported SQL reaches the server before it takes the place of the open quer
   assert.equal(remembered.at(-1),'here');
 });
 
+test('an import on its way to the server gives way to another query opened meanwhile',async()=>{
+  const started=Promise.withResolvers(), stored=Promise.withResolvers();
+  const {session,send,screen,files}=await connected({
+    editor:()=>keeping(null,{edit() { started.resolve(); return stored.promise; }})
+  });
+  files.readText=()=>'select 1';
+  const importing=send('importSql',{name:'Ones.sql'});
+  await started.promise;
+  session.replaceEditor();
+  stored.resolve(await kept({sql:'select 1'}));
+  await importing;
+  assert.equal(screen.model.q.name,'Untitled query');
+});
+
 test('SQL is imported into a project, whose queries have no copy on the server',async()=>{
   const {send,screen,files}=await connected({revision:()=>({ok:true,data:{revision:0}})});
   screen.nameProject=async()=>'Work';

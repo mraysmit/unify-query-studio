@@ -1131,6 +1131,24 @@ public abstract class GridCases extends BrowserTest {
     }
 
     @Test
+    protected void g35_anEarlierEditsAnswerLeavesTextBeingTypedInThePropertySheetAlone() {
+        crosstab();
+        page.locator("#propertiesButton").click();
+        hold("/edits");
+        cell(2, "crosstab").locator("select").selectOption("VALUE");
+        waitUntilHeld();
+        Locator headings = page.locator("#propColumnHeadings");
+        headings.fill("'Ship");
+        release();
+        assertThat(sql()).containsText("AS \"Cancelled\""); // the edit is in the design
+        assertThat(headings).hasValue("'Ship");
+        headings.fill("'Shipped','Completed'");
+        headings.press("Enter");
+        assertThat(headings).hasValue("'Shipped', 'Completed'"); // entered, so it shows what the design has
+        assertThat(sql()).not().containsText("AS \"Cancelled\"");
+    }
+
+    @Test
     protected void g35_fillFromDataGivesWayToHeadingsTypedWhileItReadsThem() {
         crosstab();
         cell(2, "crosstab").locator("select").selectOption("VALUE");

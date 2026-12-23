@@ -314,7 +314,7 @@ public abstract class DemoCases extends BrowserTest {
         page.evaluate("""
                 () => { const send = window.fetch; window.fetch = async (path, options) => {
                   const reply = await send(path, options);
-                  if (String(path).endsWith('/edits')) await new Promise(r => setTimeout(r, 250));
+                  if (/\\/(edits|choices)$/.test(path)) await new Promise(r => setTimeout(r, 250));
                   return reply;
                 }; }""");
         var editing = new ArrayList<>(RUNNING);

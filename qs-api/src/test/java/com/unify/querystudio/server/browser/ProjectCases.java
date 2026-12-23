@@ -416,12 +416,12 @@ public abstract class ProjectCases extends BrowserTest {
         page.locator("#savedQueries .saved-query").getByText("Seattle customers").dblclick();
         assertThat(card("Customers")).isVisible();
         var chooser = page.waitForFileChooser(() -> page.locator("#importSql").click());
-        chooser.setFiles(new FilePayload("Names.sql", "application/sql", "SELECT name FROM Customers".getBytes()));
+        chooser.setFiles(new FilePayload("Names.sql", "application/sql", "SELECT \"name\" FROM \"Customers\"".getBytes()));
         assertThat(page.locator("#queryName")).hasText("Names");
         assertThat(cell(0, "field").locator("input")).hasValue("name");
         assertThat(page.locator("#projectTitle")).hasText("Northstar.qstudio");
         fromFile("closeProject");
-        page.locator("#discardProject").click();
+        page.locator("#discardContinue").click(); // it is not saved until Save
         assertThat(page.locator("#startCard")).isVisible();
     }
 }
