@@ -1,7 +1,7 @@
 package com.unify.querystudio.server.http;
 
 import com.unify.querystudio.server.application.Problem;
-import com.unify.querystudio.server.application.connections.Targets;
+import com.unify.querystudio.server.application.connections.DatabaseUnavailable;
 import com.unify.querystudio.server.application.design.DiagnosticJson;
 import com.unify.querystudio.server.application.library.QueryData;
 import com.unify.querystudio.server.application.library.QueryData.QueryView;
@@ -95,7 +95,7 @@ public class Errors {
     }
 
     @ServerExceptionMapper
-    public Response unreachable(Targets.Unavailable e) {
+    public Response unreachable(DatabaseUnavailable e) {
         return of(DATABASE_UNAVAILABLE, DATABASE_UNAVAILABLE.status, "The database could not be reached.", List.of(), null, null, e);
     }
 

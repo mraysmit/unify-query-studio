@@ -1,6 +1,7 @@
 package com.unify.querystudio.server.application.design;
 
 import com.unify.querystudio.server.application.Problem;
+import com.unify.querystudio.server.application.connections.DatabaseUnavailable;
 import com.unify.querystudio.server.application.connections.Targets;
 import com.unify.querystudio.server.application.library.RequestScope;
 import com.unify.querystudio.server.application.execution.AuditLog;
@@ -160,7 +161,7 @@ public class DesignService {
         com.unify.querystudio.execution.RunResult result;
         try {
             result = execution.execute(target, query, MAX_HEADINGS, com.unify.querystudio.execution.RunHandle::await);
-        } catch (Targets.Unavailable e) {
+        } catch (DatabaseUnavailable e) {
             audit.columnHeadings(attempt, query.targetSql(), null, null, "UNREACHABLE", null);
             throw e;
         } catch (com.unify.querystudio.execution.QueryTimeoutException e) {

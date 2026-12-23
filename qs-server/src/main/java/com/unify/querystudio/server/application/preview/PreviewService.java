@@ -24,6 +24,7 @@ import java.util.UUID;
 import com.unify.querystudio.server.application.design.Catalogs;
 import com.unify.querystudio.server.application.design.DiagnosticJson;
 import com.unify.querystudio.server.application.library.RequestScope;
+import com.unify.querystudio.server.application.connections.DatabaseUnavailable;
 import com.unify.querystudio.server.application.connections.Targets;
 
 @jakarta.inject.Singleton
@@ -136,7 +137,7 @@ public class PreviewService {
         } catch (CompilationException e) {
             audit.run(attempt, null, null, null, "INVALID", e.getMessage());
             return failure(Outcome.INVALID, e.getMessage(), e.diagnostics().stream().map(DiagnosticJson::sql).toList());
-        } catch (Targets.Unavailable e) {
+        } catch (DatabaseUnavailable e) {
             audit.run(attempt, null, null, null, "UNREACHABLE", null);
             throw e;
         }
@@ -167,7 +168,7 @@ public class PreviewService {
         } catch (QueryFailedException e) {
             audit.run(attempt, query.targetSql(), null, since(start), "FAILED", e.getCause().getMessage());
             return failure(Outcome.FAILED, "The database could not run the query: " + e.getCause().getMessage(), List.of());
-        } catch (Targets.Unavailable e) {
+        } catch (DatabaseUnavailable e) {
             audit.run(attempt, query.targetSql(), null, since(start), "UNREACHABLE", null);
             throw e;
         }

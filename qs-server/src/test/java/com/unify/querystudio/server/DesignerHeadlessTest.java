@@ -4,6 +4,7 @@ import com.unify.querystudio.catalog.CatalogReader;
 import com.unify.querystudio.compiler.CompiledQuery;
 import com.unify.querystudio.dialects.DialectSupport;
 import com.unify.querystudio.execution.*;
+import com.unify.querystudio.server.application.connections.DatabaseUnavailable;
 import com.unify.querystudio.server.application.connections.Personal;
 import com.unify.querystudio.server.application.connections.Targets;
 import com.unify.querystudio.server.application.design.*;
@@ -298,7 +299,7 @@ class DesignerHeadlessTest {
         public Target runnable(RequestScope scope, String id) { return target(scope, id); }
         public SchemaPlus schema(Target t) {
             try { return CatalogReader.read(() -> DriverManager.getConnection(url), dialect()); }
-            catch (SQLException e) { throw new Unavailable(e); }
+            catch (SQLException e) { throw new DatabaseUnavailable(e); }
         }
         public Set<String> usable(RequestScope scope) { return Set.of(id()); }
         public Personal.ConnectionInfo describe(RequestScope scope, String id) { throw new UnsupportedOperationException(); }
@@ -307,7 +308,7 @@ class DesignerHeadlessTest {
         public RunResult execute(Target target, CompiledQuery query, int rows, Function<RunHandle, RunResult> consume) {
             try (var c = DriverManager.getConnection(url)) {
                 return consume.apply(new QueryRunner(dialect()).start(c, query, rows, timeout()));
-            } catch (SQLException e) { throw new Unavailable(e); }
+            } catch (SQLException e) { throw new DatabaseUnavailable(e); }
         }
     }
 }

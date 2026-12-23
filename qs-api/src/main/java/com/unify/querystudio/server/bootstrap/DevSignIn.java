@@ -1,4 +1,4 @@
-package com.unify.querystudio.server.http;
+package com.unify.querystudio.server.bootstrap;
 
 import io.quarkus.arc.profile.IfBuildProfile;
 import io.quarkus.security.identity.IdentityProviderManager;

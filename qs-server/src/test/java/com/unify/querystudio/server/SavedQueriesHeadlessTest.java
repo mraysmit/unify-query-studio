@@ -2,6 +2,7 @@ package com.unify.querystudio.server;
 
 import com.unify.querystudio.catalog.CatalogReader;
 import com.unify.querystudio.dialects.DialectSupport;
+import com.unify.querystudio.server.application.connections.DatabaseUnavailable;
 import com.unify.querystudio.server.application.connections.Personal;
 import com.unify.querystudio.server.application.connections.Targets;
 import com.unify.querystudio.server.application.design.Catalogs;
@@ -149,7 +150,7 @@ class SavedQueriesHeadlessTest {
             try {
                 return CatalogReader.read(() -> DriverManager.getConnection("jdbc:sqlite:" + file), dialect());
             } catch (SQLException e) {
-                throw new Unavailable(e);
+                throw new DatabaseUnavailable(e);
             }
         }
         public Set<String> usable(RequestScope scope) { return Set.of(id()); }

@@ -1,6 +1,7 @@
 package com.unify.querystudio.server.infrastructure;
 
 import com.unify.querystudio.server.application.Problem;
+import com.unify.querystudio.server.application.connections.DatabaseUnavailable;
 import com.unify.querystudio.server.application.connections.Targets;
 import com.unify.querystudio.server.application.library.RequestScope;
 import com.unify.querystudio.server.application.connections.Personal;
@@ -111,7 +112,7 @@ public class TargetDatabases implements Targets {
         try {
             return com.unify.querystudio.catalog.CatalogReader.read(() -> open((Target) target), target.dialect());
         } catch (SQLException e) {
-            throw new Targets.Unavailable(e);
+            throw new DatabaseUnavailable(e);
         }
     }
 

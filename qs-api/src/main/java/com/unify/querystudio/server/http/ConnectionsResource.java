@@ -1,7 +1,7 @@
 package com.unify.querystudio.server.http;
 
+import com.unify.querystudio.server.application.connections.Connections;
 import com.unify.querystudio.server.application.connections.Personal.ConnectionInfo;
-import com.unify.querystudio.server.application.connections.Targets;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.GET;
@@ -13,7 +13,7 @@ import java.util.List;
 public class ConnectionsResource {
 
     @Inject
-    Targets databases;
+    Connections connections;
 
     @Inject
     LibraryRequest library;
@@ -21,9 +21,6 @@ public class ConnectionsResource {
     /** The connections the signed-in user may use. */
     @GET
     public List<ConnectionInfo> list() {
-        var scope = library.scope();
-        return databases.usable(scope).stream()
-                .map(id -> databases.describe(scope, id))
-                .toList();
+        return connections.list(library.scope());
     }
 }

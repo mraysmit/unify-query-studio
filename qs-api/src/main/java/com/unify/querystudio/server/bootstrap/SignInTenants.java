@@ -1,4 +1,4 @@
-package com.unify.querystudio.server.http;
+package com.unify.querystudio.server.bootstrap;
 
 import io.quarkus.oidc.TenantResolver;
 import io.vertx.ext.web.RoutingContext;

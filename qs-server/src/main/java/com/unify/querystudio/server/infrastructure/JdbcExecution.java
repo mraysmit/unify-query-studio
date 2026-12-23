@@ -4,6 +4,7 @@ import com.unify.querystudio.compiler.CompiledQuery;
 import com.unify.querystudio.execution.QueryRunner;
 import com.unify.querystudio.execution.RunHandle;
 import com.unify.querystudio.execution.RunResult;
+import com.unify.querystudio.server.application.connections.DatabaseUnavailable;
 import com.unify.querystudio.server.application.connections.Targets;
 import com.unify.querystudio.server.application.execution.Execution;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -32,7 +33,7 @@ public class JdbcExecution implements Execution {
             var handle = new QueryRunner(target.dialect()).start(connection, query, rows, timeout());
             return consume.apply(handle);
         } catch (SQLException e) {
-            throw new Targets.Unavailable(e);
+            throw new DatabaseUnavailable(e);
         }
     }
 }

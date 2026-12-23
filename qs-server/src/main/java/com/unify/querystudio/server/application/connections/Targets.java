@@ -10,9 +10,6 @@ public interface Targets {
         String id();
         DialectSupport dialect();
     }
-    final class Unavailable extends RuntimeException {
-        public Unavailable(Throwable cause) { super(cause); }
-    }
     Target target(RequestScope scope, String id);
     Target runnable(RequestScope scope, String id);
     Set<String> usable(RequestScope scope);
