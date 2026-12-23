@@ -17,13 +17,13 @@ function fixture() {
   return {state,timers,workflow,api,pending,hydrated,design};
 }
 
-test('the 120 ms window invalidates earlier compiles before the next request starts',async () => {
+test('changes made together compile once, without a wait, and make an earlier compile stale',async () => {
   const {workflow:w,timers,pending,api} = fixture();
   const old = w.compile();
   const calls = [];
   w.scheduleCompile(() => calls.push('obsolete'));
   w.scheduleCompile(() => calls.push('current'));
-  assert.deepEqual([...timers.values()],[120]);
+  assert.deepEqual([...timers.values()],[0]);
   pending.resolve({ok:true,data:{revision:1}});
   assert.equal(await old,null);
   timers.keys().next().value();

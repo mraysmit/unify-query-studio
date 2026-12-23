@@ -89,7 +89,7 @@ test('a single editor intent marks and invalidates only the affected revisions, 
   assert.equal(session.snapshot().edit,2);
   assert.equal(session.snapshot().semantic,1);
   assert.match(screen.cleared,/refresh/);
-  assert.equal(screen.delay,120);
+  assert.equal(screen.delay,0);
 });
 
 test('File Save requests the correct recovery view instead of handing policy to the button',async()=>{

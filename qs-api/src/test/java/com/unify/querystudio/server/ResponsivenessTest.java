@@ -4,10 +4,15 @@ import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.oidc.server.OidcWiremockTestResource;
 import io.restassured.http.ContentType;
+import io.restassured.response.ValidatableResponse;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -51,6 +56,41 @@ class ResponsivenessTest {
                 }""";
         assertThat(median("large", design, "perf")).as("median milliseconds on " + LargeCatalog.TABLES + " tables")
                 .isLessThan(200);
+    }
+
+    /** The user leaves a cell: the server changes and stores the grid, then compiles the design it answers with (A11). */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            northstar    | user | SELECT "C"."name", "O"."total" FROM "Customers" "C" JOIN "Orders" "O" ON "C"."customer_id" = "O"."customer_id"
+            northstar-pg | pg   | SELECT "C"."name", "O"."total" FROM "public"."Customers" "C" JOIN "public"."Orders" "O" ON "C"."customer_id" = "O"."customer_id"
+            large        | perf | SELECT "t0"."c0", "t1"."c1" FROM "t0" JOIN "t1" ON "t0"."id" = "t1"."parent_id"
+            """)
+    void anEditToAnOpenQueryIsStoredAndCompiledWithin200Milliseconds(String connection, String group, String sql) {
+        String root = "/api/v1/workspaces";
+        String workspace = root + "/" + send(group, root, Map.of("connectionId", connection)).statusCode(201).extract().path("id");
+        String editor = workspace + "/editors/" + send(group, workspace + "/editors",
+                Map.of("id", UUID.randomUUID(), "revision", 0, "sql", sql)).statusCode(200).extract().path("editor.id");
+        List<Long> edits = new ArrayList<>(), whole = new ArrayList<>();
+        for (int i = 0; i < WARM_UP + MEASURED; i++) {
+            var edit = Map.of("action", "CRITERIA", "row", 0, "column", "k2", "text", ">= " + i);
+            var edited = send(group, editor + "/edits", Map.of("id", UUID.randomUUID(), "revision", i, "edit", edit)).statusCode(200).extract();
+            var compiled = send(group, "/api/v1/connections/" + connection + "/design:compile", edited.path("grid.design")).statusCode(200).extract();
+            assertThat(compiled.<String>path("canonicalSql")).contains(">= " + i);
+            if (i >= WARM_UP) {
+                edits.add(edited.time());
+                whole.add(edited.time() + compiled.time());
+            }
+        }
+        edits.sort(null);
+        whole.sort(null);
+        System.out.println("N5 on " + connection + ": edit median " + edits.get(MEASURED / 2) + " ms, with its SQL "
+                + whole.get(MEASURED / 2) + " ms, slowest " + whole.getLast() + " ms");
+        assertThat(whole.get(MEASURED / 2)).as("median milliseconds").isLessThan(200);
+    }
+
+    private static ValidatableResponse send(String group, String path, Object body) {
+        return given().urlEncodingEnabled(false).auth().oauth2(Users.token("alice", group))
+                .contentType(ContentType.JSON).body(body).when().post(path).then();
     }
 
     @Test
