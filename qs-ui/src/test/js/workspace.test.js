@@ -611,3 +611,20 @@ test('the demo cannot start while an edit waits to be retried',async()=>{
   assert.equal(workspace.tour.busy(),false);
   assert.equal(screen.model.q.totals,true);
 });
+
+test('Fill from data waits for headings typed just before, which would otherwise replace its answer',async()=>{
+  const typed=Promise.withResolvers();
+  const {send,screen}=await connected({
+    grid:async(id,design,edit,revision)=>{
+      await typed.promise;
+      return {ok:true,data:{design:{...design,columnHeadings:['typed']},revision:revision+1}};
+    },
+    compile:async(id,query,revision)=>({ok:true,data:{columnHeadings:query.columnHeadings.length ? undefined : ['read'],revision}})
+  });
+  send('edit','options',{outputAllFields:true});
+  const typing=send('edit','setHeadings',"'typed'");
+  const filling=send('fillHeadings');
+  typed.resolve();
+  await Promise.all([typing,filling]);
+  assert.deepEqual(screen.model.q.columnHeadings,['read']);
+});
