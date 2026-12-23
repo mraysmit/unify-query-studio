@@ -12,7 +12,6 @@ import java.sql.DriverManager;
 import java.sql.Statement;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
@@ -121,7 +120,7 @@ public abstract class SavingCases extends BrowserTest {
         body.put("connectionId", "northstar");
         body.put("sql", "SELECT \"Orders\".\"order_id\" FROM " + table("Orders"));
         body.put("baseVersion", 1);
-        given().auth().oauth2(io.quarkus.test.oidc.server.OidcWiremockTestResource.getAccessToken("alice", Set.of("user")))
+        given().auth().oauth2(com.unify.querystudio.server.Users.token("alice"))
                 .contentType(ContentType.JSON).body(body).put(server + "api/queries/" + id).then().statusCode(200);
         addField("Customers", "city");
         page.locator("#saveQuery").click();
@@ -378,7 +377,7 @@ public abstract class SavingCases extends BrowserTest {
         body.put("connectionId", "northstar");
         body.put("sql", "SELECT \"Orders\".\"order_id\" FROM " + table("Orders"));
         body.put("baseVersion", 1);
-        given().auth().oauth2(io.quarkus.test.oidc.server.OidcWiremockTestResource.getAccessToken("alice", Set.of("user")))
+        given().auth().oauth2(com.unify.querystudio.server.Users.token("alice"))
                 .contentType(ContentType.JSON).body(body).put(server + "api/queries/" + id).then().statusCode(200);
         addField("Customers", "city");
         page.locator("#saveQuery").click();
