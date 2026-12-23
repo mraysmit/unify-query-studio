@@ -26,6 +26,7 @@ public class JdbcExecution implements Execution {
     }
 
     public int maxRows() { return config.run().maxRows(); }
+    public int maxPerUser() { return config.run().maxPerUser(); }
     public Duration timeout() { return config.run().timeout(); }
 
     public RunResult execute(Targets.Target target, CompiledQuery query, int rows, Function<RunHandle, RunResult> consume) {

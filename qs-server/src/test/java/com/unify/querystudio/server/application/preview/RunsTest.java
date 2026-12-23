@@ -6,6 +6,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Set;
 import java.util.UUID;
 
+import static com.unify.querystudio.server.application.preview.Runs.Reservation.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class RunsTest {
@@ -14,16 +15,36 @@ class RunsTest {
         var registry = new Runs();
         var origin = new RequestScope(new Actor("alice", Set.of()), UUID.randomUUID().toString());
         var id = UUID.randomUUID().toString();
-        assertThat(registry.reserve(id, origin)).isTrue();
+        assertThat(registry.reserve(id, origin, null, 2)).isEqualTo(RESERVED);
         assertThat(registry.cancel(id, new RequestScope(new Actor("alice", Set.of()), ""))).isFalse();
         assertThat(registry.cancel(id, new RequestScope(new Actor("bob", Set.of()), origin.project()))).isFalse();
         assertThat(registry.cancel(id, origin)).isTrue();
         assertThat(registry.complete(id)).isFalse();
         registry.finished(id);
         assertThat(registry.cancel(id, origin)).isFalse();
-        assertThat(registry.reserve(id, origin)).isTrue();
+        assertThat(registry.reserve(id, origin, null, 2)).isEqualTo(RESERVED);
         assertThat(registry.complete(id)).isTrue();
         assertThat(registry.cancel(id, origin)).isFalse();
         registry.finished(id);
+    }
+
+    @Test
+    void aUserHasALimitAcrossProjectsAndClosingAQueryStopsOnlyItsOwnRuns() {
+        var registry = new Runs();
+        var alice = new RequestScope(new Actor("alice", Set.of()), "");
+        var project = new RequestScope(new Actor("alice", Set.of()), UUID.randomUUID().toString());
+        var bob = new RequestScope(new Actor("bob", Set.of()), "");
+        var closed = UUID.randomUUID();
+        assertThat(registry.reserve("a", alice, closed, 2)).isEqualTo(RESERVED);
+        assertThat(registry.reserve("a", bob, null, 2)).isEqualTo(ID_IN_USE);
+        assertThat(registry.reserve("b", project, UUID.randomUUID(), 2)).isEqualTo(RESERVED);
+        assertThat(registry.reserve("c", alice, null, 2)).isEqualTo(TOO_MANY);
+        assertThat(registry.reserve("c", bob, null, 2)).isEqualTo(RESERVED);
+        registry.stop(closed);
+        assertThat(registry.complete("a")).isFalse();
+        assertThat(registry.complete("b")).isTrue();
+        assertThat(registry.complete("c")).isTrue();
+        registry.finished("a");
+        assertThat(registry.reserve("d", alice, null, 2)).isEqualTo(RESERVED);
     }
 }

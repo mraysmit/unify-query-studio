@@ -3,6 +3,7 @@ package com.unify.querystudio.server.http;
 import com.unify.querystudio.server.application.Problem;
 import com.unify.querystudio.server.application.workspace.Editors;
 import com.unify.querystudio.server.application.workspace.Editors.Address;
+import com.unify.querystudio.server.application.workspace.EditorRuns;
 import com.unify.querystudio.server.application.workspace.GridEditor;
 import com.unify.querystudio.server.application.workspace.Workspaces;
 import com.unify.querystudio.server.http.Contract.*;
@@ -24,6 +25,8 @@ public class WorkspaceResource {
     @Inject Workspaces workspaces;
     @Inject Editors editors;
     @Inject GridEditor grids;
+    @Inject EditorRuns runs;
+    @Inject Errors errors;
     @Inject LibraryRequest actor;
 
     @POST
@@ -87,6 +90,13 @@ public class WorkspaceResource {
         var command = new Editors.Command(required(input).id(), revision(input.revision()), input.action(),
                 map(input.draft(), Draft::toServer), input.name(), input.decision(), input.queryId(), input.layout());
         return Editor.of(editors.apply(actor.scope(), new Address(id, editor), command));
+    }
+
+    @POST
+    @Path("{id}/editors/{editorId}/runs")
+    public Response run(@PathParam("id") UUID id, @PathParam("editorId") UUID editor, EditorRun input) {
+        var run = new EditorRuns.Run(required(input).runId(), revision(input.revision()), input.parameterValues());
+        return RunsResource.response(runs.run(actor.scope(), new Address(id, editor), run), input.runId(), errors);
     }
 
     private static <T> T required(T input) {

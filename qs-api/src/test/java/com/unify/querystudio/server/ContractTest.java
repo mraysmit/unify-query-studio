@@ -67,6 +67,8 @@ class ContractTest {
                 "layout", Map.of("view", "sql"))), "id");
         post(409, editor + "/commands", command(0, Map.of("action", "SAVE")), "code");
         alice().get(editor).then().statusCode(200);
+        post(200, editor + "/runs", Map.of("runId", UUID.randomUUID(), "revision", 5, "parameterValues", Map.of()), "runId");
+        post(409, editor + "/runs", Map.of("runId", UUID.randomUUID(), "revision", 0), "code");
         alice().get(workspace + "/editors/" + UUID.randomUUID()).then().statusCode(404);
         String unsaved = post(200, workspace + "/editors", command(1, Map.of("sql", "SELECT 1")), "editor.id");
         for (boolean discard : new boolean[]{false, true}) {

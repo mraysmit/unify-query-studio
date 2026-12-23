@@ -3,6 +3,7 @@ package com.unify.querystudio.server.application.workspace;
 import com.unify.querystudio.server.application.Problem;
 import com.unify.querystudio.server.application.connections.Targets;
 import com.unify.querystudio.server.application.library.RequestScope;
+import com.unify.querystudio.server.application.preview.Runs;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
@@ -44,12 +45,14 @@ public class Workspaces {
     private final Store store;
     private final Targets targets;
     private final Editors editors;
+    private final Runs runs;
 
     @Inject
-    public Workspaces(Store store, Targets targets, Editors editors) {
+    public Workspaces(Store store, Targets targets, Editors editors, Runs runs) {
         this.store = store;
         this.targets = targets;
         this.editors = editors;
+        this.runs = runs;
     }
 
     public View start(RequestScope scope, String connectionId) {
@@ -90,7 +93,10 @@ public class Workspaces {
                 || command.editors().stream().map(Closing::editor).distinct().count() != command.editors().size())
             throw invalid("A command ID, a revision and the queries to close are required.");
         get(scope, workspace);
-        return store.close(scope, workspace, command);
+        var closed = store.close(scope, workspace, command);
+        // Nobody is left to see the rows of a query that has been closed.
+        if (closed.unsaved().isEmpty()) command.editors().forEach(e -> runs.stop(e.editor()));
+        return closed;
     }
 
     private static Problem invalid(String message) { return new Problem(INVALID_INPUT, message); }

@@ -5,6 +5,7 @@ import com.unify.querystudio.server.application.library.RequestScope;
 import jakarta.inject.Singleton;
 
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /** Runs in progress, by run ID, so that the user who started one can cancel it. */
@@ -13,9 +14,13 @@ public class Runs {
 
     private static final class Running {
         private final RequestScope scope;
+        private final UUID editor;
         private RunHandle handle;
         private boolean cancelled;
-        Running(RequestScope scope) { this.scope = scope; }
+        Running(RequestScope scope, UUID editor) {
+            this.scope = scope;
+            this.editor = editor;
+        }
 
         synchronized void attach(RunHandle handle) {
             this.handle = handle;
@@ -40,9 +45,22 @@ public class Runs {
 
     private final Map<String, Running> running = new ConcurrentHashMap<>();
 
-    /** False when the ID is already in use. */
-    boolean reserve(String runId, RequestScope scope) {
-        return running.putIfAbsent(runId, new Running(scope)) == null;
+    enum Reservation { RESERVED, ID_IN_USE, TOO_MANY }
+
+    /**
+     * @param editor the open query the run belongs to, or null
+     * @param limit  how many runs one user may have at a time, in every project together
+     */
+    synchronized Reservation reserve(String runId, RequestScope scope, UUID editor, int limit) {
+        if (running.containsKey(runId)) return Reservation.ID_IN_USE;
+        if (running.values().stream().filter(r -> r.scope.owner().equals(scope.owner())).count() >= limit) return Reservation.TOO_MANY;
+        running.put(runId, new Running(scope, editor));
+        return Reservation.RESERVED;
+    }
+
+    /** Stops whatever an open query is running, once it has been closed. */
+    public void stop(UUID editor) {
+        for (var run : running.values()) if (editor.equals(run.editor)) run.cancel();
     }
 
     com.unify.querystudio.execution.RunResult await(String runId, RunHandle handle) {

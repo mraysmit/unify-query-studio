@@ -38,7 +38,7 @@ public final class Contract {
     /** Why a request was refused, the status it gets, and whether the same request may succeed later. */
     public enum Code {
         INVALID_INPUT(400, false), FORBIDDEN(403, false), NOT_FOUND(404, false), CONFLICT(409, false),
-        VERSION_CONFLICT(409, false), ALREADY_RUNNING(409, false), CANCELLED(409, false), INVALID_SQL(422, false),
+        VERSION_CONFLICT(409, false), ALREADY_RUNNING(409, false), CANCELLED(409, false), BUSY(429, true), INVALID_SQL(422, false),
         QUERY_FAILED(502, false), DATABASE_UNAVAILABLE(502, true), TIMED_OUT(504, false), INTERNAL(500, true);
 
         final int status;
@@ -274,6 +274,8 @@ public final class Contract {
             return new PreviewService.Preview(runId, sql, table, parameterValues, parameterTypes);
         }
     }
+
+    public record EditorRun(String runId, Long revision, Map<String, Object> parameterValues) {}
 
     public record PreviewRows(String runId, List<NamedType> columns, List<List<Object>> rows, boolean truncated, long durationMs) {
         static PreviewRows of(String runId, PreviewService.Rows r) {

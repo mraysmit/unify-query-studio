@@ -74,6 +74,10 @@ public interface QueryStudioConfig {
         @WithDefault("1000")
         int maxRows();
 
+        /** How many queries one user may run at a time. A target database's pool is shared by everyone. */
+        @WithDefault("4")
+        int maxPerUser();
+
         /** How long a statement may run before it is stopped. */
         @WithDefault("PT30S")
         Duration timeout();

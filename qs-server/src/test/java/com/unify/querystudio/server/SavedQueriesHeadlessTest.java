@@ -48,7 +48,7 @@ class SavedQueriesHeadlessTest {
         var designs = new com.unify.querystudio.server.application.design.DesignService(store, targets, new Catalogs(targets, store), null, null);
         var working = new WorkspaceStore(db, json, store, Duration.ofHours(24));
         var service = new Editors(working, targets, queries, designs, new com.unify.querystudio.server.application.design.SqlService(targets, new Catalogs(targets, store)));
-        var workspaces = new Workspaces(working, targets, service);
+        var workspaces = new Workspaces(working, targets, service, new com.unify.querystudio.server.application.preview.Runs());
         var owner = new RequestScope(new Actor("designer", Set.of()), "");
         var workspace = workspaces.start(owner, "northstar").id();
         var fresh = new Address(workspace, workspaces.open(owner, workspace,

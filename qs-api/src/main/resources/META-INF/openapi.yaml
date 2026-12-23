@@ -129,6 +129,26 @@ paths:
         '200': {$ref: '#/components/responses/Editor'}
         '409': {$ref: '#/components/responses/Failure'}
         default: {$ref: '#/components/responses/Failure'}
+  /api/v1/workspaces/{id}/editors/{editorId}/runs:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/EditorId'
+      - $ref: '#/components/parameters/Project'
+    post:
+      operationId: runEditor
+      description: Previews the query the server holds. Closing the query stops the run.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/EditorRun'}
+      responses:
+        '200':
+          description: Bounded result for this run
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PreviewRows'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/v1/connections/{id}/sql:parse:
     parameters:
       - $ref: '#/components/parameters/Connection'
@@ -625,6 +645,13 @@ components:
         sql: {type: string}
         parameterValues: {type: object, additionalProperties: true}
         parameterTypes: {type: object, additionalProperties: {type: string}}
+    EditorRun:
+      type: object
+      required: [runId, revision]
+      properties:
+        runId: {type: string, format: uuid}
+        revision: {type: integer, minimum: 0, description: The editor's revision to run}
+        parameterValues: {type: object, additionalProperties: true}
     PreviewRows:
       type: object
       required: [runId, columns, rows, durationMs, truncated]
@@ -707,7 +734,7 @@ components:
       properties:
         code:
           type: string
-          enum: [INVALID_INPUT, FORBIDDEN, NOT_FOUND, CONFLICT, VERSION_CONFLICT, ALREADY_RUNNING, CANCELLED, INVALID_SQL, QUERY_FAILED, DATABASE_UNAVAILABLE, TIMED_OUT, INTERNAL]
+          enum: [INVALID_INPUT, FORBIDDEN, NOT_FOUND, CONFLICT, VERSION_CONFLICT, ALREADY_RUNNING, CANCELLED, BUSY, INVALID_SQL, QUERY_FAILED, DATABASE_UNAVAILABLE, TIMED_OUT, INTERNAL]
         message: {type: string}
         requestId: {type: string, format: uuid, description: Also in the X-Request-ID header and the server's log}
         diagnostics: {$ref: '#/components/schemas/Diagnostics'}

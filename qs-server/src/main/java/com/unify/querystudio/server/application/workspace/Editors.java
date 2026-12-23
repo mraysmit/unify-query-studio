@@ -87,6 +87,9 @@ public class Editors {
         }
     }
 
+    /** An open query as SQL ready to run, with the parameter types the user declared. */
+    public record Executable(String connectionId, String sql, Map<String, String> parameterTypes) {}
+
     public record Change(View next, List<FieldReference> saveReferences) {}
     public interface Store {
         View read(RequestScope scope, Address at);
@@ -129,6 +132,15 @@ public class Editors {
         if (current.prompt() != null && command.action() != Action.CANCEL && command.action() != Action.SAVE
                 && command.action() != Action.DISCARD) throw stale();
         return store.commit(scope, at, command, transition(scope, current, command));
+    }
+
+    Executable executable(RequestScope scope, Address at, long revision) {
+        var view = get(scope, at);
+        if (view.revision() != revision) throw stale();
+        if (view.pendingSql() != null) throw new Problem(CONFLICT, "Apply or discard the unfinished SQL before running.");
+        var draft = working(scope, view, null);
+        var types = view.grid() == null ? declaredTypes(draft) : view.grid().design().declaredTypes();
+        return new Executable(view.connectionId(), draft.sql(), types);
     }
 
     private Change transition(RequestScope scope, View v, Command c) {
@@ -183,7 +195,7 @@ public class Editors {
         if (grid == null) {
             var draft = v.draft();
             if (draft == null || draft.sql() == null || draft.sql().isBlank())
-                throw invalid("Add a field or enter SQL before saving.");
+                throw invalid("Add a field or enter SQL first.");
             return layout == null ? draft : new Draft(draft.sql(), layout, draft.description());
         }
         String sql;
@@ -214,20 +226,29 @@ public class Editors {
                 List.of(), grid(scope, blank.connectionId(), draft), null);
     }
 
+    private static Map<String, Object> layout(Draft draft) {
+        return draft.layout() == null ? Map.of() : draft.layout();
+    }
+
+    /** The parameter types saved in the layout, beside the SQL. */
+    private static Map<String, String> declaredTypes(Draft draft) {
+        var types = new LinkedHashMap<String, String>();
+        if (layout(draft).get("parameters") instanceof Map<?, ?> declared)
+            declared.forEach((name, type) -> { if (type instanceof String t) types.put(name.toString(), t); });
+        return types;
+    }
+
     /** The grid that SQL and its saved layout mean, or the text alone when no grid can show it. */
     private GridEditor.Grid grid(RequestScope scope, String connection, Draft draft) {
         var parsed = sql.parseWorking(connection, new SqlService.WorkingText(draft.sql(), 0), scope);
-        var layout = draft.layout() == null ? Map.<String, Object>of() : draft.layout();
+        var layout = layout(draft);
         if (parsed.design() == null) {
             String reason = parsed.reason() != null ? parsed.reason()
                     : parsed.diagnostics().stream().map(DiagnosticJson::message).collect(Collectors.joining(" "));
             return new GridEditor.Grid(DesignJson.blank(), 0, layout, draft.description(), null,
                     new GridEditor.SqlOnly(draft.sql(), reason));
         }
-        var types = new LinkedHashMap<String, String>();
-        if (layout.get("parameters") instanceof Map<?, ?> declared)
-            declared.forEach((name, type) -> { if (type instanceof String t) types.put(name.toString(), t); });
-        var design = parsed.design().withSaved(types, Boolean.TRUE.equals(layout.get("headingsFromData")));
+        var design = parsed.design().withSaved(declaredTypes(draft), Boolean.TRUE.equals(layout.get("headingsFromData")));
         return new GridEditor.Grid(design, parsed.lastColumn(), layout, draft.description(), null, null);
     }
 

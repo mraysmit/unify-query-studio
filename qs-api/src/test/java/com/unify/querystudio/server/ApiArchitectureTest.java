@@ -37,7 +37,7 @@ class ApiArchitectureTest {
             "connections.Connections", "connections.Personal",
             "design.CatalogService", "design.DesignService", "design.FunctionsService", "design.SqlService",
             "preview.PreviewService", "preview.Runs", "queries.SavedQueries",
-            "workspace.Editors", "workspace.GridEditor", "workspace.Workspaces",
+            "workspace.Editors", "workspace.EditorRuns", "workspace.GridEditor", "workspace.Workspaces",
             "Actor", "Problem", "connections.DatabaseUnavailable", "library.RequestScope", "library.QueryData",
             "design.DesignEdits", "design.DesignJson", "design.DiagnosticJson", "design.GridChoices");
 

@@ -47,7 +47,9 @@ public class PreviewService {
             return new Rows(columns, result.rows(), result.truncated(), result.elapsed().toMillis());
         }
     }
-    public enum Outcome { COMPLETED, INVALID, ALREADY_RUNNING, CANCELLED, TIMED_OUT, FAILED }
+    /** The most rows the page shows. */
+    public static final int PREVIEW_ROWS = 100;
+    public enum Outcome { COMPLETED, INVALID, ALREADY_RUNNING, BUSY, CANCELLED, TIMED_OUT, FAILED }
     public record Result(Outcome outcome, String message, List<DiagnosticJson> diagnostics, String parameter, Rows rows) {}
     private final Targets databases;
     private final Catalogs catalogs;
@@ -79,16 +81,21 @@ public class PreviewService {
         if (request == null || (request.table() == null) == (request.sql() == null))
             throw new Problem(Problem.Reason.INVALID_INPUT, "Choose either a table or a query.");
         if (request.table() != null) return table(id, request.runId(), request.table(), scope);
-        return run(id, new RunRequest(request.runId(), request.sql(), null, null, 100,
+        return run(id, new RunRequest(request.runId(), request.sql(), null, null, PREVIEW_ROWS,
                 request.parameterValues(), request.parameterTypes()), scope);
     }
 
     public Result table(String id, String runId, List<String> parts, RequestScope scope) {
         String sql = com.unify.querystudio.server.application.design.SqlService.tableSql(parts);
-        return run(id, new RunRequest(runId, sql, null, null, 100, Map.of(), Map.of()), scope);
+        return run(id, new RunRequest(runId, sql, null, null, PREVIEW_ROWS, Map.of(), Map.of()), scope);
     }
 
     public Result run(String id, RunRequest request, RequestScope scope) {
+        return run(id, request, scope, null);
+    }
+
+    /** @param editor the open query this run belongs to, which stops it on closing */
+    public Result run(String id, RunRequest request, RequestScope scope, UUID editor) {
         String user = scope.owner();
         String runId = request != null && isUuid(request.runId()) ? request.runId() : null;
         UUID queryId = request == null ? null : uuidOrNull(request.queryId());
@@ -115,9 +122,16 @@ public class PreviewService {
             }
             attempt = attempt.withSavedQuery(saved.get().sql(), queryId, saved.get().version());
         }
-        if (!runs.reserve(runId, scope)) {
-            audit.run(attempt, null, null, null, "INVALID", "Duplicate run ID");
-            return failure(Outcome.ALREADY_RUNNING, "A run with this ID is already in progress.", List.of());
+        switch (runs.reserve(runId, scope, editor, execution.maxPerUser())) {
+            case RESERVED -> { }
+            case ID_IN_USE -> {
+                audit.run(attempt, null, null, null, "INVALID", "Duplicate run ID");
+                return failure(Outcome.ALREADY_RUNNING, "A run with this ID is already in progress.", List.of());
+            }
+            case TOO_MANY -> {
+                audit.run(attempt, null, null, null, "BUSY", null);
+                return failure(Outcome.BUSY, "You already have as many queries running as you can. Wait for one to finish, or stop it.", List.of());
+            }
         }
         try {
             return run(scope, target, attempt, request.maxRows(),

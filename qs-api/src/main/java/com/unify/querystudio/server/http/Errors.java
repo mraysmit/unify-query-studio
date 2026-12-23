@@ -50,6 +50,7 @@ public class Errors {
         Code code = switch (run.outcome()) {
             case INVALID -> INVALID_SQL;
             case ALREADY_RUNNING -> ALREADY_RUNNING;
+            case BUSY -> BUSY;
             case CANCELLED -> CANCELLED;
             case TIMED_OUT -> TIMED_OUT;
             case FAILED -> QUERY_FAILED;

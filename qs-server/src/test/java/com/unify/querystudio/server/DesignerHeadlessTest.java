@@ -56,7 +56,7 @@ class DesignerHeadlessTest {
         var queries = new SavedQueries(library, target, catalogs);
         var store = new WorkspaceStore(db, json, library, Duration.ofHours(24));
         var editors = new Editors(store, target, queries, designs, new com.unify.querystudio.server.application.design.SqlService(target, catalogs));
-        var workspaces = new Workspaces(store, target, editors);
+        var workspaces = new Workspaces(store, target, editors, new com.unify.querystudio.server.application.preview.Runs());
         var grids = new GridEditor(editors, designs);
         var workspace = workspaces.start(owner, target.id());
         var start = open(workspaces, workspace);
@@ -307,6 +307,7 @@ class DesignerHeadlessTest {
         public Set<String> usable(RequestScope scope) { return Set.of(id()); }
         public Personal.ConnectionInfo describe(RequestScope scope, String id) { throw new UnsupportedOperationException(); }
         public int maxRows() { return 100; }
+        public int maxPerUser() { return 4; }
         public Duration timeout() { return Duration.ofSeconds(5); }
         public RunResult execute(Target target, CompiledQuery query, int rows, Function<RunHandle, RunResult> consume) {
             try (var c = DriverManager.getConnection(url)) {
