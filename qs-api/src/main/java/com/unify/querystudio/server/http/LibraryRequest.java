@@ -1,12 +1,12 @@
 package com.unify.querystudio.server.http;
 
 import com.unify.querystudio.server.application.Actor;
+import com.unify.querystudio.server.application.Problem;
 import com.unify.querystudio.server.application.library.RequestScope;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.enterprise.context.RequestScoped;
 import jakarta.inject.Inject;
-import jakarta.ws.rs.BadRequestException;
 
 import java.util.UUID;
 
@@ -25,13 +25,13 @@ public class LibraryRequest {
         } catch (IllegalArgumentException ignored) {
             // All invalid or ambiguous identifiers have the same client-facing error.
         }
-        throw new BadRequestException("Invalid " + name);
+        throw new Problem(Problem.Reason.INVALID_INPUT, "Invalid " + name + " header.");
     }
 
     public RequestScope scope() {
         UUID project = header("X-Query-Studio-Project");
         return new RequestScope(new Actor(identity.getPrincipal().getName(), identity.getRoles()),
-                project == null ? "" : project.toString(), header("X-Query-Studio-Attempt"));
+                project == null ? "" : project.toString(), header("X-Query-Studio-Attempt"), RequestIds.of(context));
     }
 
     public UUID writeId() {

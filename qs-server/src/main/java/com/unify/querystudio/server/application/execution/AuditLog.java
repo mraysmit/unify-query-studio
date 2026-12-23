@@ -8,11 +8,11 @@ public interface AuditLog {
      * What is known about a run attempt before it starts. Any part may be null when the request did
      * not supply it; {@code queryId} and {@code queryVersion} only when a saved query was run.
      */
-    public record Attempt(String user, String connectionId, String runId, String canonicalSql, UUID queryId,
-                          Integer queryVersion) {
+    public record Attempt(UUID request, String user, String connectionId, String runId, String canonicalSql,
+                          UUID queryId, Integer queryVersion) {
 
         public Attempt withSavedQuery(String sql, UUID id, int version) {
-            return new Attempt(user, connectionId, runId, sql, id, version);
+            return new Attempt(request, user, connectionId, runId, sql, id, version);
         }
     }
 

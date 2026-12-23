@@ -13,6 +13,7 @@ import com.unify.querystudio.server.application.workspace.Workspaces;
 import com.unify.querystudio.server.application.workspace.Workspaces.*;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
+import tools.jackson.core.JacksonException;
 import tools.jackson.databind.ObjectMapper;
 
 import javax.sql.DataSource;
@@ -275,7 +276,11 @@ public class WorkspaceStore implements Workspaces.Store, Editors.Store {
     private Editors.View state(ResultSet row) throws SQLException {
         if (row.getInt("format") > StoredEditor.FORMAT)
             throw new Problem(CONFLICT, "This work was saved by a newer version of Query Studio.");
-        return json.readValue(row.getString("state"), StoredEditor.class).view();
+        try {
+            return json.readValue(row.getString("state"), StoredEditor.class).view();
+        } catch (JacksonException e) {
+            throw new IllegalStateException("A stored query could not be read", e);
+        }
     }
 
     /** Work in any open query keeps the whole workspace. */

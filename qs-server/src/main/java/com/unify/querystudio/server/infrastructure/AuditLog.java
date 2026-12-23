@@ -49,8 +49,8 @@ public class AuditLog implements com.unify.querystudio.server.application.execut
              PreparedStatement s = c.prepareStatement("""
                      INSERT INTO audit_event (id, at, user_name, action, connection_id, run_id, query_id,
                                               query_version, sql_sha256, target_sql, row_count, duration_ms,
-                                              outcome, message)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")) {
+                                              outcome, message, request_id)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")) {
             s.setObject(1, UUID.randomUUID());
             s.setTimestamp(2, Timestamp.from(Instant.now()));
             s.setString(3, attempt.user());
@@ -65,6 +65,7 @@ public class AuditLog implements com.unify.querystudio.server.application.execut
             s.setObject(12, duration == null ? null : duration.toMillis(), Types.BIGINT);
             s.setString(13, outcome);
             s.setString(14, message);
+            s.setObject(15, attempt.request(), Types.OTHER);
             s.executeUpdate();
         } catch (SQLException e) {
             // An audit log that silently loses events is worse than a failed request.

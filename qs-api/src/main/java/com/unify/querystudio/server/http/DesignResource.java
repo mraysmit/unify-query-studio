@@ -14,11 +14,11 @@ public class DesignResource {
     public Response compile(@PathParam("id") String id, @QueryParam("revision") Long revision,
                             com.unify.querystudio.server.application.design.DesignJson design) {
         var result = service.compile(id, revision, design, library.scope());
-        return compiled(result);
+        return compiled(result, result.answer());
     }
 
-    static Response compiled(DesignService.Result result) {
-        return Response.status(result.valid() ? 200 : 422).entity(result.answer())
+    static Response compiled(DesignService.Result<?> result, Object body) {
+        return Response.status(result.valid() ? 200 : 422).entity(body)
                 .header("Server-Timing", String.format(java.util.Locale.ROOT, "catalog;dur=%.1f, compile;dur=%.1f",
                         result.timing().catalogNanos() / 1e6, result.timing().compileNanos() / 1e6)).build();
     }
@@ -33,7 +33,7 @@ public class DesignResource {
         return response(service.renameSource(id, request, library.scope()));
     }
 
-    private static Response response(DesignService.Result result) {
+    private static Response response(DesignService.Result<?> result) {
         return Response.status(result.valid() ? 200 : 422).entity(result.answer()).build();
     }
 }

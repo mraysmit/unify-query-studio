@@ -29,9 +29,11 @@ const snapshot: z.ZodType<View> = z.object({
 })
 const workspaceId = z.object({id,connectionId:z.string()})
 const opened = z.object({workspace:z.object({id}),editor:snapshot})
-const failure: z.ZodType<components['schemas']['Failure']> = z.object({
-  code:z.string(),message:z.string(),requestId:id,current:z.record(z.string(),z.unknown()).nullish()
-})
+/** Only what the page uses. A proxy in front of the server may answer with less. */
+const failure = z.object({message:z.string(),retryable:z.boolean().optional(),
+  current:z.object({id,version:integer,author:z.string()}).nullish()})
+const mayRecover = (response:Response) =>
+  response.status === 0 || (failure.safeParse(response.data).data?.retryable ?? response.status >= 500)
 
 /**
  * One open query. Keep only the most recent server view in memory. An interrupted command retains its ID.
@@ -43,9 +45,7 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
   const invalid:Result = {ok:false,status:0,kind:'invalid',data:{message:'The editor response could not be verified.'}}
 
   function refused(response:Response):Result {
-    const parsed = failure.safeParse(response.data)
-    const message = z.object({message:z.string()}).safeParse(response.data)
-    return {...response,ok:false,data:parsed.data ?? message.data ?? {message:'The workspace could not be updated.'}}
+    return {...response,ok:false,data:failure.safeParse(response.data).data ?? {message:'The workspace could not be updated.'}}
   }
 
   async function open():Promise<Result> {
@@ -94,8 +94,7 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
     // A timeout can follow commit. Retry the same mutation against its original revision.
     const key = uuid()
     let previous:View | undefined
-    const failed = (result:Result):GridResult => result.status === 0 || result.status >= 500
-      ? {...result,retry:()=>queue(attempt)} : result
+    const failed = (result:Result):GridResult => mayRecover(result) ? {...result,retry:()=>queue(attempt)} : result
     async function attempt():Promise<GridResult> {
       if (!view) {
         const initial = await open()
@@ -117,7 +116,7 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
     const [owner,editor = owner] = place?.split('/') ?? []
     if (!id.safeParse(owner).success || !id.safeParse(editor).success || (view && place !== token())) return false
     const result = await request('GET',root+'/'+owner+'/editors/'+editor,undefined)
-    if (result.status === 0 || result.status >= 500) retryable?.()
+    if (mayRecover(result)) retryable?.()
     const current = result.ok && snapshot.safeParse(result.data).data
     if (!current || current.id !== editor || current.connectionId !== connectionId || (view && current.revision < view.revision)) return false
     workspace = owner

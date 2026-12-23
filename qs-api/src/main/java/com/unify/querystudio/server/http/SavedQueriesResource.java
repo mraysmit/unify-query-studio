@@ -2,10 +2,10 @@ package com.unify.querystudio.server.http;
 
 import com.unify.querystudio.server.application.library.QueryData.*;
 import com.unify.querystudio.server.application.queries.SavedQueries;
+import com.unify.querystudio.server.application.workspace.Editors.VersionConflict;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Response;
-import org.jboss.resteasy.reactive.server.ServerExceptionMapper;
 
 import java.util.List;
 import java.util.Map;
@@ -14,25 +14,9 @@ import java.util.UUID;
 @Path("/api/queries")
 public class SavedQueriesResource {
     public record SavedResponse(String id, int version) {}
-    public record ConflictResponse(String message, QueryView current) {}
 
     @Inject LibraryRequest libraryRequest;
     @Inject SavedQueries queries;
-
-    @ServerExceptionMapper
-    public Response missing(SavedQueries.Missing error) {
-        return Response.status(404).build();
-    }
-
-    @ServerExceptionMapper
-    public Response invalid(SavedQueries.Invalid error) {
-        return Response.status(400).build();
-    }
-
-    @ServerExceptionMapper
-    public Response invalidSql(SavedQueries.InvalidSql error) {
-        return Response.status(422).entity(new RunsResource.Failure(error.getMessage(), error.diagnostics)).build();
-    }
 
     @GET
     @Path("revision")
@@ -69,9 +53,8 @@ public class SavedQueriesResource {
         UUID uuid = uuid(id);
         return switch (queries.update(libraryRequest.scope(), uuid, libraryRequest.writeId(), request)) {
             case Saved s -> Response.ok(new SavedResponse(id, s.version())).build();
-            case Stale s -> Response.status(409).entity(
-                    new ConflictResponse("Someone saved a newer version since you opened this query.", s.current())).build();
-            case NotFound n -> throw new NotFoundException();
+            case Stale s -> throw new VersionConflict(s.current());
+            case NotFound n -> throw new SavedQueries.Missing();
         };
     }
 
@@ -105,7 +88,7 @@ public class SavedQueriesResource {
         try {
             return UUID.fromString(id);
         } catch (IllegalArgumentException e) {
-            throw new NotFoundException();
+            throw new SavedQueries.Missing();
         }
     }
 

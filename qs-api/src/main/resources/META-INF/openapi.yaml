@@ -151,7 +151,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/ParsedGrid'}
-        default: {$ref: '#/components/responses/DesignerError'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/v1/connections/{id}/design:compile:
     parameters:
       - $ref: '#/components/parameters/Connection'
@@ -177,7 +177,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/CompiledGrid'}
-        default: {$ref: '#/components/responses/DesignerError'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/v1/connections/{id}/choices:
     parameters:
       - $ref: '#/components/parameters/Connection'
@@ -195,7 +195,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/GridChoices'}
-        default: {$ref: '#/components/responses/DesignerError'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/v1/connections/{id}/edits:
     parameters:
       - $ref: '#/components/parameters/Connection'
@@ -213,7 +213,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/GridResult'}
-        default: {$ref: '#/components/responses/DesignerError'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/v1/connections/{id}/example:
     parameters:
       - $ref: '#/components/parameters/Connection'
@@ -225,7 +225,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/Example'}
-        default: {$ref: '#/components/responses/DesignerError'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/v1/connections/{id}/runs:
     parameters:
       - $ref: '#/components/parameters/Connection'
@@ -243,7 +243,7 @@ paths:
           content:
             application/json:
               schema: {$ref: '#/components/schemas/PreviewRows'}
-        default: {$ref: '#/components/responses/DesignerError'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/runs/{runId}:
     delete:
       operationId: stopPreview
@@ -252,7 +252,7 @@ paths:
         - $ref: '#/components/parameters/Project'
       responses:
         '204': {description: Cancellation accepted}
-        '404': {description: Run unavailable in this scope}
+        default: {$ref: '#/components/responses/Failure'}
 components:
   securitySchemes:
     bearer: {type: http, scheme: bearer}
@@ -278,16 +278,6 @@ components:
       in: header
       schema: {type: string, format: uuid}
   responses:
-    DesignerError:
-      description: Invalid input, unavailable connection, cancellation or execution failure
-      content:
-        application/json:
-          schema:
-            type: object
-            properties:
-              message: {type: string}
-              parameter: {type: [string, 'null']}
-              diagnostics: {type: array, items: {type: object}}
     Workspace:
       description: A workspace and a summary of each query open in it
       content:
@@ -709,9 +699,21 @@ components:
         decision: {type: [string, 'null'], format: uuid}
     Failure:
       type: object
-      required: [code, message, requestId]
+      required: [code, message, requestId, diagnostics, retryable]
       properties:
-        code: {type: string}
+        code:
+          type: string
+          enum: [INVALID_INPUT, FORBIDDEN, NOT_FOUND, CONFLICT, VERSION_CONFLICT, ALREADY_RUNNING, CANCELLED, INVALID_SQL, QUERY_FAILED, DATABASE_UNAVAILABLE, TIMED_OUT, INTERNAL]
         message: {type: string}
-        requestId: {type: string, format: uuid}
-        current: {type: [object, 'null'], additionalProperties: true}
+        requestId: {type: string, format: uuid, description: Also in the X-Request-ID header and the server's log}
+        diagnostics: {$ref: '#/components/schemas/Diagnostics'}
+        retryable: {type: boolean, description: The same request may succeed later}
+        parameter: {type: [string, 'null'], description: The query parameter at fault}
+        current:
+          description: For VERSION_CONFLICT, the version someone saved since this one was opened
+          type: [object, 'null']
+          required: [id, version, author]
+          properties:
+            id: {type: string, format: uuid}
+            version: {type: integer, minimum: 1}
+            author: {type: string}

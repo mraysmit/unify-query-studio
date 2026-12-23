@@ -3,11 +3,17 @@ package com.unify.querystudio.server.http;
 import com.unify.querystudio.server.application.design.DesignEdits;
 import com.unify.querystudio.server.application.design.DesignJson;
 import com.unify.querystudio.server.application.design.DesignService;
+import com.unify.querystudio.server.application.design.DiagnosticJson;
+import com.unify.querystudio.server.application.design.GridChoices;
+import com.unify.querystudio.server.application.design.SqlService;
+import com.unify.querystudio.server.application.library.QueryData.QueryView;
+import com.unify.querystudio.server.application.preview.PreviewService;
 import com.unify.querystudio.server.application.workspace.Editors;
 import com.unify.querystudio.server.application.workspace.GridEditor;
 import com.unify.querystudio.server.application.workspace.Workspaces;
 
 import java.math.BigDecimal;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -27,6 +33,43 @@ public final class Contract {
 
     private static <A, B> List<B> list(List<A> values, Function<A, B> to) {
         return values == null ? null : values.stream().map(v -> map(v, to)).toList();
+    }
+
+    /** Why a request was refused, the status it gets, and whether the same request may succeed later. */
+    public enum Code {
+        INVALID_INPUT(400, false), FORBIDDEN(403, false), NOT_FOUND(404, false), CONFLICT(409, false),
+        VERSION_CONFLICT(409, false), ALREADY_RUNNING(409, false), CANCELLED(409, false), INVALID_SQL(422, false),
+        QUERY_FAILED(502, false), DATABASE_UNAVAILABLE(502, true), TIMED_OUT(504, false), INTERNAL(500, true);
+
+        final int status;
+        final boolean retryable;
+
+        Code(int status, boolean retryable) {
+            this.status = status;
+            this.retryable = retryable;
+        }
+    }
+
+    /**
+     * The one error body.
+     *
+     * @param requestId also in the X-Request-ID header, the server's log and the audit event
+     * @param parameter the query parameter at fault
+     * @param current   for VERSION_CONFLICT, the version someone saved since this one was opened
+     */
+    public record Failure(Code code, String message, UUID requestId, List<Diagnostic> diagnostics, boolean retryable,
+                          String parameter, Newer current) {}
+
+    public record Newer(String id, int version, String author) {
+        static Newer of(QueryView q) { return new Newer(q.id(), q.version(), q.author()); }
+    }
+
+    public record Diagnostic(String element, String column, Integer row, String source, Integer join, Integer line,
+                             Integer startColumn, Integer endLine, Integer endColumn, String severity, String message) {
+        static Diagnostic of(DiagnosticJson d) {
+            return new Diagnostic(d.element(), d.column(), d.row(), d.source(), d.join(), d.line(), d.startColumn(),
+                    d.endLine(), d.endColumn(), d.severity(), d.message());
+        }
     }
 
     public record Source(String alias, List<String> table) {
@@ -170,6 +213,73 @@ public final class Contract {
     public record GridEdit(UUID id, Long revision, Design seed, Edit edit, Map<String, Object> layout, String description) {}
 
     public record Checkpoint(UUID id, Long revision, WorkingGrid grid, String pendingSql) {}
+
+    public record NamedType(String name, String type) {}
+
+    public record WorkingText(String sql, Integer lastColumn) {}
+
+    /** A grid read from SQL, or the reason the query can only be shown as SQL. */
+    public record ParsedGrid(boolean representable, String reason, Design design, int lastColumn,
+                             Map<String, List<Field>> fields, List<Diagnostic> diagnostics) {
+        static ParsedGrid of(SqlService.WorkingParsed p) {
+            var fields = new LinkedHashMap<String, List<Field>>();
+            p.fields().forEach((alias, all) -> fields.put(alias, list(all, Field::of)));
+            return new ParsedGrid(p.representable(), p.reason(), map(p.design(), Design::of), p.lastColumn(), fields,
+                    list(p.diagnostics(), Diagnostic::of));
+        }
+    }
+
+    public record CompiledGrid(Long revision, String canonicalSql, String targetSql, List<NamedType> columns,
+                               List<NamedType> parameters, List<Diagnostic> diagnostics, List<String> columnHeadings) {
+        static CompiledGrid of(DesignService.Compiled c) {
+            return new CompiledGrid(c.revision(), c.canonicalSql(), c.targetSql(), types(c.columns()), types(c.parameters()),
+                    list(c.diagnostics(), Diagnostic::of), c.columnHeadings());
+        }
+        private static List<NamedType> types(List<DesignService.ColumnInfo> columns) {
+            return list(columns, t -> new NamedType(t.name(), t.type()));
+        }
+    }
+
+    public record ChoiceRequest(List<Source> sources) {
+        GridChoices.Request toServer() { return new GridChoices.Request(list(sources, Source::toServer)); }
+    }
+
+    public record SourceChoices(String alias, List<String> fields, Map<String, List<String>> totals) {}
+
+    public record Choices(List<SourceChoices> sources, List<String> qualified, List<String> expression, List<String> other) {
+        static Choices of(GridChoices c) {
+            return new Choices(list(c.sources(), s -> new SourceChoices(s.alias(), s.fields(), s.totals())), c.qualified(),
+                    c.expression(), c.other());
+        }
+    }
+
+    public record GridRequest(Long revision, Design design, Edit edit) {
+        DesignEdits.Request toServer() {
+            return new DesignEdits.Request(revision, map(design, Design::toServer), map(edit, Edit::toServer));
+        }
+    }
+
+    public record GridResult(long revision, Design design, boolean changed, Card added, int lastColumn) {
+        static GridResult of(DesignEdits.Result r) {
+            return new GridResult(r.revision(), map(r.design(), Design::of), r.changed(), map(r.added(), Card::of), r.lastColumn());
+        }
+    }
+
+    public record Example(String sql) {}
+
+    public record Preview(String runId, String sql, List<String> table, Map<String, Object> parameterValues,
+                          Map<String, String> parameterTypes) {
+        PreviewService.Preview toServer() {
+            return new PreviewService.Preview(runId, sql, table, parameterValues, parameterTypes);
+        }
+    }
+
+    public record PreviewRows(String runId, List<NamedType> columns, List<List<Object>> rows, boolean truncated, long durationMs) {
+        static PreviewRows of(String runId, PreviewService.Rows r) {
+            return new PreviewRows(runId, list(r.columns(), c -> new NamedType(c.name(), c.type())),
+                    r.values().stream().map(row -> row.stream().map(JsonValues::of).toList()).toList(), r.truncated(), r.durationMs());
+        }
+    }
 
     static List<Workspaces.Closing> closing(List<Closing> editors) { return list(editors, Closing::toServer); }
 }

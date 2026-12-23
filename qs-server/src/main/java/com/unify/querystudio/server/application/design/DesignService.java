@@ -111,7 +111,7 @@ public class DesignService {
     }
 
     public record Timing(long catalogNanos, long compileNanos) {}
-    public record Result(boolean valid, Object answer, Timing timing) {}
+    public record Result<T>(boolean valid, T answer, Timing timing) {}
 
     /** A crosstab's Column Headings read from the data, each a SQL literal; or why they can't be read. */
     private record Headings(List<String> headings, List<DiagnosticJson> problems) {
@@ -133,7 +133,7 @@ public class DesignService {
      * each time it compiles one. It runs a query, so it needs the right to run one, and it is audited as a run.
      */
     private Headings readHeadings(RequestScope scope, String id, DesignJson design, DesignView view, SchemaPlus schema) {
-        AuditLog.Attempt attempt = new AuditLog.Attempt(scope.owner(), id, null, null, null, null);
+        AuditLog.Attempt attempt = new AuditLog.Attempt(scope.request(), scope.owner(), id, null, null, null, null);
         Targets.Target target;
         try {
             target = databases.runnable(scope, id);
@@ -156,7 +156,7 @@ public class DesignService {
             return Headings.unreadable("Column Headings can't be read from the data while the criteria have parameters; "
                     + "type the headings in Column Headings.");
         }
-        attempt = new AuditLog.Attempt(attempt.user(), id, null, sql, null, null);
+        attempt = new AuditLog.Attempt(scope.request(), attempt.user(), id, null, sql, null, null);
         com.unify.querystudio.execution.RunResult result;
         try {
             result = execution.execute(target, query, MAX_HEADINGS, com.unify.querystudio.execution.RunHandle::await);
@@ -237,12 +237,12 @@ public class DesignService {
         return DesignEdits.apply(request, types);
     }
 
-    public Result compileWorking(String id, Long revision, DesignJson design, RequestScope scope) {
+    public Result<Compiled> compileWorking(String id, Long revision, DesignJson design, RequestScope scope) {
         DesignEdits.validate(design, null);
         return compile(id, revision, design.executable(), scope);
     }
 
-    public Result compile(String id, Long revision, DesignJson design, RequestScope scope) {
+    public Result<Compiled> compile(String id, Long revision, DesignJson design, RequestScope scope) {
         Targets.Target target = databases.target(scope, id);
         DesignView view;
         try {
@@ -283,7 +283,7 @@ public class DesignService {
                         e.diagnostics().stream().map(DiagnosticJson::sql).toList());
             }
         }
-        return new Result(valid, compiled.answering(revision), new Timing(read - start, System.nanoTime() - read));
+        return new Result<>(valid, compiled.answering(revision), new Timing(read - start, System.nanoTime() - read));
     }
 
     /**
@@ -320,7 +320,7 @@ public class DesignService {
     public record Renamed(DesignJson design) {
     }
 
-    public Result renameSource(String id, RenameSource request, RequestScope scope) {
+    public Result<Renamed> renameSource(String id, RenameSource request, RequestScope scope) {
         databases.target(scope, id);
         if (request == null || request.design() == null || request.from() == null || request.to() == null) {
             throw new Problem(Problem.Reason.INVALID_INPUT, "Send the design, the source's name and its new name.");
@@ -332,13 +332,13 @@ public class DesignService {
             throw new Problem(Problem.Reason.INVALID_INPUT, "Malformed design: " + e.getMessage());
         }
         try {
-            return new Result(true, new Renamed(DesignJson.from(Canvas.renameSource(before, request.from(), request.to()))), null);
+            return new Result<>(true, new Renamed(DesignJson.from(Canvas.renameSource(before, request.from(), request.to()))), null);
         } catch (DesignException e) {
             return unprocessable(new Compiled(null, null, List.of(), List.of(DiagnosticJson.design(e.getMessage()))));
         }
     }
 
-    public Result addSource(String id, AddSource request, RequestScope scope) {
+    public Result<Added> addSource(String id, AddSource request, RequestScope scope) {
         Targets.Target target = databases.target(scope, id);
         if (request == null || (request.table() == null) == (request.query() == null)
                 || request.table() != null && (request.table().isEmpty() || request.table().stream().anyMatch(java.util.Objects::isNull))) {
@@ -368,7 +368,7 @@ public class DesignService {
             return unprocessable(new Compiled(null, null, List.of(), List.of(DiagnosticJson.design(invalid.getMessage()))));
         }
         DesignJson added = DesignJson.from(after);
-        return new Result(true, new Added(added.sources().getLast(),
+        return new Result<>(true, new Added(added.sources().getLast(),
                 added.joins().subList(before.joins().size(), after.joins().size()), fields, added), null);
     }
 
@@ -432,6 +432,6 @@ public class DesignService {
     }
 
     private static Result unprocessable(Object entity) {
-        return new Result(false, entity, null);
+        return new Result<>(false, entity, null);
     }
 }

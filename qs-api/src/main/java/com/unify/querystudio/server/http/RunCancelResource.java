@@ -1,10 +1,10 @@
 package com.unify.querystudio.server.http;
 
+import com.unify.querystudio.server.application.Problem;
 import com.unify.querystudio.server.application.preview.Runs;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.DELETE;
-import jakarta.ws.rs.NotFoundException;
 import jakarta.ws.rs.Path;
 import jakarta.ws.rs.PathParam;
 import jakarta.ws.rs.core.Response;
@@ -22,7 +22,7 @@ public class RunCancelResource {
     @DELETE
     public Response cancel(@PathParam("runId") String runId) {
         if (!runs.cancel(runId, library.scope())) {
-            throw new NotFoundException();
+            throw new Problem(Problem.Reason.NOT_FOUND, "The run has finished or is unavailable.");
         }
         return Response.noContent().build();
     }

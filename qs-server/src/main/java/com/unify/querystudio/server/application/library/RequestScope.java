@@ -8,9 +8,10 @@ import java.util.UUID;
 /**
  * Who is asking, and which of their libraries they are working in: an open project, or the
  * standalone library when {@code project} is empty. {@code attempt} names a pending connection
- * registration, whose databases only this caller's own requests can see.
+ * registration, whose databases only this caller's own requests can see. {@code request} identifies the
+ * request in the log and in audit events, when it came from outside.
  */
-public record RequestScope(Actor actor, String project, UUID attempt) {
+public record RequestScope(Actor actor, String project, UUID attempt, UUID request) {
     public RequestScope {
         Objects.requireNonNull(actor);
         if (!project.isEmpty()) {
@@ -21,7 +22,7 @@ public record RequestScope(Actor actor, String project, UUID attempt) {
     }
 
     public RequestScope(Actor actor, String project) {
-        this(actor, project, null);
+        this(actor, project, null, null);
     }
 
     public String owner() {
