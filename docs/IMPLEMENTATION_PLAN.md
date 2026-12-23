@@ -4,9 +4,9 @@
 
 Do not edit, move, delete, refactor, regenerate or migrate prototype files. Keep formatters, dependency installation, build output and test updates away from them. Use observed behavior to write independent production code and tests. Do not import or package prototype code, assets or fixtures.
 
-**Version 1.0 · Working delivery plan · Updated 22 December 2026**
+**Version 1.0 · Working delivery plan · Updated 23 December 2026**
 
-Start with the [implementation record](#implementation-record--21-december-2026) and [implementation order](#implementation-order). The 21 December 2026 baseline began at `3f89475`. The [archived review](archive/2026-12-21/modularisation-review.md) records earlier findings.
+Start with the [review findings](#review-findings--22-december-2026), [implementation order](#implementation-order) and [implementation record](#implementation-record--21-december-2026). The 21 December 2026 baseline began at `3f89475`. The [archived review](archive/2026-12-21/modularisation-review.md) records earlier findings.
 
 **Contents**
 
@@ -23,7 +23,7 @@ The [M00–M19 work](archive/2026-12-21/modularisation-tasks.md#qualification-ev
 ### Three build boundaries
 
 ```text
-qs-ui       Browser application, two themes, one typed HTTP client
+qs-ui       Browser application, two pages, one typed HTTP client
    |        HTTPS /api/v1, described by OpenAPI
 qs-api      Java REST resources, authentication, wire types, error mapping
    |        In-process calls through public Java use cases
@@ -35,11 +35,11 @@ Use one Java deployment initially. The Quarkus launcher in `qs-api` assembles th
 
 | Deliverable | Owns | Enforced boundary |
 | --- | --- | --- |
-| **Java server** · `qs-server` | Public Java records and use cases for workspaces, editing, projects, connections, saved queries, execution and demos. Internal services implement policy, transactions and lifecycle. Reuse `qs-catalog`, `qs-design`, `qs-compiler`, `qs-dialects` and `qs-execution`. Keep storage, pools, file handling and audit behind server interfaces. | Application and domain packages have no dependency on HTTP, JSON transport, Quarkus, UI or concrete adapters. External formats such as the project file have their own server codecs. Only the Java facade and construction factories are public to other modules. |
+| **Java server** · `qs-server` | Public Java records and use cases for workspaces, editing, projects, connections, saved queries, execution and demos. Internal services implement policy, transactions and lifecycle. Reuse `qs-catalog`, `qs-design`, `qs-compiler`, `qs-dialects` and `qs-execution`. Keep storage, pools, file handling and audit behind server interfaces. | Application and domain packages have no dependency on HTTP, JSON transport, Quarkus, UI or concrete adapters. External formats such as the project file have their own server codecs. Other modules may use only the listed use cases and construction factories, which a test must enforce (A8). |
 | **Java API** · `qs-api` | Authenticate, derive a trusted principal, enforce transport limits, decode requests, invoke the server, map typed outcomes, stream results and publish the contract. Isolate CDI, runtime configuration and lifecycle in a bootstrap package. | Only bootstrap can call server factories. Resources depend on public use cases. No SQL, JDBC, repositories, design rules, grant decisions, multi-step workflow coordination or transaction control in resources. |
 | **Production UI** · `qs-ui` | Own the HTML, styles, assets, components, accessibility, navigation, focus, keyboard, file picker, download, clipboard and visible feedback. Use React and strict TypeScript with a client built on generated OpenAPI types. Maintain one component set for Access and Unify. | Only the client adapter makes HTTP requests. Components receive display data and send user intentions. No domain model, SQL generation, project codec, authorisation, persistence rules or second state machine in JavaScript. |
 
-Enforce dependencies in CI with Maven dependency checks, Java package/bytecode tests and a browser import graph. Fail on resource-to-engine or store imports, server-to-API dependencies, direct component requests or private client policy modules. Also check behaviour through the public facade. Import checks alone cannot detect rules copied into event handlers.
+Enforce dependencies in CI, which is [still to be set up](#review-findings--22-december-2026) (A4), with Maven dependency checks, Java package/bytecode tests and a browser import graph. Fail on resource-to-engine or store imports, server-to-API dependencies, direct component requests or private client policy modules. Also check behaviour through the public facade. Import checks alone cannot detect rules copied into event handlers.
 
 ### Shared production baseline · 1
 
@@ -47,6 +47,7 @@ Unify, Unify Query Studio and annper share this target. Each product builds, dep
 
 | Area | Common decision |
 | --- | --- |
+| Look, feel and usability | Identical in every product, and all follow Unify. Use one theme and the same controls, layout conventions, states, keyboard behaviour and wording. Someone who can use one product can use the others. No product-specific exceptions. |
 | Prototype preservation | Keep each original prototype and its supporting files intact as a read-only reference. Build and test production functionality independently. Exclude prototype files from production dependencies, builds and deployment. |
 | Architecture | One modular Java application per product. A headless Java core owns rules, policy and transactions. A separate Java HTTP API calls public use cases. The browser handles interaction and presentation. Only the composition root selects concrete adapters. Workers call the same use cases. |
 | Java and hosting | Java 25, Maven multi-module build, Quarkus in JVM mode, CDI for wiring, Quarkus REST with Jackson, Quarkus OIDC and SmallRye Health. Keep framework dependencies outside domain logic. |
@@ -57,15 +58,33 @@ Unify, Unify Query Studio and annper share this target. Each product builds, dep
 | Build | Maven installs pinned Node.js and npm with `frontend-maven-plugin`, runs `npm ci`, generates types, checks the contract, runs strict type checking and ESLint, tests and packages Vite assets. Ship the UI with Quarkus. No Node.js runtime in production. |
 | Verification | JUnit and Quarkus tests, real databases and protocol fixtures, Vitest, React Testing Library, Java Playwright and axe-core. Verify desktop keyboard use and 200% zoom. Use no mocking framework. Require at least 80% branch coverage separately for frontend API and state code and retain stricter existing gates. |
 
-Start qualification with Query Studio's Quarkus 4.0.1 BOM and the PeeGeeQ Cache frontend toolchain as reference points. Pin the same tested versions in each product's Maven configuration and npm lockfile. Compare resolved versions at release time. Record any exception with its reason, owner, evidence and review date. Preserve product-specific workflows, themes and provider contracts.
+Start qualification with Query Studio's Quarkus 4.0.1 BOM and the PeeGeeQ Cache frontend toolchain as reference points. Pin the same tested versions in each product's Maven configuration and npm lockfile. Compare resolved versions at release time. Record any exception with its reason, owner, evidence and review date. Preserve product-specific workflows and provider contracts. Look, feel and usability are not product-specific, and the exception process does not apply to them.
 
 ### Query Studio adoption
 
-Keep the existing `qs-server`, `qs-api` and `qs-ui` split. The launcher in `qs-api` is the composition root. Keep OIDC browser and bearer identities, access checks, Calcite, the database adapters and both Access and Unify themes. Isolate CDI and adapter implementation details from the Java use cases.
+Keep the existing `qs-server`, `qs-api` and `qs-ui` split. The launcher in `qs-api` is the composition root. Keep OIDC browser and bearer identities, access checks, Calcite, the database adapters and both pages. Isolate CDI and adapter implementation details from the Java use cases.
 
-Both pages use the Maven-built React File menu and typed workspace client alongside native JavaScript modules. Move the designer, result views and project workflows in steps 3–4. Give each migrated surface a single rendering owner. Keep existing entry URLs and retain the previous compatible bundle for rollback rehearsal.
+Both pages use the Maven-built React File menu and typed workspace client alongside native JavaScript modules. Move the rules behind the designer, result views and project workflows to Java in steps 3–4, and their components to React in step 5b. Give each migrated surface a single rendering owner. Keep existing entry URLs and retain the previous compatible bundle for rollback rehearsal.
 
-Run the existing Node and coverage gates throughout migration. Add Vitest and component tests for migrated screens. Preserve the 100% line and within-line checks for both page trees and verify source maps before retiring any native module. Demonstrate New Query → Save → reopen after a lost reply and the four-row Seattle result through the Java facade, HTTP and both browser themes.
+**One suite (A12, N6).** Query Studio must look, feel and work the same as Unify and annper. It adopts the whole shared stack, including Ant Design, React Router, RTK Query, Zustand and Recharts, at the versions Unify uses. All new UI uses it, starting with the tab strip in step 3b. The canvas, joins, grid and views keep working as Access's do, drawn with the suite's theme and controls.
+
+**All three products follow Unify's look and feel** (decided by the user, 23 December 2026). Unify's design decision D16 makes its mockup the visual reference, with these values:
+
+| Part | Value |
+| --- | --- |
+| Title bar and navigation | Navy `#11223b`, muted text `#a7b6cd` |
+| Main action, links and selection | Blue `#2c60ce`, soft `#edf3ff` |
+| Text | `#1b2d47`, muted `#68778b` |
+| Page, panels and lines | `#f4f7fb`, white, `#e1e7ef` and `#9aa9be` |
+| Success, warning and error | Teal `#008f83`, amber `#ad7018`, red `#bd3e4e` |
+| Fonts | Inter, then Segoe UI and Arial. Cascadia Code for SQL and code |
+| Corners | 10 px |
+
+Darken a colour where it fails the contrast checks, as `/unify.html` already does, and do so in the shared theme. Put these values in one Ant Design theme that all three products use, before the tab strip is built. **Proposed:** Unify owns it.
+
+The products do not match yet. `/unify.html` follows the mockup, but its controls are not Ant Design's. Unify's production UI uses green `#006958` and the system font. annper has no production UI yet.
+
+Run the existing Node and coverage gates throughout migration. Add Vitest and component tests for migrated screens. Preserve the 100% line and within-line checks for both page trees and verify source maps before retiring any native module. Demonstrate New Query → Save → reopen after a lost reply and the four-row Seattle result through the Java facade, HTTP and both pages.
 
 ## What moves into Java
 
@@ -102,7 +121,7 @@ The following routes are proposed under `/api/v1`. Freeze request, response and 
 | `POST /connections/{id}/choices` | Submit source aliases and qualified table names. Return ordered field lists and permitted totals for fields, expressions and empty columns. This read leaves the workspace revision unchanged. |
 | `GET /connections`, `POST /workspaces/{id}/attempts`, `/attempts/{id}` | List permitted targets and recent entries. Prepare, upload, commit, cancel or look up a staged connection. Keep credentials out of URLs. |
 | `/workspaces/{id}/projects`, `/workspaces/{id}/queries` | Stage project bytes, validate and open a copy, stream a consistent export, list queries and inspect versions. Send a single open intention even for a project containing many versions. |
-| `/workspaces/{id}/catalog`, `/workspaces/{id}/compile`, `/workspaces/{id}/runs` | Browse metadata, compile for the selected dialect, start a bounded preview, obtain its result or cancel by run ID. Associate results with the originating target, editor and revision. |
+| `/workspaces/{id}/catalog`, `/workspaces/{id}/editors/{editorId}/compile`, `/runs` | Browse metadata, compile for the selected dialect, start a bounded preview, obtain its result or cancel by run ID. Associate results with the originating target, editor and revision. |
 | `GET /operations/{id}` | Reconcile a lost acknowledgement with the recorded outcome for the authenticated owner. |
 
 **Consistency rules**
@@ -119,14 +138,16 @@ Follow this sequence. P0–P5 below are acceptance criteria referenced by the st
 
 | Step | Work in dependency order | First failing test and exit evidence |
 | --- | --- | --- |
-| 0 · Baseline | Complete P0. Inventory each existing action, current owner, HTTP exchange, stored data and target Java use case. Identify existing tests for both pages. | Reproduce the current Seattle and project journeys. Record current dependency violations and fail the build on new ones. |
+| 0 · Baseline | Complete P0, which is still open (A5), and set up CI now (A4). Inventory each existing action, current owner, HTTP exchange, stored data and target Java use case. Identify existing tests for both pages. | Reproduce the current Seattle and project journeys. Record current dependency violations and fail the build on new ones. |
 | 1 · Separate builds | Introduce the Java facade. Move save and restore policy behind it. Move HTTP, DTOs and Quarkus bootstrap to `qs-api`, and static assets and browser tooling to `qs-ui`. Keep old routes working. | First prohibit `SavedQueriesResource` from calling the compiler or store directly. Run save, conflict and history tests without HTTP. Enforce the import rules, build the UI independently and load both pages from the packaged application. |
 | 2 · First complete slice | Implement a scoped workspace, typed command results, API contract, client and a shared File menu. Deliver New Query → edit → Save Query → reopen against SQLite before expanding the command set. | Start with a headless test that saves exactly one version after a lost reply. Repeat over real HTTP and by clicking File menu items on both pages. A cancelled New preserves the previous draft. |
-| 3 · Designer and execution | Transfer editor transitions, SQL round trips, validation, example and table preview generation, parameters, run, stop and result ownership. Remove corresponding browser processors as each action moves. | A Java-only Seattle test produces the four rows below on both engines. Add invalid SQL, rapid editing, late result and cancellation tests. Repeat through the browser using P3. |
-| 3b · Open queries in tabs | Decided 22 December 2026. First separate the [workspace from its editors](TECHNICAL_DESIGN.md#workspaces-and-open-queries) in Java, Flyway V9 and `/api/v1`. Do this before the remaining step 3 work, which would otherwise extend the single-query contract. Then add the tab strip to both pages in React, followed by Close All and closing with unsaved work. Switching between databases with several queries open completes in step 4. | Start with a headless test: open three queries, edit two, save one, restart and find all three as they were. Closing all then reports only the unsaved one and closes nothing. Prove that a stale edit in one tab leaves the others editable and that opening a query twice returns one editor. Repeat over HTTP and in the browser with [T1–T14](FUNCTIONAL_DESIGN.md#open-queries-in-tabs) on both pages. |
+| 3 · Designer and execution | Transfer editor transitions, SQL round trips, validation, example and table preview generation, parameters, run, stop and result ownership. Remove corresponding browser processors as each action moves. | The step ends when Save and Run on a standalone query use the server's own copy (A1) and edits meet N5 (A11). A Java-only Seattle test produces the four rows below on both engines. Add invalid SQL, rapid editing, late result and cancellation tests. Repeat through the browser using P3. |
+| 3b · Open queries in tabs | Decided 22 December 2026. First separate the [workspace from its editors](TECHNICAL_DESIGN.md#workspaces-and-open-queries) in Java, Flyway V9 and `/api/v1`. Include the actor, separate types, enforced boundary and error format (A2, A7–A10). Do this before the remaining step 3 work, which would otherwise extend the single-query contract. Then add the suite's shared libraries and theme, and build the tab strip on both pages with Ant Design's tabs, followed by Close All and closing with unsaved work. Switching between databases with several queries open completes in step 4. | Start with a headless test: open three queries, edit two, save one, restart and find all three as they were. Closing all then reports only the unsaved one and closes nothing. Prove that a stale edit in one tab leaves the others editable and that opening a query twice returns one editor. Repeat over HTTP and in the browser with [T1–T14](FUNCTIONAL_DESIGN.md#open-queries-in-tabs) on both pages. |
+| 3c · Identity | Complete the identity, ownership and existing data work in P2 (A3). Check the token's audience, own data by the `sub` claim and move existing owners to it. | Start with a bearer token issued for another application, which must get 401. A renamed account keeps its queries and drafts, and a reused name inherits nothing. Rehearse the owner migration from a restored V7 database before any production write. |
 | 4 · Projects and switching | Move the V1 codec, export, restore, staged targets, recents, dirty decisions and demo isolation to the server. Preserve existing project files and the standalone library. | Fail the last restore, race cancel against commit and lose a save reply. Reopen independent copies after restart. Pass the full P1 journey headlessly, through HTTP and on both pages. |
-| 5 · Access and resilience | Complete P2 identity migration, permissions, quotas, expiry, audit and recovery. Carry existing access checks through every earlier slice. | Test two accounts, revoked access, saturation and restart with real storage. Rehearse migration from a restored V7 database before any production write. |
-| 6 · UI qualification | Complete P3 across both themes. Retire migrated JavaScript rules and compatibility paths once usage and rollback evidence allow. | Run keyboard, screen reader, visual, latency and failure cases. A clean build proves the UI uses only the published contract. |
+| 5 · Access and resilience | Complete the rest of P2: permissions, quotas, expiry, audit (A13) and recovery. Carry existing access checks through every earlier slice. | Test two accounts, revoked access, saturation and restart with real storage. |
+| 5b · UI migration | Move the remaining native modules to React, TypeScript and the suite's shared controls and theme, one screen area at a time: ribbon, Navigation Pane, grid, canvas, SQL and results, then dialogs (A12). List the areas with their size and tests first. | Compare each area side by side with the same kind of screen in Unify: controls, states, keyboard and wording. Each area passes its existing browser tests on both pages before its native module is deleted. Coverage gates hold throughout. |
+| 6 · UI qualification | Complete P3 on both pages. Retire migrated JavaScript rules and compatibility paths once usage and rollback evidence allow. | Run keyboard, screen reader, visual, latency and failure cases. A clean build proves the UI uses only the published contract. |
 | 7 · Release | Package and rehearse P4, then perform P5. | Restore, roll back and repeat the saved-project and Seattle journeys before opening the pilot. Record a go or hold decision. |
 
 **First end-to-end test.** Start with an authorised SQLite workspace. Choose New Query, add Customers.city, then choose Save Query. The server requests a name. Supply one and interrupt the response after the write commits. Retry with the same operation ID, then reopen from a fresh session. Assert one query with one version, the original connection, the selected field and a clean saved state. Repeat with a stale revision and verify that the server rejects the write and the UI keeps the draft.
@@ -134,6 +155,30 @@ Follow this sequence. P0–P5 below are acceptance criteria referenced by the st
 **Cutover rule.** Move one operation end to end. Capture existing observable behaviour, port its semantic tests to Java, test the API, switch both pages and remove the old decision logic. Route legacy `/api` requests to the same Java use cases during migration. Keep one writer per operation. Pin active workspaces to a compatible contract, use additive migrations and retain the preceding compatible bundle until rollback is rehearsed. Never replay a write against two implementations.
 
 **Architecture complete** means every supported workflow runs in Java without a browser, HTTP resources only translate the public contract, and either UI can be replaced without moving a business rule. **Production ready** additionally requires the access, usability, recovery and pilot evidence below.
+
+### Review findings · 22 December 2026
+
+A review compared this plan and the technical design with the code. It confirmed the three-tier split: `qs-server` builds without Quarkus or JAX-RS, and tests enforce it. It ran no test suites. Its first finding, that a workspace held only one query, is settled by step 3b. Close each finding below with a test or a recorded decision.
+
+| ID | Finding | Change | Due |
+| --- | --- | --- | --- |
+| A1 | Save and Run trust the SQL the browser sends. Save never compares it with the stored grid. | The server compiles its own copy. Remove `seed` and `/drafts`. [Design](TECHNICAL_DESIGN.md#save-and-run-use-the-servers-copy-a1) | Exit condition for step 3. Projects and demos in step 4 |
+| A2 | Permissions are read from the current HTTP request, and no `qs-server` test covers a refusal. | Pass an actor with roles to every use case and test refusals headlessly. [Design](TECHNICAL_DESIGN.md#every-use-case-receives-an-actor-a2-a3) | Step 3b, with the other signature changes |
+| A3 | Ownership uses a name that can change, and bearer tokens are not checked for audience. V8 added another table keyed by owner. | Move the identity work ahead of projects, before more data depends on it. | Step 3c |
+| A4 | This plan relies on CI, but the repository has none. Test evidence is in `target/`, which Git ignores and `mvn clean` deletes. | Set up CI and keep its reports outside `target/`. | Now, before step 3b |
+| A5 | All four P0 items are open, although step 0 requires them and steps 1–3 went ahead. | Complete each one, or record why it is waived and by whom. | Before step 4 |
+| A6 | The technical design did not describe the new API, editor state or V8 tables. The README still says a reload loses unsent edits and leaves out several `/api/v1` routes. | Technical design corrected 23 December 2026. Correct the README. | With step 3b |
+| A7 | The same Java records are the HTTP format, the internal model and the stored draft, with no version number. | Separate the types and number the stored format. [Design](TECHNICAL_DESIGN.md#separate-types-for-http-java-and-storage-a7) | Step 3b, in Flyway V9 |
+| A8 | The facade and bootstrap package do not exist, and the test named for the facade allows almost any `application` class. | List the permitted use cases in the test and add `bootstrap`. [Design](TECHNICAL_DESIGN.md#an-enforced-boundary-a8) | Step 3b |
+| A9 | The contract is written by hand and barely tested. Error bodies differ between routes, and request IDs are never logged. | One error body, logged request IDs and contract tests. [Design](TECHNICAL_DESIGN.md#errors-and-contract-tests-a9) | Step 3b |
+| A10 | Unsaved work expires after 24 hours and cannot be listed. A retry is recognised only until the next command. | List workspaces, decide how long to keep them, and answer late retries from their receipts. | Step 3b |
+| A11 | Most grid edits now wait for the server, and standalone edits also write to the database. `ResponsivenessTest` times only the old compile route. | Time an edit from leaving the cell to seeing the new SQL. The 200 ms median in N5 applies. | Exit condition for step 3 |
+| A12 | The React migration has barely begun: about 220 lines of TypeScript against 5,700 of JavaScript. `qs-ui` has none of Ant Design, React Router, RTK Query, Zustand or Recharts. | Adopt the [whole shared stack and theme](#query-studio-adoption), without exceptions, and give the migration its own step. | Theme and libraries in step 3b. The rest in step 5b |
+| A13 | Audit records of failed and invalid runs keep the error text, which can quote values from a query. | Record the outcome and the database's error code instead. | Step 5 |
+| A14 | This plan is also a commit-by-commit log. | Move the implementation record to its own file. | With step 3b |
+| A15 | The 80% branch coverage rule applies only to `client.ts`. | Apply it to `designer.ts` and new API and state files. | Step 3b |
+
+**Order of work.** CI (A4), the server part of step 3b, the rest of step 3, step 3c, then step 4. The tab strip can follow the server part of step 3b while step 3 continues.
 
 ### Implementation record · 21 December 2026
 
@@ -189,14 +234,14 @@ The [client](../qs-ui/src/main/resources/META-INF/resources/js/application/choic
 
 **Verification at `da1b0fe`.** On JDK 25, Docker and Chromium, 22 selected server checks, 264 native JavaScript tests, 19 TypeScript tests and 281 integrated checks passed. These cover all 71 grid cases per theme, 32 selected SQL and output cases per theme, the SQLite walkthroughs, switching and the four-row Seattle comparison. Both packaged File menu tests passed. They create a query, recover from a stale revision and an interrupted Save response, then reopen the query and check for a single version. Six additional PostgreSQL checks passed across both themes, covering the full demo walkthroughs, renaming a source and recovery from a lost addition response. Local reports are in `target/working-server.log`, `target/working-integrated.log`, `target/working-package.log` and `target/working-pg.log`.
 
-**Remaining work.** The client still sends standalone draft snapshots after SQL replacement and layout or metadata changes. An applied SQL replacement needs a separate draft acknowledgement before it survives a reload. Complete P3 qualification, including manual accessibility and latency checks. Project and demo grids still use the stateless connection endpoint. Step 3b replaces the single-query workspace with one that holds every open query. Step 4 moves project state, switching and demo isolation into Java.
+**Remaining work.** Save and Run still use SQL sent by the browser (A1), and edit speed is not measured (A11). The client still sends standalone draft snapshots after SQL replacement and layout or metadata changes. An applied SQL replacement needs a separate draft acknowledgement before it survives a reload. Complete P3 qualification, including manual accessibility and latency checks. Project and demo grids still use the stateless connection endpoint. Step 3b replaces the single-query workspace with one that holds every open query. Step 4 moves project state, switching and demo isolation into Java.
 
 ## Product and release criteria
 
 | Decision | Proposed starting position | Confirm by |
 | --- | --- | --- |
 | Product boundary | Query Studio produces validated dialect SQL and typed parameters. Preview is bounded and read-only. Unify owns operational runs. Exclude pipeline editing, scheduling, result-set exports, federation, DDL and data changes. | Product and Unify integration owner at P0 |
-| Pages | Use `/unify.html` for the Unify walkthrough and retain `/` and `/index.html`. Same behavior, distinct visual treatments. Keep current routes and choose the entry link in deployment configuration. | Product at P0 |
+| Pages | Use `/unify.html` for the Unify walkthrough and retain `/` and `/index.html`. Users go to `/unify.html`, which follows Unify. **Decided 23 December 2026.** The Access-styled page at `/` keeps working for development but is not offered to users. | Whether `/` should then open the Unify page: product before the pilot |
 | Open queries | As many as the user wishes, in tabs, on one database at a time. **Decided 22 December 2026.** Limit simultaneous runs per user, not open tabs. | Run limit agreed with operations before P2 |
 | Unsaved work | Keep an unused workspace for 14 days instead of 24 hours, and offer to reopen it after the browser closes. **Proposed.** | Product before step 3b |
 | Access | Pilot with private saved queries on authorised connections. F8 sharing and finer table and column controls remain explicit work below. An audience that needs either must wait for that capability. | Product and data owners before P2 |
@@ -205,11 +250,13 @@ The [client](../qs-ui/src/main/resources/META-INF/resources/js/application/choic
 
 ### What governs the build
 
-1. Use the [technical requirements F1–F8 and N1–N5](TECHNICAL_DESIGN.md#requirements) and [architecture](images/architecture.png) for system responsibilities. Use the latest [UI checklist](FUNCTIONAL_DESIGN.md#behaviour-checklist) and [Access reference](archive/2026-12-21/access-reference.md) for interactions. Record a proposed behavior change in the checklist before implementing it.
+1. Use the [technical requirements F1–F8 and N1–N6](TECHNICAL_DESIGN.md#requirements) and [architecture](images/architecture.png) for system responsibilities. Use the latest [UI checklist](FUNCTIONAL_DESIGN.md#behaviour-checklist) and [Access reference](archive/2026-12-21/access-reference.md) for interactions. Record a proposed behavior change in the checklist before implementing it.
 2. Use the [screen layout](images/ui-screen-layout.png) for the query window, the latest U10–U11 decisions for Unify styling, and the [illustrated UX review](archive/ux-review-2026-12-19.md) for defects to reproduce. Its screenshots capture the 19 December build. Recheck each issue on the current pages. Use the [original HTML mockup](../query-studio.html) for design intent only. The later single-window views supersede its stacked output layout. Preserve standard SQL and Calcite semantics.
 3. The [demo coverage map](IMPLEMENTATION_PLAN.md#automated-demo-coverage) assigns scenarios and browser-only cases. Keep private data, failure injection and destructive checks in isolated test fixtures. Update the map with every behavior change.
 
 ## P0 · Establish the baseline
+
+All four items are still open (A5). Complete them, or record a waiver with its reason and owner, before step 4.
 
 - [ ] Build a clean checkout with JDK 25, Maven 3.9+, Docker and Node 22+. Use the [repository build instructions](../README.md#building-and-testing) and record revision, tool versions, test results, coverage and elapsed time. Investigate existing failures separately.
 - [ ] Generate both SQLite files under [the project samples directory](../README.md#running-the-designer-locally). Check four tables, distinct upload identities and preservation of existing files. Prepare a disposable PostgreSQL target, a **separate** PostgreSQL application database and two identities with different roles.
@@ -258,11 +305,11 @@ Use the [archived review’s open findings](archive/security-review.md#open-to-s
 
 | Work | Implementation boundary | Evidence required before pilot |
 | --- | --- | --- |
-| Identity and ownership | Validate intended audiences and stable subjects for browser and bearer identities in `qs-api`. Resolve ownership and grants in `qs-server`. Use a consistent owner key across queries, versions, audit, cancellation, personal connections and browser history. Scope automatic reopen, preferences and parameter state by account. | Wrong-audience requests fail. Browser and API agree on ownership. A renamed account keeps its queries. A reused display name and a second login in the same browser inherit nothing. |
-| Existing data | Rehearse a forward Flyway migration after V7 against a restored application database. Map historical owners to verified identities. Preserve prior audit attribution. Personal connection IDs depend on the owner and target, so support verified relinking on reconnect. | Compare owner, query, version and audit counts before and after. Quarantine ambiguous mappings for manual resolution. Confirm that a reconnect resolves the original queries only for their owner. |
+| Identity and ownership (step 3c) | Validate intended audiences and stable subjects for browser and bearer identities in `qs-api`. Resolve ownership and grants in `qs-server`. Use a consistent owner key across queries, versions, audit, cancellation, personal connections and browser history. Scope automatic reopen, preferences and parameter state by account. | Wrong-audience requests fail. Browser and API agree on ownership. A renamed account keeps its queries. A reused display name and a second login in the same browser inherit nothing. |
+| Existing data (step 3c) | Rehearse a forward Flyway migration after V9 against a restored application database. Map historical owners to verified identities. Preserve prior audit attribution. Personal connection IDs depend on the owner and target, so support verified relinking on reconnect. | Compare owner, query, version and audit counts before and after. Quarantine ambiguous mappings for manual resolution. Confirm that a reconnect resolves the original queries only for their owner. |
 | Permissions and secrets | Recheck grants on list, history, open, nested saved sources, catalog, compile, preview, headings and cancel. Protect cookie mutations, isolate dev sign-in, require production credentials and separate configured secrets from JDBC URLs. Use approved PostgreSQL targets and read-only database roles. | Test revoked access, use-only and run roles, another account, missing secrets and disabled personal roles. Verify UI, API, logs and browser storage contain no credentials. Verify deployed target permissions with the DBA. |
 | Fair use and failure handling | Limit per-user previews across all open tabs, heading reads, request rate, design complexity and upload resources. Reserve catalog capacity. Preserve server caps and cancellation. Map database errors to safe messages and correlate support details with a request ID. | Concurrent previews by one account leave another able to browse and compile. Test saturation, timeout, early cancel, retry and cleanup. No abandoned statement, connection slot or file. |
-| Audit and operations | Exercise `AuditLog`, `RunsResource` and `DesignResource` for preview and heading outcomes. Decide retention, audit store access, treatment of SQL literals and behavior when audit writes fail. | Check success, refusal, invalid input, timeout, failure, cancellation and unavailable targets where applicable. Reconcile attempts to records without logging passwords or parameter values. |
+| Audit and operations | Exercise `AuditLog`, `RunsResource` and `DesignResource` for preview and heading outcomes. Replace stored error text with the outcome and the database's error code (A13). Decide retention, audit store access, treatment of SQL literals and behavior when audit writes fail. | Check success, refusal, invalid input, timeout, failure, cancellation and unavailable targets where applicable. Reconcile attempts to records without logging passwords or parameter values. |
 
 **Revocation.** The current owner can still list and export history after losing target access. Before pilot, agree the policy with the data owner. Default to withholding history and export for revoked targets, including multi-target projects. Test direct calls, previously open tabs and cached recent entries. Keep stored history intact for authorised recovery.
 
@@ -280,11 +327,13 @@ This is the regression matrix for existing features. For any gap, add a failing 
 | F7, R, N3–N4 | Preview matches the design, uses typed parameters, handles nulls, precision and binary values, reports truncation, and stops on cancellation or timeout. Preview limits stay out of delivered SQL. | Output, RunBounds, RunsResource, SavedQueryRuns and AuditLog suites |
 | F8, Q, N1 | Save, reopen, rename, delete, dependency tracking, optimistic conflict and schema drift preserve historical versions and ownership. Sharing has the separate gate above. | Saving, SavedQueries, SavedQuerySources, DriftCheck and Permissions suites |
 | K, L, M, D | Keyboard-only and pointer workflows, zoom, high contrast, dialog focus and demo isolation on both visual treatments. | Keyboard, Layout, Demo and DemoSafety suites plus manual evidence |
-| N5 | Warm median below 200 ms for typical design-to-SQL requests on SQLite and PostgreSQL and the large-catalog cases. Record end-to-end typing latency and tail latency separately. | `ResponsivenessTest` with the 1,000-table fixture and P2 load report |
+| N5 | Warm median below 200 ms for typical design-to-SQL requests on SQLite and PostgreSQL and the large-catalog cases. Apply the same limit to a grid edit sent to the server, from leaving the cell to the new SQL (A11). Record end-to-end typing latency and tail latency separately. | `ResponsivenessTest` with the 1,000-table fixture, extended to `/api/v1` edits, and P2 load report |
+
+**Same as the rest of the suite (N6).** Put each screen beside the matching one in Unify. Where they differ, Query Studio changes. Check the theme, controls, spacing, icons, loading, empty and error states, keyboard behaviour, focus and wording. Then ask someone who knows one product to complete a task in Query Studio without help. Record and fix every difference.
 
 **File menu behaviour.** Exercise actual clicks and keyboard shortcuts. New Query produces an empty design on the current target, after any required decision until step 3b and in a new tab from then on. New Project starts an independent document. Save Query prompts for a missing name, records a version on the original connection and visibly confirms it. Save Project downloads the whole document. Save As preserves the previous copy. Make disabled actions explain their prerequisites. Verify the result by reopening the saved item, checking its contents and counting versions. Check separate recent database and project entries and show recovery instructions when a file must be selected again.
 
-**Interaction quality.** Agree the supported browser and operating system matrix at P0. Check the signed-in, empty, loading, offline, expired, permission-denied, validation, conflict and retry states for every primary action. Restore focus after dismissal, announce status changes, preserve unsent text on transient errors and prevent double submission. Compare both themes against approved screenshots at desktop size and zoom. Measure input responsiveness separately from server latency.
+**Interaction quality.** Agree the supported browser and operating system matrix at P0. Check the signed-in, empty, loading, offline, expired, permission-denied, validation, conflict and retry states for every primary action. Restore focus after dismissal, announce status changes, preserve unsent text on transient errors and prevent double submission. Compare both pages against approved screenshots at desktop size and zoom. Measure input responsiveness separately from server latency.
 
 **Manual checks.** Finish the [accessibility audit follow-up](archive/accessibility-audit.md#still-to-check-by-hand) with a screen reader, Windows contrast themes, text spacing, dialog focus and announced field errors. Include keyboard-only joining, editing, switching, conflict resolution and recovery from an invalid query. Retain the 320-pixel reflow checks for the relevant forms. Run the real Windows file chooser and a PostgreSQL login against a staging target. Record browser, viewport, zoom, input method, screenshots and unresolved defects.
 
@@ -292,7 +341,7 @@ This is the regression matrix for existing features. For any gap, add a failing 
 
 ## P4 · Package and rehearse the release
 
-- [ ] **Continuous integration.** From a clean workspace run the full reactor, unit tests and browser checks below. Archive test and coverage reports, golden SQL changes, visual comparisons and the exact source revision. Build the Quarkus application once and promote the same versioned artifact through staging and production.
+- [ ] **Continuous integration.** Extend the pipeline set up under A4 to cover the release. From a clean workspace run the full reactor, unit tests and browser checks below. Archive test and coverage reports, golden SQL changes, visual comparisons and the exact source revision. Build the Quarkus application once and promote the same versioned artifact through staging and production.
 - [ ] **Deployment.** Supply a production configuration example without secrets, including HTTPS, identity provider, application database, permitted targets, limits and audit policy. Check that test-only database cleaning, dev sign-in and loopback exceptions are absent. Add readiness checks for required services and separate diagnostics for optional targets.
 - [ ] **Runtime state.** Personal pools, temporary files, pending opens and live cancellation handles belong to the serving process. For the proposed single-instance pilot, verify restart and recovery messages. Before adding replicas, prove request routing for each operation, global quotas, failover, orphan cleanup and cross-instance cancellation. Affinity alone does not recover a lost process.
 - [ ] **Observability.** Track open and compile latency, preview outcomes, refusals, pool wait, active uploads, temporary disk usage, audit failures and connection expiry. Assign alert owners and test each operator action with a controlled staging failure.
@@ -311,13 +360,13 @@ cd qs-ui
 npm run browser-coverage
 ```
 
-Require every applicable test to pass and 100% line and within-line JavaScript coverage for both page trees. Record omissions explicitly. Retain one evidence row per work item with checklist ID, failing test revision, implementation revision, environment, report link, reviewer and disposition.
+Require every applicable test to pass and 100% line and within-line JavaScript coverage for both page trees. Record omissions explicitly. Keep reports as CI artifacts, not in `target/`. Retain one evidence row per work item with checklist ID, failing test revision, implementation revision, environment, report link, reviewer and disposition.
 
 ## P5 · Pilot and rollout decision
 
-1. **Staging review.** Give a new designer the Seattle task without naming the controls. Observe discovery, correction of a premature Run, save, switch, return and recovery after an expired upload. Repeat with a keyboard user and a restricted account. Record completion, assistance and wrong-database actions.
+1. **Staging review.** Use `/unify.html`. Give a new designer the Seattle task without naming the controls. Observe discovery, correction of a premature Run, save, switch, return and recovery after an expired upload. Repeat with a keyboard user and a restricted account. Record completion, assistance and wrong-database actions.
 2. **Restricted pilot.** Enable the agreed users and least-privileged targets only. Compare user-reported issues, latency, capacity and audit completeness with staging. Verify support can diagnose a failed open and recover a saved query without personal credentials.
-3. **Release decision.** Product confirms the shipped scope and deferred capabilities. Engineering confirms test evidence, identity migration and access isolation. Operations confirms capacity, recovery rehearsal and rollback owner. Hold rollout for wrong-database results, lost edits, unauthorised access, missing required audit records, blocked core keyboard paths or failed recovery.
+3. **Release decision.** Product confirms the shipped scope and deferred capabilities. Engineering confirms test evidence, identity migration and access isolation. Operations confirms capacity, recovery rehearsal and rollback owner. Hold rollout for wrong-database results, lost edits, unauthorised access, missing required audit records, blocked core keyboard paths, failed recovery, or a look, feel or usability that differs from the rest of the suite.
 4. **Expand or roll back.** Increase access in cohorts after each review. On a stop condition, pause expansion, restrict the affected feature or targets, preserve evidence and invoke the rehearsed recovery path. Recheck saved versions, permissions and the Seattle journey before resuming.
 
 ## Automated demo coverage

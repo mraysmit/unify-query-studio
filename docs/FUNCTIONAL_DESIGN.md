@@ -1,8 +1,8 @@
 # Query Studio functional design
 
-**Version 1.0 · Behavior specification · Updated 22 December 2026**
+**Version 1.0 · Behavior specification · Updated 23 December 2026**
 
-The [behavior checklist](#behaviour-checklist) governs the Access and Unify designer themes. The [technical design](TECHNICAL_DESIGN.md) describes how queries are compiled. See the [demo assignments](IMPLEMENTATION_PLAN.md#automated-demo-coverage) for test coverage and the [Access reference](archive/2026-12-21/access-reference.md) for the source comparison.
+The [behavior checklist](#behaviour-checklist) governs both designer pages. The [technical design](TECHNICAL_DESIGN.md) describes how queries are compiled. See the [demo assignments](IMPLEMENTATION_PLAN.md#automated-demo-coverage) for test coverage and the [Access reference](archive/2026-12-21/access-reference.md) for the source comparison.
 
 **Contents**
 
@@ -31,16 +31,18 @@ The functional scope follows the prototype's UI concept; the non-functional requ
 | N3 | Bounded cost: statement timeouts, row limits, cancellation, request size limits | Defaults set by an administrator |
 | N4 | Auditability: who ran what SQL against which connection, when, how many rows | Structured log, retained per policy |
 | N5 | Responsiveness: design-to-SQL feedback under 200 ms for typical queries | Each table is read only when a query uses it; checked by `ResponsivenessTest` on a 1,000-table catalog |
+| N6 | Suite consistency: look, feel and usability identical to Unify, which every product follows | One theme and the same controls, states, keyboard behaviour and wording across the suite. Required before release |
 
 ## Purpose and principles
 
 This specification defines what users see and do in Query Studio. The screen layout and the behaviour both come from the Microsoft Access query designer; the prototype, `query-studio.html`, supplied the first layout, replaced by Access's on 2026-12-13.
 
+- **One suite.** Query Studio, Unify and annper are one suite, so their look, feel and usability must be identical, and all follow Unify (decided by the user, 2026-12-23). Access decides how query design works. Unify decides how it looks and how shared controls behave. `/unify.html` is the page for users.
 - **Layout from Access** (decided 2026-12-13, when the user pointed out the major differences). The screen is laid out as Access's: a ribbon, the Navigation Pane, one query window with the field lists above the grid, views that replace one another, docked panes on the right and a status bar. The prototype's look (colours, type) stays where Access's layout does not depend on it; Microsoft's own artwork, logos and theme colours are not copied.
 - **The core requirement is to copy the Microsoft Access query designer** (restated by the user, 2026-12-12). Where the prototype and Access differ, Access wins, even when that removes something the prototype added; a feature of the Access query designer is in scope unless it depends on Access SQL. Features outside the designer (the datasheet, the wizards, the Relationships window) are not.
 - **Behaviour from Access.** Wherever the Access query designer defines how something works (join options, the Total row, naming, messages), Query Studio does the same. **SQL is standard SQL**: cells do not use Microsoft Access SQL syntax, and results are what the target database returns (decided 2026-11-28). The [Access reference](archive/2026-12-21/access-reference.md) records that behaviour with sources.
 - **Conflicts are resolved explicitly.** Where the prototype and Access differ, the last section lists each difference and its resolution.
-- **Not an implementation.** Nothing here prescribes a framework, component library or data structure. The UI design that follows chooses those.
+- **Not an implementation.** Nothing here prescribes a data structure. The suite's [shared baseline](IMPLEMENTATION_PLAN.md#shared-production-baseline--1) sets the framework and component library.
 
 The prototype's own code, data model and criteria parser are not part of this specification.
 

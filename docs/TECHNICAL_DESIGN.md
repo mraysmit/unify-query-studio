@@ -1,6 +1,6 @@
 # Query Studio technical design
 
-**Version 1.0 · Architecture and implementation reference · Updated 22 December 2026**
+**Version 1.0 · Architecture and implementation reference · Updated 23 December 2026**
 
 The [implementation plan](IMPLEMENTATION_PLAN.md) governs the migration to Java use cases and the shared React stack. Native JavaScript descriptions and dated delivery phases below describe the existing build. See the [project file guide](USER_GUIDE.md#what-gets-saved) for persistence and recovery.
 
@@ -8,7 +8,7 @@ The [implementation plan](IMPLEMENTATION_PLAN.md) governs the migration to Java 
 
 - [Summary](#summary) · [Requirements](#requirements) · [Architecture overview](#architecture-overview) · [Catalog](#catalog)
 - [Canonical query representation](#canonical-query-representation) · [Designer to SQL mapping](#designer-to-sql-mapping) · [Criteria and expressions](#criteria-and-expressions) · [Compilation pipeline](#compilation-pipeline)
-- [Execution](#execution) · [Security model](#security-model) · [Saved queries and schema drift](#saved-queries-and-schema-drift) · [Workspaces and open queries](#workspaces-and-open-queries) · [Opening and switching databases](#opening-and-switching-databases)
+- [Execution](#execution) · [Security model](#security-model) · [Saved queries and schema drift](#saved-queries-and-schema-drift) · [Workspaces and open queries](#workspaces-and-open-queries) · [Java use cases and HTTP boundary](#java-use-cases-and-http-boundary) · [Opening and switching databases](#opening-and-switching-databases)
 - [Automated demo isolation](#automated-demo-isolation) · [API contract sketch](#api-contract-sketch) · [Database dialects](#database-dialects) · [Testing strategy](#testing-strategy)
 - [Decisions needed and risks](#decisions-needed-and-risks) · [Delivery plan](#delivery-plan)
 
@@ -122,7 +122,7 @@ A query is a Calcite `SqlSelect` tree, saved as SQL text in Calcite's own dialec
 
 The text is Calcite SQL, not any database's dialect: it compiles for whichever database the connection uses. Its table names are the database's own, though, schema included where the database has schemas (see *Catalog*), so a saved query moves only between connections whose tables have the same qualified names: SQL saved on PostgreSQL names `"public"."Orders"` and does not open on SQLite. Calcite SQL is a stable, readable, diffable serialisation of `SqlNode`; Calcite has no stable JSON form for it.
 
-**The design view is a projection, not a second model.** The browser needs data shaped like the canvas and grid. The server derives that design view from the `SqlSelect` and turns an edited design view back into one. The design view is an API document, versioned with the API, never stored and never compiled directly. Its vocabulary is Calcite's: join types are `org.apache.calcite.sql.JoinType` names, aggregates are `SqlKind` names, types are `SqlTypeName`s, and criteria are expression text parsed by Calcite. There are no parallel Java enums.
+**The design view is a projection, not a second model.** The browser needs data shaped like the canvas and grid. The server derives that design view from the `SqlSelect` and turns an edited design view back into one. The design view is an API document, versioned with the API and never compiled directly. A saved query stores canonical SQL and layout, never the design view. An open editor does store its design view, as unsaved work that expires (see [Workspaces and open queries](#workspaces-and-open-queries)). Its vocabulary is Calcite's: join types are `org.apache.calcite.sql.JoinType` names, aggregates are `SqlKind` names, types are `SqlTypeName`s, and criteria are expression text parsed by Calcite. There are no parallel Java enums.
 
 **Alternatives considered**
 
@@ -315,9 +315,77 @@ Saved queries live in the server's own database as canonical Calcite SQL plus la
 | `POST /api/v1/workspaces/{id}/editors` | Open a tab: empty, a saved query, or imported SQL. Returns the existing editor if the query is open |
 | `GET /api/v1/workspaces/{id}/editors/{editorId}` | The editor's full state |
 | `POST /api/v1/workspaces/{id}/editors/{editorId}/edits` and `/commands` | Grid edits and Save, Revert SQL, Open version, Cancel and Discard, as now. `NEW` goes: a new query is a new editor |
+| `POST /api/v1/workspaces/{id}/editors/{editorId}/runs` | Preview the server's copy of the query (see [Save and Run](#save-and-run-use-the-servers-copy-a1)) |
 | `POST /api/v1/workspaces/{id}/commands` | Close editors, or switch database |
 
-**Browser.** Draw only the selected tab and keep the others as data. The demo's `keepVisuals` and `restoreVisuals` in [workbench.js](../qs-ui/src/main/resources/META-INF/resources/js/ui/workbench.js) already save most of this state for one query. The session, the queue of unsent edits and the run become one per editor, so a failed write in one tab does not hold up another. Build the tab strip in React with one component for both themes.
+**Browser.** Draw only the selected tab and keep the others as data. The demo's `keepVisuals` and `restoreVisuals` in [workbench.js](../qs-ui/src/main/resources/META-INF/resources/js/ui/workbench.js) already save most of this state for one query. The session, the queue of unsent edits and the run become one per editor, so a failed write in one tab does not hold up another. Build the tab strip with Ant Design's tabs and the suite's theme, so that it works like tabs in the other products.
+
+### As built: one query per workspace
+
+Until step 3b, `/api/v1/workspaces/{id}` holds one editor for one query on one connection. Only standalone queries use it. Project and demo grids use the stateless `/api/v1/connections/{id}` routes until step 4.
+
+- **State.** Flyway V8 added `query_editor`, which holds the owner, project scope, revision, expiry and the editor's state as JSON. The state has the connection, saved query and version, name, SQL draft, layout, grid, unfinished SQL, unsaved flag and any open prompt.
+- **Changes.** Each change carries a command ID and the revision it expects. The server locks the row, checks the revision, then stores the new state and a receipt in `editor_command` in one transaction. Save writes the library version in the same transaction.
+- **Retries.** Repeating the latest command returns the same result. An old revision, or a used command ID with a different body, gets 409.
+- **Prompts.** `NAME` and `UNSAVED` each carry a decision ID that the answer must repeat.
+- **SQL.** A grid change clears the SQL draft, so Save needs SQL from the browser again. Unfinished SQL is stored separately and blocks Save until it is applied or discarded.
+- **Expiry.** An editor expires 24 hours after its last change. Creating another editor deletes the expired ones.
+
+| Method and path | Purpose |
+| --- | --- |
+| `POST /api/v1/workspaces`, `GET /api/v1/workspaces/{id}` | Start or resume an editor |
+| `POST /api/v1/workspaces/{id}/edits` | Apply one grid edit. An optional `seed` replaces the stored design first |
+| `POST /api/v1/workspaces/{id}/drafts` | Replace the whole working copy |
+| `POST /api/v1/workspaces/{id}/commands` | `NEW`, `EDIT`, `SAVE`, `OPEN`, `CANCEL`, `DISCARD` or `REVERT_SQL` |
+| `POST /api/v1/connections/{id}/sql:parse`, `/design:compile`, `/choices`, `/edits` | Parse, compile, list field and total choices, or edit a grid sent with the request |
+| `GET /api/v1/connections/{id}/example` | SQL for the product example |
+| `POST /api/v1/connections/{id}/runs` | Preview the SQL or table sent with the request. `DELETE /api/runs/{runId}` stops it |
+
+## Java use cases and HTTP boundary
+
+**From the review of 22 December 2026. Not built yet.** These rules complete the split between `qs-server` and `qs-api`. The A numbers refer to the [review findings](IMPLEMENTATION_PLAN.md#review-findings--22-december-2026), which say when each is due.
+
+### Save and Run use the server's copy (A1)
+
+Today the browser compiles the grid, sends the SQL back in an `EDIT` command and then saves. The server stores that SQL without comparing it with the grid it holds, so a client can save SQL that does not match its own design. Run also takes its SQL from the browser.
+
+- **Save** names the editor and revision, plus a query name when one is needed. It carries no SQL. For a grid, the server compiles the stored grid. For an SQL-only query, it validates the stored text.
+- **Run** becomes `POST /api/v1/workspaces/{id}/editors/{editorId}/runs` with a run ID, revision and parameter values. `POST /api/v1/connections/{id}/runs` keeps only its table preview.
+- **`seed` and `/drafts` go.** Opening an editor supplies its starting state. Typed edits then cover applied SQL, unfinished SQL, layout, title and description, so the browser never replaces the whole working copy.
+- **First failing test.** Over HTTP, edit the grid to select one field and try to save SQL that selects another. The saved version must match the grid.
+
+Project and demo grids keep the current route until step 4 gives them editors.
+
+### Every use case receives an actor (A2, A3)
+
+Today a use case receives `RequestScope`, which holds an owner name and project. Roles come separately from `Personal.Access`, which `TargetDatabases` and `PersonalConnections` read from the current HTTP request. The headless tests use databases that allow everyone, so no `qs-server` test covers a refusal.
+
+- Pass an `Actor` holding the verified subject and roles to every use case, together with the project. `qs-api` builds it from the token. Nothing in `qs-server` reads the current request.
+- Use the token's `sub` claim as the owner on both sign-in tenants, and accept bearer tokens only for this application's audience. Keep the display name separately, because History and save conflicts show it.
+- Test refusals without HTTP: no role, a role that may design but not run, another user's editor, another user's personal connection, and a role removed between two commands.
+
+### Separate types for HTTP, Java and storage (A7)
+
+One set of Java records currently serves all three. Workspace requests embed `DesignJson` and `GridEditor.Grid`, the response is `Editors.View` itself, and `EditorStore` writes that same record to the database with no version number. Renaming a field can therefore break the contract and every stored draft at once.
+
+- `qs-api` owns its request and response records and converts them.
+- Stored editor state carries a format number from Flyway V9. A newer release reads the older format. An older release that meets a newer format refuses it without deleting it.
+- Remove the Jackson annotation from `DesignEdits`, and make `ServerArchitectureTest` reject Jackson in `application`.
+
+### An enforced boundary (A8)
+
+There is no facade or bootstrap package. All `qs-api` classes are in `http`, and `ApiArchitectureTest` lets a resource use anything in `application` except `QueryLibrary` and `Catalogs`.
+
+- Treat the use-case classes in `application` as the facade, without adding a wrapper class. List them in `ApiArchitectureTest`, so that a resource using anything else fails the build. Java visibility can't enforce this, because server packages need some of these types public to each other.
+- Move sign-in, configuration and wiring from `http` to a `bootstrap` package. Only `bootstrap` may refer to `infrastructure`.
+
+### Errors and contract tests (A9)
+
+- **One error body.** Workspace routes return a code, message and request ID. Designer routes return only a message. Use one body everywhere: code, message, request ID, diagnostics and whether a retry can help.
+- **Traceable request IDs.** The current ID is made up when the response is written and is never logged. Assign it when the request arrives, and put it in the log, the audit event and `X-Request-ID`.
+- **Busy.** Add a `BUSY` reason to `Problem` and map it to 429, for the per-user run limit.
+- **Contract tests.** `openapi.yaml` is written by hand, and its only direct test checks the version and that one path exists. Check real success and failure responses for every operation against it, and compare its lists of allowed values with the Java enums.
+- **Late retries (A10).** A retried command is recognised only until another command commits. Answer from its receipt afterwards too, with the editor's current state.
 
 ## Opening and switching databases
 
@@ -350,6 +418,8 @@ The page keeps the user's connection object, catalog, design, raw SQL and diagno
 The tour records the ID from each successful query creation. During the tour the designer filters saved queries to that set. Rename and Delete follow the same ID across name changes. The tour waits for in-flight saves and removes surviving IDs on completion, error or Stop. A failed deletion identifies the ID in the results panel. Server authorisation and auditing apply as usual. Closing the browser process or losing a create response can interrupt cleanup. No name-based cleanup is attempted.
 
 ## API contract sketch
+
+This section covers the original `/api` routes. The `/api/v1` routes are listed under [Workspaces and open queries](#workspaces-and-open-queries).
 
 The API exchanges two things: the design view (UI-shaped, derived) and canonical SQL (the query itself). Every endpoint that runs or saves a query takes canonical SQL and re-validates it; none assumes an earlier compile happened.
 
@@ -465,7 +535,8 @@ Every compiled query is tested by running it on a real database and comparing th
 | Semantic equivalence | Compiled query returns the same rows as a hand-written reference | Both run against the sample database; results compared |
 | Dialect conformance | The shared suite passes on each supported database | Testcontainers for server databases; a generated file for SQLite. `SharedSuiteTest` (qs-compiler): 14 queries, each run on SQLite and PostgreSQL as parameterised and as complete SQL, against a hand-written reference query on the same database, with golden SQL per database in `src/test/resources/golden/<dialect>/`. A missing or changed golden file fails and writes the SQL produced to `target/golden/` for review |
 | Security | Injection attempts, non-SELECT statements, hidden objects, oversized inputs | Negative tests at the API |
-| API | Contracts, diagnostics, limits, cancellation | Quarkus tests with REST Assured |
+| Use cases | Workflows, revisions, retries and refused access without HTTP | JUnit on `qs-server` with real databases. Refused access is not covered yet (A2) |
+| API | Contracts, diagnostics, limits, cancellation | Quarkus tests with REST Assured. Responses are not yet checked against `openapi.yaml` (A9) |
 | UI | The UI concept's behaviours end to end | Browser tests driven through the real API |
 
 The Northstar sample data from the prototype is generated into each test database, and the prototype's three starter queries are the first acceptance cases.
@@ -483,7 +554,7 @@ All decisions are made. On 2026-11-28 Microsoft Access SQL syntax and semantics 
 | Java version | Java 25, the current LTS and the version Quarkus 4 recommends (changed 2026-11-28 from Java 27: Hibernate 8 and Quarkus did not support 27 with final releases). The enforcer plugin requires it | Decided |
 | Application database for saved queries | PostgreSQL, plain JDBC and Flyway; no ORM | Decided |
 | Where Quarkus is used | Only in `qs-api`, the REST layer and application launcher | Decided |
-| Frontend technology | Chosen in the UI design, after the UI concept specification | Decided |
+| Frontend technology | The suite's shared stack, including React, TypeScript and Ant Design, with Unify's look and feel. See the [shared baseline](IMPLEMENTATION_PLAN.md#shared-production-baseline--1) | Decided 2026-12-23 |
 | Queries open at once | As many as the user wishes, each in its own tab, on one database at a time. See [Workspaces and open queries](#workspaces-and-open-queries) | Decided 2026-12-22 |
 | First and Last totals | Access returns an arbitrary row of the group (stored order); its own docs call the result arbitrary, and the query's sort does not control it, because in a totals query the sort orders groups, not the rows inside one | Decided 2026-11-28: left out. The earlier "explicit order required" had no order to use, because the query's sort cannot supply it. Min and Max cover the reliable uses, as Access experts advise |
 | Unique Records (`DISTINCTROW`) | Jet-only. Options: leave it out with the property shown disabled and explained, or emulate with a semi-join where the shown fields come from one source | Decided 2026-11-28: left out at first. Reopened 2026-12-12 and decided after a spike: the shown source is the only source in FROM, and the others go in a correlated `EXISTS` with their joins to it and all the criteria (`SELECT … FROM A WHERE EXISTS (SELECT * FROM B … WHERE B.k = A.k AND …)`). Calcite writes it as written. Only when every shown field comes from one source and its joins to the others are inner; otherwise refused with the reason. SQL view reads the form back as Unique Records (G36). *Built 2026-12-12:* also refused for a totals query, Output All Fields and a shown or sorted expression; with one source it changes nothing, as in Access. The compiler's prompts, bound values and field references now see inside a subquery |
@@ -554,7 +625,7 @@ Three findings from building it:
 
 Built since, test-first, each with a checklist item (2026-12-07): selecting a card's fields by double-clicking its header and dragging the selection onto the grid (V14; double-clicking a header used to add every field at once), dragging grid columns by the header (G17), the Zoom box on Shift+F2 (G18), and F6 between the panes (K1). Each runs on SQLite and PostgreSQL; the clean build has 617 tests green. The WCAG 2.1 AA audit was done on 2026-12-13 ([accessibility-audit.md](archive/accessibility-audit.md)); it added checklist items K6–K11.
 
-**Page modules (2026-12-20).** `index.html` loads `js/main.js` and `unify.html` loads `unify/js/main.js`. Each entry loads the same bootstrap module once. It mounts one session, a workspace, injected adapters and presentation components. The pages retain their own markup and styles and use native ES modules without a frontend build step.
+**Page modules (2026-12-20).** `index.html` loads `js/main.js` and `unify.html` loads `unify/js/main.js`. Each entry loads the same bootstrap module once. It mounts one session, a workspace, injected adapters and presentation components. The pages retain their own markup and styles. The native ES modules are served as they are. Since step 2 of the implementation plan, Maven also builds a Vite bundle with the React File menu and the typed API client.
 
 | Module | Holds | Tested by |
 | --- | --- | --- |
