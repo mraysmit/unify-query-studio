@@ -169,6 +169,15 @@ test('only temporary resume failures offer another reload',async()=>{
     expect(retry).toBe(status===0 || status===503)
   }
 })
+test('the server says whether an error is worth retrying, whatever its status',async()=>{
+  for (const [status,retryable] of [[500,false],[409,true]] as const) {
+    const client=createEditor('db',async()=>({ok:false,status,data:{message:'No',retryable}}),()=>id)
+    let retry=false
+    await client.resume(id,()=>{retry=true})
+    expect(retry).toBe(retryable)
+    expect(!!(await client.edit({edit:{action:'TOTALS'}}) as {retry?:unknown}).retry).toBe(retryable)
+  }
+})
 
 test('a transport failure without an API response still gives the user a message',async()=>{
   const client=createEditor('db',async()=>({ok:false,status:0,data:null}),()=>id)

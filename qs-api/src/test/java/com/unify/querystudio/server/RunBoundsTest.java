@@ -61,6 +61,7 @@ class RunBoundsTest {
         RunsResourceTest.as("alice").when().get("/api/connections/missing/catalog").then()
                 .statusCode(502)
                 .body("message", equalTo("The database could not be reached."))
+                .body("code", equalTo("DATABASE_UNAVAILABLE")).body("retryable", equalTo(true))
                 .body("message", not(containsString("secret-name")));
         RunsResourceTest.run("alice", UUID.randomUUID().toString(), "SELECT 1", 10).statusCode(200);
     }

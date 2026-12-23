@@ -40,7 +40,7 @@ class SavedQueriesTest {
                 sql.execute("SET LOCAL search_path TO " + schema);
                 var path = java.nio.file.Path.of("../qs-server/src/main/resources/db/migration");
                 try (var files = java.nio.file.Files.list(path)) {
-                    for (var migration : files.sorted().toList()) {
+                    for (var migration : files.sorted(java.util.Comparator.comparingInt(SavedQueriesTest::number)).toList()) {
                         if (!migration.getFileName().toString().endsWith(".sql")) continue;
                         sql.execute(java.nio.file.Files.readString(migration));
                         if (migration.getFileName().toString().startsWith("V1__")) {
@@ -63,6 +63,11 @@ class SavedQueriesTest {
                 c.rollback();
             }
         }
+    }
+
+    /** V10 comes after V9, not after V1. */
+    private static int number(java.nio.file.Path migration) {
+        return Integer.parseInt(migration.getFileName().toString().replaceAll("^V(\\d+)__.*", "$1"));
     }
 
     @jakarta.inject.Inject
@@ -88,7 +93,7 @@ class SavedQueriesTest {
     }
 
     static RequestSpecification as(String user, String... groups) {
-        return given().auth().oauth2(Users.token(user, groups.length == 0 ? new String[]{"user"} : groups))
+        return given().filter(ContractCheck.CONTRACT).auth().oauth2(Users.token(user, groups.length == 0 ? new String[]{"user"} : groups))
                 .contentType(ContentType.JSON);
     }
 
@@ -220,7 +225,8 @@ class SavedQueriesTest {
         as("alice").body(query("Shared edit", SQL_1, 1)).put("/api/queries/" + id).then()
                 .statusCode(409)
                 .body("current.version", equalTo(2))
-                .body("current.sql", equalTo(SQL_2));
+                .body("current.id", equalTo(id))
+                .body("current.author", equalTo("alice"));
     }
 
     @Test
