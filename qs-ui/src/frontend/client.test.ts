@@ -192,3 +192,30 @@ test('a workspace source edit retains its returned card metadata',async()=>{
   await client.edit({edit:{action:'ADD_SOURCE',add:{table:['Customers']}}})
   expect(client.current()?.grid?.added).toEqual(added)
 })
+
+test('a run names the revision after every change sent before it, and does not hold up the next one',async()=>{
+  const grid={design:{sources:[],columns:[],joins:[],criteria:[]},lastColumn:0}
+  const rows={runId:id,columns:[{name:'city',type:'VARCHAR'}],rows:[['Seattle']],durationMs:3,truncated:false}
+  const answer=Promise.withResolvers<ReturnType<typeof ok>>()
+  const replies=[...opening(),ok({...start,revision:1,dirty:true,grid}),ok({...start,revision:2,dirty:true,grid})]
+  const log:unknown[]=[]
+  const client=createEditor('db',async(_method,path,body)=>{
+    if (path.endsWith('/runs')) { log.push([path,body]); return answer.promise }
+    return replies.shift()!
+  },()=>id)
+  const before=client.edit({edit:{action:'TOTALS'}})
+  const run=client.run({runId:id,parameterValues:{Town:'Seattle'}})
+  await before
+  expect(await client.edit({edit:{action:'TOTALS'}})).toMatchObject({ok:true,changed:true})
+  expect(log).toEqual([[editor+'/runs',{runId:id,parameterValues:{Town:'Seattle'},revision:1}]])
+  answer.resolve(ok(rows))
+  expect(await run).toMatchObject({ok:true,data:rows})
+})
+test('a run opens the query if need be, and reports what the server refuses or garbles',async()=>{
+  const stale={ok:false,status:409,data:{message:'The editor changed.'}}
+  const replies=[{ok:false,status:404,data:null},...opening(),stale,ok({runId:id,rows:'none'})]
+  const client=createEditor('db',async()=>replies.shift()!,()=>id)
+  expect(await client.run({runId:id})).toMatchObject({ok:false,status:404})
+  expect(await client.run({runId:id})).toMatchObject(stale)
+  expect(await client.run({runId:id})).toMatchObject({ok:false,kind:'invalid'})
+})

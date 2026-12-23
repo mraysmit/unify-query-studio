@@ -834,3 +834,31 @@ test('the example is not imported if it cannot be read, or arrives after another
   await importing;
   assert.deepEqual(later.notices,[]);
 });
+
+test('Run asks for the rows of the query the server holds, after every change, and sends no SQL',async()=>{
+  const sent=[];
+  const {send,screen}=await connected({
+    compile:async(id,query,revision)=>({ok:true,data:{canonicalSql:'select :Low',targetSql:'select ?',parameters:[{name:'Low'}],revision}}),
+    run:()=>assert.fail('sent SQL to the connection'),
+    editor:()=>({prompt:()=>null,current:()=>null,
+      async checkpoint() { sent.push('keep'); return kept(); },
+      async run(request) { sent.push(request); return {ok:true,data:{runId:request.runId,columns:[],rows:[[1]]}}; }})
+  });
+  Object.assign(screen,{setView(){},running(){},displayRows:data=>{ screen.shown=data.rows; },
+    askParameter:async p=>{ assert.equal(p.name,'Low'); return '5'; }});
+  send('edit','options',{outputAllFields:true});
+  await send('run');
+  assert.deepEqual(sent,['keep',{runId:'00000000-0000-4000-8000-000000000001',parameterValues:{Low:'5'}}]);
+  assert.deepEqual(screen.shown,[[1]]);
+});
+
+test('Run stops if the server refuses the latest change',async()=>{
+  const {send,screen,notices}=await connected({
+    editor:()=>({prompt:()=>null,current:()=>null,checkpoint:async()=>({ok:false,data:{message:'Too long'}}),
+      run:()=>assert.fail('ran an older query')})
+  });
+  Object.assign(screen,{setView(){},running(){}});
+  send('edit','options',{sqlOnly:{sql:'select 1'}});
+  await send('run');
+  assert.equal(notices.at(-1),'Too long');
+});
