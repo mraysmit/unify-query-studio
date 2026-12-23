@@ -73,12 +73,12 @@ export function createDemo(page,schedule) {
     pointer.classList.add('clicking');
     return now;
   }
-  /** A click, which moves the focus as a user's does. */
   /** A check of what an edit led to. The server answers each edit, so it can show a moment later. */
   async function checkEdit(label, test) {
     for (let waited = 0; waited < 8000 && !test(); waited += await tick(40));
     check(label, test);
   }
+  /** A click, which moves the focus as a user's does. */
   async function click(target, what) {
     const e = await point(target, what, 'Click: ' + what);
     e.focus({preventScroll: true});
@@ -203,7 +203,7 @@ export function createDemo(page,schedule) {
     await say('Before it runs, SQL view shows the SQL the design is turned into.');
     await view('SQL View');
     await until(() => ready.test(sql()), 'the SQL');
-    check('SQL view shows ' + label, () => test(sql()));
+    await checkEdit('SQL view shows ' + label, () => test(sql()));
     await look(text);
   }
 
@@ -244,9 +244,8 @@ export function createDemo(page,schedule) {
         check('The grid has the three fields', () => fields().join() === 'name,city,total');
         await say('SQL view shows the standard SQL the design means.');
         await view('SQL View');
-        await until(() => /JOIN/.test($('#sqlCode').textContent), 'the SQL');
-        check('The SQL selects the three fields from the two tables, joined',
-          () => /^SELECT\b.*"name".*"city".*"total".*\bFROM\b.*"Customers".*\bJOIN\b.*"Orders"/s.test($('#sqlCode').textContent));
+        await checkEdit('The SQL selects the three fields from the two tables, joined',
+          () => /^SELECT\b.*"name".*"city".*"total".*\bFROM\b.*"Customers".*\bJOIN\b.*"Orders"/s.test(sql()));
         await look('The three fields, from Customers joined to Orders on the foreign key.');
         await view('Design View');
     },
@@ -437,7 +436,7 @@ export function createDemo(page,schedule) {
         await addFields('Customers', 'name', 'city');
         await say('SQL view\'s text can be edited; the design is rebuilt from it.');
         await view('SQL View');
-        await until(() => /"city"/.test($('#sqlCode').textContent), 'the SQL');
+        await until(() => /"city"/.test(sql()), 'the SQL');
         await click('#sqlCode', 'The SQL');
         await type('#sqlEditor', $('#sqlEditor').value.replaceAll('"city"', '"country"'), 'SQL');
         await view('Design View');
