@@ -580,3 +580,34 @@ test('queued sources cannot start or apply after the active editor changes',asyn
   assert.deepEqual(screen.model.q.sources,[]);
   assert.deepEqual(notices,[]);
 });
+
+test('the demo can start while an edit is on its way, and waits for that edit first',async()=>{
+  const reply=Promise.withResolvers();
+  const {workspace,send,screen}=await connected({grid:()=>reply.promise});
+  screen.busy=()=>false;
+  const changing=send('edit','toggleTotals');
+  assert.equal(workspace.tour.busy(),false);
+  let kept=false;
+  const keeping=workspace.tour.keep().then(()=>{ kept=true; });
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(kept,false);
+  reply.resolve({ok:true,data:{revision:1,design:{totals:true,sources:[],joins:[],columns:[],criteria:[{},{}]}}});
+  await Promise.all([changing,keeping]);
+  assert.equal(screen.model.q.totals,true);
+});
+
+test('the demo cannot start while an edit waits to be retried',async()=>{
+  const {workspace,send,screen}=await connected({editor:()=>({
+    current:()=>null,
+    edit:async()=>({ok:false,retry:async()=>({ok:true,changed:true,
+      data:{grid:{design:{totals:true,sources:[],joins:[],columns:[],criteria:[{},{}]}}}})})
+  })});
+  screen.busy=()=>false;
+  const changing=send('edit','toggleTotals');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(workspace.tour.busy(),true);
+  send('retryDraft');
+  await changing;
+  assert.equal(workspace.tour.busy(),false);
+  assert.equal(screen.model.q.totals,true);
+});

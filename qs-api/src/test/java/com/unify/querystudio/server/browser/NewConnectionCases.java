@@ -140,7 +140,13 @@ public abstract class NewConnectionCases extends BrowserTest {
         assertThat(page.locator("#openDatabases .connection")).containsText("Alpha");
         reload();
         assertThat(page.locator("#databaseName")).hasText("Alpha");
-        forget("Alpha");
+        // The unsaved query comes back after the reload, so leaving the database asks about it first.
+        assertThat(card("Alpha")).isVisible();
+        fromFile("changeConnection");
+        page.locator("#discardContinue").click();
+        page.locator("#startCard [aria-label='Forget Alpha']").click();
+        page.locator("#confirmForget").click();
+        assertThat(page.locator("#connectionList")).not().containsText("Alpha");
         assertThat(start).containsText("No recent files");
     }
 
