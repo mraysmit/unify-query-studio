@@ -328,7 +328,7 @@ export function createWorkspace(session,services,screen) {
       metadataTimer = schedule(()=>checkpoint(),250);
       return;
     }
-    return track(grid.checkpoint(sqlDraft() ? screen.draft() : undefined));
+    return grid.checkpoint(sqlDraft() ? screen.draft() : undefined);
   }
   async function flushGrid(quiet = false) {
     if (metadataTimer != null) checkpoint();
@@ -338,7 +338,7 @@ export function createWorkspace(session,services,screen) {
   }
   function userEdit(kind,...args) {
     if (kind === 'addTypedColumn' && !args[0].trim()) return null;
-    if (grid.handles(kind)) return conn ? track(grid.submit(kind,args)) : null;
+    if (grid.handles(kind)) return conn ? grid.submit(kind,args) : null;
     const next = transition(q,kind,...args);
     q = next.query;
     if (next.compile) invalidate();
@@ -908,7 +908,8 @@ export function createWorkspace(session,services,screen) {
   });
   const tour = {
     connections:() => connections.filter(isSample),
-    busy:() => preview.running() || pending.size > 0 || screen.busy(),
+    // Edits on their way do not count: keep() waits for them. One waiting to be retried would keep it waiting.
+    busy:() => preview.running() || pending.size > 0 || grid.paused() || screen.busy(),
     async keep() {
       await settle();
       screen.keepVisuals();

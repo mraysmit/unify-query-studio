@@ -169,5 +169,5 @@ export function createGrid(session, read, commit, failed, remembered = () => {},
     };
     return enqueue(task);
   }
-  return {submit,resume,checkpoint,ready,retry,reset,handles:kind=>Object.hasOwn(commands,kind), pending:()=>tail};
+  return {submit,resume,checkpoint,ready,retry,reset,handles:kind=>Object.hasOwn(commands,kind), pending:()=>tail, paused:()=>!!resumeWrite};
 }
