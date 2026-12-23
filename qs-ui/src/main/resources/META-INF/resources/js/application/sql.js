@@ -10,7 +10,7 @@ export function createSql(read, schedule, cancel) {
   function scheduleCompile(action) {
     revision++;
     cancel(compileTimer);
-    compileTimer = schedule(action,120);
+    compileTimer = schedule(action,0); // changes made together compile once
   }
   function stopTyping() { draft++; cancel(liveTimer); }
   function typing(action) { stopTyping(); liveTimer = schedule(action,400); }
