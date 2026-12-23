@@ -11,8 +11,11 @@ export default defineConfig({
   },
   test:{
     include:['src/frontend/**/*.test.{ts,tsx}'],
-    coverage:{provider:'v8',reportsDirectory:'target/component-coverage',reporter:['text','json-summary'],
+    reporters:['default','junit'],
+    outputFile:{junit:'../test-reports/qs-ui/component-tests.xml'},
+    coverage:{provider:'v8',reportsDirectory:'../test-reports/qs-ui/component-coverage',reporter:['text','json-summary'],
       include:['src/frontend/*.ts','src/frontend/*.tsx'],exclude:['src/frontend/*.test.*'],
-      thresholds:{'src/frontend/client.ts':{branches:80}}}
+      // API and state code is plain .ts, components are .tsx. Every .ts file has to meet this by itself.
+      thresholds:{perFile:true,'src/frontend/*.ts':{branches:80}}}
   }
 })

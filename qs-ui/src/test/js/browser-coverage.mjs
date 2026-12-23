@@ -4,7 +4,7 @@
 //   mvn -pl qs-api test -Dtest='BrowserMatrixTest,ApiArchitectureTest,com.unify.querystudio.server.ui.*Test,com.unify.querystudio.server.unifyui.*Test' -Dui.js-coverage=target/js-coverage
 //   cd qs-ui
 //   node src/test/js/unit-coverage.mjs target/js-unit-coverage
-//   node src/test/js/browser-coverage.mjs ../qs-api/target/js-coverage target/js-unit-coverage --matrix --parts --check
+//   node src/test/js/browser-coverage.mjs ../qs-api/target/js-coverage target/js-unit-coverage --matrix --parts --check --out=../test-reports/qs-ui/browser-coverage.txt
 //
 // BrowserTest writes one file per test when ui.js-coverage is set. A character counts as run if any test
 // ran it; a line counts as run if any of its code ran. Lines no test ran are listed by file; --parts lists
@@ -63,6 +63,12 @@ function moduleName(url) {
   if (/^(?:[A-Za-z]:)?[\\/]/.test(url)) return relative(root, url.replaceAll('\\', '/')).split(sep).join('/');
 }
 
+// The report goes to the console and, with --out, to a file that outlives target/.
+const out = process.argv.find(a => a.startsWith('--out='))?.slice('--out='.length);
+const report = [];
+const say = text => { report.push(text); console.log(text); };
+const complain = text => { report.push(text); console.error(text); };
+
 const runs = dirs.map(currentRun);
 const executed = new Set();
 for (const name of runs.flatMap(dir => readdirSync(dir).filter(n => n.endsWith('.json')).map(n => join(dir, n)))) {
@@ -92,7 +98,7 @@ if (process.argv.includes('--matrix')) {
   const matrix = join(runs[0], 'browser-matrix.tsv');
   const rows = existsSync(matrix) ? readFileSync(matrix, 'utf8').trim().split(/\r?\n/).slice(1) : [];
   if (!rows.length) {
-    console.error('Missing browser matrix. Include BrowserMatrixTest in this Maven run.');
+    complain('Missing browser matrix. Include BrowserMatrixTest in this Maven run.');
     full = false;
   }
   let found = 0;
@@ -101,16 +107,16 @@ if (process.argv.includes('--matrix')) {
     const prefix = route === '/unify.html' ? 'Unify' : '';
     if (executed.has(route + ' ' + prefix + suite + '-' + method)) found++;
     else {
-      console.error('Missing browser execution: ' + route + ' ' + profile + ' ' + suite + '.' + method);
+      complain('Missing browser execution: ' + route + ' ' + profile + ' ' + suite + '.' + method);
       full = false;
     }
   }
-  console.log('Browser cases: ' + found + ' of ' + rows.length);
+  say('Browser cases: ' + found + ' of ' + rows.length);
 }
 for (const [module, route] of entries) {
-  if (!files.has(module)) console.error('Missing page entry: ' + module);
+  if (!files.has(module)) complain('Missing page entry: ' + module);
   const ran = browserEntries.has(module);
-  console.log('Browser entry ' + route + ': ' + (ran ? 'executed' : 'missing'));
+  say('Browser entry ' + route + ': ' + (ran ? 'executed' : 'missing'));
   if (!ran) full = false;
 }
 for (const [module, {source, covered}] of [...files].sort()) {
@@ -130,13 +136,13 @@ for (const [module, {source, covered}] of [...files].sort()) {
     offset += line.length + 1;
   });
   if (runLines < codeLines || runChars < codeChars) full = false;
-  console.log(`${module}: lines ${(100 * runLines / codeLines).toFixed(1)}% (${codeLines - runLines} of ${codeLines} not run), code ${(100 * runChars / codeChars).toFixed(1)}%`);
+  say(`${module}: lines ${(100 * runLines / codeLines).toFixed(1)}% (${codeLines - runLines} of ${codeLines} not run), code ${(100 * runChars / codeChars).toFixed(1)}%`);
   const ranges = [];
   for (const n of unrun) {
     const last = ranges.at(-1);
     if (last && n === last[1] + 1) last[1] = n; else ranges.push([n, n]);
   }
-  for (const [a, b] of ranges) console.log(`  ${a === b ? a : `${a}-${b}`}: ${lines[a - 1].trim().slice(0, 100)}`);
+  for (const [a, b] of ranges) say(`  ${a === b ? a : `${a}-${b}`}: ${lines[a - 1].trim().slice(0, 100)}`);
   if (process.argv.includes('--parts')) {
     // Lines that ran in part: the code on them that no test ran, such as an untaken branch.
     offset = 0;
@@ -151,9 +157,15 @@ for (const [module, {source, covered}] of [...files].sort()) {
       });
       if (part) parts.push(part.trim());
       const comment = /^\s*(\/\/|\/\*|\*)/.test(line);
-      if (parts.length && !comment && !unrun.includes(n + 1)) console.log(`  ${n + 1} in part: ${parts.map(p => p.slice(0, 80)).join(' | ')}`);
+      if (parts.length && !comment && !unrun.includes(n + 1)) say(`  ${n + 1} in part: ${parts.map(p => p.slice(0, 80)).join(' | ')}`);
       offset += line.length + 1;
     });
   }
 }
-if (process.argv.includes('--check') && !full) { console.error('Not every line and branch of the page\'s modules was run.'); process.exit(1); }
+const failed = process.argv.includes('--check') && !full;
+if (failed) complain('Not every line and branch of the page\'s modules was run.');
+if (out) {
+  mkdirSync(dirname(out), {recursive: true});
+  writeFileSync(out, report.join('\n') + '\n');
+}
+if (failed) process.exit(1);

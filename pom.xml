@@ -135,6 +135,10 @@
         <plugin>
           <artifactId>maven-surefire-plugin</artifactId>
           <version>3.5.3</version>
+          <configuration>
+            <!-- Test reports are evidence, so they stay out of target/, which mvn clean deletes. -->
+            <reportsDirectory>${project.basedir}/../test-reports/${project.artifactId}</reportsDirectory>
+          </configuration>
         </plugin>
       </plugins>
     </pluginManagement>

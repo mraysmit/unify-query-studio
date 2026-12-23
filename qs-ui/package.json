@@ -4,9 +4,10 @@
   "description": "Shared React File menu, typed workspace client and native designer modules for Query Studio.",
   "type": "module",
   "scripts": {
-    "test": "node --test \"src/test/js/**/*.test.js\"",
+    "pretest": "node -e \"require('node:fs').mkdirSync('../test-reports/qs-ui',{recursive:true})\"",
+    "test": "node --test --test-reporter=spec --test-reporter-destination=stdout --test-reporter=junit --test-reporter-destination=../test-reports/qs-ui/node-tests.xml \"src/test/js/**/*.test.js\"",
     "coverage": "node --test --experimental-test-coverage \"src/test/js/**/*.test.js\"",
-    "browser-coverage": "node src/test/js/unit-coverage.mjs target/js-unit-coverage && node src/test/js/browser-coverage.mjs ../qs-api/target/js-coverage target/js-unit-coverage --matrix --parts --check",
+    "browser-coverage": "node src/test/js/unit-coverage.mjs target/js-unit-coverage && node src/test/js/browser-coverage.mjs ../qs-api/target/js-coverage target/js-unit-coverage --matrix --parts --check --out=../test-reports/qs-ui/browser-coverage.txt",
     "generate": "openapi-typescript ../qs-api/src/main/resources/META-INF/openapi.yaml -o target/generated/api.ts",
     "quality": "tsc --noEmit && eslint src/frontend --max-warnings 0",
     "build": "npm run generate && npm run quality && vite build",

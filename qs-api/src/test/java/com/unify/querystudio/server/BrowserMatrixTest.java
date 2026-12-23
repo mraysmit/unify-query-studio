@@ -71,7 +71,7 @@ class BrowserMatrixTest {
         var report = new ArrayList<String>();
         report.add("route\tprofile\tsuite\tmethod\ttargets");
         routes.forEach((route, rows) -> rows.forEach(row -> report.add(route + "\t" + row)));
-        Files.write(Path.of("target/browser-matrix.tsv"), report);
+        Files.write(Files.createDirectories(Path.of("../test-reports/qs-api")).resolve("browser-matrix.tsv"), report);
         if (System.getProperty("ui.js-coverage") != null) {
             Files.write(CoverageRun.current().resolve("browser-matrix.tsv"), report);
         }
