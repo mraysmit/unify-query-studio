@@ -964,6 +964,7 @@ export function createWorkspace(session,services,screen) {
     },
     compile:compileNow,
     async fillHeadings() {
+      if ((metadataTimer != null || grid.pending()) && !await flushGrid()) return;
       userEdit('options',{columnHeadings:[]});
       screen.syncTools();
       const headings = (await compileNow())?.data?.columnHeadings;
