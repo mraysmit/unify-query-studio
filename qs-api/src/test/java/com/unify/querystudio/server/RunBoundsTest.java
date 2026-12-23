@@ -26,6 +26,7 @@ class RunBoundsTest {
         public Map<String, String> getConfigOverrides() {
             return Map.of(
                     "qs.run.timeout", "PT0.3S",
+                    "qs.run.max-per-user", "1",
                     "qs.connections.missing.name", "Gone",
                     "qs.connections.missing.dialect", "sqlite",
                     "qs.connections.missing.jdbc-url", "jdbc:sqlite:/no/such/dir/secret-name.db",
@@ -38,6 +39,28 @@ class RunBoundsTest {
         RunsResourceTest.run("alice", UUID.randomUUID().toString(), RunsResourceTest.SLOW, 10)
                 .statusCode(504)
                 .body("message", containsString("was stopped"));
+    }
+
+    @Test
+    void aUserAtTheRunLimitIsAskedToWaitAndOthersAreNot() throws Exception {
+        try (var worker = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var start = new java.util.concurrent.CyclicBarrier(3);
+            var runs = new java.util.ArrayList<java.util.concurrent.Future<Integer>>();
+            for (String user : new String[]{"alice", "alice", "bob"}) {
+                runs.add(worker.submit(() -> {
+                    start.await();
+                    var answer = RunsResourceTest.run(user, UUID.randomUUID().toString(), RunsResourceTest.SLOW, 10);
+                    int status = answer.extract().statusCode();
+                    if (status == 429) answer.body("code", org.hamcrest.Matchers.equalTo("BUSY"))
+                            .body("retryable", org.hamcrest.Matchers.is(true)).body("message", containsString("running"));
+                    return status;
+                }));
+            }
+            org.assertj.core.api.Assertions.assertThat(java.util.List.of(runs.get(0).get(), runs.get(1).get()))
+                    .containsExactlyInAnyOrder(504, 429);
+            org.assertj.core.api.Assertions.assertThat(runs.get(2).get()).isEqualTo(504);
+        }
+        RunsResourceTest.run("alice", UUID.randomUUID().toString(), "SELECT 1 AS \"One\"", 10).statusCode(200);
     }
 
     @Test

@@ -262,6 +262,59 @@ class WorkspaceTest {
                 .body("grid.design.columns.field", contains("city")).body("dirty", is(true));
     }
 
+    private static io.restassured.response.ValidatableResponse run(String user, String editor, long revision, Map<String, ?> values) {
+        return as(user).body(Map.of("runId", UUID.randomUUID(), "revision", revision, "parameterValues", values))
+                .post(editor + "/runs").then();
+    }
+
+    @Test
+    void runUsesTheGridTheServerHoldsAtTheRevisionNamed() {
+        String editor = open(workspace(), 0, Map.of("queryId", saved("SELECT \"Customers\".\"city\" FROM \"Customers\" WHERE \"Customers\".\"city\" = :Town",
+                Map.of("parameters", Map.of("Town", "VARCHAR")))));
+        run("alice", editor, 0, Map.of()).statusCode(422).body("code", equalTo("INVALID_SQL")).body("parameter", equalTo("Town"));
+        run("alice", editor, 0, Map.of("Town", "Seattle")).statusCode(200).body("columns.name", contains("city"))
+                .body("rows", everyItem(contains("Seattle"))).body("rows", not(empty()));
+        run("bob", editor, 0, Map.of("Town", "Seattle")).statusCode(404);
+        run("alice", editor, 1, Map.of("Town", "Seattle")).statusCode(409).body("code", equalTo("CONFLICT"));
+        as("alice").body(Map.of("revision", 0)).post(editor + "/runs").then().statusCode(400);
+        as("alice").body(Map.of("revision", 0, "id", UUID.randomUUID(), "edit", Map.of("action", "TYPE", "text", "Customers.name")))
+                .post(editor + "/edits").then().statusCode(200);
+        run("alice", editor, 0, Map.of("Town", "Seattle")).statusCode(409);
+        run("alice", editor, 1, Map.of("Town", "Seattle")).statusCode(200).body("columns.name", contains("city", "name"));
+        // Running does not change the query.
+        as("alice").get(editor).then().body("revision", equalTo(1));
+    }
+
+    @Test
+    void runRefusesUnfinishedSqlAnEmptyQueryAndAGridWithAProblem() {
+        run("alice", start(), 0, Map.of()).statusCode(400);
+        String editor = start();
+        for (var pending : new String[]{"SELECT", null}) {
+            var body = new java.util.HashMap<String, Object>(Map.of("id", UUID.randomUUID(), "revision", pending == null ? 1 : 0,
+                    "grid", Map.of("design", customers("missing"), "lastColumn", 1)));
+            body.put("pendingSql", pending);
+            as("alice").body(body).post(editor + "/drafts").then().statusCode(200);
+            run("alice", editor, pending == null ? 2 : 1, Map.of()).statusCode(pending == null ? 422 : 409);
+        }
+    }
+
+    @Test
+    void closingAQueryStopsItsRun() throws Exception {
+        String workspace = workspace(), code = null;
+        try (var worker = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            // Closed before its run has started, the query is not found. Allow longer and try again.
+            for (int wait = 200, revision = 0; !"CANCELLED".equals(code) && wait < 10_000; wait *= 2, revision += 2) {
+                String editor = open(workspace, revision, Map.of("sql", RunsResourceTest.SLOW));
+                var stopped = worker.submit(() -> run("alice", editor, 0, Map.of()).extract().<String>path("code"));
+                Thread.sleep(wait);
+                as("alice").body(Map.of("id", UUID.randomUUID(), "revision", revision + 1, "action", "CLOSE",
+                        "editors", java.util.List.of(closing(editor, 0, true)))).post(workspace + "/commands").then().statusCode(200);
+                code = stopped.get(20, java.util.concurrent.TimeUnit.SECONDS);
+            }
+        }
+        org.assertj.core.api.Assertions.assertThat(code).isEqualTo("CANCELLED");
+    }
+
     @Test
     void openApiDescribesTheTransport() {
         as("alice").get("/q/openapi?format=json").then().statusCode(200)
