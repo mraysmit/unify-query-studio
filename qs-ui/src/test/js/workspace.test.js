@@ -371,12 +371,79 @@ test('saving a project detaches its query from the standalone editor',async()=>{
   assert.equal(screen.model.q.id,'new');
 });
 
-test('editing while the server accepts a draft cannot mark newer SQL saved',async()=>{
+/** What the server answers to a working copy it has stored. */
+const kept = async()=>({ok:true,data:{grid:{}}});
+
+test('Save names the query and how it is shown, and leaves its SQL to the server',async()=>{
+  const sent=[];
+  let prompt=null;
+  const {send,screen}=await connected({
+    editor:()=>({prompt:()=>prompt,current:()=>null,
+      async checkpoint(grid) { sent.push(['keep',grid.sqlOnly.sql,grid.description]); return kept(); },
+      async send(command) {
+        sent.push(command);
+        prompt=command.name ? null : 'NAME';
+        return {ok:true,data:{queryId:'doc',version:1}};
+      }})
+  });
+  screen.timer='due';
+  send('edit','options',{sqlOnly:{sql:'select 1'}});
+  send('edit','metadata',{description:'Ones'});
+  assert.equal(await send('save'),true);
+  assert.deepEqual(sent,[['keep','select 1',''],['keep','select 1','Ones'],{action:'SAVE'},
+    {action:'SAVE',name:'Report',layout:{sources:{}}}]);
+  assert.equal(screen.model.dirty,false);
+});
+
+test('Save first gives the server a change it refused, and stops if it refuses it again',async()=>{
+  const actions=[];
+  let refuse=true;
+  const {send,screen,notices}=await connected({
+    editor:()=>({prompt:()=>null,current:()=>null,
+      async checkpoint() { actions.push('keep'); return refuse ? {ok:false,data:{message:'Too long'}} : kept(); },
+      async send({action}) { actions.push(action); return {ok:true,data:{queryId:'doc',version:1}}; }})
+  });
+  await send('edit','options',{sqlOnly:{sql:'select 1'}});
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(await send('save'),false);
+  assert.deepEqual([actions.splice(0),notices.at(-1)],[['keep','keep'],'Too long']);
+  refuse=false;
+  assert.equal(await send('save'),true);
+  assert.deepEqual(actions,['keep','SAVE','SAVE']);
+  assert.equal(screen.model.dirty,false);
+});
+
+test('a copy kept after a save conflict is the whole working query, not only its SQL',async()=>{
+  const editors=[];
+  const {send,screen}=await connected({
+    query:async()=>({ok:true,data:{id:'doc',version:1,name:'Theirs',drift:[],sql:'select 1'}}),
+    parse:async()=>({ok:true,data:{reason:'SQL only'}}),
+    editor:()=>{
+      const seen=[], first=!editors.length;
+      editors.push(seen);
+      return {prompt:()=>null,current:()=>null,
+        async checkpoint(grid) { seen.push(['keep',grid.sqlOnly.sql]); return kept(); },
+        async send({action,name}) {
+          seen.push([action,name]);
+          if (action==='SAVE' && first) return {ok:false,status:409,data:{message:'Newer',current:{id:'doc',version:2,author:'bob'}}};
+          return {ok:true,data:{queryId:first ? 'doc' : 'copy',draft:{sql:'select 1'},version:1,name:'Theirs',drift:[]}};
+        }};
+    }
+  });
+  screen.conflict=async()=> 'copy';
+  await send('open','doc');
+  send('edit','options',{sqlOnly:{sql:'select 2'}});
+  await send('save');
+  assert.deepEqual(editors.at(-1),[['keep','select 2'],['SAVE','Theirs (copy)']]);
+  assert.equal(screen.model.q.id,'copy');
+});
+
+test('editing while the server is asked to save cannot mark newer SQL saved',async()=>{
   const pending=Promise.withResolvers(), started=Promise.withResolvers(), actions=[];
   const {send,screen}=await connected({
-    editor:()=>({prompt:()=>null,send:async command=>{
+    editor:()=>({prompt:()=>null,current:()=>null,checkpoint:kept,send:async command=>{
       actions.push(command.action);
-      if (command.action==='EDIT') {started.resolve();return pending.promise;}
+      if (command.action==='SAVE') {started.resolve();return pending.promise;}
       return {ok:true,data:{queryId:'doc',version:1}};
     }})
   });
@@ -388,7 +455,7 @@ test('editing while the server accepts a draft cannot mark newer SQL saved',asyn
   assert.equal(await saved,false);
   assert.equal(screen.model.dirty,true);
   assert.equal(screen.model.q.sqlOnly.sql,'select 2');
-  assert.deepEqual(actions,['EDIT']);
+  assert.deepEqual(actions,['SAVE']);
 });
 
 test('renaming the open query keeps its local edits and saves against the renamed version',async()=>{
@@ -400,7 +467,7 @@ test('renaming the open query keeps its local edits and saves against the rename
     parse:async()=>({ok:true,data:{reason:'SQL only'}}),
     editor:()=>{
       let version;
-      return {prompt:()=>null,send:async command=>{
+      return {prompt:()=>null,current:()=>null,checkpoint:kept,send:async command=>{
         if(command.action==='OPEN') version=row.version;
         if(command.action==='SAVE') versions.push(version);
         return {ok:true,data:{queryId:'doc',draft:{sql:row.sql},version,name:row.name,drift:[]}};
@@ -420,7 +487,7 @@ test('discard applies only to the draft that raised the New prompt',async()=>{
   const started=Promise.withResolvers(), released=Promise.withResolvers();
   let prompt=null;
   const {send,screen}=await connected({
-    editor:()=>({prompt:()=>prompt,send:async({action})=>{
+    editor:()=>({prompt:()=>prompt,current:()=>null,checkpoint:kept,send:async({action})=>{
       if(action==='NEW') prompt='UNSAVED';
       if(action==='DISCARD') {
         started.resolve();
