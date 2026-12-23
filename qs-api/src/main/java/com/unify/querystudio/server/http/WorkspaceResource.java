@@ -48,7 +48,8 @@ public class WorkspaceResource {
     @POST
     @Path("{id}/editors")
     public Opened open(@PathParam("id") UUID id, OpenEditor input) {
-        var command = new Workspaces.Open(required(input).id(), revision(input.revision()), input.queryId(), input.sql());
+        var command = new Workspaces.Open(required(input).id(), revision(input.revision()), input.queryId(), input.sql(),
+                Boolean.TRUE.equals(input.outputAllFields()));
         return Opened.of(workspaces.open(actor.scope(), id, command));
     }
 
@@ -69,18 +70,10 @@ public class WorkspaceResource {
     }
 
     @POST
-    @Path("{id}/editors/{editorId}/drafts")
-    public Editor checkpoint(@PathParam("id") UUID id, @PathParam("editorId") UUID editor, Checkpoint input) {
-        var command = new GridEditor.Checkpoint(required(input).id(), revision(input.revision()),
-                map(input.grid(), WorkingGrid::toServer), input.pendingSql());
-        return Editor.of(grids.checkpoint(actor.scope(), new Address(id, editor), command));
-    }
-
-    @POST
     @Path("{id}/editors/{editorId}/edits")
     public Editor edit(@PathParam("id") UUID id, @PathParam("editorId") UUID editor, GridEdit input) {
         var command = new GridEditor.GridCommand(required(input).id(), revision(input.revision()),
-                map(input.seed(), Design::toServer), map(input.edit(), Edit::toServer), input.layout(), input.description());
+                map(input.edit(), Edit::toServer), input.sql(), input.pendingSql(), input.layout(), input.title(), input.description());
         return Editor.of(grids.edit(actor.scope(), new Address(id, editor), command));
     }
 
@@ -88,7 +81,8 @@ public class WorkspaceResource {
     @Path("{id}/editors/{editorId}/commands")
     public Editor apply(@PathParam("id") UUID id, @PathParam("editorId") UUID editor, EditorCommand input) {
         var command = new Editors.Command(required(input).id(), revision(input.revision()), input.action(),
-                map(input.draft(), Draft::toServer), input.name(), input.decision(), input.queryId(), input.layout());
+                input.name(), input.decision(), input.queryId(), input.version(), input.layout(),
+                Boolean.TRUE.equals(input.outputAllFields()));
         return Editor.of(editors.apply(actor.scope(), new Address(id, editor), command));
     }
 

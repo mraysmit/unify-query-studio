@@ -23,8 +23,8 @@ public record DesignJson(List<SourceJson> sources, List<JoinJson> joins, List<Co
                          Boolean uniqueRecords, Boolean crosstab, List<String> columnHeadings) {
 
     /** An empty working grid, with the two criteria rows Access shows. */
-    public static DesignJson blank() {
-        return new DesignJson(List.of(), List.of(), List.of(), List.of(Map.of(), Map.of()), false, false, null, false,
+    public static DesignJson blank(boolean outputAllFields) {
+        return new DesignJson(List.of(), List.of(), List.of(), List.of(Map.of(), Map.of()), false, false, null, outputAllFields,
                 Map.of(), null, false, false, List.of());
     }
 

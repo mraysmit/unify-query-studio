@@ -36,7 +36,7 @@ const commands = {
 // File, SQL and presentation updates share the same grid queue. Only the originating editor
 // can consume a reply, and the next write reads the result of every earlier edit.
 export function createGrid(session, read, commit, failed, remembered = () => {}, sync = () => {}) {
-  let tail, confirmed, resumeWrite, generation = 0;
+  let tail, behind = false, resumeWrite, generation = 0;
   function scoped() {
     const start = session.snapshot(), token = generation;
     return () => {
@@ -68,7 +68,7 @@ export function createGrid(session, read, commit, failed, remembered = () => {},
     generation++;
     resumeWrite?.(false);
     resumeWrite = null;
-    confirmed = undefined;
+    behind = false;
     sync('idle');
   }
   async function ready() {
@@ -84,24 +84,12 @@ export function createGrid(session, read, commit, failed, remembered = () => {},
     }
     return true;
   }
-  function resume(editor) {
-    confirmed = {editor,revision:session.snapshot().semantic};
-  }
   function positions(query) {
     return {sources:layout(query).sources,
       byId:Object.fromEntries(query.columns.filter(c=>c.width || c.props).map(c=>[c.id,{width:c.width,props:c.props}]))};
   }
-  /** The query as an editor on the server keeps it until it is saved. */
-  function copy(query = read().query) {
-    return {design:designJson(query),lastColumn:query.nextColumn ?? 0,layout:positions(query),
-      description:query.description,title:query.name,sqlOnly:query.sqlOnly};
-  }
-  /** Whether the server has the query as it is now. A change it refused leaves its copy behind the page's. */
-  const stored = () => confirmed?.editor === read().editor && confirmed.revision === session.snapshot().semantic;
   async function submitToEditor(editor, query, edit, revision, current) {
-    const reuse = confirmed?.editor === editor && confirmed.revision === revision && editor.current()?.grid;
-    const reply = await deliver(await editor.edit({edit,layout:positions(query),description:query.description,
-      ...(reuse ? {} : {seed:designJson(query)})}),current);
+    const reply = await deliver(await editor.edit({edit,layout:positions(query)}),current);
     if (!reply?.ok) return reply;
     return {ok:true,data:{revision:revision+Number(reply.changed), changed:reply.changed,
       design:reply.data.grid?.design,added:reply.data.grid?.added,lastColumn:reply.data.grid?.lastColumn}};
@@ -115,22 +103,33 @@ export function createGrid(session, read, commit, failed, remembered = () => {},
     result.then(clear,clear);
     return result;
   }
+  /** Sends what the page changes by itself: the layout, title and description, and SQL not applied yet. */
   function checkpoint(pendingSql) {
     const {editor} = read();
-    if (!editor?.checkpoint) return;
     const active = scoped();
     const current = () => active() && read().editor === editor;
     return enqueue(async () => {
       if (!current()) return;
       const {query} = read();
-      const revision = session.snapshot().semantic;
-      const reply = await deliver(await editor.checkpoint(copy(query),pendingSql),current);
+      const reply = await deliver(await editor.edit({layout:positions(query),title:query.name,
+        description:query.description,pendingSql}),current);
       if (!reply || !current()) return;
-      if (!reply.ok) {
-        confirmed = undefined;
-        return failed(reply);
-      }
-      if (session.snapshot().semantic === revision) resume(editor);
+      behind = !reply.ok;
+      if (behind) return failed(reply);
+      remembered();
+      return true;
+    });
+  }
+  /** Puts SQL in place of the design, on the server first. A design change made since the SQL was read comes first. */
+  function replace(sql,applied) {
+    const current = scoped(), revision = session.snapshot().semantic;
+    return enqueue(async () => {
+      if (!current() || session.snapshot().semantic !== revision) return;
+      const {editor,query} = read();
+      const reply = await deliver(await editor.edit({sql,layout:positions(query)}),current);
+      if (!reply || !current()) return;
+      if (!reply.ok) return failed(reply);
+      applied(reply.data.grid);
       remembered();
       return true;
     });
@@ -142,7 +141,7 @@ export function createGrid(session, read, commit, failed, remembered = () => {},
       const {api,connection,query,editor} = read();
       const rev = session.snapshot().semantic;
       const edit = {...commands[kind](...args),lastColumn:query.nextColumn ?? 0};
-      const response = editor?.edit ? await submitToEditor(editor,query,edit,rev,current)
+      const response = editor ? await submitToEditor(editor,query,edit,rev,current)
         : await api.grid(connection,designJson(query),edit,rev);
       if (!response || !current()) return;
       if (!response.ok) return failed(response);
@@ -170,10 +169,9 @@ export function createGrid(session, read, commit, failed, remembered = () => {},
       const projected = {...q};
       applyDesign(projected,next,sources,response.data.lastColumn,places);
       commit(projected,kind);
-      resume(editor);
       return true;
     };
     return enqueue(task);
   }
-  return {submit,resume,checkpoint,copy,stored,ready,retry,reset,handles:kind=>Object.hasOwn(commands,kind), pending:()=>tail, paused:()=>!!resumeWrite};
+  return {submit,checkpoint,replace,behind:()=>behind,ready,retry,reset,handles:kind=>Object.hasOwn(commands,kind), pending:()=>tail, paused:()=>!!resumeWrite};
 }

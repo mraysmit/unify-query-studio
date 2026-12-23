@@ -418,14 +418,14 @@ public abstract class SavingCases extends BrowserTest {
         fromFile("historyButton");
         Locator first = page.locator("#dialog .version[data-version='1']");
         assertThat(first).isVisible();
-        answer("**/api/queries/*/versions", 503, "{\"message\":\"Please retry history.\"}");
+        answer("**/editors/*/commands", 503, "{\"message\":\"Please retry history.\"}");
         first.click();
         assertThat(toast()).hasText("Please retry history.");
         assertThat(page.locator("#infoPage")).isVisible();
         assertThat(page.locator("#historyButton")).isFocused();
         page.locator("#historyButton").click();
         assertThat(first).isVisible();
-        answer("**/api/queries/*/versions", 200, "[]");
+        answer("**/editors/*/commands", 404, "{\"message\":\"Version 1 is no longer available.\"}");
         first.click();
         assertThat(toast()).containsText("Version 1 is no longer available");
         page.locator("#backstageBack").click();

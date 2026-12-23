@@ -7,6 +7,8 @@ import com.unify.querystudio.server.application.library.QueryData.SaveRequest;
 import com.unify.querystudio.server.application.library.RequestScope;
 import com.unify.querystudio.server.application.queries.SavedQueries;
 import com.unify.querystudio.server.application.workspace.Editors;
+import com.unify.querystudio.server.application.workspace.GridEditor;
+import com.unify.querystudio.server.application.workspace.GridEditor.GridCommand;
 import com.unify.querystudio.server.application.workspace.Editors.Action;
 import com.unify.querystudio.server.application.workspace.Editors.Address;
 import com.unify.querystudio.server.application.workspace.Workspaces;
@@ -49,6 +51,7 @@ class WorkspacesHeadlessTest {
     private SavedQueries queries;
     private Editors editors;
     private Workspaces workspaces;
+    private GridEditor grids;
 
     private static RequestScope as(String user, String... roles) {
         return new RequestScope(new Actor(user, Set.of(roles)), "");
@@ -76,10 +79,11 @@ class WorkspacesHeadlessTest {
         var store = new WorkspaceStore(db, json, library, Duration.ofHours(24));
         var catalogs = new Catalogs(targets, library);
         queries = new SavedQueries(library, targets, catalogs);
-        editors = new Editors(store, targets, queries,
-                new com.unify.querystudio.server.application.design.DesignService(library, targets, catalogs, null, null),
+        var designs = new com.unify.querystudio.server.application.design.DesignService(library, targets, catalogs, null, null);
+        editors = new Editors(store, targets, queries, designs,
                 new com.unify.querystudio.server.application.design.SqlService(targets, catalogs));
         workspaces = new Workspaces(store, targets, editors, new com.unify.querystudio.server.application.preview.Runs());
+        grids = new GridEditor(editors, designs);
     }
 
     @AfterEach
@@ -96,9 +100,16 @@ class WorkspacesHeadlessTest {
         return workspaces.open(owner, workspace.id(), new Open(UUID.randomUUID(), workspace.revision(), query, null));
     }
 
-    private Editors.View command(Address at, long revision, Action action, String sql, String name) {
-        return editors.apply(owner, at, new Editors.Command(UUID.randomUUID(), revision, action,
-                sql == null ? null : new Editors.Draft(sql, null, null), name, null, null));
+    private Editors.View save(Address at, long revision, String name) {
+        return editors.apply(owner, at, new Editors.Command(UUID.randomUUID(), revision, Action.SAVE, name, null, null));
+    }
+
+    private static GridCommand sql(UUID id, long revision, String sql) {
+        return new GridCommand(id, revision, null, sql, null, null, null, null);
+    }
+
+    private Editors.View write(Address at, long revision, String sql) {
+        return grids.edit(owner, at, sql(UUID.randomUUID(), revision, sql));
     }
 
     private static Closing closing(Editors.View editor, boolean discard) {
@@ -118,9 +129,9 @@ class WorkspacesHeadlessTest {
         var third = open(second.workspace(), null);
         assertThat(third.workspace().revision()).isEqualTo(3);
         var at = List.of(first, second, third).stream().map(o -> new Address(workspace.id(), o.editor().id())).toList();
-        command(at.get(0), 0, Action.EDIT, CITIES, null);
-        var unsaved = command(at.get(1), 0, Action.EDIT, NAMES, null);
-        var cities = command(at.get(0), 1, Action.SAVE, null, "Cities");
+        write(at.get(0), 0, CITIES);
+        var unsaved = write(at.get(1), 0, NAMES);
+        var cities = save(at.get(0), 1, "Cities");
 
         restart();
         var found = workspaces.get(owner, workspace.id());
@@ -145,18 +156,18 @@ class WorkspacesHeadlessTest {
         assertThat(closed.workspace().editors()).isEmpty();
         assertThat(closed.workspace().revision()).isEqualTo(4);
         refused(NOT_FOUND, () -> editors.get(owner, at.get(1)));
-        assertThat(queries.get(owner, cities.queryId()).sql()).isEqualTo(CITIES);
+        assertThat(queries.get(owner, cities.queryId()).sql()).contains("\"city\"").doesNotContain("\"name\"");
     }
 
     @Test
     void aDiscardAgreedForAnOlderRevisionClosesNothing() {
         var opened = open(workspaces.start(owner, "orders"), null);
         var at = new Address(opened.workspace().id(), opened.editor().id());
-        var seen = command(at, 0, Action.EDIT, CITIES, null);
-        command(at, 1, Action.EDIT, NAMES, null);
+        var seen = write(at, 0, CITIES);
+        write(at, 1, NAMES);
         var result = workspaces.close(owner, at.workspace(), new Close(UUID.randomUUID(), 1, List.of(closing(seen, true))));
         assertThat(result.unsaved()).extracting(Summary::revision).containsExactly(2L);
-        assertThat(editors.get(owner, at).draft().sql()).isEqualTo(NAMES);
+        assertThat(editors.get(owner, at).grid().design().columns().getFirst().field()).isEqualTo("name");
     }
 
     @Test
@@ -165,10 +176,10 @@ class WorkspacesHeadlessTest {
         var second = open(first.workspace(), null);
         var a = new Address(first.workspace().id(), first.editor().id());
         var b = new Address(first.workspace().id(), second.editor().id());
-        command(a, 0, Action.EDIT, CITIES, null);
-        refused(CONFLICT, () -> command(a, 0, Action.EDIT, NAMES, null));
-        assertThat(command(b, 0, Action.EDIT, NAMES, null).revision()).isEqualTo(1);
-        assertThat(command(a, 1, Action.EDIT, NAMES, null).revision()).isEqualTo(2);
+        write(a, 0, CITIES);
+        refused(CONFLICT, () -> write(a, 0, NAMES));
+        assertThat(write(b, 0, NAMES).revision()).isEqualTo(1);
+        assertThat(write(a, 1, NAMES).revision()).isEqualTo(2);
         assertThat(workspaces.get(owner, a.workspace()).revision()).isEqualTo(2);
     }
 
@@ -194,7 +205,7 @@ class WorkspacesHeadlessTest {
         assertThat(again.editor().dirty()).isFalse();
         var blank = open(again.workspace(), null);
         refused(CONFLICT, () -> editors.apply(owner, new Address(workspace.id(), blank.editor().id()),
-                new Editors.Command(UUID.randomUUID(), 0, Action.OPEN, null, null, null, query)));
+                new Editors.Command(UUID.randomUUID(), 0, Action.OPEN, null, null, query)));
     }
 
     @Test
@@ -219,12 +230,11 @@ class WorkspacesHeadlessTest {
 
         // An edit repeated after a later one has committed is recognised too, and returns the current state.
         var at = new Address(workspace.id(), opened.editor().id());
-        var edit = new Editors.Command(UUID.randomUUID(), 0, Action.EDIT, new Editors.Draft(CITIES, null, null), null, null, null);
-        editors.apply(owner, at, edit);
-        var latest = command(at, 1, Action.EDIT, NAMES, null);
-        assertThat(editors.apply(owner, at, edit)).isEqualTo(latest);
-        refused(CONFLICT, () -> editors.apply(owner, at, new Editors.Command(edit.id(), 0, Action.EDIT,
-                new Editors.Draft(NAMES, null, null), null, null, null)));
+        var edit = sql(UUID.randomUUID(), 0, CITIES);
+        grids.edit(owner, at, edit);
+        var latest = write(at, 1, NAMES);
+        assertThat(grids.edit(owner, at, edit)).isEqualTo(latest);
+        refused(CONFLICT, () -> grids.edit(owner, at, sql(edit.id(), 0, NAMES)));
 
         var closing = new Close(UUID.randomUUID(), 1, List.of(closing(latest, true)));
         var closed = workspaces.close(owner, workspace.id(), closing);
@@ -260,7 +270,7 @@ class WorkspacesHeadlessTest {
         var second = open(first.workspace(), null);
         var id = first.workspace().id();
         expireIn(id, "1 minute");
-        command(new Address(id, second.editor().id()), 0, Action.EDIT, CITIES, null);
+        write(new Address(id, second.editor().id()), 0, CITIES);
         assertThat(count("SELECT count(*) FROM workspace WHERE expires_at > now() + interval '23 hours' AND id = ?", id)).isOne();
         assertThat(editors.get(owner, new Address(id, first.editor().id()))).isEqualTo(first.editor());
         expireIn(id, "0 minutes");
@@ -283,6 +293,23 @@ class WorkspacesHeadlessTest {
                 new Close(UUID.randomUUID(), 0, List.of(new Closing(null, 0, false)))})
             refused(INVALID_INPUT, () -> workspaces.close(owner, id, bad));
         refused(INVALID_INPUT, () -> workspaces.start(owner, " "));
+    }
+
+    /** Queries opened before they kept a grid have SQL only. The first edit makes the grid from it. */
+    @Test
+    void workStoredAsSqlOnlyIsStillAGridToEditAndSqlToSave() throws SQLException {
+        var opened = open(workspaces.start(owner, "orders"), null);
+        var at = new Address(opened.workspace().id(), opened.editor().id());
+        try (var c = db.getConnection(); var s = c.prepareStatement("""
+                UPDATE query_editor SET state = state || jsonb_build_object('dirty', true, 'draft', jsonb_build_object('sql', ?::text)) WHERE id = ?
+                """)) {
+            s.setString(1, CITIES);
+            s.setObject(2, at.editor());
+            assertThat(s.executeUpdate()).isOne();
+        }
+        var described = grids.edit(owner, at, new GridCommand(UUID.randomUUID(), 0, null, null, null, null, null, "Where"));
+        assertThat(described.grid().design().columns().getFirst().field()).isEqualTo("city");
+        assertThat(save(at, 1, "Kept").draft().description()).isEqualTo("Where");
     }
 
     private void expireIn(UUID id, String interval) throws SQLException {

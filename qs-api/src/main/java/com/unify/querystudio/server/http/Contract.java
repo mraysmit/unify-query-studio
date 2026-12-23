@@ -146,15 +146,10 @@ public final class Contract {
             return new WorkingGrid(map(g.design(), Design::of), g.lastColumn(), g.layout(), g.description(), g.title(),
                     map(g.sqlOnly(), s -> new SqlOnly(s.sql(), s.reason())), map(g.added(), Card::of));
         }
-        GridEditor.Grid toServer() {
-            return new GridEditor.Grid(map(design, Design::toServer), lastColumn == null ? -1 : lastColumn, layout, description,
-                    title, map(sqlOnly, s -> new GridEditor.SqlOnly(s.sql(), s.reason())));
-        }
     }
 
     public record Draft(String sql, Map<String, Object> layout, String description) {
         static Draft of(Editors.Draft d) { return new Draft(d.sql(), d.layout(), d.description()); }
-        Editors.Draft toServer() { return new Editors.Draft(sql, layout, description); }
     }
 
     public record PendingSql(String text, boolean baseDirty) {}
@@ -188,7 +183,7 @@ public final class Contract {
 
     public record StartWorkspace(String connectionId) {}
 
-    public record OpenEditor(UUID id, Long revision, UUID queryId, String sql) {}
+    public record OpenEditor(UUID id, Long revision, UUID queryId, String sql, Boolean outputAllFields) {}
 
     public record Opened(Workspace workspace, Editor editor) {
         static Opened of(Workspaces.Opened o) { return new Opened(Workspace.of(o.workspace()), Editor.of(o.editor())); }
@@ -208,12 +203,11 @@ public final class Contract {
         static Closed of(Workspaces.Closed c) { return new Closed(Workspace.of(c.workspace()), list(c.unsaved(), Tab::of)); }
     }
 
-    public record EditorCommand(UUID id, Long revision, Editors.Action action, Draft draft, String name, UUID decision, UUID queryId,
-                                Map<String, Object> layout) {}
+    public record EditorCommand(UUID id, Long revision, Editors.Action action, String name, UUID decision, UUID queryId,
+                                Integer version, Map<String, Object> layout, Boolean outputAllFields) {}
 
-    public record GridEdit(UUID id, Long revision, Design seed, Edit edit, Map<String, Object> layout, String description) {}
-
-    public record Checkpoint(UUID id, Long revision, WorkingGrid grid, String pendingSql) {}
+    public record GridEdit(UUID id, Long revision, Edit edit, String sql, String pendingSql, Map<String, Object> layout,
+                           String title, String description) {}
 
     public record NamedType(String name, String type) {}
 

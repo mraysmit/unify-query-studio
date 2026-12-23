@@ -28,21 +28,29 @@ import static com.unify.querystudio.server.application.Problem.Reason.*;
  */
 @Singleton
 public class Editors {
-    public enum Action { NEW, EDIT, SAVE, OPEN, CANCEL, DISCARD, REVERT_SQL }
+    /**
+     * SAVE_AS writes the working copy as a new query. RENAMED moves it on to the version that a rename in the
+     * library has just written.
+     */
+    public enum Action { NEW, SAVE, SAVE_AS, OPEN, RENAMED, CANCEL, DISCARD, REVERT_SQL }
     public enum Prompt { NAME, UNSAVED }
     public record PendingSql(String text, boolean baseDirty) {}
     public record Draft(String sql, Map<String, Object> layout, String description) {}
-    public sealed interface Mutation permits Command, GridEditor.GridCommand, GridEditor.Checkpoint {
+    public sealed interface Mutation permits Command, GridEditor.GridCommand {
         UUID id();
         long revision();
     }
     /** An editor is found only through the workspace that holds it. */
     public record Address(UUID workspace, UUID editor) {}
-    /** @param layout for SAVE, how the page shows the query. SAVE takes its SQL and description from the working copy. */
-    public record Command(UUID id, long revision, Action action, Draft draft, String name,
-                          UUID decision, UUID queryId, Map<String, Object> layout) implements Mutation {
-        public Command(UUID id, long revision, Action action, Draft draft, String name, UUID decision, UUID queryId) {
-            this(id, revision, action, draft, name, decision, queryId, null);
+    /**
+     * @param version for OPEN, an earlier version to open as unsaved work on the newest one
+     * @param layout for SAVE, how the page shows the query. SAVE takes its SQL and description from the working copy.
+     * @param outputAllFields for NEW and DISCARD, whether the empty query selects every field
+     */
+    public record Command(UUID id, long revision, Action action, String name, UUID decision, UUID queryId,
+                          Integer version, Map<String, Object> layout, boolean outputAllFields) implements Mutation {
+        public Command(UUID id, long revision, Action action, String name, UUID decision, UUID queryId) {
+            this(id, revision, action, name, decision, queryId, null, null, false);
         }
     }
     /** A table or field that has changed in the database since the query was saved. {@code problem} is a Drift.Problem. */
@@ -50,8 +58,12 @@ public class Editors {
     public record View(UUID id, long revision, String connectionId, UUID queryId, int version,
                        String name, Draft draft, boolean dirty, Prompt prompt, UUID decision, List<Drifted> drift,
                        GridEditor.Grid grid, PendingSql pendingSql) {
-        static View blank(UUID id, String connectionId) {
-            return new View(id, 0, connectionId, null, 0, null, null, false, null, null, List.of(), null, null);
+        static View blank(UUID id, String connectionId, boolean outputAllFields) {
+            return new View(id, 0, connectionId, null, 0, null, null, false, null, null, List.of(), start(outputAllFields), null);
+        }
+
+        private static GridEditor.Grid start(boolean outputAllFields) {
+            return outputAllFields ? GridEditor.Grid.blank(true) : null;
         }
 
         /** What the user calls it: its saved name, or the title of a design not saved yet. */
@@ -68,8 +80,8 @@ public class Editors {
             return next(queryId, version, name, draft, dirty, prompt, grid);
         }
 
-        private View empty() {
-            return next(null, 0, null, null, false, null, null);
+        private View empty(boolean outputAllFields) {
+            return next(null, 0, null, null, false, null, start(outputAllFields));
         }
     }
 
@@ -144,25 +156,26 @@ public class Editors {
     }
 
     private Change transition(RequestScope scope, View v, Command c) {
-        if (v.pendingSql() != null && (c.action() == Action.SAVE || c.action() == Action.EDIT))
-            throw new Problem(CONFLICT, "Apply or discard the unfinished SQL before saving.");
-        if (c.action() == Action.SAVE) {
+        boolean copy = c.action() == Action.SAVE_AS;
+        if (copy || c.action() == Action.SAVE) {
+            if (v.pendingSql() != null) throw new Problem(CONFLICT, "Apply or discard the unfinished SQL before saving.");
             var draft = working(scope, v, c.layout());
-            String name = c.name() == null ? v.name() : c.name().strip();
+            String name = c.name() != null ? c.name().strip() : copy ? null : v.name();
             if (name == null || name.isBlank()) {
-                if (v.prompt() == Prompt.NAME) throw invalid("Enter a query name.");
+                if (copy || v.prompt() == Prompt.NAME) throw invalid("Enter a query name.");
                 return new Change(v.ask(Prompt.NAME), null);
             }
             if (name.length() > 255) throw invalid("The query name is too long.");
             var refs = queries.references(scope, v.connectionId(), draft.sql());
-            return new Change(v.next(v.queryId() == null ? UUID.randomUUID() : v.queryId(),
-                    v.version() + 1, name, draft, false, null, v.grid()), refs);
+            boolean first = copy || v.queryId() == null;
+            return new Change(v.next(first ? UUID.randomUUID() : v.queryId(), first ? 1 : v.version() + 1,
+                    name, draft, false, null, v.grid()), refs);
         }
         View next = switch (c.action()) {
-            case NEW -> v.dirty() ? v.ask(Prompt.UNSAVED) : v.empty();
+            case NEW -> v.dirty() ? v.ask(Prompt.UNSAVED) : v.empty(c.outputAllFields());
             case DISCARD -> {
                 if (v.prompt() != Prompt.UNSAVED) throw stale();
-                yield v.empty();
+                yield v.empty(c.outputAllFields());
             }
             case CANCEL -> {
                 if (v.prompt() == null) throw stale();
@@ -172,19 +185,15 @@ public class Editors {
                 if (v.pendingSql() == null) throw stale();
                 boolean dirty = v.pendingSql().baseDirty();
                 yield new View(v.id(), v.revision() + 1, v.connectionId(), v.queryId(), v.version(),
-                        v.name(), v.draft(), dirty, null, null, v.drift(), dirty || v.draft() != null ? v.grid() : null, null);
-            }
-            case EDIT -> {
-                if (c.draft() == null || c.draft().sql() == null) throw invalid("A draft is required.");
-                if (v.grid() != null) throw new Problem(CONFLICT, "This query has a design. Change the design instead of sending SQL.");
-                yield v.next(v.queryId(), v.version(), v.name(), c.draft(), true, null, null);
+                        v.name(), v.draft(), dirty, null, null, v.drift(), v.grid(), null);
             }
             case OPEN -> {
                 if (v.dirty()) throw new Problem(CONFLICT, "Resolve the unsaved query first.");
                 if (c.queryId() == null) throw invalid("Choose a query.");
-                yield open(scope, v.empty(), c.queryId());
+                yield open(scope, v.empty(false), c.queryId(), c.version());
             }
-            case SAVE -> throw new IllegalStateException();
+            case RENAMED -> renamed(scope, v);
+            case SAVE, SAVE_AS -> throw new IllegalStateException();
         };
         return new Change(next, null);
     }
@@ -208,15 +217,32 @@ public class Editors {
         return new Draft(sql, layout == null ? grid.layout() : layout, grid.description());
     }
 
-    /** The saved query, unchanged, in place of whatever was open. */
-    View open(RequestScope scope, View blank, UUID query) {
+    /** A rename writes a version of its own. Unsaved changes stay, and the next save follows that version. */
+    private View renamed(RequestScope scope, View v) {
+        var versions = v.queryId() == null ? List.<QueryView>of() : queries.versions(scope, v.queryId());
+        var latest = versions.isEmpty() ? null : versions.getFirst();
+        if (latest == null || latest.version() != v.version() + 1 || !sameContent(latest, versions.get(1)))
+            throw new Problem(CONFLICT, "The saved query has changed.");
+        var g = v.grid();
+        var grid = g == null ? null : new GridEditor.Grid(g.design(), g.lastColumn(), g.layout(), g.description(), null, g.sqlOnly());
+        return v.next(v.queryId(), latest.version(), latest.name(), v.draft(), v.dirty(), null, grid);
+    }
+
+    private static boolean sameContent(QueryView a, QueryView b) {
+        return a.sql().equals(b.sql()) && Objects.equals(a.layout(), b.layout());
+    }
+
+    /** The saved query, unchanged, in place of whatever was open. An earlier version is unsaved work on the newest. */
+    View open(RequestScope scope, View blank, UUID query, Integer version) {
         QueryView saved = queries.get(scope, query);
         if (!blank.connectionId().equals(saved.connectionId())) throw new Problem(NOT_FOUND, "Query unavailable.");
-        var draft = new Draft(saved.sql(), saved.layout(), saved.description());
+        var content = version == null ? saved : queries.versions(scope, query).stream().filter(v -> v.version() == version)
+                .findFirst().orElseThrow(() -> new Problem(NOT_FOUND, "Version " + version + " is no longer available."));
+        var draft = new Draft(content.sql(), content.layout(), content.description());
         var drift = saved.drift() == null ? List.<Drifted>of() : saved.drift().stream().map(c -> new Drifted(c.table(), c.column(),
                 c.problem().name(), c.savedType(), c.currentType())).toList();
         return new View(blank.id(), blank.revision(), blank.connectionId(), UUID.fromString(saved.id()), saved.version(),
-                saved.name(), draft, false, null, null, drift, grid(scope, blank.connectionId(), draft), null);
+                content.name(), draft, version != null, null, null, drift, grid(scope, blank.connectionId(), draft), null);
     }
 
     /** SQL from a file, as a query not saved yet. */
@@ -238,6 +264,21 @@ public class Editors {
         return types;
     }
 
+    /** The grid an edit starts from. Work stored before each open query kept its grid has only SQL. */
+    GridEditor.Grid held(RequestScope scope, View v) {
+        if (v.grid() != null) return v.grid();
+        return v.draft() == null ? GridEditor.Grid.blank(false) : grid(scope, v.connectionId(), v.draft());
+    }
+
+    /** SQL the user wrote, in place of the design. The declared parameter types are the user's too, so they stay. */
+    GridEditor.Grid replaced(RequestScope scope, String connection, GridEditor.Grid prior, String text) {
+        var parsed = sql.parseWorking(connection, new SqlService.WorkingText(text, prior.lastColumn()), scope);
+        if (parsed.design() == null && parsed.reason() == null) throw new InvalidDesign(parsed.diagnostics());
+        var design = parsed.design() == null ? prior.design() : parsed.design().withSaved(prior.design().declaredTypes(), false);
+        return new GridEditor.Grid(design, parsed.lastColumn(), prior.layout(), prior.description(), prior.title(),
+                parsed.design() == null ? new GridEditor.SqlOnly(text, parsed.reason()) : null);
+    }
+
     /** The grid that SQL and its saved layout mean, or the text alone when no grid can show it. */
     private GridEditor.Grid grid(RequestScope scope, String connection, Draft draft) {
         var parsed = sql.parseWorking(connection, new SqlService.WorkingText(draft.sql(), 0), scope);
@@ -245,7 +286,7 @@ public class Editors {
         if (parsed.design() == null) {
             String reason = parsed.reason() != null ? parsed.reason()
                     : parsed.diagnostics().stream().map(DiagnosticJson::message).collect(Collectors.joining(" "));
-            return new GridEditor.Grid(DesignJson.blank(), 0, layout, draft.description(), null,
+            return new GridEditor.Grid(DesignJson.blank(false), 0, layout, draft.description(), null,
                     new GridEditor.SqlOnly(draft.sql(), reason));
         }
         var design = parsed.design().withSaved(declaredTypes(draft), Boolean.TRUE.equals(layout.get("headingsFromData")));

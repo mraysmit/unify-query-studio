@@ -105,7 +105,7 @@ class WorkspaceUpgradeTest {
         var next = new Editors.View(id, 5, "orders", QUERY, 2, "Cities", expected.draft(), true, null, null,
                 expected.drift(), expected.grid(), expected.pendingSql());
         store.commit(OWNER, new Address(id, id), new Editors.Command(UUID.randomUUID(), 4, Editors.Action.CANCEL,
-                null, null, DECISION, null), new Editors.Change(next, null));
+                null, DECISION, null), new Editors.Change(next, null));
         assertThat(store.read(OWNER, new Address(id, id))).isEqualTo(next);
         assertThatThrownBy(() -> store.workspace(OWNER, expired)).isInstanceOf(Problem.class);
         assertThat(single("SELECT expires_at - now() BETWEEN interval '23 hours' AND interval '24 hours' FROM workspace")).isEqualTo("t");

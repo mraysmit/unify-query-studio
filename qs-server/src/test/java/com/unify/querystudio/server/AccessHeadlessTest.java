@@ -12,6 +12,7 @@ import com.unify.querystudio.server.application.preview.PreviewService;
 import com.unify.querystudio.server.application.preview.Runs;
 import com.unify.querystudio.server.application.queries.SavedQueries;
 import com.unify.querystudio.server.application.workspace.Editors;
+import com.unify.querystudio.server.application.workspace.GridEditor;
 import com.unify.querystudio.server.application.workspace.Workspaces;
 import com.unify.querystudio.server.infrastructure.*;
 import com.unify.querystudio.testkit.NorthstarDatabase;
@@ -50,6 +51,7 @@ class AccessHeadlessTest {
     private TargetDatabases targets;
     private CatalogService catalog;
     private DesignService designs;
+    private GridEditor grids;
     private SqlService sql;
     private SavedQueries queries;
     private Editors editors;
@@ -89,6 +91,7 @@ class AccessHeadlessTest {
         queries = new SavedQueries(library, targets, catalogs);
         var store = new WorkspaceStore(db, json, library, Duration.ofHours(24));
         editors = new Editors(store, targets, queries, designs, sql);
+        grids = new GridEditor(editors, designs);
         workspaces = new Workspaces(store, targets, editors, new Runs());
         previews = new PreviewService(targets, catalogs, new Runs(), execution, audit, library);
     }
@@ -154,10 +157,8 @@ class AccessHeadlessTest {
     @Test
     void aRoleRemovedBetweenTwoCommandsStopsTheSecondAndKeepsTheWork() {
         var editor = open(designer);
-        var draft = new Editors.Draft(SQL, null, null);
-        var edited = editors.apply(designer, editor, new Editors.Command(UUID.randomUUID(), 0,
-                Editors.Action.EDIT, draft, null, null, null));
-        var save = new Editors.Command(UUID.randomUUID(), 1, Editors.Action.SAVE, null, "Cities", null, null);
+        var edited = grids.edit(designer, editor, new GridEditor.GridCommand(UUID.randomUUID(), 0, null, SQL, null, null, null, null));
+        var save = new Editors.Command(UUID.randomUUID(), 1, Editors.Action.SAVE, "Cities", null, null);
         refused(NOT_FOUND, () -> editors.apply(outsider, editor, save));
         refused(NOT_FOUND, () -> editors.get(outsider, editor));
         assertThat(queries.list(designer)).noneMatch(q -> q.id().equals(String.valueOf(edited.queryId())));

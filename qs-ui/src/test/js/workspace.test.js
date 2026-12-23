@@ -546,6 +546,7 @@ test('discard applies only to the draft that raised the New prompt',async()=>{
 test('a new query starts on the server with the option to output all fields',async()=>{
   const seen=[];
   const state=await connected({
+    compile:async(id,query,revision)=>({ok:true,data:{revision}}),
     editor:(connection,uuid,outputAllFields)=>{
       seen.push(outputAllFields);
       return keeping(({action,...rest})=>{ seen.push([action,rest]); return {ok:true}; });

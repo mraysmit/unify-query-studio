@@ -113,22 +113,6 @@ paths:
         '200': {$ref: '#/components/responses/Editor'}
         '409': {$ref: '#/components/responses/Failure'}
         default: {$ref: '#/components/responses/Failure'}
-  /api/v1/workspaces/{id}/editors/{editorId}/drafts:
-    parameters:
-      - $ref: '#/components/parameters/Id'
-      - $ref: '#/components/parameters/EditorId'
-      - $ref: '#/components/parameters/Project'
-    post:
-      operationId: checkpointDraft
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema: {$ref: '#/components/schemas/Checkpoint'}
-      responses:
-        '200': {$ref: '#/components/responses/Editor'}
-        '409': {$ref: '#/components/responses/Failure'}
-        default: {$ref: '#/components/responses/Failure'}
   /api/v1/workspaces/{id}/editors/{editorId}/runs:
     parameters:
       - $ref: '#/components/parameters/Id'
@@ -354,6 +338,7 @@ components:
         revision: {type: integer, minimum: 0, description: The workspace's revision}
         queryId: {type: [string, 'null'], format: uuid}
         sql: {type: [string, 'null']}
+        outputAllFields: {type: boolean, description: Whether an empty query selects every field}
     Opened:
       type: object
       required: [workspace, editor]
@@ -422,16 +407,6 @@ components:
               totals:
                 type: object
                 additionalProperties: {$ref: '#/components/schemas/TotalChoices'}
-    Checkpoint:
-      type: object
-      required: [id, revision, grid]
-      properties:
-        id: {type: string, format: uuid}
-        revision: {type: integer, minimum: 0}
-        grid: {$ref: '#/components/schemas/WorkingGrid'}
-        pendingSql:
-          description: Exact unaccepted editor input, including empty text. Omit on an applied design.
-          type: [string, 'null']
     AddedCard:
       type: object
       required: [alias, fields]
@@ -530,16 +505,18 @@ components:
             reason: {type: [string, 'null']}
     WorkspaceEdit:
       type: object
-      required: [id, revision, edit]
+      required: [id, revision]
+      minProperties: 3
+      description: Names only what changed. SQL replaces the design, so it cannot be sent with an edit or unfinished SQL.
       properties:
         id: {type: string, format: uuid}
         revision: {type: integer, minimum: 0}
-        seed:
-          description: Initial design or replacement after a non-grid edit. Omit to edit the stored grid.
-          $ref: '#/components/schemas/Grid'
         edit: {$ref: '#/components/schemas/GridRequest/properties/edit'}
-        layout: {type: [object, 'null'], additionalProperties: true}
-        description: {type: [string, 'null']}
+        sql: {type: string, minLength: 1, description: SQL in place of the design}
+        pendingSql: {type: string, description: Unfinished SQL to keep beside the design}
+        layout: {type: object, additionalProperties: true}
+        title: {type: string, maxLength: 255}
+        description: {type: string}
     GridRequest:
       type: object
       required: [revision, design, edit]
@@ -681,10 +658,14 @@ components:
       properties:
         id: {type: string, format: uuid}
         revision: {type: integer, minimum: 0}
-        action: {type: string, enum: [EDIT, SAVE, OPEN, NEW, CANCEL, DISCARD, REVERT_SQL]}
-        draft: {$ref: '#/components/schemas/Draft'}
+        action:
+          type: string
+          enum: [SAVE, SAVE_AS, OPEN, RENAMED, NEW, CANCEL, DISCARD, REVERT_SQL]
+          description: SAVE_AS saves the work as a new query. RENAMED follows a rename made in the library.
         name: {type: string}
         queryId: {type: string, format: uuid}
+        version: {type: integer, minimum: 1, description: For OPEN, an earlier version to open as unsaved work}
+        outputAllFields: {type: boolean, description: For NEW and DISCARD, whether the empty query selects every field}
         decision: {type: [string, 'null'], format: uuid}
         layout:
           type: object

@@ -203,7 +203,7 @@ class WorkspaceTest {
         command(editor, 0, "OPEN", Map.of("queryId", query, "version", 9)).statusCode(404)
                 .body("message", equalTo("Version 9 is no longer available."));
         command(editor, 0, "OPEN", Map.of("queryId", query, "version", 1)).statusCode(200).body("version", equalTo(2))
-                .body("dirty", is(true)).body("grid.design.columns.field", contains("city")).body("draft.description", equalTo("Kept"));
+                .body("dirty", is(true)).body("grid.design.columns.field", contains("city")).body("prompt", nullValue());
         command(editor, 1, "SAVE", Map.of()).statusCode(200).body("version", equalTo(3)).body("dirty", is(false));
         as("alice").get("/api/queries/" + query).then().body("sql", containsString("\"city\""));
     }

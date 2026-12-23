@@ -8,9 +8,9 @@ export function createLibrary(session, server, newId) {
   };
 
   async function send(entry) {
-    const {api, key, queryId, body, editor} = entry;
+    const {api, key, queryId, body, editor, action} = entry;
     if (editor) {
-      const saved = await editor.send({action:'SAVE',name:body.name,layout:body.layout},key);
+      const saved = await editor.send({action,name:body.name,layout:body.layout},key);
       if (!saved.ok) return saved;
       return {...saved,data:{id:saved.data.queryId,version:saved.data.version}};
     }
@@ -41,11 +41,11 @@ export function createLibrary(session, server, newId) {
       current:active, dirty:now.edit !== start.edit || now.draft !== start.draft};
   }
 
-  function write(queryId, body, editor) {
+  function write(queryId, body, editor, action = 'SAVE') {
     const start = session.snapshot(), id = start.editor;
     if (writes.has(id)) return writes.get(id);
     const previous = unresolved.get(id);
-    const entry = previous || {start, queryId, body: structuredClone(body), key:newId(), api:server(),editor};
+    const entry = previous || {start, queryId, body: structuredClone(body), key:newId(), api:server(),editor,action};
     const pending = deliver(entry, !!previous).finally(() => writes.delete(id));
     writes.set(id, pending);
     return pending;
@@ -55,12 +55,12 @@ export function createLibrary(session, server, newId) {
     const api = server(), start = session.snapshot(), request = ++reading;
     const valid = () => current(start) && request === reading && start.edit === session.snapshot().edit
       && start.draft === session.snapshot().draft;
-    const latest = editor ? await editor.send({action:'OPEN',queryId:id}) : await api.query(id);
+    const latest = editor ? await editor.send({action:'OPEN',queryId:id,version}) : await api.query(id);
     if (!valid()) return {status:'superseded'};
-    if (!latest.ok) return {status:'unavailable'};
+    if (!latest.ok) return editor && version != null ? {status:'failed', response:latest} : {status:'unavailable'};
     let view = editor ? {...latest.data.draft,id:latest.data.queryId,version:latest.data.version,
-      name:latest.data.name,drift:latest.data.drift} : latest.data;
-    if (version != null && version !== view.version) {
+      name:latest.data.name,drift:latest.data.drift,grid:latest.data.grid} : latest.data;
+    if (!editor && version != null && version !== view.version) {
       const versions = await api.versions(id);
       if (!valid()) return {status:'superseded'};
       if (!versions.ok) return {status:'failed', response:versions};

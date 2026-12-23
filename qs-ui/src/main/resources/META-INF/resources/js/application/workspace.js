@@ -48,7 +48,7 @@ export function createWorkspace(session,services,screen) {
   }
   let editor;
   function createEditor() {
-    return conn && !demoSession && !project && server.editor?.(conn.id,uuid);
+    return conn && !demoSession && !project && server.editor?.(conn.id,uuid,options.outputAllFields);
   }
   function serverFor(workspace, expectedId, attempt) {
     return services.server({workspace, expectedId, attempt, unreachable: () => {
@@ -181,9 +181,10 @@ export function createWorkspace(session,services,screen) {
     if (hydrated.status !== 'design') return retryable();
     const query = hydrated.query;
     query.sqlOnly = sqlOnly ?? null;
-    const positions = query.columns.map(c=>layout?.byId?.[c.id]);
-    const placed = transition(query,'placeCards',{sources:layout?.sources,
-      columns:positions.map(p=>p?.width),columnProps:positions.map(p=>p?.props)}).query;
+    // A layout is by column ID once the query has been edited, and by position as it was saved.
+    const positions = layout?.byId && query.columns.map(c=>layout.byId[c.id]);
+    const placed = transition(query,'placeCards',positions ? {sources:layout.sources,
+      columns:positions.map(p=>p?.width),columnProps:positions.map(p=>p?.props)} : layout).query;
     // Abandon an interrupted prompt, keeping the draft and leaving saved history untouched.
     if (view.prompt && !await applyEditor(active,{action:'CANCEL'})) return retryable();
     return {query:placed,active};
@@ -244,7 +245,6 @@ export function createWorkspace(session,services,screen) {
     if (recovered) {
       screen.tableNames(options.showTableNames);
       load(recovered.query,recovered.active,true);
-      grid.resume(recovered.active);
       const pending = recovered.active.current().pendingSql;
       if (pending) {
         await compiling;
@@ -309,6 +309,12 @@ export function createWorkspace(session,services,screen) {
     session.changed(kind);
     dirty = true; display();
   }
+  /** Shows a query the server already holds as unsaved work. */
+  function loadUnsaved(query, active) {
+    load(query,active);
+    markEdited();
+    if (active) prefs.rememberDraft?.(active.token());
+  }
   const grid = createGrid(session,()=>({api:server,connection:conn?.id,query:q,editor,
     typeOf:source=>catalogTable(source)?.type}), (query,kind)=>{
     if (editor?.current?.()?.grid) prefs.rememberDraft?.(editor.token());
@@ -321,7 +327,7 @@ export function createWorkspace(session,services,screen) {
 
   let metadataTimer;
   function checkpoint(defer = false) {
-    if (!editor?.checkpoint || demoSession || project) return;
+    if (!editor || demoSession || project) return;
     if (metadataTimer != null) cancel(metadataTimer);
     metadataTimer = null;
     if (defer) {
@@ -337,14 +343,13 @@ export function createWorkspace(session,services,screen) {
     return false;
   }
   /** Save, Run and New work on the server's copy of the query, so it must have every change first. */
-  async function storeChanges() { return !dirty || grid.stored() || !!await checkpoint(); }
+  async function storeChanges() { return !grid.behind() || !!await checkpoint(); }
   function userEdit(kind,...args) {
     if (kind === 'addTypedColumn' && !args[0].trim()) return null;
     if (grid.handles(kind)) return conn ? grid.submit(kind,args) : null;
     const next = transition(q,kind,...args);
     q = next.query;
-    if (next.compile) invalidate();
-    else markEdited();
+    markEdited();
     checkpoint(kind === 'metadata');
     return next.value;
   }
@@ -352,7 +357,6 @@ export function createWorkspace(session,services,screen) {
     result = null; markEdited('semantic'); preview.cancel(); clearResults('Query changed · run to refresh');
     scheduleCompile();
   }
-  function changed() { invalidate(); render(); return checkpoint(); }
 
   // ---- Compiling: the SQL tab and the marks on the design ----
   const sqlWorkflow = createSql(() => {
@@ -421,10 +425,21 @@ export function createWorkspace(session,services,screen) {
         : [{element:'sql',message:outcome.query.sqlOnly.reason + ' Press Ctrl+Enter to keep the query as SQL only.'}];
       display(); mark(); checkpoint(); return;
     }
-    if (live) screen.acceptSql(sql);
-    else closeSqlEditor();
-    q = outcome.query;
-    return changed();
+    const applied = query => {
+      // Text typed since then is not applied yet, so its editor stays open.
+      if (live || screen.draft() !== sql) screen.acceptSql(sql);
+      else closeSqlEditor();
+      q = query;
+      invalidate(); render();
+    };
+    if (!editor) return applied(outcome.query);
+    return grid.replace(sql,held=>applied(replaced(held,outcome.query.sources)));
+  }
+  /** The open query with the design the server now holds. Cards the user has placed stay where they are. */
+  function replaced({design,lastColumn,sqlOnly},cards) {
+    if (sqlOnly) return transition(q,'options',{sqlOnly}).query;
+    const places = new Map(q.sources.map(({alias,x,y})=>[alias,{x,y}]));
+    return transition(q,'applyDesign',design,cards.map(card=>({...card,...places.get(card.alias)})),lastColumn).query;
   }
   async function copySql() {
     if ((metadataTimer != null || grid.pending()) && !await flushGrid()) return;
@@ -454,11 +469,13 @@ export function createWorkspace(session,services,screen) {
     const outcome = await sqlWorkflow.parse(sql,false,candidate);
     if (outcome.status === 'stale') return;
     if (outcome.status === 'failed') { toast(`${file.name} could not be read as a query: ${messageOf(outcome.response)}`); return; }
-    await confirmUnsaved(() => {
+    await confirmUnsaved(async () => {
       if (!owner.current()) return;
-      load(outcome.query);
-      markEdited();
-      return checkpoint();
+      const active = createEditor();
+      const kept = await active?.edit({sql,title:candidate.name});
+      if (!owner.current()) return;
+      if (kept && !kept.ok) { toast(messageOf(kept)); return; }
+      loadUnsaved(outcome.query,active);
     });
   }
 
@@ -540,10 +557,10 @@ export function createWorkspace(session,services,screen) {
     return persist(q.id, sql, q.name, view);
   }
   /** An acknowledgement advances only its own document and never clears a newer edit. */
-  async function persist(id, sql, name, view, destination = editor) {
+  async function persist(id, sql, name, view) {
     const owner = demoSession, target = session.snapshot().editor, originalName = q.name;
     const result = await library.write(id, {name, connectionId:conn.id, sql, layout:Design.layout(q, view),
-      description:q.description, ...(id ? {baseVersion:q.version} : {})},destination);
+      description:q.description, ...(id ? {baseVersion:q.version} : {})},editor,!id && q.id ? 'SAVE_AS' : 'SAVE');
     if (!id && result.id) owner?.owned.add(result.id);
     if (!result.current || session.snapshot().editor !== target) return false;
     if (result.status === 'unknown') {
@@ -556,20 +573,14 @@ export function createWorkspace(session,services,screen) {
         const current = r.data.current;
         const choice = await screen.conflict(current.author,current.version);
         if (choice === 'newer') await open(current.id);
-        if (choice === 'copy') {
-          const copy = createEditor();
-          const kept = await copy?.checkpoint(grid.copy());
-          if (kept && !kept.ok) { toast(messageOf(kept)); return false; }
-          return persist(null,sql,q.name + ' (copy)',view,copy);
-        }
+        if (choice === 'copy') return persist(null,sql,q.name + ' (copy)',view);
       }
       else toast(messageOf(r));
       return false;
     }
-    editor = destination;
     edit('metadata',{id:result.id, version:result.version, name:q.name === originalName ? result.name : q.name});
     dirty = result.dirty;
-    if (!dirty && destination) prefs.rememberDraft?.(null);
+    if (!dirty && editor) prefs.rememberDraft?.(null);
     await loadSaved();
     if (session.snapshot().editor !== target || dirty || sqlDraft()) return false;
     if (!id) render();
@@ -592,17 +603,20 @@ export function createWorkspace(session,services,screen) {
     let query = {...Design.blank(), id: view.id, version: view.version, name: view.name, description: view.description || '', drift: view.drift};
     const parsed = await read.api.parse(database.id, view.sql);
     if (!read.valid()) return;
-    if (parsed.data?.design) {
-      const outcome = await sqlWorkflow.hydrate(parsed.data.design,query,read.valid,sqlWorkflow.scope(),parsed.data.fields,parsed.data.lastColumn);
+    // The server's own grid, whose column IDs later edits name. Projects and demos have only what the SQL means.
+    const {design,lastColumn,sqlOnly} = view.grid ?? {...parsed.data,
+      sqlOnly:parsed.data?.design ? null : {sql:view.sql, reason:parsed.data?.reason || messageOf(parsed)}};
+    if (sqlOnly) query.sqlOnly = sqlOnly;
+    else {
+      const outcome = await sqlWorkflow.hydrate(design,query,read.valid,sqlWorkflow.scope(),parsed.data?.fields,lastColumn);
       if (outcome.status === 'stale') return;
       if (outcome.status === 'design') query = outcome.query;
       else query.sqlOnly = {sql:view.sql,reason:messageOf(outcome.response)};
     }
-    else query.sqlOnly = {sql: view.sql, reason: parsed.data?.reason || messageOf(parsed)};
     if (database !== conn || !read.valid()) return;
-    load(transition(query,'placeCards',view.layout).query,candidate);
+    (version == null ? load : loadUnsaved)(transition(query,'placeCards',view.layout).query,candidate);
     if (view.layout?.view === 'sql') { await compiling; openSqlEditor(); } // it opens in the view it was saved in
-    if (version != null) { markEdited(); toast(`Version ${version} is open. Save to restore it as the newest version.`); }
+    if (version != null) toast(`Version ${version} is open. Save to restore it as the newest version.`);
   }
   // Leaving Query info invalidates any pending history request, including a return to the same query.
   let historyRequest = 0;
@@ -650,7 +664,8 @@ export function createWorkspace(session,services,screen) {
     if (!active || q.id || sqlDraft()) return confirmUnsaved(() => showBlank(createEditor()));
     if (active.prompt() && !await applyEditor(active,{action:'CANCEL'})) return;
     if (!current() || !await storeChanges()) return;
-    if (!current() || !await applyEditor(active,{action:'NEW'}) || !current()) return;
+    const {outputAllFields} = options;
+    if (!current() || !await applyEditor(active,{action:'NEW',outputAllFields}) || !current()) return;
     if (active.prompt() !== 'UNSAVED') {
       showBlank(active);
       return;
@@ -661,12 +676,12 @@ export function createWorkspace(session,services,screen) {
       screen.unsaved(false,allowed,session.snapshot().prompt.id);
       const choice = await pendingChoice;
       if (!current()) return;
-      if (!await applyEditor(active,{action:choice === 'discard' ? 'DISCARD' : 'CANCEL'})) return;
+      if (!await applyEditor(active,{action:choice === 'discard' ? 'DISCARD' : 'CANCEL',outputAllFields})) return;
       if (!op.current() || !current()) return;
       if (choice !== 'save') return showBlank(active);
       if (!await save() || !current()) return;
       const next = createEditor();
-      if (next && await applyEditor(next,{action:'NEW'}) && current()) showBlank(next);
+      if (next && await applyEditor(next,{action:'NEW',outputAllFields}) && current()) showBlank(next);
     });
   }
 
@@ -853,12 +868,11 @@ export function createWorkspace(session,services,screen) {
     if (!u.ok) { renderSidebar(); toast(messageOf(u)); return; }
     if (q.id === id) {
       // Rename writes a library version independently of any edits on the canvas.
-      // Only adopt that exact version. A concurrent change must still conflict on save.
+      // Only follow that exact version. A concurrent change must still conflict on save.
       if (editor && q.version + 1 === u.data.version) {
-        const previous = editor, candidate = createEditor();
-        const opened = await candidate.send({action:'OPEN',queryId:id});
-        if (previous !== editor || q.id !== id) return;
-        if (opened.ok && opened.data.version === u.data.version) editor = candidate;
+        const active = editor;
+        await active.send({action:'RENAMED'});
+        if (active !== editor || q.id !== id) return;
       }
       edit('metadata',{name, version:u.data.version});
       screen.rename(name);
@@ -968,13 +982,9 @@ export function createWorkspace(session,services,screen) {
     },
     async fillHeadings() {
       if ((metadataTimer != null || grid.pending()) && !await flushGrid()) return;
-      userEdit('options',{columnHeadings:[]});
-      screen.syncTools();
+      await userEdit('setHeadings','');
       const headings = (await compileNow())?.data?.columnHeadings;
-      if (headings) {
-        userEdit('options',{columnHeadings:headings});
-        screen.syncTools();
-      }
+      if (headings) await userEdit('setHeadings',Design.columnHeadingsText({columnHeadings:headings}));
     },
     importSql:file => track(importSql(file)),
     importExample:() => track((async()=>{

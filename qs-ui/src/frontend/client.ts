@@ -3,7 +3,6 @@ import {designSchema, addedCard, checkDesigner} from './designer'
 import type {components} from '../../target/generated/api'
 
 type WorkspaceEdit = components['schemas']['WorkspaceEdit']
-type Checkpoint = components['schemas']['Checkpoint']
 type Command = components['schemas']['Command']
 type View = components['schemas']['Editor']
 type EditorRun = components['schemas']['EditorRun']
@@ -40,7 +39,7 @@ const mayRecover = (response:Response) =>
  * One open query. Keep only the most recent server view in memory. An interrupted command retains its ID.
  * The page has no tabs yet, so each query gets a workspace of its own when it is first changed.
  */
-export function createEditor(connectionId:string, request:Request, uuid:()=>string) {
+export function createEditor(connectionId:string, request:Request, uuid:()=>string, outputAllFields=false) {
   const root = 'api/v1/workspaces'
   let workspace: string | undefined, opening: string | undefined, view: View | undefined
   const invalid:Result = {ok:false,status:0,kind:'invalid',data:{message:'The editor response could not be verified.'}}
@@ -58,7 +57,7 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
       workspace = started.id
     }
     // The same command until it is answered, so that the workspace never gets a second query.
-    const path = root+'/'+workspace+'/editors', body = {id:opening ??= uuid(),revision:0}
+    const path = root+'/'+workspace+'/editors', body = {id:opening ??= uuid(),revision:0,...(outputAllFields && {outputAllFields})}
     let response = await request('POST',path,body)
     if (response.status === 0) response = await request('POST',path,body)
     if (!response.ok) return refused(response)
@@ -68,11 +67,12 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
     return {ok:true,status:response.status,data:view}
   }
 
-  async function post(editor:View, operation:string, body:unknown, revision:number, grid=false):Promise<Result> {
+  async function post(editor:View, operation:string, body:Command | WorkspaceEdit, revision:number, grid=false):Promise<Result> {
     const path = root+'/'+workspace+'/editors/'+editor.id+'/'+operation
     let response = await request('POST',path,body)
-    // The existing scoped write receipt resolves a lost SAVE. Other operations can replay verbatim.
-    if (response.status === 0 && (body as Command).action !== 'SAVE') response = await request('POST',path,body)
+    // The existing scoped write receipt resolves a lost save. Other operations can replay verbatim.
+    const saving = 'action' in body && (body.action === 'SAVE' || body.action === 'SAVE_AS')
+    if (response.status === 0 && !saving) response = await request('POST',path,body)
     if (!response.ok) return refused(response)
     const value = snapshot.safeParse(response.data).data
     if (!value || value.connectionId !== connectionId || editor.id !== value.id || editor.revision + 1 !== revision) return invalid
@@ -91,7 +91,7 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
     const body: Command = {...intent,id:key,revision:view.revision,decision:view.decision}
     return post(view,'commands',body,view.revision+1)
   }
-  function writeGrid(intent: Omit<WorkspaceEdit,'id'|'revision'> | Omit<Checkpoint,'id'|'revision'>) {
+  function writeGrid(intent: Omit<WorkspaceEdit,'id'|'revision'>) {
     // A timeout can follow commit. Retry the same mutation against its original revision.
     const key = uuid()
     let previous:View | undefined
@@ -104,8 +104,7 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
       }
       previous ??= view
       const revision = previous.revision
-      const body:WorkspaceEdit | Checkpoint = {...intent,id:key,revision}
-      const result = await post(previous,'grid' in intent ? 'drafts' : 'edits',body,revision+1,true)
+      const result = await post(previous,'edits',{...intent,id:key,revision},revision+1,true)
       return result.ok ? {...result,changed:result.data.revision !== revision} : failed(result)
     }
     return attempt()
@@ -140,6 +139,5 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
   }
   return {run,send:(...args:Parameters<typeof send>)=>queue(()=>send(...args)),
     edit:(intent:Omit<WorkspaceEdit,'id'|'revision'>)=>queue(()=>writeGrid(intent)),
-    checkpoint:(grid:Checkpoint['grid'], pendingSql?:string)=>queue(()=>writeGrid({grid,pendingSql})),
     resume, token, current:()=>view, prompt:()=>view?.prompt}
 }

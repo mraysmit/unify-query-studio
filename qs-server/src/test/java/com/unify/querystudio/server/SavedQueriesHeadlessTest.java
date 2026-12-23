@@ -12,6 +12,7 @@ import com.unify.querystudio.server.application.library.RequestScope;
 import com.unify.querystudio.server.application.queries.SavedQueries;
 import com.unify.querystudio.server.application.workspace.Editors;
 import com.unify.querystudio.server.application.workspace.Editors.*;
+import com.unify.querystudio.server.application.workspace.GridEditor;
 import com.unify.querystudio.server.application.workspace.Workspaces;
 import com.unify.querystudio.server.application.Problem;
 import com.unify.querystudio.server.infrastructure.SavedQueryStore;
@@ -53,20 +54,20 @@ class SavedQueriesHeadlessTest {
         var workspace = workspaces.start(owner, "northstar").id();
         var fresh = new Address(workspace, workspaces.open(owner, workspace,
                 new Workspaces.Open(UUID.randomUUID(), 0, null, null)).editor().id());
-        var draft = new Draft("SELECT \"city\" FROM \"Customers\"", Map.of("width", 80), "Selected cities");
-        var edited = service.apply(owner, fresh, new Command(UUID.randomUUID(), 0, Action.EDIT,
-                draft, null, null, null));
+        var layout = Map.<String, Object>of("width", 80);
+        var edited = new GridEditor(service, designs).edit(owner, fresh, new GridEditor.GridCommand(UUID.randomUUID(), 0, null,
+                "SELECT \"city\" FROM \"Customers\"", null, layout, null, "Selected cities"));
         assertThat(edited.dirty()).isTrue();
         var prompt = service.apply(owner, fresh, command(edited, Action.NEW));
         assertThat(prompt.prompt()).isEqualTo(Prompt.UNSAVED);
         var cancelled = service.apply(owner, fresh, command(prompt, Action.CANCEL));
-        assertThat(cancelled.draft()).isEqualTo(draft);
+        assertThat(cancelled.grid()).isEqualTo(edited.grid());
         assertThat(cancelled.dirty()).isTrue();
         assertThatThrownBy(() -> service.apply(owner, fresh, command(edited, Action.NEW)))
                 .isInstanceOfSatisfying(Problem.class, e -> assertThat(e.reason).isEqualTo(Problem.Reason.CONFLICT));
         var naming = service.apply(owner, fresh, command(cancelled, Action.SAVE));
         assertThat(naming.prompt()).isEqualTo(Prompt.NAME);
-        var save = new Command(UUID.randomUUID(), naming.revision(), Action.SAVE, null,
+        var save = new Command(UUID.randomUUID(), naming.revision(), Action.SAVE,
                 "Cities", naming.decision(), null);
         var committed = service.apply(owner, fresh, save);
         var restarted = new Editors(new WorkspaceStore(db, json, store, Duration.ofHours(24)), targets, queries, designs, new com.unify.querystudio.server.application.design.SqlService(targets, new Catalogs(targets, store)));
@@ -74,7 +75,7 @@ class SavedQueriesHeadlessTest {
         assertThat(committed.dirty()).isFalse();
         assertThat(queries.versions(owner, committed.queryId())).hasSize(1);
         assertThatThrownBy(() -> restarted.apply(owner, fresh, new Command(save.id(), save.revision(),
-                Action.SAVE, null, "Different", naming.decision(), null))).isInstanceOf(Problem.class);
+                Action.SAVE, "Different", naming.decision(), null))).isInstanceOf(Problem.class);
         for (var other : new RequestScope[]{new RequestScope(new Actor("other", Set.of()), ""),
                 new RequestScope(new Actor("designer", Set.of()), UUID.randomUUID().toString())}) {
             assertThatThrownBy(() -> restarted.get(other, fresh)).isInstanceOfSatisfying(Problem.class,
@@ -83,14 +84,17 @@ class SavedQueriesHeadlessTest {
         var next = restarted.apply(owner, fresh, command(committed, Action.NEW));
         assertThat(next.queryId()).isNull();
         var reopened = restarted.apply(owner, fresh, new Command(UUID.randomUUID(), next.revision(),
-                Action.OPEN, null, null, null, committed.queryId()));
-        assertThat(reopened.draft()).isEqualTo(draft);
+                Action.OPEN, null, null, committed.queryId()));
+        assertThat(reopened.draft()).isEqualTo(committed.draft());
+        assertThat(reopened.draft().sql()).contains("\"city\"");
+        assertThat(reopened.draft().layout()).isEqualTo(layout);
+        assertThat(reopened.draft().description()).isEqualTo("Selected cities");
         assertThat(reopened.name()).isEqualTo("Cities");
         assertThat(reopened.version()).isOne();
     }
 
     private static Command command(View view, Action action) {
-        return new Command(UUID.randomUUID(), view.revision(), action, null, null, view.decision(), null);
+        return new Command(UUID.randomUUID(), view.revision(), action, null, view.decision(), null);
     }
 
     @Test

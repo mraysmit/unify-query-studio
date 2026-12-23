@@ -49,7 +49,7 @@ export function createServer(fetch, {unreachable = () => {}, workspace, expected
   };
   const savedQuery = (id, path = '') => `api/queries/${encodeURIComponent(id)}${path}`;
   return {
-    editor: editorFactory && ((connection,uuid) => editorFactory(connection,request,uuid)),
+    editor: editorFactory && ((connection,uuid,outputAllFields) => editorFactory(connection,request,uuid,outputAllFields)),
     connections: () => request('GET', 'api/connections'),
     commit: id => request('POST', 'api/personal/attempts/' + encodeURIComponent(id) + '/commit'),
     abort: id => request('DELETE', 'api/personal/attempts/' + encodeURIComponent(id)),

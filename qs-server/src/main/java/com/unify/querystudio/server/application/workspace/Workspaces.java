@@ -22,8 +22,12 @@ public class Workspaces {
     public record Summary(UUID id, long revision, String name, UUID queryId, boolean dirty) {}
     /** The open queries, in tab order. */
     public record View(UUID id, long revision, String connectionId, String project, List<Summary> editors) {}
-    /** Open an empty query, a saved one, or SQL the user imported. */
-    public record Open(UUID id, long revision, UUID queryId, String sql) {}
+    /** Open an empty query, which can select every field, a saved one, or SQL the user imported. */
+    public record Open(UUID id, long revision, UUID queryId, String sql, boolean outputAllFields) {
+        public Open(UUID id, long revision, UUID queryId, String sql) {
+            this(id, revision, queryId, sql, false);
+        }
+    }
     public record Opened(View workspace, Editors.View editor) {}
     /** One query to close, as the user last saw it. {@code discard}: they agreed to lose its changes. */
     public record Closing(UUID editor, long revision, boolean discard) {}
@@ -81,8 +85,8 @@ public class Workspaces {
         if (command.sql() != null && (command.queryId() != null || command.sql().isBlank()))
             throw invalid("Open a saved query or supply SQL, not both.");
         String connection = get(scope, workspace).connectionId();
-        var blank = Editors.View.blank(UUID.randomUUID(), connection);
-        var initial = command.queryId() != null ? editors.open(scope, blank, command.queryId())
+        var blank = Editors.View.blank(UUID.randomUUID(), connection, command.outputAllFields());
+        var initial = command.queryId() != null ? editors.open(scope, blank, command.queryId(), null)
                 : command.sql() != null ? editors.imported(scope, blank, command.sql()) : blank;
         return store.open(scope, workspace, command, initial);
     }
