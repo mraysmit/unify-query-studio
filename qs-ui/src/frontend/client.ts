@@ -1,11 +1,12 @@
 import {z} from 'zod'
-import {designSchema, addedCard} from './designer'
+import {designSchema, addedCard, checkDesigner} from './designer'
 import type {components} from '../../target/generated/api'
 
 type WorkspaceEdit = components['schemas']['WorkspaceEdit']
 type Checkpoint = components['schemas']['Checkpoint']
 type Command = components['schemas']['Command']
 type View = components['schemas']['Editor']
+type EditorRun = components['schemas']['EditorRun']
 type Response = {ok:boolean,status:number,data:unknown,kind?:string}
 type Request = (method:string, path:string, body:unknown) => Promise<Response>
 type GridResult = (Result & {changed?:boolean,retry?:()=>Promise<GridResult>})
@@ -130,7 +131,14 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
     tail = pending
     return pending
   }
-  return {send:(...args:Parameters<typeof send>)=>queue(()=>send(...args)),
+  /** Runs the query as it is after the changes already queued. Later ones do not wait for its rows. */
+  async function run(intent:Omit<EditorRun,'revision'>) {
+    const ready = await queue(async():Promise<Result> => view ? {ok:true,status:200,data:view} : open())
+    if (!ready.ok) return ready
+    const {id:editor,revision} = ready.data
+    return checkDesigner('runs',await request('POST',root+'/'+workspace+'/editors/'+editor+'/runs',{...intent,revision}))
+  }
+  return {run,send:(...args:Parameters<typeof send>)=>queue(()=>send(...args)),
     edit:(intent:Omit<WorkspaceEdit,'id'|'revision'>)=>queue(()=>writeGrid(intent)),
     checkpoint:(grid:Checkpoint['grid'], pendingSql?:string)=>queue(()=>writeGrid({grid,pendingSql})),
     resume, token, current:()=>view, prompt:()=>view?.prompt}

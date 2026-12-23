@@ -336,7 +336,7 @@ export function createWorkspace(session,services,screen) {
     if (!quiet) toast('Retry the pending changes before continuing.');
     return false;
   }
-  /** Save and New work on the server's copy of the query, so it must have every change first. */
+  /** Save, Run and New work on the server's copy of the query, so it must have every change first. */
   async function storeChanges() { return !dirty || grid.stored() || !!await checkpoint(); }
   function userEdit(kind,...args) {
     if (kind === 'addTypedColumn' && !args[0].trim()) return null;
@@ -484,8 +484,10 @@ export function createWorkspace(session,services,screen) {
     const sql = q.sqlOnly ? q.sqlOnly.sql : compiled?.canonicalSql;
     const refused = diagnostics.length ? diagnostics.map(d => d.message).join(' ') : !sql ? 'Add fields to the grid first.' : null;
     if (refused) { screen.setView('datasheet'); screen.showRunError(refused); return; }
-    const outcome = await preview.query({sql,parameters:q.sqlOnly ? [] : compiled.parameters,types:q.parameterTypes},
-
+    const active = editor;
+    if (active && !await storeChanges()) return;
+    const outcome = await preview.query({sql,parameters:q.sqlOnly ? [] : compiled.parameters,types:q.parameterTypes,
+      submit:active ? request => active.run(request) : undefined},
       async (p,reason) => {
         const memory = parameterValues;
         const answer = await screen.askParameter(p,reason,memory[p.name]);

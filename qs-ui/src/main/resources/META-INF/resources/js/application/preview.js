@@ -10,8 +10,10 @@ export function createPreview(read, newId, parameterError) {
     active = null;
     if (pending) return pending.api.cancel(pending.id);
   }
-  async function query({sql,parameters,types}, ask, started) {
+  /** @param submit runs a query the server holds. Without it, sql is run on the connection. */
+  async function query({sql,parameters,types,submit}, ask, started) {
     const {api,owner,connection} = read();
+    const send = submit ?? (request => api.run(connection,{...request,sql,parameterTypes:types}));
     const request = ++generation;
     const current = () => generation === request && read().owner === owner;
     const values = Object.create(null);
@@ -30,7 +32,7 @@ export function createPreview(read, newId, parameterError) {
       started();
       let response;
       try {
-        response = await api.run(connection,{runId:id,sql,parameterTypes:types,parameterValues:{...values}});
+        response = await send({runId:id,parameterValues:{...values}});
       } finally {
         if (active?.id === id) active = null;
       }
