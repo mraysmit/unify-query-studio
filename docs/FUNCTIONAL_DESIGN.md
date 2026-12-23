@@ -567,7 +567,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - G9. Typing `Name: expression` into the empty column adds a calculated field with that alias. A field, `Table.field` or `Table.*` typed there is added when the cell is left; blank text adds nothing. A name that two sources share is marked as ambiguous until `Table.field` chooses one, as Access refuses such a name when the query runs. With no tables on the canvas the query has no FROM: `mycol: test` gives `SELECT "test" AS "mycol"` (its column marked, as no table has a field `test`), and `mycol: 1 + 1` runs; such SQL typed in SQL view opens as a grid with no field lists. SQL view shows the SQL of a design with a marked column, its problems above it. (Asked for 2026-12-17.)
 - G10. The `Table.*` column has no Sort, Total or Criteria.
 - G11. Unique Values and Top Values change the SQL; Top Values back to All removes the limit.
-- G12. *Parameters* lists each `:name` with the type the criteria give it; with none, it says how to write one.
+- G12. *Parameters* lists each `:name` with the type the criteria give it, including one typed just before; with none, it says how to write one.
 - G13. F4 opens and closes the property sheet, and so do *Properties* and the sheet's close button; Output All Fields changes the SQL; Top Values and Unique Values set on the sheet change the SQL and the toolbar.
 - G14. Delete removes the selected grid column; clicking the row labels keeps the selection.
 - G15. Retired with the *+ Add field* button (2026-12-13): the empty column's Field cell and its drop-down add fields, as in Access.
@@ -730,9 +730,10 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - D16. Stop during a demo save waits for the create response before cleanup.
 - D17. A rejected cleanup reports the affected query ID, marks the summary as failed and releases the designer.
 - D18. The new walkthroughs have observable checks and leave the saved query list intact.
-- D19. A pending user save keeps the demo from starting.
+- D19. A pending user save keeps the demo from starting. An edit still on its way does not: the demo waits for it and brings it back afterwards.
 - D20. Stop during sample setup releases the designer immediately and a late catalog response cannot replace it.
 - D21. Pause and Stop remain accessible during a parameter prompt. Stopping restores the selected field's property sheet.
 - D22. A clean demo query cannot suppress the leave-page warning for the user's unsaved design.
+- D23. Slow answers to grid edits do not fail a step. Checks that follow an edit wait until it shows.
 
 **Not yet in the checklist:** [open queries in tabs](#open-queries-in-tabs) (T1–T14, planned), sharing (deferred until there are other users) and a WCAG 2.1 AA audit.

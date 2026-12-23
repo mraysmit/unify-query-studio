@@ -8,7 +8,7 @@ Query Studio is a designer, not a query tool. What it produces is a valid SQL st
 
 ## Designer modules
 
-The [production plan](docs/IMPLEMENTATION_PLAN.md#implementation-order) tracks the transfer of browser workflows into Java. The three artifacts build separately. Both pages still share the client editor and workspace described in the [earlier modular design](docs/archive/2026-12-21/modularisation-design.md). The [implementation record](docs/archive/2026-12-21/modularisation-tasks.md) links the qualification evidence to the [original review](docs/archive/2026-12-21/modularisation-review.md) and [source inventory](docs/modularisation-inventory.csv).
+The [production plan](docs/IMPLEMENTATION_PLAN.md#implementation-order) tracks the transfer of browser workflows into Java. The three artifacts build separately. Both pages still share the client editor and workspace described in the [earlier modular design](docs/archive/2026-12-21/modularisation-design.md). The [implementation record](docs/IMPLEMENTATION_RECORD.md) lists finished changes and their checks. The [earlier record](docs/archive/2026-12-21/modularisation-tasks.md) links the qualification evidence to the [original review](docs/archive/2026-12-21/modularisation-review.md) and [source inventory](docs/modularisation-inventory.csv).
 
 ## Features
 
@@ -55,15 +55,27 @@ The [Access](qs-ui/src/main/resources/META-INF/resources/index.html) and [Unify]
 
 ### API
 
-The [workspace contract](qs-api/src/main/resources/META-INF/openapi.yaml) is available at `/q/openapi?format=json`. The Java service scopes each editor to the signed-in user, project scope and connection. New Query and Save send the current draft, including SQL and layout. Keystrokes between those actions stay in the current tab. Reloading the page does not automatically restore unsent edits.
+The [workspace contract](qs-api/src/main/resources/META-INF/openapi.yaml) is available at `/q/openapi?format=json`. A workspace is one database in one library, and holds any number of open queries. Each open query is an editor with a revision of its own. The server checks the user, project and connection on every request.
 
-Commands carry an operation ID and expected revision. Answer a prompt with its decision ID. Retry an interrupted command with the same ID and body. A successful save updates the editor and writes the query version and receipt in one transaction. An editor expires after 24 hours without a command. The next editor creation removes expired drafts and command records. Saved queries have their own lifetime.
+The page sends each change to the server soon after you make it. Reloading brings back the design, layout and unfinished SQL as the server last acknowledged them. Both pages still show one query at a time, each in its own workspace. [Query tabs](docs/FUNCTIONAL_DESIGN.md#open-queries-in-tabs) are the next step. Projects and the demo do not use workspaces yet.
+
+Commands carry an operation ID and expected revision. Answer a prompt with its decision ID. Retry an interrupted command with the same ID and body. A successful save updates the editor and writes the query version and receipt in one transaction. A workspace and its open queries expire 24 hours after the last change, unless `qs.workspace.retention` says otherwise. Saved queries stay.
+
+Every refusal after sign-in has the same form: a code, a message, the request ID, any diagnostics and whether trying again can help. The request ID is also in the `X-Request-ID` header, the server log and the audit log.
 
 | Method and path | Purpose |
 | --- | --- |
-| `POST /api/v1/workspaces` | Start an editor for an authorized connection |
-| `GET /api/v1/workspaces/{id}` | Read the current editor revision, draft and pending prompt |
-| `POST /api/v1/workspaces/{id}/commands` | Apply NEW, EDIT, SAVE, OPEN, CANCEL or DISCARD |
+| `POST` or `GET /api/v1/workspaces` | Start a workspace on a connection, or list your own |
+| `GET /api/v1/workspaces/{id}` | The connection, revision and a summary of each open query |
+| `POST /api/v1/workspaces/{id}/editors` | Open a new query, a saved query or imported SQL |
+| `POST /api/v1/workspaces/{id}/commands` | Close open queries. Nothing closes while one has changes you have not agreed to discard |
+| `GET /api/v1/workspaces/{id}/editors/{editorId}` | One open query in full, with any pending prompt |
+| `POST /api/v1/workspaces/{id}/editors/{editorId}/edits` | Apply one grid edit |
+| `POST /api/v1/workspaces/{id}/editors/{editorId}/drafts` | Replace the working copy, or keep unfinished SQL |
+| `POST /api/v1/workspaces/{id}/editors/{editorId}/commands` | Apply NEW, EDIT, SAVE, OPEN, CANCEL, DISCARD or REVERT_SQL |
+| `POST /api/v1/connections/{id}/sql:parse`, `/design:compile`, `/choices` or `/edits` | Parse, compile, list field and total choices, or edit a grid sent with the request |
+| `GET /api/v1/connections/{id}/example` | SQL for the product example |
+| `POST /api/v1/connections/{id}/runs` | Run a preview of the SQL or table sent with the request |
 | `GET /api/connections` | Connections the user may use |
 | `GET /api/connections/{id}/catalog` | Tables and views on a connection |
 | `POST /api/connections/{id}/design:compile` | Design → canonical SQL, target SQL, result types, parameters, diagnostics |
@@ -109,6 +121,8 @@ To test the packaged application, run the following after `mvn install`. This la
 ```sh
 mvn -pl qs-api surefire:test "-Dtest=PackagedDesignerIT"
 ```
+
+Test and coverage reports go to `test-reports/`, in a folder for each module. Git ignores them and `mvn clean` leaves them alone. The next run replaces them, so copy any that you want to keep.
 
 Once the dependencies have been downloaded, the normal build works offline (`mvn -o`).
 
@@ -203,6 +217,7 @@ Target databases and limits are set under the `qs.*` prefix ([QueryStudioConfig]
 | `qs.personal.roles` | Groups allowed to add and run personal databases | none in production, `user` in dev and test |
 | `qs.personal.postgresql-servers` | Comma-separated approved endpoints such as `reports.example.org:5432` | none |
 | `qs.personal.loopback` | Allow PostgreSQL on any loopback port | false in production, true in dev and test |
+| `qs.workspace.retention` | How long open queries are kept after the last change | `PT24H` |
 | `qs.run.max-rows` | Most rows a preview returns | `1000` |
 | `qs.run.timeout` | Statement timeout | `PT30S` |
 | `qs.pool.max-size` | Most open connections per target database | `8` |
@@ -223,7 +238,7 @@ The [production implementation plan](docs/IMPLEMENTATION_PLAN.md) tracks open UX
 
 ## Documentation
 
-[User guide](docs/USER_GUIDE.md) · [Functional design](docs/FUNCTIONAL_DESIGN.md) · [Technical design](docs/TECHNICAL_DESIGN.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
+[User guide](docs/USER_GUIDE.md) · [Functional design](docs/FUNCTIONAL_DESIGN.md) · [Technical design](docs/TECHNICAL_DESIGN.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md) · [Implementation record](docs/IMPLEMENTATION_RECORD.md)
 
 The [documentation archive](docs/archive/) holds earlier handovers, comparisons, spike results and reviews.
 

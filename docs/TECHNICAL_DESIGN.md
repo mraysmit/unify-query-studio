@@ -283,13 +283,13 @@ Saved queries live in the server's own database as canonical Calcite SQL plus la
 
 ## Workspaces and open queries
 
-**Decided 22 December 2026. Not built yet.** A workspace holds any number of open queries, shown as [tabs](FUNCTIONAL_DESIGN.md#open-queries-in-tabs). The server owns the workspace and every query in it. This separates two things that the current `/api/v1/workspaces` routes treat as one.
+**Decided 22 December 2026. The Java and HTTP part was built on 23 December 2026. The tab strip is not built yet.** A workspace holds any number of open queries, shown as [tabs](FUNCTIONAL_DESIGN.md#open-queries-in-tabs). The server owns the workspace and every query in it. Both pages still open one query in each workspace. [What is still missing](#as-built) is listed below.
 
-| Term | Meaning | Current code |
+| Term | Meaning | Code |
 | --- | --- | --- |
-| Workspace | One database, one project scope and an ordered list of editors | None. `/api/v1/workspaces/{id}` addresses a single editor |
+| Workspace | One database, one project scope and an ordered list of editors | `Workspaces.View`, stored in `workspace` |
 | Editor | One open query: its grid or SQL, layout, unfinished SQL, base version, unsaved flag, prompt and revision | `Editors.View`, stored in `query_editor` |
-| Project scope | The library that saved queries belong to: one project, or the standalone library | `RequestScope.workspace` and the `workspace` columns. Rename the Java field to `project` |
+| Project scope | The library that saved queries belong to: one project, or the standalone library | `RequestScope.project`. The column is `project` in `workspace` and still `workspace` in the older tables |
 
 **Rules**
 
@@ -300,10 +300,10 @@ Saved queries live in the server's own database as canonical Calcite SQL plus la
 5. **Closing.** A close command lists the editors and their revisions, and marks those whose changes the user agreed to discard. If another listed editor is unsaved, or a revision has moved, the server closes nothing and returns the unsaved editors. The browser saves through the ordinary Save command, then repeats the close. Switching database follows the same rule once the new database is ready, and closes the editors and changes the connection in one transaction.
 6. **Saved queries.** Saving or renaming a query updates the base version of its open editor in the same transaction. Delete is refused while an editor in the workspace has the query open. Other workspaces rely on the existing version conflict check.
 7. **Runs.** Each run records its editor and revision. Closing the editor cancels its run. Limit simultaneous runs per user before other people use tabs: nothing limits them today, and one user could take all eight connections in a database's default pool.
-8. **Expiry.** The workspace expires, not the editor. A command in any tab renews them all. With today's rule, a tab left untouched for 24 hours would disappear while its owner worked in another.
+8. **Expiry.** The workspace expires, not the editor. A command in any tab renews them all, so a tab left untouched does not disappear while its owner works in another. `qs.workspace.retention` sets the time, 24 hours by default.
 9. **Two browser windows.** Each new window starts its own workspace. Duplicating a browser tab normally copies session storage, so both copies show the same workspace. The second write to one editor is refused as stale, and that page offers to load the current copy.
 
-**Storage.** Add Flyway V9 with a workspace table (ID, owner, project scope, connection ID, revision, expiry). Give `query_editor` a workspace ID, position and query ID. The migration puts each unexpired editor in a workspace of its own. Lock the workspace row before its editors.
+**Storage.** Flyway V9 adds `workspace` (ID, owner, project scope, connection ID, revision, expiry) and `workspace_command` for its receipts. `query_editor` gains a workspace ID, position, query ID and format number. The migration gives each unexpired editor a workspace of its own with the same ID, so a page that was open during the upgrade still finds its query. The old columns stay, so that the previous release can read the rows after a rollback. Locks are always taken in the order library, workspace, editor.
 
 **HTTP contract**
 
@@ -314,36 +314,44 @@ Saved queries live in the server's own database as canonical Calcite SQL plus la
 | `GET /api/v1/workspaces/{id}` | Database, project scope, revision and editor summaries in tab order: ID, name, query ID and unsaved flag |
 | `POST /api/v1/workspaces/{id}/editors` | Open a tab: empty, a saved query, or imported SQL. Returns the existing editor if the query is open |
 | `GET /api/v1/workspaces/{id}/editors/{editorId}` | The editor's full state |
-| `POST /api/v1/workspaces/{id}/editors/{editorId}/edits` and `/commands` | Grid edits and Save, Revert SQL, Open version, Cancel and Discard, as now. `NEW` goes: a new query is a new editor |
-| `POST /api/v1/workspaces/{id}/editors/{editorId}/runs` | Preview the server's copy of the query (see [Save and Run](#save-and-run-use-the-servers-copy-a1)) |
-| `POST /api/v1/workspaces/{id}/commands` | Close editors, or switch database |
+| `POST /api/v1/workspaces/{id}/editors/{editorId}/edits` and `/commands` | Grid edits and Save, Revert SQL, Open version, Cancel and Discard. `NEW` goes when the tab strip arrives: a new query is then a new editor |
+| `POST /api/v1/workspaces/{id}/editors/{editorId}/drafts` | Replaces the working copy or keeps unfinished SQL, until [A1](#save-and-run-use-the-servers-copy-a1) removes it |
+| `POST /api/v1/workspaces/{id}/editors/{editorId}/runs` | Preview the server's copy of the query. Not built yet (see [Save and Run](#save-and-run-use-the-servers-copy-a1)) |
+| `POST /api/v1/workspaces/{id}/commands` | `CLOSE` closes editors. Switching database follows in step 4 |
 
 **Browser.** Draw only the selected tab and keep the others as data. The demo's `keepVisuals` and `restoreVisuals` in [workbench.js](../qs-ui/src/main/resources/META-INF/resources/js/ui/workbench.js) already save most of this state for one query. The session, the queue of unsent edits and the run become one per editor, so a failed write in one tab does not hold up another. Build the tab strip with Ant Design's tabs and the suite's theme, so that it works like tabs in the other products.
 
-### As built: one query per workspace
+### As built
 
-Until step 3b, `/api/v1/workspaces/{id}` holds one editor for one query on one connection. Only standalone queries use it. Project and demo grids use the stateless `/api/v1/connections/{id}` routes until step 4.
+Only standalone queries use workspaces. Project and demo grids use the stateless `/api/v1/connections/{id}` routes until step 4.
 
-- **State.** Flyway V8 added `query_editor`, which holds the owner, project scope, revision, expiry and the editor's state as JSON. The state has the connection, saved query and version, name, SQL draft, layout, grid, unfinished SQL, unsaved flag and any open prompt.
-- **Changes.** Each change carries a command ID and the revision it expects. The server locks the row, checks the revision, then stores the new state and a receipt in `editor_command` in one transaction. Save writes the library version in the same transaction.
-- **Retries.** Repeating the latest command returns the same result. An old revision, or a used command ID with a different body, gets 409.
+- **State.** `query_editor` holds each open query as JSON with a format number. The state has the saved query and version, name, SQL draft, layout, grid, unfinished SQL, unsaved flag and any open prompt.
+- **Changes.** Each change carries a command ID and the revision it expects. The server locks the rows, checks the revision, then stores the new state and a receipt in one transaction. Save writes the library version in the same transaction.
+- **Retries.** A repeated command is answered from its receipt with the editor's current state, even after later commands. A used command ID with a different body, or an old revision, gets 409.
 - **Prompts.** `NAME` and `UNSAVED` each carry a decision ID that the answer must repeat.
 - **SQL.** A grid change clears the SQL draft, so Save needs SQL from the browser again. Unfinished SQL is stored separately and blocks Save until it is applied or discarded.
-- **Expiry.** An editor expires 24 hours after its last change. Creating another editor deletes the expired ones.
+- **Expiry.** Starting a workspace deletes the expired ones, with their queries.
+- **In the browser.** The page keeps the workspace ID and editor ID in session storage, in the form `workspace/editor`, and reads the editor again after a reload.
+
+**Not built yet**
+
+| Rule | Comes with |
+| --- | --- |
+| Refuse Delete while the query is open, and give an open query its new version after a rename (rule 6) | The tab strip |
+| Record the editor and revision of each run, cancel it on closing, and limit runs per user (rule 7) | A1 |
+| Switch database with several queries open (rule 5) | Step 4 |
+
+These `/api/v1` routes work on a design or SQL sent with the request, not on a workspace:
 
 | Method and path | Purpose |
 | --- | --- |
-| `POST /api/v1/workspaces`, `GET /api/v1/workspaces/{id}` | Start or resume an editor |
-| `POST /api/v1/workspaces/{id}/edits` | Apply one grid edit. An optional `seed` replaces the stored design first |
-| `POST /api/v1/workspaces/{id}/drafts` | Replace the whole working copy |
-| `POST /api/v1/workspaces/{id}/commands` | `NEW`, `EDIT`, `SAVE`, `OPEN`, `CANCEL`, `DISCARD` or `REVERT_SQL` |
-| `POST /api/v1/connections/{id}/sql:parse`, `/design:compile`, `/choices`, `/edits` | Parse, compile, list field and total choices, or edit a grid sent with the request |
+| `POST /api/v1/connections/{id}/sql:parse`, `/design:compile`, `/choices`, `/edits` | Parse, compile, list field and total choices, or edit a grid |
 | `GET /api/v1/connections/{id}/example` | SQL for the product example |
-| `POST /api/v1/connections/{id}/runs` | Preview the SQL or table sent with the request. `DELETE /api/runs/{runId}` stops it |
+| `POST /api/v1/connections/{id}/runs` | Preview the SQL or table. `DELETE /api/runs/{runId}` stops it |
 
 ## Java use cases and HTTP boundary
 
-**From the review of 22 December 2026. Not built yet.** These rules complete the split between `qs-server` and `qs-api`. The A numbers refer to the [review findings](IMPLEMENTATION_PLAN.md#review-findings--22-december-2026), which say when each is due.
+**From the review of 22 December 2026. A2 and A7 to A10 were built on 23 December 2026. A1 and A3 are not built yet.** These rules complete the split between `qs-server` and `qs-api`. The A numbers refer to the [review findings](IMPLEMENTATION_PLAN.md#review-findings--22-december-2026), which say when each is due.
 
 ### Save and Run use the server's copy (A1)
 
@@ -358,34 +366,32 @@ Project and demo grids keep the current route until step 4 gives them editors.
 
 ### Every use case receives an actor (A2, A3)
 
-Today a use case receives `RequestScope`, which holds an owner name and project. Roles come separately from `Personal.Access`, which `TargetDatabases` and `PersonalConnections` read from the current HTTP request. The headless tests use databases that allow everyone, so no `qs-server` test covers a refusal.
+Every use case receives a `RequestScope`: an `Actor` with the user's name and roles, the project, and the request ID. `LibraryRequest` in `qs-api` builds it from the token. Nothing in `qs-server` reads the current request, so `AccessHeadlessTest` checks refusals without HTTP: no role, a role that may design but not run, another user's editor or personal connection, and a role removed between two commands.
 
-- Pass an `Actor` holding the verified subject and roles to every use case, together with the project. `qs-api` builds it from the token. Nothing in `qs-server` reads the current request.
-- Use the token's `sub` claim as the owner on both sign-in tenants, and accept bearer tokens only for this application's audience. Keep the display name separately, because History and save conflicts show it.
-- Test refusals without HTTP: no role, a role that may design but not run, another user's editor, another user's personal connection, and a role removed between two commands.
+**Still to do (A3).** Use the token's `sub` claim as the owner on both sign-in tenants, and accept bearer tokens only for this application's audience. Keep the display name separately, because History and save conflicts show it.
 
 ### Separate types for HTTP, Java and storage (A7)
 
-One set of Java records currently serves all three. Workspace requests embed `DesignJson` and `GridEditor.Grid`, the response is `Editors.View` itself, and `EditorStore` writes that same record to the database with no version number. Renaming a field can therefore break the contract and every stored draft at once.
+A renamed field in one of the three does not change the other two.
 
-- `qs-api` owns its request and response records and converts them.
-- Stored editor state carries a format number from Flyway V9. A newer release reads the older format. An older release that meets a newer format refuses it without deleting it.
-- Remove the Jackson annotation from `DesignEdits`, and make `ServerArchitectureTest` reject Jackson in `application`.
+- **HTTP.** `Contract` in `qs-api` holds the `/api/v1` request and response records and converts them.
+- **Java.** The use cases take and return their own records. `ServerArchitectureTest` rejects Jackson in `application`.
+- **Storage.** `StoredEditor` in `infrastructure` holds the stored form, with a format number. A newer release reads the older format. An older release that meets a newer format refuses it and keeps it.
 
 ### An enforced boundary (A8)
 
-There is no facade or bootstrap package. All `qs-api` classes are in `http`, and `ApiArchitectureTest` lets a resource use anything in `application` except `QueryLibrary` and `Catalogs`.
+The use-case classes in `application` are the facade. There is no wrapper class.
 
-- Treat the use-case classes in `application` as the facade, without adding a wrapper class. List them in `ApiArchitectureTest`, so that a resource using anything else fails the build. Java visibility can't enforce this, because server packages need some of these types public to each other.
-- Move sign-in, configuration and wiring from `http` to a `bootstrap` package. Only `bootstrap` may refer to `infrastructure`.
+- `ApiArchitectureTest` lists the server types that `http` may use. Any other type fails the build, and so does an entry that nothing uses. Java visibility can't enforce this, because server packages need some of these types public to each other.
+- Sign-in is in `qs-api`'s `bootstrap` package. Only `bootstrap` may refer to `infrastructure`.
 
 ### Errors and contract tests (A9)
 
-- **One error body.** Workspace routes return a code, message and request ID. Designer routes return only a message. Use one body everywhere: code, message, request ID, diagnostics and whether a retry can help.
-- **Traceable request IDs.** The current ID is made up when the response is written and is never logged. Assign it when the request arrives, and put it in the log, the audit event and `X-Request-ID`.
-- **Busy.** Add a `BUSY` reason to `Problem` and map it to 429, for the per-user run limit.
-- **Contract tests.** `openapi.yaml` is written by hand, and its only direct test checks the version and that one path exists. Check real success and failure responses for every operation against it, and compare its lists of allowed values with the Java enums.
-- **Late retries (A10).** A retried command is recognised only until another command commits. Answer from its receipt afterwards too, with the editor's current state.
+- **One error body.** Every refusal after sign-in has a code, message, request ID, diagnostics and whether a retry can help. `VERSION_CONFLICT` also names the newer version. The code decides the HTTP status.
+- **Traceable request IDs.** The ID is assigned when the request arrives. It is in `X-Request-ID`, in every log line of the request and in the audit event. A request without a sign-in gets a plain 401, which carries the header too.
+- **Contract tests.** `openapi.yaml` is written by hand. `ContractTest` calls every operation in it with one request that succeeds and one that is refused, checks both answers against the file, and compares its lists of allowed values with the Java enums.
+- **Late retries (A10).** A retried command is answered from its receipt after later commands too, with the editor's current state.
+- **Still to do.** Add a `BUSY` code with status 429 for the per-user run limit, which comes with A1.
 
 ## Opening and switching databases
 
