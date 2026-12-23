@@ -107,9 +107,15 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     $('sqlOnlyNotice').hidden = !q.sqlOnly;
     if (q.sqlOnly) $('sqlOnlyNotice').innerHTML = `${ico('info')} <span><strong>SQL only.</strong> ${esc(q.sqlOnly.reason)} The query still runs and saves; edit it in SQL view.</span>`;
     $('canvasSection').hidden = !!q.sqlOnly; $('gridSection').hidden = !!q.sqlOnly;
-    renderDrift(); renderSidebar(); renderCards(); renderGrid(preserveFocus); syncTools();
+    renderDrift(); renderSidebar(); renderCards(); renderGrid(preserveFocus); syncTools(preserveFocus);
   }
-  function syncTools() {
+  /** Shows a property as the design has it. Text being typed there and not yet entered stays, unless another query opens. */
+  function showProperty(id, value, keepTyped) {
+    const box = $(id);
+    if (keepTyped && box === document.activeElement && box.value !== box.defaultValue) return;
+    box.value = box.defaultValue = value;
+  }
+  function syncTools(keepTyped = true) {
     for (const [id, on] of [['toggleTotals', q.totals], ['toggleCrosstab', q.crosstab], ['selectType', !q.crosstab]]) { $(id).classList.toggle('on', on); $(id).setAttribute('aria-pressed', String(on)); }
     const top = send('top');
     if (![...$('topValues').options].some(o => o.value === top)) $('topValues').add(new Option(top, top));
@@ -117,8 +123,8 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     $('propDescription').value = q.description || '';
     $('propOutputAll').value = q.outputAllFields ? 'yes' : 'no'; $('propUnique').value = q.uniqueValues ? 'yes' : 'no';
     $('propUniqueRecords').value = q.uniqueRecords ? 'yes' : 'no';
-    $('propColumnHeadings').value = send('headings'); $('propColumnHeadings').disabled = $('fillHeadings').disabled = !q.crosstab;
-    $('toggleTableNames').setAttribute('aria-pressed', String(tableNames)); $('toggleTableNames').classList.toggle('on', tableNames); $('propTopValues').value = send('top');
+    showProperty('propColumnHeadings', send('headings'), keepTyped); $('propColumnHeadings').disabled = $('fillHeadings').disabled = !q.crosstab;
+    $('toggleTableNames').setAttribute('aria-pressed', String(tableNames)); $('toggleTableNames').classList.toggle('on', tableNames); showProperty('propTopValues', send('top'), keepTyped);
   }
 
   function showCompiled() {
@@ -1313,10 +1319,10 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
   function chooseType(crosstab) { if (q.crosstab !== crosstab) { edit('toggleCrosstab'); } }
   $('selectType').onclick = () => chooseType(false);
   $('topValues').onchange = () => edit('setTop',$('topValues').value);
-  $('propTopValues').onchange = () => edit('setTop',$('propTopValues').value);
+  $('propTopValues').onchange = ({target}) => { target.defaultValue = target.value; edit('setTop',target.value); };
   $('propUnique').onchange = () => { edit('setUniqueValues', $('propUnique').value === 'yes'); syncTools(); };
   $('propUniqueRecords').onchange = () => { edit('setUniqueRecords', $('propUniqueRecords').value === 'yes'); syncTools(); };
-  $('propColumnHeadings').onchange = () => edit('setHeadings',$('propColumnHeadings').value);
+  $('propColumnHeadings').onchange = ({target}) => { target.defaultValue = target.value; edit('setHeadings',target.value); };
   $('fillHeadings').onclick = () => send('fillHeadings');
   $('propOutputAll').onchange = () => edit('setOutputAll',$('propOutputAll').value === 'yes');
   // Double-clicking a value with a drop-down list moves it to the list's next value, as in Access's property sheet.

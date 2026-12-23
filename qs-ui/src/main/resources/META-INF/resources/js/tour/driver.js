@@ -31,10 +31,10 @@ export function createDemo(page,schedule) {
   }
   const until = (test, what, ms = 10000) => within(test, ms, 'Timed out waiting for ' + what);
   const shown = e => !!e && e.isConnected && e.getClientRects().length > 0;
-  /** The element a selector or function names, once it is shown. */
+  /** The element a selector or function names, once it is shown and can be used: a list is disabled while it loads. */
   async function find(target, what) {
     const get = typeof target === 'function' ? target : () => $$(target).find(shown);
-    await within(() => shown(get()), 8000, 'Couldn\'t find ' + what);
+    await within(() => shown(get()) && !get().disabled, 8000, 'Couldn\'t find ' + what);
     return get();
   }
   function caption(text) {
