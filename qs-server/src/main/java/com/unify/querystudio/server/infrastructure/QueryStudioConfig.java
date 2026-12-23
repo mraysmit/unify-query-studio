@@ -34,6 +34,9 @@ public interface QueryStudioConfig {
     /** Bounds on every run. */
     Run run();
 
+    /** Unsaved work kept on the server. */
+    Workspace workspace();
+
     /** The pool of connections kept for each target database. */
     Pool pool();
 
@@ -74,6 +77,12 @@ public interface QueryStudioConfig {
         /** How long a statement may run before it is stopped. */
         @WithDefault("PT30S")
         Duration timeout();
+    }
+
+    interface Workspace {
+        /** How long a workspace is kept after its last change. Its open queries are deleted with it. */
+        @WithDefault("PT24H")
+        Duration retention();
     }
 
     interface Dev {

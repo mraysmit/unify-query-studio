@@ -61,7 +61,8 @@ class ServerArchitectureTest {
         fixture(classes, "application.library.Save",
                 "jakarta.ws.rs.WebApplicationException", "io.vertx.ext.web.RoutingContext",
                 "java.sql.Connection", SERVER + "http.Queries$Request", SERVER + "infrastructure.Store",
-                SERVER + "SavedQueriesResource$QueryView");
+                SERVER + "SavedQueriesResource$QueryView", "tools.jackson.databind.ObjectMapper",
+                "com.fasterxml.jackson.annotation.JsonInclude");
         fixture(classes, "infrastructure.Store", SERVER + "http.Queries", "java.sql.Connection");
         fixture(classes, "http.Queries", SERVER + "application.library.Save", "javax.sql.DataSource",
                 SERVER + "application.library.QueryLibrary", "com.unify.querystudio.compiler.QueryCompiler");
@@ -74,6 +75,8 @@ class ServerArchitectureTest {
                 "application.library.Save -> http.Queries",
                 "application.library.Save -> infrastructure.Store",
                 "application.library.Save -> SavedQueriesResource",
+                "application.library.Save -> tools.jackson.databind.ObjectMapper",
+                "application.library.Save -> com.fasterxml.jackson.annotation.JsonInclude",
                 "infrastructure.Store -> http.Queries",
                 "http.Queries -> javax.sql.DataSource",
                 "http.Queries -> application.library.QueryLibrary",
@@ -170,7 +173,8 @@ class ServerArchitectureTest {
         boolean forbidden;
         if (from.startsWith("application.")) {
             forbidden = http || sql || infrastructure || unclassified
-                    || to.startsWith("io.quarkus.") || to.startsWith("jakarta.enterprise.");
+                    || to.startsWith("io.quarkus.") || to.startsWith("jakarta.enterprise.")
+                    || to.startsWith("tools.jackson.") || to.startsWith("com.fasterxml.jackson.");
         } else if (from.startsWith("http.")) {
             forbidden = infrastructure || sql || unclassified
                     || to.equals("application.library.QueryLibrary")

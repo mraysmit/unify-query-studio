@@ -122,7 +122,7 @@ public class SavedQueryStore implements QueryLibrary {
         if (workspace.isEmpty()) throw new IllegalArgumentException("Workspace required");
         inTransaction(scope, c -> {
             for (String sql : List.of(
-                    "DELETE FROM query_editor WHERE owner = ? AND workspace = ?",
+                    "DELETE FROM workspace WHERE owner = ? AND project = ?",
                     "DELETE FROM query_version WHERE query_id IN (SELECT id FROM saved_query WHERE owner = ? AND workspace = ?)",
                     "DELETE FROM saved_query WHERE owner = ? AND workspace = ?",
                     "DELETE FROM query_library WHERE owner = ? AND workspace = ?")) {

@@ -125,7 +125,7 @@ export function createGrid(session, read, commit, failed, remembered = () => {},
         return failed(reply);
       }
       if (session.snapshot().semantic === revision) resume(editor);
-      remembered(reply.data.id);
+      remembered();
       return true;
     });
   }

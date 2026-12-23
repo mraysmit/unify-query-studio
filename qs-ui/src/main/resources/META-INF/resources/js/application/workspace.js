@@ -287,7 +287,7 @@ export function createWorkspace(session,services,screen) {
   function catalogTable(source) { return catalog.tables.find(t => Design.sameName(t.qualifiedName, source.table)) || null; }
 
   function load(query, active = createEditor(), recovered = false) {
-    if (!demoSession && !project) prefs.rememberDraft?.(recovered ? active.current().id : null);
+    if (!demoSession && !project) prefs.rememberDraft?.(recovered ? active.token() : null);
     if (metadataTimer != null) cancel(metadataTimer);
     metadataTimer = null;
     grid.reset();
@@ -311,12 +311,12 @@ export function createWorkspace(session,services,screen) {
   }
   const grid = createGrid(session,()=>({api:server,connection:conn?.id,query:q,editor,
     typeOf:source=>catalogTable(source)?.type}), (query,kind)=>{
-    if (editor?.current?.()?.grid) prefs.rememberDraft?.(editor.current().id);
+    if (editor?.current?.()?.grid) prefs.rememberDraft?.(editor.token());
     q = query;
     invalidate();
     if (['setCriteria','column','declareParameter','setUniqueValues','setUniqueRecords','setTop','setHeadings','setOutputAll'].includes(kind)) screen.syncTools();
     else render();
-  }, response=>{ toast(messageOf(response)); render(); }, id=>prefs.rememberDraft?.(id), state=>screen.syncDraft?.(state));
+  }, response=>{ toast(messageOf(response)); render(); }, ()=>prefs.rememberDraft?.(editor.token()), state=>screen.syncDraft?.(state));
   session.onDispose(grid.reset);
 
   let metadataTimer;
@@ -392,7 +392,7 @@ export function createWorkspace(session,services,screen) {
       const response = await active.send({action:'REVERT_SQL'});
       if (active !== editor) return;
       if (!response.ok) { toast(messageOf(response)); return; }
-      prefs.rememberDraft?.(response.data.dirty ? response.data.id : null);
+      prefs.rememberDraft?.(response.data.dirty ? active.token() : null);
       if (draft !== session.snapshot().draft) return;
     }
     if (close) closeSqlEditor();

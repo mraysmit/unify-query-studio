@@ -17,7 +17,8 @@ import com.unify.querystudio.server.application.Problem;
 import com.unify.querystudio.server.application.queries.SavedQueries;
 import com.unify.querystudio.server.application.workspace.Editors;
 import com.unify.querystudio.server.application.workspace.GridEditor;
-import com.unify.querystudio.server.infrastructure.EditorStore;
+import com.unify.querystudio.server.application.workspace.Workspaces;
+import com.unify.querystudio.server.infrastructure.WorkspaceStore;
 import org.junit.jupiter.api.Test;
 import com.unify.querystudio.server.infrastructure.SavedQueryStore;
 import com.unify.querystudio.testkit.NorthstarDatabase;
@@ -52,16 +53,19 @@ class DesignerHeadlessTest {
         var catalogs = new Catalogs(target, library);
         var designs = new DesignService(library, target, catalogs, new Events(), target);
         var queries = new SavedQueries(library, target, catalogs);
-        var editors = new Editors(new EditorStore(db, json, library), target, queries);
+        var store = new WorkspaceStore(db, json, library, Duration.ofHours(24));
+        var editors = new Editors(store, target, queries);
+        var workspaces = new Workspaces(store, target, queries);
         var grids = new GridEditor(editors, designs);
-        var start = editors.start(owner, target.id());
+        var workspace = workspaces.start(owner, target.id());
+        var start = open(workspaces, workspace);
         var added = designs.addSource(target.id(), new DesignService.AddSource(null, target.table("Customers"), null, true), owner);
         var seed = ((DesignService.Added) added.answer()).design();
         var add = json.readValue("""
                 {"action":"ADD_FIELDS","source":"Customers","fields":["city"]}
                 """, DesignEdits.Edit.class);
         var first = new GridEditor.GridCommand(UUID.randomUUID(), 0, seed, add, Map.of("zoom", 90), "Cities");
-        var saved = grids.edit(owner, start.id(), first);
+        var saved = grids.edit(owner, new Editors.Address(workspace.id(), start.id()), first);
         assertThat(saved.dirty()).isTrue();
         assertThat(saved.grid().design().columns().getFirst().field()).isEqualTo("city");
         for (var total : List.of("SUM", "AVG", "STDEV", "VAR", "MADE_UP")) {
@@ -69,76 +73,80 @@ class DesignerHeadlessTest {
                     {"action":"TOTAL","column":"k1","text":"%s"}
                     """.formatted(total), DesignEdits.Edit.class);
             var command = new GridEditor.GridCommand(UUID.randomUUID(), 1, null, invalid, null, null);
-            assertThatThrownBy(() -> grids.edit(owner, start.id(), command))
+            assertThatThrownBy(() -> grids.edit(owner, new Editors.Address(workspace.id(), start.id()), command))
                     .isInstanceOfSatisfying(Problem.class, p -> assertThat(p.reason).isEqualTo(Problem.Reason.INVALID_INPUT));
-            assertThat(editors.get(owner, start.id())).isEqualTo(saved);
+            assertThat(editors.get(owner, new Editors.Address(workspace.id(), start.id()))).isEqualTo(saved);
         }
-        var again = new Editors(new EditorStore(db, json, library), target, queries);
+        var again = new Editors(new WorkspaceStore(db, json, library, Duration.ofHours(24)), target, queries);
         var resumed = new GridEditor(again, designs);
-        assertThat(again.get(owner, start.id())).isEqualTo(saved);
-        assertThat(resumed.edit(owner, start.id(), first)).isEqualTo(saved);
-        assertThatThrownBy(() -> resumed.edit(owner, start.id(),
+        assertThat(again.get(owner, new Editors.Address(workspace.id(), start.id()))).isEqualTo(saved);
+        assertThat(resumed.edit(owner, new Editors.Address(workspace.id(), start.id()), first)).isEqualTo(saved);
+        assertThatThrownBy(() -> resumed.edit(owner, new Editors.Address(workspace.id(), start.id()),
                 new GridEditor.GridCommand(UUID.randomUUID(), 0, seed, add, null, null)))
                 .isInstanceOfSatisfying(Problem.class, p -> assertThat(p.reason).isEqualTo(Problem.Reason.CONFLICT));
         var filter = json.readValue("""
                 {"action":"CRITERIA","row":0,"column":"k1","text":"'Seattle'"}
                 """, DesignEdits.Edit.class);
-        var edited = resumed.edit(owner, start.id(), new GridEditor.GridCommand(UUID.randomUUID(), 1, null, filter, null, null));
+        var edited = resumed.edit(owner, new Editors.Address(workspace.id(), start.id()), new GridEditor.GridCommand(UUID.randomUUID(), 1, null, filter, null, null));
         assertThat(edited.grid().design().criteria().getFirst()).containsEntry("k1", "'Seattle'");
         assertThat(edited.revision()).isEqualTo(2);
-        var unchanged = resumed.edit(owner, start.id(), new GridEditor.GridCommand(UUID.randomUUID(), 2, null, filter, null, null));
+        var unchanged = resumed.edit(owner, new Editors.Address(workspace.id(), start.id()), new GridEditor.GridCommand(UUID.randomUUID(), 2, null, filter, null, null));
         assertThat(unchanged).isEqualTo(edited);
-        var prompt = again.apply(owner, start.id(), new Editors.Command(UUID.randomUUID(), 2, Editors.Action.NEW, null, null, null, null));
+        var prompt = again.apply(owner, new Editors.Address(workspace.id(), start.id()), new Editors.Command(UUID.randomUUID(), 2, Editors.Action.NEW, null, null, null, null));
         assertThat(prompt.grid()).isEqualTo(edited.grid());
-        assertThatThrownBy(() -> resumed.edit(owner, start.id(), new GridEditor.GridCommand(UUID.randomUUID(), 3, null, filter, null, null)))
+        assertThatThrownBy(() -> resumed.edit(owner, new Editors.Address(workspace.id(), start.id()), new GridEditor.GridCommand(UUID.randomUUID(), 3, null, filter, null, null)))
                 .isInstanceOf(Problem.class);
-        var blank = again.apply(owner, start.id(), new Editors.Command(UUID.randomUUID(), 3, Editors.Action.DISCARD, null, null, prompt.decision(), null));
+        var blank = again.apply(owner, new Editors.Address(workspace.id(), start.id()), new Editors.Command(UUID.randomUUID(), 3, Editors.Action.DISCARD, null, null, prompt.decision(), null));
         assertThat(blank.grid()).isNull();
         assertThat(blank.dirty()).isFalse();
         var snapshot = new GridEditor.Checkpoint(UUID.randomUUID(), blank.revision(),
                 new GridEditor.Grid(seed, 2, Map.of("sources", Map.of("Customers", Map.of("x",55))),
                         "My draft", "By city", null));
-        var onlySource = resumed.checkpoint(owner, blank.id(), snapshot);
+        var onlySource = resumed.checkpoint(owner, new Editors.Address(workspace.id(), blank.id()), snapshot);
         assertThat(onlySource.dirty()).isTrue();
         assertThat(onlySource.draft()).isNull();
         assertThat(onlySource.grid().design().columns()).isEmpty();
         assertThat(onlySource.grid().design().sources()).hasSize(1);
         assertThat(onlySource.queryId()).isNull();
-        assertThat(grids.checkpoint(owner, blank.id(), snapshot)).isEqualTo(onlySource);
-        assertThatThrownBy(() -> grids.checkpoint(owner, blank.id(),
+        assertThat(grids.checkpoint(owner, new Editors.Address(workspace.id(), blank.id()), snapshot)).isEqualTo(onlySource);
+        assertThatThrownBy(() -> grids.checkpoint(owner, new Editors.Address(workspace.id(), blank.id()),
                 new GridEditor.Checkpoint(UUID.randomUUID(), blank.revision(), snapshot.grid())))
                 .isInstanceOfSatisfying(Problem.class, p -> assertThat(p.reason).isEqualTo(Problem.Reason.CONFLICT));
-        var city = grids.edit(owner, blank.id(),
+        var city = grids.edit(owner, new Editors.Address(workspace.id(), blank.id()),
                 new GridEditor.GridCommand(UUID.randomUUID(), onlySource.revision(), null, add, null, null));
         assertThat(city.grid().title()).isEqualTo("By city");
         assertThat(city.grid().design().columns().getFirst().id()).isEqualTo("k3");
         assertThat(city.grid().layout()).isEqualTo(snapshot.grid().layout());
-        assertThat(again.get(owner, blank.id())).isEqualTo(city);
+        assertThat(again.get(owner, new Editors.Address(workspace.id(), blank.id()))).isEqualTo(city);
         var text = "SELECT city FROM Customers WHERE  ";
         var pending = new GridEditor.Checkpoint(UUID.randomUUID(), city.revision(), city.grid(), text);
-        var unfinished = grids.checkpoint(owner, city.id(), pending);
+        var unfinished = grids.checkpoint(owner, new Editors.Address(workspace.id(), city.id()), pending);
         assertThat(unfinished.pendingSql().text()).isEqualTo(text);
         assertThat(unfinished.pendingSql().baseDirty()).isTrue();
         assertThat(unfinished.grid()).isEqualTo(city.grid());
-        assertThat(resumed.checkpoint(owner, city.id(), pending)).isEqualTo(unfinished);
+        assertThat(resumed.checkpoint(owner, new Editors.Address(workspace.id(), city.id()), pending)).isEqualTo(unfinished);
         var save = new Editors.Command(UUID.randomUUID(), unfinished.revision(), Editors.Action.SAVE,
                 null, "Unfinished", null, null);
-        assertThatThrownBy(() -> again.apply(owner, city.id(), save)).isInstanceOf(Problem.class);
-        var reverted = again.apply(owner, city.id(), new Editors.Command(UUID.randomUUID(),
+        assertThatThrownBy(() -> again.apply(owner, new Editors.Address(workspace.id(), city.id()), save)).isInstanceOf(Problem.class);
+        var reverted = again.apply(owner, new Editors.Address(workspace.id(), city.id()), new Editors.Command(UUID.randomUUID(),
                 unfinished.revision(), Editors.Action.REVERT_SQL, null, null, null, null));
         assertThat(reverted.pendingSql()).isNull();
         assertThat(reverted.grid()).isEqualTo(city.grid());
         assertThat(reverted.dirty()).isTrue();
-        var clean = editors.start(owner, target.id());
-        var empty = grids.checkpoint(owner, clean.id(), new GridEditor.Checkpoint(
+        var clean = open(workspaces, workspaces.get(owner, workspace.id()));
+        var empty = grids.checkpoint(owner, new Editors.Address(workspace.id(), clean.id()), new GridEditor.Checkpoint(
                 UUID.randomUUID(), clean.revision(), snapshot.grid(), ""));
         assertThat(empty.pendingSql().text()).isEmpty();
         assertThat(empty.pendingSql().baseDirty()).isFalse();
-        var reset = again.apply(owner, clean.id(), new Editors.Command(UUID.randomUUID(),
+        var reset = again.apply(owner, new Editors.Address(workspace.id(), clean.id()), new Editors.Command(UUID.randomUUID(),
                 empty.revision(), Editors.Action.REVERT_SQL, null, null, null, null));
         assertThat(reset.dirty()).isFalse();
         assertThat(reset.grid()).isNull();
     }
+    private Editors.View open(Workspaces workspaces, Workspaces.View workspace) {
+        return workspaces.open(owner, workspace.id(), new Workspaces.Open(UUID.randomUUID(), workspace.revision(), null, null)).editor();
+    }
+
     private final RequestScope owner = new RequestScope(new Actor("analyst", Set.of()), "");
 
     @Test

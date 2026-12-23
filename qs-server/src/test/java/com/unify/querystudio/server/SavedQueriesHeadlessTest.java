@@ -11,9 +11,10 @@ import com.unify.querystudio.server.application.library.RequestScope;
 import com.unify.querystudio.server.application.queries.SavedQueries;
 import com.unify.querystudio.server.application.workspace.Editors;
 import com.unify.querystudio.server.application.workspace.Editors.*;
+import com.unify.querystudio.server.application.workspace.Workspaces;
 import com.unify.querystudio.server.application.Problem;
-import com.unify.querystudio.server.infrastructure.EditorStore;
 import com.unify.querystudio.server.infrastructure.SavedQueryStore;
+import com.unify.querystudio.server.infrastructure.WorkspaceStore;
 import com.unify.querystudio.testkit.NorthstarDatabase;
 import com.unify.querystudio.testkit.NorthstarPostgres;
 import org.apache.calcite.schema.SchemaPlus;
@@ -26,6 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -42,39 +44,43 @@ class SavedQueriesHeadlessTest {
         var store = new SavedQueryStore(db, json);
         var targets = new SQLite(NorthstarDatabase.create(directory.resolve("cities.db")));
         var queries = new SavedQueries(store, targets, new Catalogs(targets, store));
-        var service = new Editors(new EditorStore(db, json, store), targets, queries);
+        var working = new WorkspaceStore(db, json, store, Duration.ofHours(24));
+        var service = new Editors(working, targets, queries);
+        var workspaces = new Workspaces(working, targets, queries);
         var owner = new RequestScope(new Actor("designer", Set.of()), "");
-        var fresh = service.start(owner, "northstar");
+        var workspace = workspaces.start(owner, "northstar").id();
+        var fresh = new Address(workspace, workspaces.open(owner, workspace,
+                new Workspaces.Open(UUID.randomUUID(), 0, null, null)).editor().id());
         var draft = new Draft("SELECT \"city\" FROM \"Customers\"", Map.of("width", 80), "Selected cities");
-        var edited = service.apply(owner, fresh.id(), new Command(UUID.randomUUID(), 0, Action.EDIT,
+        var edited = service.apply(owner, fresh, new Command(UUID.randomUUID(), 0, Action.EDIT,
                 draft, null, null, null));
         assertThat(edited.dirty()).isTrue();
-        var prompt = service.apply(owner, fresh.id(), command(edited, Action.NEW));
+        var prompt = service.apply(owner, fresh, command(edited, Action.NEW));
         assertThat(prompt.prompt()).isEqualTo(Prompt.UNSAVED);
-        var cancelled = service.apply(owner, fresh.id(), command(prompt, Action.CANCEL));
+        var cancelled = service.apply(owner, fresh, command(prompt, Action.CANCEL));
         assertThat(cancelled.draft()).isEqualTo(draft);
         assertThat(cancelled.dirty()).isTrue();
-        assertThatThrownBy(() -> service.apply(owner, fresh.id(), command(edited, Action.NEW)))
+        assertThatThrownBy(() -> service.apply(owner, fresh, command(edited, Action.NEW)))
                 .isInstanceOfSatisfying(Problem.class, e -> assertThat(e.reason).isEqualTo(Problem.Reason.CONFLICT));
-        var naming = service.apply(owner, fresh.id(), command(cancelled, Action.SAVE));
+        var naming = service.apply(owner, fresh, command(cancelled, Action.SAVE));
         assertThat(naming.prompt()).isEqualTo(Prompt.NAME);
         var save = new Command(UUID.randomUUID(), naming.revision(), Action.SAVE, null,
                 "Cities", naming.decision(), null);
-        var committed = service.apply(owner, fresh.id(), save);
-        var restarted = new Editors(new EditorStore(db, json, store), targets, queries);
-        assertThat(restarted.apply(owner, fresh.id(), save)).isEqualTo(committed);
+        var committed = service.apply(owner, fresh, save);
+        var restarted = new Editors(new WorkspaceStore(db, json, store, Duration.ofHours(24)), targets, queries);
+        assertThat(restarted.apply(owner, fresh, save)).isEqualTo(committed);
         assertThat(committed.dirty()).isFalse();
         assertThat(queries.versions(owner, committed.queryId())).hasSize(1);
-        assertThatThrownBy(() -> restarted.apply(owner, fresh.id(), new Command(save.id(), save.revision(),
+        assertThatThrownBy(() -> restarted.apply(owner, fresh, new Command(save.id(), save.revision(),
                 Action.SAVE, null, "Different", naming.decision(), null))).isInstanceOf(Problem.class);
         for (var other : new RequestScope[]{new RequestScope(new Actor("other", Set.of()), ""),
                 new RequestScope(new Actor("designer", Set.of()), UUID.randomUUID().toString())}) {
-            assertThatThrownBy(() -> restarted.get(other, fresh.id())).isInstanceOfSatisfying(Problem.class,
+            assertThatThrownBy(() -> restarted.get(other, fresh)).isInstanceOfSatisfying(Problem.class,
                     e -> assertThat(e.reason).isEqualTo(Problem.Reason.NOT_FOUND));
         }
-        var next = restarted.apply(owner, fresh.id(), command(committed, Action.NEW));
+        var next = restarted.apply(owner, fresh, command(committed, Action.NEW));
         assertThat(next.queryId()).isNull();
-        var reopened = restarted.apply(owner, next.id(), new Command(UUID.randomUUID(), next.revision(),
+        var reopened = restarted.apply(owner, fresh, new Command(UUID.randomUUID(), next.revision(),
                 Action.OPEN, null, null, null, committed.queryId()));
         assertThat(reopened.draft()).isEqualTo(draft);
         assertThat(reopened.name()).isEqualTo("Cities");

@@ -1,16 +1,25 @@
 openapi: 3.1.0
 info:
   title: Query Studio Workspace API
-  version: 1.0.0
+  version: 1.1.0
 security:
   - bearer: []
   - session: []
 paths:
   /api/v1/workspaces:
+    parameters:
+      - $ref: '#/components/parameters/Project'
+    get:
+      operationId: listWorkspaces
+      responses:
+        '200':
+          description: The user's unexpired workspaces, most recently used first
+          content:
+            application/json:
+              schema: {type: array, items: {$ref: '#/components/schemas/Workspace'}}
+        default: {$ref: '#/components/responses/Failure'}
     post:
-      operationId: startEditor
-      parameters:
-        - $ref: '#/components/parameters/Project'
+      operationId: startWorkspace
       requestBody:
         required: true
         content:
@@ -21,35 +30,77 @@ paths:
               properties:
                 connectionId: {type: string}
       responses:
-        '201': {$ref: '#/components/responses/View'}
+        '201': {$ref: '#/components/responses/Workspace'}
         default: {$ref: '#/components/responses/Failure'}
   /api/v1/workspaces/{id}:
     parameters:
       - $ref: '#/components/parameters/Id'
       - $ref: '#/components/parameters/Project'
     get:
-      operationId: resumeEditor
+      operationId: getWorkspace
       responses:
-        '200': {$ref: '#/components/responses/View'}
+        '200': {$ref: '#/components/responses/Workspace'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/workspaces/{id}/editors:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/Project'
+    post:
+      operationId: openEditor
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/OpenEditor'}
+      responses:
+        '200': {$ref: '#/components/responses/Opened'}
+        '409': {$ref: '#/components/responses/Failure'}
         default: {$ref: '#/components/responses/Failure'}
   /api/v1/workspaces/{id}/commands:
     parameters:
       - $ref: '#/components/parameters/Id'
       - $ref: '#/components/parameters/Project'
     post:
-      operationId: applyCommand
+      operationId: commandWorkspace
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/WorkspaceCommand'}
+      responses:
+        '200': {$ref: '#/components/responses/Closed'}
+        '409': {$ref: '#/components/responses/Failure'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/workspaces/{id}/editors/{editorId}:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/EditorId'
+      - $ref: '#/components/parameters/Project'
+    get:
+      operationId: getEditor
+      responses:
+        '200': {$ref: '#/components/responses/Editor'}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/workspaces/{id}/editors/{editorId}/commands:
+    parameters:
+      - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/EditorId'
+      - $ref: '#/components/parameters/Project'
+    post:
+      operationId: commandEditor
       requestBody:
         required: true
         content:
           application/json:
             schema: {$ref: '#/components/schemas/Command'}
       responses:
-        '200': {$ref: '#/components/responses/View'}
+        '200': {$ref: '#/components/responses/Editor'}
         '409': {$ref: '#/components/responses/Failure'}
         default: {$ref: '#/components/responses/Failure'}
-  /api/v1/workspaces/{id}/edits:
+  /api/v1/workspaces/{id}/editors/{editorId}/edits:
     parameters:
       - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/EditorId'
       - $ref: '#/components/parameters/Project'
     post:
       operationId: editWorkspaceGrid
@@ -59,12 +110,13 @@ paths:
           application/json:
             schema: {$ref: '#/components/schemas/WorkspaceEdit'}
       responses:
-        '200': {$ref: '#/components/responses/View'}
+        '200': {$ref: '#/components/responses/Editor'}
         '409': {$ref: '#/components/responses/Failure'}
         default: {$ref: '#/components/responses/Failure'}
-  /api/v1/workspaces/{id}/drafts:
+  /api/v1/workspaces/{id}/editors/{editorId}/drafts:
     parameters:
       - $ref: '#/components/parameters/Id'
+      - $ref: '#/components/parameters/EditorId'
       - $ref: '#/components/parameters/Project'
     post:
       operationId: checkpointDraft
@@ -74,7 +126,7 @@ paths:
           application/json:
             schema: {$ref: '#/components/schemas/Checkpoint'}
       responses:
-        '200': {$ref: '#/components/responses/View'}
+        '200': {$ref: '#/components/responses/Editor'}
         '409': {$ref: '#/components/responses/Failure'}
         default: {$ref: '#/components/responses/Failure'}
   /api/v1/connections/{id}/sql:parse:
@@ -216,6 +268,11 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    EditorId:
+      name: editorId
+      in: path
+      required: true
+      schema: {type: string, format: uuid}
     Project:
       name: X-Query-Studio-Project
       in: header
@@ -231,17 +288,94 @@ components:
               message: {type: string}
               parameter: {type: [string, 'null']}
               diagnostics: {type: array, items: {type: object}}
-    View:
-      description: Authoritative editor snapshot
+    Workspace:
+      description: A workspace and a summary of each query open in it
       content:
         application/json:
-          schema: {$ref: '#/components/schemas/View'}
+          schema: {$ref: '#/components/schemas/Workspace'}
+    Opened:
+      description: The query just opened, or its existing editor if the workspace already had it open
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Opened'}
+    Closed:
+      description: Every listed query closed. If any is in unsaved, nothing was closed.
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Closed'}
+    Editor:
+      description: One open query in full
+      content:
+        application/json:
+          schema: {$ref: '#/components/schemas/Editor'}
     Failure:
       description: Request rejected
       content:
         application/json:
           schema: {$ref: '#/components/schemas/Failure'}
   schemas:
+    EditorSummary:
+      type: object
+      required: [id, revision, name, queryId, dirty]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 0}
+        name: {type: [string, 'null'], description: Null until the query has a name}
+        queryId: {type: [string, 'null'], format: uuid}
+        dirty: {type: boolean}
+    Workspace:
+      type: object
+      required: [id, revision, connectionId, project, editors]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 0, description: Changes when a query is opened or closed}
+        connectionId: {type: string}
+        project: {type: [string, 'null'], format: uuid, description: Null for the user's own library}
+        editors:
+          description: The open queries, in tab order
+          type: array
+          items: {$ref: '#/components/schemas/EditorSummary'}
+    OpenEditor:
+      description: Opens an empty query, a saved one or imported SQL. Set queryId or sql, not both.
+      type: object
+      required: [id, revision]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 0, description: The workspace's revision}
+        queryId: {type: [string, 'null'], format: uuid}
+        sql: {type: [string, 'null']}
+    Opened:
+      type: object
+      required: [workspace, editor]
+      properties:
+        workspace: {$ref: '#/components/schemas/Workspace'}
+        editor: {$ref: '#/components/schemas/Editor'}
+    WorkspaceCommand:
+      type: object
+      required: [id, revision, action, editors]
+      properties:
+        id: {type: string, format: uuid}
+        revision: {type: integer, minimum: 0, description: The workspace's revision}
+        action: {type: string, enum: [CLOSE]}
+        editors:
+          type: array
+          minItems: 1
+          items:
+            type: object
+            required: [id, revision]
+            properties:
+              id: {type: string, format: uuid}
+              revision: {type: integer, minimum: 0, description: The editor's revision as the user last saw it}
+              discard: {type: boolean, description: The user agreed to lose this query's unsaved changes}
+    Closed:
+      type: object
+      required: [workspace, unsaved]
+      properties:
+        workspace: {$ref: '#/components/schemas/Workspace'}
+        unsaved:
+          description: The queries that still need an answer
+          type: array
+          items: {$ref: '#/components/schemas/EditorSummary'}
     GridSources:
       type: array
       items:
@@ -535,7 +669,7 @@ components:
         name: {type: string}
         queryId: {type: string, format: uuid}
         decision: {type: [string, 'null'], format: uuid}
-    View:
+    Editor:
       type: object
       required: [id, revision, connectionId, version, dirty, name, draft, queryId, prompt, decision]
       properties:

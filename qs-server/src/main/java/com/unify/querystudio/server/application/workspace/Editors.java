@@ -1,7 +1,6 @@
 package com.unify.querystudio.server.application.workspace;
 
 import com.unify.querystudio.compiler.FieldReference;
-import com.unify.querystudio.compiler.Drift;
 import com.unify.querystudio.server.application.Problem;
 import com.unify.querystudio.server.application.connections.Targets;
 import com.unify.querystudio.server.application.library.QueryData.QueryView;
@@ -17,7 +16,10 @@ import java.util.UUID;
 
 import static com.unify.querystudio.server.application.Problem.Reason.*;
 
-/** One editor per open copy. Library versions are independent of editor revisions. */
+/**
+ * One open query: a working copy with its own revision, independent of the library's versions and of the
+ * other queries open in its workspace.
+ */
 @Singleton
 public class Editors {
     public enum Action { NEW, EDIT, SAVE, OPEN, CANCEL, DISCARD, REVERT_SQL }
@@ -28,11 +30,37 @@ public class Editors {
         UUID id();
         long revision();
     }
+    /** An editor is found only through the workspace that holds it. */
+    public record Address(UUID workspace, UUID editor) {}
     public record Command(UUID id, long revision, Action action, Draft draft, String name,
                           UUID decision, UUID queryId) implements Mutation {}
+    /** A table or field that has changed in the database since the query was saved. {@code problem} is a Drift.Problem. */
+    public record Drifted(List<String> table, String column, String problem, String savedType, String currentType) {}
     public record View(UUID id, long revision, String connectionId, UUID queryId, int version,
-                       String name, Draft draft, boolean dirty, Prompt prompt, UUID decision, List<Drift.Change> drift,
+                       String name, Draft draft, boolean dirty, Prompt prompt, UUID decision, List<Drifted> drift,
                        GridEditor.Grid grid, PendingSql pendingSql) {
+        static View blank(UUID id, String connectionId) {
+            return new View(id, 0, connectionId, null, 0, null, null, false, null, null, List.of(), null, null);
+        }
+
+        /** The saved query, unchanged, in place of whatever was open. */
+        View of(QueryView saved) {
+            return new View(id, revision, connectionId, UUID.fromString(saved.id()), saved.version(), saved.name(),
+                    new Draft(saved.sql(), saved.layout(), saved.description()), false, null, null,
+                    saved.drift() == null ? List.of() : saved.drift().stream().map(c -> new Drifted(c.table(), c.column(),
+                            c.problem().name(), c.savedType(), c.currentType())).toList(), null, null);
+        }
+
+        View imported(String sql) {
+            return new View(id, revision, connectionId, null, 0, null, new Draft(sql, null, null), true,
+                    null, null, List.of(), null, null);
+        }
+
+        /** What the user calls it: its saved name, or the title of a design not saved yet. */
+        public String title() {
+            return name != null || grid == null ? name : grid.title();
+        }
+
         private View next(UUID query, int version, String name, Draft draft, boolean dirty, Prompt prompt) {
             return new View(id, revision + 1, connectionId, query, version, name, draft, dirty,
                     prompt, prompt == null ? null : UUID.randomUUID(), dirty ? drift : List.of(), dirty ? grid : null, dirty ? pendingSql : null);
@@ -54,10 +82,10 @@ public class Editors {
 
     public record Change(View next, List<FieldReference> saveReferences) {}
     public interface Store {
-        void create(RequestScope scope, View initial);
-        View read(RequestScope scope, UUID id);
-        View replay(RequestScope scope, UUID id, Mutation command);
-        View commit(RequestScope scope, Mutation command, Change change);
+        View read(RequestScope scope, Address at);
+        /** The current state if this command has already committed, however long ago; otherwise null. */
+        View replay(RequestScope scope, Address at, Mutation command);
+        View commit(RequestScope scope, Address at, Mutation command, Change change);
     }
 
     final Store store;
@@ -71,33 +99,25 @@ public class Editors {
         this.queries = queries;
     }
 
-    public View start(RequestScope scope, String connectionId) {
-        if (connectionId == null || connectionId.isBlank()) throw invalid("Choose a database.");
-        targets.target(scope, connectionId);
-        var view = new View(UUID.randomUUID(), 0, connectionId, null, 0, null, null, false, null, null, List.of(), null, null);
-        store.create(scope, view);
-        return view;
-    }
-
-    public View get(RequestScope scope, UUID id) {
-        View current = store.read(scope, id);
+    public View get(RequestScope scope, Address at) {
+        View current = store.read(scope, at);
         targets.target(scope, current.connectionId());
         return current;
     }
 
-    public View apply(RequestScope scope, UUID id, Command command) {
+    public View apply(RequestScope scope, Address at, Command command) {
         if (command == null || command.id() == null || command.action() == null || command.revision() < 0)
             throw invalid("A command ID, action and revision are required.");
-        var current = get(scope, id);
+        var current = get(scope, at);
         if (command.revision() != current.revision()) {
-            var replay = store.replay(scope, id, command);
+            var replay = store.replay(scope, at, command);
             if (replay != null) return replay;
             throw stale();
         }
         if (!Objects.equals(current.decision(), command.decision())) throw stale();
         if (current.prompt() != null && command.action() != Action.CANCEL && command.action() != Action.SAVE
                 && command.action() != Action.DISCARD) throw stale();
-        return store.commit(scope, command, transition(scope, current, command));
+        return store.commit(scope, at, command, transition(scope, current, command));
     }
 
     private Change transition(RequestScope scope, View v, Command c) {
@@ -139,14 +159,17 @@ public class Editors {
             case OPEN -> {
                 if (v.dirty()) throw new Problem(CONFLICT, "Resolve the unsaved query first.");
                 if (c.queryId() == null) throw invalid("Choose a query.");
-                QueryView saved = queries.get(scope, c.queryId());
-                if (!v.connectionId().equals(saved.connectionId())) throw new Problem(NOT_FOUND, "Query unavailable.");
-                yield new View(v.id(), v.revision() + 1, v.connectionId(), c.queryId(), saved.version(), saved.name(),
-                        new Draft(saved.sql(), saved.layout(), saved.description()), false, null, null, saved.drift(), null, null);
+                yield v.empty().of(saved(queries, scope, v.connectionId(), c.queryId()));
             }
             case SAVE -> throw new IllegalStateException();
         };
         return new Change(next, null);
+    }
+
+    static QueryView saved(SavedQueries queries, RequestScope scope, String connectionId, UUID id) {
+        QueryView saved = queries.get(scope, id);
+        if (!connectionId.equals(saved.connectionId())) throw new Problem(NOT_FOUND, "Query unavailable.");
+        return saved;
     }
 
     private static Problem invalid(String message) { return new Problem(INVALID_INPUT, message); }

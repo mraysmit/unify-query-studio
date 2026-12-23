@@ -22,7 +22,6 @@ public final class DesignEdits {
     public record Card(String alias, List<DesignService.FieldInfo> fields) {}
     public record Edit(Action action, String source, List<String> fields, String column, Integer row, String text,
                        Boolean enabled, EndJson left, EndJson right, String before, Integer step, Integer lastColumn,
-                       @com.fasterxml.jackson.annotation.JsonInclude(com.fasterxml.jackson.annotation.JsonInclude.Include.NON_NULL)
                        Addition add) {
         public Edit withLastColumn(int sequence) {
             return new Edit(action, source, fields, column, row, text, enabled, left, right, before, step, sequence, add);

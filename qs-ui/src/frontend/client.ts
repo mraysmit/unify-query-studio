@@ -5,8 +5,9 @@ import type {components} from '../../target/generated/api'
 type WorkspaceEdit = components['schemas']['WorkspaceEdit']
 type Checkpoint = components['schemas']['Checkpoint']
 type Command = components['schemas']['Command']
-type View = components['schemas']['View']
-type Request = (method:string, path:string, body:unknown) => Promise<{ok:boolean,status:number,data:unknown,kind?:string}>
+type View = components['schemas']['Editor']
+type Response = {ok:boolean,status:number,data:unknown,kind?:string}
+type Request = (method:string, path:string, body:unknown) => Promise<Response>
 type GridResult = (Result & {changed?:boolean,retry?:()=>Promise<GridResult>})
 type Result =
   | {ok:true,status:number,data:View,kind?:string}
@@ -26,28 +27,54 @@ const snapshot: z.ZodType<View> = z.object({
     savedType:z.string().nullish(), currentType:z.string().nullish()})).optional(),
   prompt:z.enum(['NAME','UNSAVED']).nullable(),decision:id.nullable()
 })
+const workspaceId = z.object({id,connectionId:z.string()})
+const opened = z.object({workspace:z.object({id}),editor:snapshot})
 const failure: z.ZodType<components['schemas']['Failure']> = z.object({
   code:z.string(),message:z.string(),requestId:id,current:z.record(z.string(),z.unknown()).nullish()
 })
 
-/** Keep only the most recent server view in memory. An interrupted command retains its ID. */
+/**
+ * One open query. Keep only the most recent server view in memory. An interrupted command retains its ID.
+ * The page has no tabs yet, so each query gets a workspace of its own when it is first changed.
+ */
 export function createEditor(connectionId:string, request:Request, uuid:()=>string) {
   const root = 'api/v1/workspaces'
-  let view: View | undefined
+  let workspace: string | undefined, opening: string | undefined, view: View | undefined
   const invalid:Result = {ok:false,status:0,kind:'invalid',data:{message:'The editor response could not be verified.'}}
 
-  async function post(path:string, body:unknown, revision:number, grid=false):Promise<Result> {
+  function refused(response:Response):Result {
+    const parsed = failure.safeParse(response.data)
+    const message = z.object({message:z.string()}).safeParse(response.data)
+    return {...response,ok:false,data:parsed.data ?? message.data ?? {message:'The workspace could not be updated.'}}
+  }
+
+  async function open():Promise<Result> {
+    if (!workspace) {
+      const response = await request('POST',root,{connectionId})
+      if (!response.ok) return refused(response)
+      const started = workspaceId.safeParse(response.data).data
+      if (started?.connectionId !== connectionId) return invalid
+      workspace = started.id
+    }
+    // The same command until it is answered, so that the workspace never gets a second query.
+    const path = root+'/'+workspace+'/editors', body = {id:opening ??= uuid(),revision:0}
+    let response = await request('POST',path,body)
+    if (response.status === 0) response = await request('POST',path,body)
+    if (!response.ok) return refused(response)
+    const value = opened.safeParse(response.data).data
+    if (value?.workspace.id !== workspace || value.editor.connectionId !== connectionId) return invalid
+    view = value.editor
+    return {ok:true,status:response.status,data:view}
+  }
+
+  async function post(editor:View, operation:string, body:unknown, revision:number, grid=false):Promise<Result> {
+    const path = root+'/'+workspace+'/editors/'+editor.id+'/'+operation
     let response = await request('POST',path,body)
     // The existing scoped write receipt resolves a lost SAVE. Other operations can replay verbatim.
-    if (response.status === 0 && path !== root && (body as Command).action !== 'SAVE') response = await request('POST',path,body)
-    if (!response.ok) {
-      const parsed = failure.safeParse(response.data)
-      const message = z.object({message:z.string()}).safeParse(response.data)
-      return {...response,ok:false,data:parsed.data ?? message.data ?? {message:'The workspace could not be updated.'}}
-    }
+    if (response.status === 0 && (body as Command).action !== 'SAVE') response = await request('POST',path,body)
+    if (!response.ok) return refused(response)
     const value = snapshot.safeParse(response.data).data
-    if (!value || value.connectionId !== connectionId ||
-        (view && (view.id !== value.id || view.revision + 1 !== revision))) return invalid
+    if (!value || value.connectionId !== connectionId || editor.id !== value.id || editor.revision + 1 !== revision) return invalid
     if (grid && value.revision === revision - 1) return {ok:true,status:response.status,data:value}
     if (value.revision !== revision || (grid && !value.grid)) return invalid
     view = value
@@ -56,12 +83,12 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
 
   async function send(intent: Omit<Command,'id'|'revision'|'decision'>, key = uuid()):Promise<Result> {
     if (!view) {
-      const initial = await post(root,{connectionId},0)
+      const initial = await open()
       if (!initial.ok) return initial
       view = initial.data
     }
     const body: Command = {...intent,id:key,revision:view.revision,decision:view.decision}
-    return post(root+'/'+view.id+'/commands',body,view.revision+1)
+    return post(view,'commands',body,view.revision+1)
   }
   function writeGrid(intent: Omit<WorkspaceEdit,'id'|'revision'> | Omit<Checkpoint,'id'|'revision'>) {
     // A timeout can follow commit. Retry the same mutation against its original revision.
@@ -71,24 +98,29 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
       ? {...result,retry:()=>queue(attempt)} : result
     async function attempt():Promise<GridResult> {
       if (!view) {
-        const initial = await post(root,{connectionId},0)
+        const initial = await open()
         if (!initial.ok) return failed(initial)
         view = initial.data
       }
       previous ??= view
       const revision = previous.revision
       const body:WorkspaceEdit | Checkpoint = {...intent,id:key,revision}
-      const result = await post(root+'/'+previous.id+('grid' in intent ? '/drafts' : '/edits'),body,revision+1,true)
+      const result = await post(previous,'grid' in intent ? 'drafts' : 'edits',body,revision+1,true)
       return result.ok ? {...result,changed:result.data.revision !== revision} : failed(result)
     }
     return attempt()
   }
-  async function resume(workspace = view?.id, retryable?:()=>void) {
-    if (!workspace || !id.safeParse(workspace).success || (view && workspace !== view.id)) return false
-    const result = await request('GET',root+'/'+workspace,undefined)
+  /** Where to find this query after a reload. */
+  const token = () => view && workspace+'/'+view.id
+  async function resume(place = token(), retryable?:()=>void) {
+    // Before Flyway V9 a page kept one ID. The upgrade gave the query's workspace that ID too.
+    const [owner,editor = owner] = place?.split('/') ?? []
+    if (!id.safeParse(owner).success || !id.safeParse(editor).success || (view && place !== token())) return false
+    const result = await request('GET',root+'/'+owner+'/editors/'+editor,undefined)
     if (result.status === 0 || result.status >= 500) retryable?.()
     const current = result.ok && snapshot.safeParse(result.data).data
-    if (!current || current.id !== workspace || current.connectionId !== connectionId || (view && current.revision < view.revision)) return false
+    if (!current || current.id !== editor || current.connectionId !== connectionId || (view && current.revision < view.revision)) return false
+    workspace = owner
     view = current
     return true
   }
@@ -102,5 +134,5 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
   return {send:(...args:Parameters<typeof send>)=>queue(()=>send(...args)),
     edit:(intent:Omit<WorkspaceEdit,'id'|'revision'>)=>queue(()=>writeGrid(intent)),
     checkpoint:(grid:Checkpoint['grid'], pendingSql?:string)=>queue(()=>writeGrid({grid,pendingSql})),
-    resume, current:()=>view, prompt:()=>view?.prompt}
+    resume, token, current:()=>view, prompt:()=>view?.prompt}
 }

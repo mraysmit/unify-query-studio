@@ -42,10 +42,10 @@ public final class GridEditor {
     }
 
     /** A validated working copy, independent of saved SQL and library history. */
-    public Editors.View checkpoint(RequestScope scope, UUID id, Checkpoint command) {
+    public Editors.View checkpoint(RequestScope scope, Editors.Address at, Checkpoint command) {
         if (command == null || command.grid() == null)
             throw new Problem(Problem.Reason.INVALID_INPUT, "Supply a draft.");
-        return update(scope, id, command, current -> {
+        return update(scope, at, command, current -> {
             var grid = command.grid();
             DesignEdits.validate(grid.design(), grid.lastColumn());
             if (grid.title() != null && grid.title().length() > 255)
@@ -56,10 +56,10 @@ public final class GridEditor {
         });
     }
 
-    public Editors.View edit(RequestScope scope, UUID id, GridCommand command) {
+    public Editors.View edit(RequestScope scope, Editors.Address at, GridCommand command) {
         if (command == null || command.edit() == null)
             throw new Problem(Problem.Reason.INVALID_INPUT, "Supply a grid edit.");
-        return update(scope, id, command, current -> {
+        return update(scope, at, command, current -> {
             var prior = current.grid();
             var design = command.seed() != null ? command.seed() : prior == null ? null : prior.design();
             var edit = command.edit();
@@ -103,15 +103,16 @@ public final class GridEditor {
                 view.name(), view.draft(), view.dirty(), view.prompt(), view.decision(), view.drift(), grid, view.pendingSql());
     }
 
-    private Editors.View update(RequestScope scope, UUID id, Editors.Mutation command,
+    private Editors.View update(RequestScope scope, Editors.Address at, Editors.Mutation command,
                                 java.util.function.Function<Editors.View, Grid> transition) {
         if (command.id() == null || command.revision() < 0)
             throw new Problem(Problem.Reason.INVALID_INPUT, "Supply a command ID and revision.");
-        var current = editors.get(scope, id);
+        var current = editors.get(scope, at);
         if (current.revision() != command.revision()) {
-            var replay = editors.store.replay(scope, id, command);
+            var replay = editors.store.replay(scope, at, command);
             if (replay != null) {
-                if (command instanceof GridCommand c && c.edit().action() == DesignEdits.Action.ADD_SOURCE)
+                if (command instanceof GridCommand c && c.edit().action() == DesignEdits.Action.ADD_SOURCE
+                        && replay.revision() == command.revision() + 1)
                     return withCard(replay, designs.card(replay.connectionId(), replay.grid().design().sources().getLast(), scope));
                 return replay;
             }
@@ -131,11 +132,11 @@ public final class GridEditor {
             int sequence = grid.design().sequence(grid.lastColumn());
             var stored = new Grid(grid.design(), sequence, grid.layout(), grid.description(), grid.title(), grid.sqlOnly());
             // Unfinished text is never eligible for Save. Keep a clean saved draft available for Escape.
-            next = new Editors.View(id, current.revision() + 1, current.connectionId(), current.queryId(),
+            next = new Editors.View(current.id(), current.revision() + 1, current.connectionId(), current.queryId(),
                     current.version(), current.name(), pending != null && !pending.baseDirty() ? current.draft() : null,
                     true, null, null, current.drift(), stored, pending);
         }
-        var committed = editors.store.commit(scope, command, new Editors.Change(next, null));
+        var committed = editors.store.commit(scope, at, command, new Editors.Change(next, null));
         return command instanceof GridCommand && grid != null && grid.added() != null
                 ? withCard(committed, grid.added()) : committed;
     }

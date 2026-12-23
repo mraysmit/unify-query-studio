@@ -28,7 +28,7 @@ export function preferences(storage = () => localStorage, tab = () => sessionSto
     savePanels: panels => write('qs.panelSizes', JSON.stringify(panels)),
     collapsed: () => read('qs.navShut') === 'true',
     collapse: value => write('qs.navShut', String(value)),
-    // One opaque identifier per tab. SQL, layout and parameters never go into browser storage.
+    // One opaque reference to the open query per browser tab. SQL, layout and parameters never go into browser storage.
     draftId() {
       try { return tab().getItem('qs.draft'); } catch { return null; }
     },

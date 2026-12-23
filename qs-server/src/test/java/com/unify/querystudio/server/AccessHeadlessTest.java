@@ -10,7 +10,7 @@ import com.unify.querystudio.server.application.preview.PreviewService;
 import com.unify.querystudio.server.application.preview.Runs;
 import com.unify.querystudio.server.application.queries.SavedQueries;
 import com.unify.querystudio.server.application.workspace.Editors;
-import com.unify.querystudio.server.application.workspace.GridEditor;
+import com.unify.querystudio.server.application.workspace.Workspaces;
 import com.unify.querystudio.server.infrastructure.*;
 import com.unify.querystudio.testkit.NorthstarDatabase;
 import com.unify.querystudio.testkit.NorthstarPostgres;
@@ -51,7 +51,7 @@ class AccessHeadlessTest {
     private SqlService sql;
     private SavedQueries queries;
     private Editors editors;
-    private GridEditor grids;
+    private Workspaces workspaces;
     private PreviewService previews;
 
     private static RequestScope as(String user, String... roles) {
@@ -85,8 +85,9 @@ class AccessHeadlessTest {
         designs = new DesignService(library, targets, catalogs, audit, execution);
         sql = new SqlService(targets, catalogs);
         queries = new SavedQueries(library, targets, catalogs);
-        editors = new Editors(new EditorStore(db, json, library), targets, queries);
-        grids = new GridEditor(editors, designs);
+        var store = new WorkspaceStore(db, json, library, Duration.ofHours(24));
+        editors = new Editors(store, targets, queries);
+        workspaces = new Workspaces(store, targets, queries);
         previews = new PreviewService(targets, catalogs, new Runs(), execution, audit, library);
     }
 
@@ -114,7 +115,7 @@ class AccessHeadlessTest {
         refused(NOT_FOUND, () -> sql.example("orders", outsider));
         refused(NOT_FOUND, () -> designs.choices("orders", new GridChoices.Request(List.of()), outsider));
         refused(NOT_FOUND, () -> queries.create(outsider, null, new SaveRequest("Cities", "orders", SQL, null, null, null)));
-        refused(NOT_FOUND, () -> editors.start(outsider, "orders"));
+        refused(NOT_FOUND, () -> workspaces.start(outsider, "orders"));
         refused(NOT_FOUND, () -> previews.run("orders", run(), outsider));
         assertThat(audited).containsExactly("DENIED");
     }
@@ -134,8 +135,8 @@ class AccessHeadlessTest {
     @Test
     void anotherUsersEditorAndPersonalDatabaseAreNotFound() throws IOException {
         var bob = as("bob", "analysts", "runners");
-        var editor = editors.start(runner, "orders");
-        refused(NOT_FOUND, () -> editors.get(bob, editor.id()));
+        var editor = open(runner);
+        refused(NOT_FOUND, () -> editors.get(bob, editor));
         String id = upload(runner);
         assertThat(targets.usable(runner)).contains(id);
         assertThat(targets.target(runner, id).dialect().id()).isEqualTo("sqlite");
@@ -147,16 +148,22 @@ class AccessHeadlessTest {
 
     @Test
     void aRoleRemovedBetweenTwoCommandsStopsTheSecondAndKeepsTheWork() {
-        var editor = editors.start(designer, "orders");
+        var editor = open(designer);
         var draft = new Editors.Draft(SQL, null, null);
-        var edited = editors.apply(designer, editor.id(), new Editors.Command(UUID.randomUUID(), 0,
+        var edited = editors.apply(designer, editor, new Editors.Command(UUID.randomUUID(), 0,
                 Editors.Action.EDIT, draft, null, null, null));
         var save = new Editors.Command(UUID.randomUUID(), 1, Editors.Action.SAVE, null, "Cities", null, null);
-        refused(NOT_FOUND, () -> editors.apply(outsider, editor.id(), save));
-        refused(NOT_FOUND, () -> editors.get(outsider, editor.id()));
+        refused(NOT_FOUND, () -> editors.apply(outsider, editor, save));
+        refused(NOT_FOUND, () -> editors.get(outsider, editor));
         assertThat(queries.list(designer)).noneMatch(q -> q.id().equals(String.valueOf(edited.queryId())));
-        assertThat(editors.get(designer, editor.id())).isEqualTo(edited);
-        assertThat(editors.apply(designer, editor.id(), save).version()).isEqualTo(1);
+        assertThat(editors.get(designer, editor)).isEqualTo(edited);
+        assertThat(editors.apply(designer, editor, save).version()).isEqualTo(1);
+    }
+
+    private Editors.Address open(RequestScope user) {
+        var workspace = workspaces.start(user, "orders");
+        var opened = workspaces.open(user, workspace.id(), new Workspaces.Open(UUID.randomUUID(), 0, null, null));
+        return new Editors.Address(workspace.id(), opened.editor().id());
     }
 
     private String upload(RequestScope owner) throws IOException {
