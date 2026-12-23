@@ -222,6 +222,46 @@ class WorkspaceTest {
         as("alice").get("/api/queries/" + query).then().statusCode(200).body("sql", equalTo(union));
     }
 
+    private static String saved(String sql, Map<String, ?> layout) {
+        return as("alice").body(Map.of("name", "Saved " + UUID.randomUUID(), "connectionId", "northstar", "sql", sql,
+                "layout", layout, "description", "Kept")).post("/api/queries").then().statusCode(201).extract().path("id");
+    }
+
+    @Test
+    void aSavedQueryOpensAsAGridThatCanBeEditedAndSavedWithoutSendingItBack() {
+        var query = saved("SELECT \"Customers\".\"city\" FROM \"Customers\" WHERE \"Customers\".\"city\" = :Town",
+                Map.of("parameters", Map.of("Town", "VARCHAR"), "sources", Map.of("Customers", Map.of("x", 40, "y", 50))));
+        String editor = open(workspace(), 0, Map.of("queryId", query));
+        as("alice").get(editor).then().statusCode(200).body("dirty", is(false)).body("grid.design.columns.field", hasItem("city"))
+                .body("grid.design.parameterTypes.Town", equalTo("VARCHAR")).body("grid.description", equalTo("Kept"))
+                .body("grid.layout.sources.Customers.x", equalTo(40)).body("grid.sqlOnly", nullValue());
+        var add = Map.of("action", "TYPE", "text", "Customers.name");
+        as("alice").body(Map.of("revision", 0, "id", UUID.randomUUID(), "edit", add)).post(editor + "/edits")
+                .then().statusCode(200).body("dirty", is(true)).body("grid.design.columns.field", hasItems("city", "name"));
+        as("alice").body(Map.of("action", "SAVE", "id", UUID.randomUUID(), "revision", 1)).post(editor + "/commands")
+                .then().statusCode(200).body("version", equalTo(2)).body("dirty", is(false))
+                .body("grid.design.columns.field", hasItems("city", "name"));
+        as("alice").body(Map.of("revision", 2, "id", UUID.randomUUID(), "edit", Map.of("action", "TOTALS"))).post(editor + "/edits")
+                .then().statusCode(200).body("grid.design.totals", is(true));
+        as("alice").get("/api/queries/" + query).then().body("sql", containsString("\"name\"")).body("layout.sources.Customers.y", equalTo(50));
+    }
+
+    @Test
+    void savedSqlThatNoGridCanShowOpensAsTextAndACrosstabReadsItsHeadingsAgain() {
+        String union = "SELECT \"name\" FROM \"Customers\" UNION SELECT \"name\" FROM \"Products\"";
+        as("alice").get(open(workspace(), 0, Map.of("queryId", saved(union, Map.of())))).then().statusCode(200)
+                .body("grid.sqlOnly.sql", equalTo(union)).body("grid.sqlOnly.reason", not(emptyOrNullString()))
+                .body("grid.design.columns", empty()).body("dirty", is(false));
+        String crosstab = "SELECT \"Orders\".\"customer_id\", SUM(CASE WHEN \"Orders\".\"status\" = 'Shipped' THEN \"Orders\".\"total\" END) AS \"Shipped\" "
+                + "FROM \"Orders\" GROUP BY \"Orders\".\"customer_id\"";
+        as("alice").get(open(workspace(), 0, Map.of("queryId", saved(crosstab, Map.of("headingsFromData", true))))).then().statusCode(200)
+                .body("grid.design.crosstab", is(true)).body("grid.design.columnHeadings", empty());
+        as("alice").get(open(workspace(), 0, Map.of("queryId", saved(crosstab, Map.of())))).then().statusCode(200)
+                .body("grid.design.columnHeadings", hasSize(1));
+        as("alice").get(open(workspace(), 0, Map.of("sql", "SELECT \"city\" FROM \"Customers\""))).then().statusCode(200)
+                .body("grid.design.columns.field", contains("city")).body("dirty", is(true));
+    }
+
     @Test
     void openApiDescribesTheTransport() {
         as("alice").get("/q/openapi?format=json").then().statusCode(200)
