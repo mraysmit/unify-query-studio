@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {spawnSync} from 'node:child_process';
-import {copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync} from 'node:fs';
+import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {dirname, join} from 'node:path';
 import {pathToFileURL} from 'node:url';
@@ -149,4 +149,15 @@ test('Node coverage cannot substitute for loading each page in the browser', t =
   assert.match(run.stdout, /Browser entry \/: executed/);
   assert.match(run.stdout, /Browser entry \/unify\.html: missing/);
   assert.equal(run.status, 1, run.stderr);
+});
+
+test('the report is also kept in the file named, complete even when the check fails', t => {
+  const dir = mkdtempSync(join(tmpdir(), 'qs report '));
+  t.after(() => rmSync(dir, {recursive: true, force: true}));
+  const out = join(dir, 'kept/coverage.txt');
+  const run = report(t, scripts => scripts.splice(1, 2), () => {}, ['--out=' + out]);
+  assert.equal(run.status, 1, run.stderr);
+  const kept = readFileSync(out, 'utf8');
+  assert.match(kept, /js\/application\/open\.js: lines 0\.0%/);
+  assert.match(kept, /Not every line and branch/);
 });
