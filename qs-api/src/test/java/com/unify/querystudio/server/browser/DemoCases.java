@@ -305,6 +305,22 @@ public abstract class DemoCases extends BrowserTest {
         assertThat(failures(results())).isEmpty();
     }
 
+    @Test
+    protected void d23_editsThatTheServerAnswersSlowlyDoNotFailAnyStep() {
+        emptyDesign();
+        page.evaluate("""
+                () => { const send = window.fetch; window.fetch = async (path, options) => {
+                  const reply = await send(path, options);
+                  if (String(path).endsWith('/edits')) await new Promise(r => setTimeout(r, 250));
+                  return reply;
+                }; }""");
+        var editing = new ArrayList<>(RUNNING);
+        editing.addAll(List.of("fields", "sql", "keyboard", "workspace"));
+        page.evaluate("ids => QueryStudioDemo.run({speed: 0.03, ids})", editing);
+        assertThat(results().size()).isEqualTo(editing.size());
+        assertThat(failures(results())).isEmpty();
+    }
+
     /** The scenarios that build a query in the designer and run it. */
     static final List<String> RUNNING = List.of("criteria", "top", "totals", "crosstab", "headings", "parameters", "calculated",
             "import", "expression", "joins", "grid", "properties", "builder", "typed", "union", "sources");

@@ -628,3 +628,24 @@ test('Fill from data waits for headings typed just before, which would otherwise
   await Promise.all([typing,filling]);
   assert.deepEqual(screen.model.q.columnHeadings,['read']);
 });
+
+test('Parameters asks for the SQL only after edits on their way, and not while one waits to be retried',async()=>{
+  const typed=Promise.withResolvers(),compiled=[];
+  const {send}=await connected({
+    grid:async(id,design,edit,revision)=>{
+      await typed.promise;
+      return {ok:true,data:{design:{...design,totals:true},revision:revision+1}};
+    },
+    compile:async(id,query,revision)=>{ compiled.push(query.totals); return {ok:true,data:{revision}}; }
+  });
+  send('edit','options',{outputAllFields:true});
+  send('edit','toggleTotals');
+  const asking=send('compile');
+  typed.resolve();
+  assert.notEqual(await asking,false);
+  assert.deepEqual(compiled,[true]);
+
+  const {send:offline}=await connected({editor:()=>({current:()=>null,edit:async()=>({ok:false,retry:()=>new Promise(()=>{})})})});
+  offline('edit','toggleTotals');
+  assert.equal(await offline('compile'),false);
+});
