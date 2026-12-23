@@ -1,18 +1,30 @@
 // Browser policy may deny access even to the storage getter.
 export function preferences(storage = () => localStorage, tab = () => sessionStorage) {
-  function read(key) {
-    try { return storage().getItem(key); } catch { return null; }
+  function get(key, store = storage) {
+    try { return store().getItem(key); } catch { return null; }
   }
-  function write(key, value) {
+  function set(key, value, store = storage) {
     try {
-      if (value == null) storage().removeItem(key);
-      else storage().setItem(key, value);
+      if (value == null) store().removeItem(key);
+      else store().setItem(key, value);
     } catch { /* Optional preferences cannot prevent editing or saving. */ }
   }
+  // People can share a browser, so every key ends with its account. The last account's settings
+  // arrange the page until the server has said who is signed in.
+  let account = get('qs.account');
+  const read = (name, store) => account ? get(name + '.' + account, store) : null;
+  const write = (name, value, store) => { if (account) set(name + '.' + account, value, store); };
   function json(key) {
     try { return JSON.parse(read(key)); } catch { return null; }
   }
   return {
+    /** Whether the account signed in is not the one whose settings are in use. Null is an account the server could not name. */
+    use(next) {
+      if (next === account) return false;
+      account = next;
+      if (next) set('qs.account', next);
+      return true;
+    },
     options() {
       const value = json('qs.options');
       const fields = ['showTableNames', 'autoJoin', 'outputAllFields'];
@@ -29,22 +41,15 @@ export function preferences(storage = () => localStorage, tab = () => sessionSto
     collapsed: () => read('qs.navShut') === 'true',
     collapse: value => write('qs.navShut', String(value)),
     // One opaque reference to the open query per browser tab. SQL, layout and parameters never go into browser storage.
-    draftId() {
-      try { return tab().getItem('qs.draft'); } catch { return null; }
-    },
-    rememberDraft(id) {
-      try {
-        if (id) tab().setItem('qs.draft',id);
-        else tab().removeItem('qs.draft');
-      } catch { /* Storage can be disabled. Editing still works. */ }
-    },
+    draftId: () => read('qs.draft', tab),
+    rememberDraft: id => write('qs.draft', id, tab),
     lastConnection: () => read('qs.connection'),
     rememberConnection: id => write('qs.connection', id),
-    recent(key) {
-      const ids = json(key);
+    recent() {
+      const ids = json('qs.recent');
       return Array.isArray(ids) ? ids.filter(id => typeof id === 'string') : [];
     },
-    saveRecent: (key, list) => write(key, list && JSON.stringify(list))
+    saveRecent: list => write('qs.recent', list && JSON.stringify(list))
   };
 }
 

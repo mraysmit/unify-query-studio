@@ -62,14 +62,14 @@ export function createWorkspace(session,services,screen) {
   const library = createLibrary(session, () => server, uuid);
 
   // ---- Connections ----
-  let canAdd = false, canOpen = false, recentKey = null;
+  let canAdd = false, canOpen = false, account = null;
   const connectionVisits = visits();
   function recentFiles() {
-    return recentKey && !demoSession ? recentIds(connections, prefs.recent(recentKey)) : null;
+    return account && !demoSession ? recentIds(connections, prefs.recent()) : null;
   }
   function rememberFile(id) {
     const recent = recentFiles();
-    if (recent) prefs.saveRecent(recentKey, recentIds(connections, [id, ...recent]));
+    if (recent) prefs.saveRecent(recentIds(connections, [id, ...recent]));
   }
   function databaseList(current) {
     return connectionList(connections, current, canOpen, recentFiles());
@@ -78,7 +78,11 @@ export function createWorkspace(session,services,screen) {
     const [r, policy] = await Promise.all([server.connections(), server.personal()]);
     if (signal.aborted) return;
     canAdd = policy.ok && policy.data.enabled;
-    if (policy.ok && policy.data.historyScope) recentKey = 'qs.recent.' + policy.data.historyScope;
+    account = policy.ok ? policy.data.historyScope : null;
+    if (prefs.use(account)) {
+      Object.assign(options, DEFAULT_OPTIONS, prefs.options());
+      screen.arrange({panels:prefs.panels(),collapsed:prefs.collapsed()});
+    }
     connections = r.ok ? r.data : [];
     const choices = chooserOptions(connections, canAdd);
     canOpen = choices.visible;
@@ -103,7 +107,7 @@ export function createWorkspace(session,services,screen) {
         return;
       case 'connection.clearRecent':
         if (demoSession) return;
-        prefs.saveRecent(recentKey, null);
+        prefs.saveRecent(null);
         screen.refreshRows();
         return;
       case 'connection.forgetRequested': return askForget(key);
@@ -163,7 +167,7 @@ export function createWorkspace(session,services,screen) {
     closeDialog();
     if (!response.ok) { toast('Could not forget the connection. Please try again.'); return; }
     connections = connections.filter(c => c.id !== id);
-    if (recentKey) prefs.saveRecent(recentKey, recentFiles());
+    if (account) prefs.saveRecent(recentFiles());
 
     if (conn) screen.backstagePage('openPage'); else showStart();
   }
@@ -295,7 +299,7 @@ export function createWorkspace(session,services,screen) {
     editor = active;
     sqlWorkflow.reset();
     session.replaceEditor();
-    parameterValues = recall(demoSession ? 'demo' : recentKey, project?.workspace, conn?.id,
+    parameterValues = recall(demoSession ? 'demo' : account, project?.workspace, conn?.id,
       query.id || session.snapshot().editor);
 
     q = query; dirty = recovered && (active.current().pendingSql?.baseDirty ?? true); compiled = null; diagnostics = []; result = null;
@@ -820,12 +824,12 @@ export function createWorkspace(session,services,screen) {
   let recentRequest = 0, recentProjects = [];
   async function showRecentProjects(file) {
     const request = ++recentRequest;
-    const files = await services.files.recentProjects(recentKey, file).catch(() => null);
+    const files = await services.files.recentProjects(account, file).catch(() => null);
     if (request !== recentRequest) return false;
 
     recentProjects = demoSession ? [] : files || [];
     screen.recent(freeze(recentProjects.map(({id,name}) => ({id,name}))));
-    return !!recentKey && !!files;
+    return !!account && !!files;
   }
 
   async function importProject(file) {

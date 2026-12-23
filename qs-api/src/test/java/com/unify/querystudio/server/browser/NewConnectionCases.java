@@ -1,5 +1,6 @@
 package com.unify.querystudio.server.browser;
 
+import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.options.FilePayload;
 import org.eclipse.microprofile.config.ConfigProvider;
 import org.junit.jupiter.api.Test;
@@ -109,6 +110,7 @@ public abstract class NewConnectionCases extends BrowserTest {
         assertThat(shutter).hasAttribute("aria-expanded", "true");
         assertThat(pane).hasAttribute("aria-valuenow", size);
         openSample("northstar");
+        assertThat(page.locator("#addTables")).isVisible();
         page.keyboard().press("Escape");
         fromFile("optionsButton");
         assertThat(page.locator("#optAutoJoin")).isChecked();

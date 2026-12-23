@@ -13,7 +13,7 @@ test('unreadable and malformed preferences become defaults, unexpected propertie
   for (const raw of ['{', 'null', 'false', '[]', '{"autoJoin":7,"secret":"no"}']) {
     const p = preferences(() => ({getItem: () => raw}));
     assert.deepEqual(p.options(), {});
-    assert.deepEqual(p.recent('account'), []);
+    assert.deepEqual(p.recent(), []);
   }
 });
 

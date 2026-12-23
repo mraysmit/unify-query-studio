@@ -1288,7 +1288,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
    * Each panel has a bar beneath it: dragging the bar, or the arrow keys on it (10 px a step), changes the
    * panel's height. Sizes are kept in this browser for the next visit; they are a preference, not part of a query.
    */
-  const panelSizes = settings.panels;
+  let panelSizes = settings.panels;
   const resized = bar => bar.dataset.resize.split(' ').map($);
   function panelHeight(bar) { return resized(bar).find(el => !el.hidden).offsetHeight; }
   function setPanelHeight(bar, height) {
@@ -1298,9 +1298,17 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     panelSizes[bar.dataset.resize] = h;
   }
   function keepPanelSizes() { send('panels',panelSizes); }
+  /** Sizes each panel as kept, or as the page has it. */
+  function sizePanels(kept) {
+    panelSizes = kept;
+    for (const bar of document.querySelectorAll('.splitter')) {
+      for (const el of resized(bar)) Object.assign(el.style, {height: '', minHeight: '', maxHeight: '', flex: ''});
+      if (kept[bar.dataset.resize]) setPanelHeight(bar, kept[bar.dataset.resize]); else bar.setAttribute('aria-valuenow', String(panelHeight(bar)));
+    }
+  }
+  sizePanels(settings.panels);
   let resizing = null;
   for (const bar of document.querySelectorAll('.splitter')) {
-    if (panelSizes[bar.dataset.resize]) setPanelHeight(bar, panelSizes[bar.dataset.resize]); else bar.setAttribute('aria-valuenow', String(panelHeight(bar)));
     bar.addEventListener('pointerdown', e => { if (e.button !== 0) return; e.preventDefault(); bar.setPointerCapture(e.pointerId); bar.classList.add('dragging'); resizing = {bar, y: e.clientY, h: panelHeight(bar)}; });
     bar.addEventListener('pointermove', e => { if (resizing?.bar === bar) setPanelHeight(bar, resizing.h + e.clientY - resizing.y); });
     const end = () => { if (resizing?.bar !== bar) return; resizing = null; bar.classList.remove('dragging'); keepPanelSizes(); };
@@ -1600,7 +1608,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     editing:()=>editingSql, draft:()=>$('sqlEditor').value, original:()=>$('sqlEditor').dataset.original,
     acceptSql:sql=>{$('sqlEditor').dataset.original=sql;}, running,setView,showRunError,askParameter,displayRows,
     view:()=>shownView,askName,conflict,historyState,focusHistory:()=>$('historyButton').focus(),history,unsaved,
-    tableNames:on=>{tableNames=on;},endProgress:()=>projectProgress.close(),downloadPrompt,leavePrompt,choices,
+    tableNames:on=>{tableNames=on;},arrange({panels,collapsed}) { sizePanels(panels); shutNavPane(collapsed); },endProgress:()=>projectProgress.close(),downloadPrompt,leavePrompt,choices,
     nameProject,recent,rename:name=>{$('queryName').textContent=name;},confirmDelete,tidy,keepVisuals,restoreVisuals,
     busy:()=>localPending.size>0,fresh,focusStart,editQuerySql,closeTables:()=>{openTables=[];},
     resize:()=>{ if (conn) { updateCanvasSize(); drawJoins(); mark(); } },
