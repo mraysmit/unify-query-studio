@@ -300,7 +300,7 @@ Saved queries live in the server's own database as canonical Calcite SQL plus la
 5. **Closing.** A close command lists the editors and their revisions, and marks those whose changes the user agreed to discard. If another listed editor is unsaved, or a revision has moved, the server closes nothing and returns the unsaved editors. The browser saves through the ordinary Save command, then repeats the close. Switching database follows the same rule once the new database is ready, and closes the editors and changes the connection in one transaction.
 6. **Saved queries.** Saving or renaming a query updates the base version of its open editor in the same transaction. Delete is refused while an editor in the workspace has the query open. Other workspaces rely on the existing version conflict check.
 7. **Runs.** Each run records its editor and revision. Closing the editor cancels its run. Limit simultaneous runs per user before other people use tabs: nothing limits them today, and one user could take all eight connections in a database's default pool.
-8. **Expiry.** The workspace expires, not the editor. A command in any tab renews them all, so a tab left untouched does not disappear while its owner works in another. `qs.workspace.retention` sets the time, 24 hours by default.
+8. **Expiry.** The workspace expires, not the editor. A command in any tab renews them all, so a tab left untouched does not disappear while its owner works in another. `qs.workspace.retention` sets the time, 24 hours by default. This removes what a closed browser or a crash leaves behind. It does not keep unsaved work for later: the user saves or discards that on leaving (decided 23 December 2026).
 9. **Two browser windows.** Each new window starts its own workspace. Duplicating a browser tab normally copies session storage, so both copies show the same workspace. The second write to one editor is refused as stale, and that page offers to load the current copy.
 
 **Storage.** Flyway V9 adds `workspace` (ID, owner, project scope, connection ID, revision, expiry) and `workspace_command` for its receipts. `query_editor` gains a workspace ID, position, query ID and format number. The migration gives each unexpired editor a workspace of its own with the same ID, so a page that was open during the upgrade still finds its query. The old columns stay, so that the previous release can read the rows after a rollback. Locks are always taken in the order library, workspace, editor.
@@ -310,7 +310,7 @@ Saved queries live in the server's own database as canonical Calcite SQL plus la
 | Method and path | Purpose |
 | --- | --- |
 | `POST /api/v1/workspaces` | Start a workspace on a database |
-| `GET /api/v1/workspaces` | List the user's unexpired workspaces, so that unsaved work can be found after the browser closes |
+| `GET /api/v1/workspaces` | List the user's unexpired workspaces. The pages do not offer them for reopening |
 | `GET /api/v1/workspaces/{id}` | Database, project scope, revision and editor summaries in tab order: ID, name, query ID and unsaved flag |
 | `POST /api/v1/workspaces/{id}/editors` | Open a tab: empty, a saved query, or imported SQL. Returns the existing editor if the query is open |
 | `GET /api/v1/workspaces/{id}/editors/{editorId}` | The editor's full state |

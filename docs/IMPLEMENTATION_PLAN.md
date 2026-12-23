@@ -178,7 +178,7 @@ A review compared this plan and the technical design with the code. It confirmed
 | A14 | This plan is also a commit-by-commit log. | Move the implementation record to its own file. | With step 3b |
 | A15 | The 80% branch coverage rule applies only to `client.ts`. | Apply it to `designer.ts` and new API and state files. | Step 3b |
 
-**Closed on 23 December 2026:** A2, A6, A7, A8, A9, A14 and A15. Test reports now stay outside `target/` (A4). A10 is built, and only the [time to keep unsaved work](#product-and-release-criteria) is still to be decided. The [record](IMPLEMENTATION_RECORD.md#step-3b--many-open-queries-in-one-workspace-server-part) names the tests. A9 leaves the `BUSY` code to the run limit that comes with A1.
+**Closed on 23 December 2026:** A2, A6, A7, A8, A9, A10, A14 and A15. Test reports now stay outside `target/` (A4). The [record](IMPLEMENTATION_RECORD.md#step-3b--many-open-queries-in-one-workspace-server-part) names the tests. A9 leaves the `BUSY` code to the run limit that comes with A1.
 
 **Open:** A1, A3, A5, A11, A12 and A13.
 
@@ -197,7 +197,7 @@ The [implementation record](IMPLEMENTATION_RECORD.md) lists each finished change
 | Product boundary | Query Studio produces validated dialect SQL and typed parameters. Preview is bounded and read-only. Unify owns operational runs. Exclude pipeline editing, scheduling, result-set exports, federation, DDL and data changes. | Product and Unify integration owner at P0 |
 | Pages | Use `/unify.html` for the Unify walkthrough and retain `/` and `/index.html`. Users go to `/unify.html`, which follows Unify. **Decided 23 December 2026.** The Access-styled page at `/` keeps working for development but is not offered to users. | Whether `/` should then open the Unify page: product before the pilot |
 | Open queries | As many as the user wishes, in tabs, on one database at a time. **Decided 22 December 2026.** Limit simultaneous runs per user, not open tabs. | Run limit agreed with operations before P2 |
-| Unsaved work | Keep an unused workspace for 14 days instead of 24 hours, and offer to reopen it after the browser closes. **Proposed.** | Product before step 3b |
+| Unsaved work | Not kept for later. On leaving the application, the user saves or discards it. **Decided 23 December 2026.** The server's working copy only covers a page reload and is removed after 24 hours. | Decided |
 | Access | Pilot with private saved queries on authorised connections. F8 sharing and finer table and column controls remain explicit work below. An audience that needs either must wait for that capability. | Product and data owners before P2 |
 | Personal connections | Preserve opt-in roles. Pilot on one instance with private temporary uploads. Reserve the two Northstar IDs for disposable, explicitly configured samples. Never install samples as ordinary production data. | Operations and data owners before P2 |
 | Operating envelope | Agree expected concurrent designers, target sizes, audit retention, staging data, recovery time and maximum tolerable data loss. Record measured limits and owners in the runbook. | Operations and DBA before P2 load tests |
