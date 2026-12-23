@@ -172,7 +172,7 @@ public abstract class GridCases extends BrowserTest {
         addTable("Customers");
         addField("Customers", "city");
         assertThat(sql()).containsText("\"city\"");
-        answer("**/api/v1/workspaces/*", 503, "{\"message\":\"Temporarily unavailable\"}");
+        answer("**/api/v1/workspaces/*/editors/*", 503, "{\"message\":\"Temporarily unavailable\"}");
         reload();
         assertThat(toast()).containsText("Reload to retry");
         reload();

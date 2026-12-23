@@ -18,9 +18,74 @@ class WorkspaceTest {
     @jakarta.inject.Inject javax.sql.DataSource db;
 
     private static final String ROOT = "/api/v1/workspaces";
-    private String start() {
+
+    private static String workspace() {
         return ROOT + "/" + as("alice").body(Map.of("connectionId", "northstar")).post(ROOT)
-                .then().statusCode(201).body("revision", equalTo(0)).extract().path("id");
+                .then().statusCode(201).body("revision", equalTo(0)).body("connectionId", equalTo("northstar"))
+                .body("project", nullValue()).body("editors", empty()).extract().path("id");
+    }
+
+    /** Opens another query, empty unless {@code content} names a saved one or holds SQL, and returns its path. */
+    private static String open(String workspace, int revision, Map<String, ?> content) {
+        var body = new java.util.HashMap<String, Object>(content);
+        body.putAll(Map.of("id", UUID.randomUUID(), "revision", revision));
+        return workspace + "/editors/" + as("alice").body(body).post(workspace + "/editors")
+                .then().statusCode(200).extract().path("editor.id");
+    }
+
+    private static String start() {
+        return open(workspace(), 0, Map.of());
+    }
+
+    private static Map<String, ?> closing(String editor, int revision, boolean discard) {
+        return Map.of("id", editor.substring(editor.lastIndexOf('/') + 1), "revision", revision, "discard", discard);
+    }
+
+    @Test
+    void manyQueriesOpenListAndCloseTogether() {
+        var workspace = workspace();
+        var first = open(workspace, 0, Map.of("sql", "SELECT \"city\" FROM \"Customers\""));
+        var second = open(workspace, 1, Map.of());
+        as("alice").get(workspace).then().statusCode(200).header("Cache-Control", "no-store").body("revision", equalTo(2))
+                .body("editors.dirty", contains(true, false)).body("editors.name", contains(nullValue(), nullValue()));
+        as("alice").get(ROOT).then().statusCode(200).body("[0].id", equalTo(workspace.substring(ROOT.length() + 1)))
+                .body("[0].editors", hasSize(2));
+        as("bob").get(ROOT).then().statusCode(200).body("$", empty());
+        // Either query can change without the other, or the workspace, moving.
+        as("alice").body(Map.of("id", UUID.randomUUID(), "revision", 0, "action", "EDIT", "draft", Map.of("sql", "SELECT 2")))
+                .post(second + "/commands").then().statusCode(200).body("revision", equalTo(1));
+        as("alice").get(first).then().statusCode(200).body("revision", equalTo(0)).body("dirty", is(true));
+
+        var path = workspace + "/commands";
+        as("alice").body(Map.of("id", UUID.randomUUID(), "revision", 2, "action", "CLOSE",
+                        "editors", java.util.List.of(closing(first, 0, true), closing(second, 1, false)))).post(path)
+                .then().statusCode(200).body("workspace.revision", equalTo(2)).body("workspace.editors", hasSize(2))
+                .body("unsaved.id", contains(second.substring(second.lastIndexOf('/') + 1)));
+        var close = Map.of("id", UUID.randomUUID(), "revision", 2, "action", "CLOSE",
+                "editors", java.util.List.of(closing(first, 0, true), closing(second, 1, true)));
+        as("bob").body(close).post(path).then().statusCode(404);
+        for (int delivery = 0; delivery < 2; delivery++) {
+            as("alice").body(close).post(path).then().statusCode(200).body("workspace.revision", equalTo(3))
+                    .body("workspace.editors", empty()).body("unsaved", empty());
+        }
+        as("alice").get(first).then().statusCode(404).body("code", equalTo("NOT_FOUND"));
+        as("alice").body(Map.of("id", UUID.randomUUID(), "revision", 3, "editors", java.util.List.of())).post(path)
+                .then().statusCode(400).body("code", equalTo("INVALID_INPUT"));
+    }
+
+    @Test
+    void openingASavedQueryAgainReturnsItsEditor() {
+        String query = as("alice").body(Map.of("name", "Cities " + UUID.randomUUID(), "connectionId", "northstar",
+                        "sql", "SELECT \"city\" FROM \"Customers\"")).post("/api/queries").then().statusCode(201).extract().path("id");
+        var workspace = workspace();
+        var editor = open(workspace, 0, Map.of("queryId", query));
+        // The revision is out of date by now. The query is open, so there is nothing to conflict with.
+        org.assertj.core.api.Assertions.assertThat(open(workspace, 0, Map.of("queryId", query))).isEqualTo(editor);
+        as("alice").get(editor).then().statusCode(200).body("queryId", equalTo(query)).body("version", equalTo(1))
+                .body("dirty", is(false));
+        as("alice").body(Map.of("id", UUID.randomUUID(), "revision", 0)).post(workspace + "/editors")
+                .then().statusCode(409).body("code", equalTo("CONFLICT"));
+        as("alice").body(Map.of("id", UUID.randomUUID())).post(workspace + "/editors").then().statusCode(400);
     }
 
     @Test
@@ -119,7 +184,7 @@ class WorkspaceTest {
     void openApiDescribesTheTransport() {
         as("alice").get("/q/openapi?format=json").then().statusCode(200)
                 .body("openapi", startsWith("3.1"))
-                .body("paths.'/api/v1/workspaces/{id}/commands'.post", notNullValue());
+                .body("paths.'/api/v1/workspaces/{id}/editors/{editorId}/commands'.post", notNullValue());
     }
 
     @Test
@@ -150,15 +215,16 @@ class WorkspaceTest {
 
     @Test
     void expiredDraftsCannotBeReadOrMutatedAndTheirReceiptsAreReclaimed() throws Exception {
-        String path = start();
-        var id = UUID.fromString(path.substring(ROOT.length() + 1));
+        String workspace = workspace(), path = open(workspace, 0, Map.of());
+        var id = UUID.fromString(path.substring(path.lastIndexOf('/') + 1));
         var command = Map.of("id", UUID.randomUUID(), "revision", 0, "action", "NEW");
         as("alice").body(command).post(path + "/commands").then().statusCode(200);
         try (var connection = db.getConnection();
-             var expire = connection.prepareStatement("UPDATE query_editor SET expires_at=now() WHERE id=?");
+             var expire = connection.prepareStatement("UPDATE workspace SET expires_at=now() WHERE id=?");
              var count = connection.prepareStatement("SELECT count(*) FROM editor_command WHERE editor=?")) {
-            expire.setObject(1, id);
+            expire.setObject(1, UUID.fromString(workspace.substring(ROOT.length() + 1)));
             org.assertj.core.api.Assertions.assertThat(expire.executeUpdate()).isOne();
+            as("alice").get(workspace).then().statusCode(404);
             as("alice").get(path).then().statusCode(404);
             as("alice").body(command).post(path + "/commands").then().statusCode(404);
             start();

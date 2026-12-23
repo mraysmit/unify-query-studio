@@ -60,7 +60,7 @@ class PackagedDesignerIT extends BrowserTest {
         assertThat(sql()).containsText("city");
         String name = unique("Cities");
         var writes = new AtomicInteger();
-        page.route("**/api/v1/workspaces/*/commands", request -> {
+        page.route("**/api/v1/workspaces/*/editors/*/commands", request -> {
             var body = json.readTree(request.request().postData());
             if (stale.getAndSet(false)) {
                 // Exercise a real revision conflict before retrying the unchanged local design.
