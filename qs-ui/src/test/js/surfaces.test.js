@@ -31,6 +31,17 @@ test('the grid renders restricted totals for a numeric field and sends only the 
   assert.equal(column.total,'GROUP_BY');
 });
 
+test('a tick the grid refuses goes back to how it was, and one it accepts stays',()=>{
+  const handlers = {}, answers = [false,true];
+  mountGrid({addEventListener:(type,fn)=>handlers[type] = fn,style:{}},()=>answers.shift());
+  const box = {type:'checkbox',checked:true,dataset:{prop:'show'},closest:()=>({dataset:{column:'c'}})};
+  handlers.change({target:box});
+  assert.equal(box.checked,false);
+  box.checked = true;
+  handlers.change({target:box});
+  assert.equal(box.checked,true);
+});
+
 test('navigation, SQL, properties and builder forward data and respect disabled choices',()=>{
   for (const [mount,key,kind] of [[mountNavigation,'table','table'],[mountBuilder,'choice','choice']]) {
     const {handlers,actions} = fixture(mount);

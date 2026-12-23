@@ -5,7 +5,7 @@ import {messageOf,parameterError} from '../../main/resources/META-INF/resources/
 import {createWorkspace} from '../../main/resources/META-INF/resources/js/application/workspace.js';
 
 function harness(api={}) {
-  const notices = [];
+  const notices = [], cancelled = [];
   const writes = [], screen = {
     projectError: text=>{screen.error=text;}, busyProject:()=>{},
     toast: message=>notices.push(message), view:()=> 'design', editing:()=>false,
@@ -32,12 +32,12 @@ function harness(api={}) {
   const controller = new AbortController();
   const services = {
     uuid:()=> '00000000-0000-4000-8000-000000000001', recall:()=>({}), messageOf,parameterError,
-    preferences:prefs, files, server, schedule(fn,ms){ screen.delay = ms; screen.scheduled = fn; },cancel(){},
+    preferences:prefs, files, server, schedule(fn,ms){ screen.delay = ms; screen.scheduled = fn; return screen.timer; },cancel(id){ cancelled.push(id); },
     signal:controller.signal,dispose:()=>controller.abort()
   };
   const workspace = createWorkspace(session,services,screen);
   const send = (type,...args)=>workspace.dispatch({type,args});
-  return {workspace,session,send,writes,screen,notices,files,prefs};
+  return {workspace,session,send,writes,screen,notices,files,prefs,cancelled};
 }
 
 test('a temporary failure reopening a draft keeps the tab reference for another reload',async()=>{
@@ -648,4 +648,99 @@ test('Parameters asks for the SQL only after edits on their way, and not while o
   const {send:offline}=await connected({editor:()=>({current:()=>null,edit:async()=>({ok:false,retry:()=>new Promise(()=>{})})})});
   offline('edit','toggleTotals');
   assert.equal(await offline('compile'),false);
+});
+
+/** An editor whose first edit is not confirmed until it is retried. */
+const unconfirmed = () => ({current:()=>null,edit:async()=>({ok:false,retry:()=>new Promise(()=>{})})});
+
+test('Copy and Export give the SQL with edits on their way in it, and none while one waits to be retried',async()=>{
+  const given=[];
+  const take=files=>Object.assign(files,{clipboard:{writeText:async text=>{ given.push(text); }},download:(name,text)=>given.push(text.trim())});
+  for(const action of ['copySql','exportSql']) {
+    const answered=Promise.withResolvers();
+    const {send,files}=await connected({
+      grid:async(id,design,edit,revision)=>{
+        await answered.promise;
+        return {ok:true,data:{design:{...design,totals:true},revision:revision+1}};
+      },
+      compile:async(id,query,revision)=>({ok:true,data:{revision,targetSql:query.totals ? 'with totals' : 'before'}})
+    });
+    take(files);
+    send('edit','options',{outputAllFields:true});
+    send('edit','toggleTotals');
+    const giving=send(action);
+    answered.resolve();
+    await giving;
+    assert.deepEqual(given.splice(0),['with totals']);
+
+    const offline=await connected({editor:unconfirmed});
+    take(offline.files);
+    offline.send('edit','toggleTotals');
+    await offline.send(action);
+    assert.deepEqual(given,[]);
+    assert.match(offline.notices.at(-1),/Retry the pending changes/);
+  }
+});
+
+test('File Save and Fill from data do nothing while an edit waits to be retried',async()=>{
+  const {send,screen,notices}=await connected({editor:unconfirmed,
+    compile:()=>assert.fail('compiled without the edit')});
+  screen.saveHelp=()=>assert.fail('offered help before the edit was in');
+  send('edit','toggleTotals');
+  for(const action of ['saveFromFile','fillHeadings']) {
+    notices.length=0;
+    await send(action);
+    assert.deepEqual(notices,['Retry the pending changes before continuing.']);
+  }
+});
+
+test('leaving the page cancels the save of a draft that was about to happen',async()=>{
+  const {session,send,screen,cancelled}=await connected({editor:()=>({current:()=>null,checkpoint:async()=>({ok:true,data:{}})})});
+  screen.timer='due';
+  send('edit','metadata',{description:'note'});
+  assert.ok(!cancelled.includes('due'));
+  session.dispose();
+  assert.ok(cancelled.includes('due'));
+});
+
+test('a query opened while the last one is renamed keeps its own name',async()=>{
+  const row={id:'doc',version:1,name:'Original',connectionId:'northstar',sql:'select 1'};
+  const reading=Promise.withResolvers(),answer=Promise.withResolvers();
+  let renaming=false;
+  const {send,screen}=await connected({
+    queries:async()=>({ok:true,data:[{...row}]}),query:async()=>({ok:true,data:{...row}}),
+    saveQuery:async()=>({ok:true,data:{version:++row.version}}),
+    parse:async()=>({ok:true,data:{reason:'SQL only'}}),
+    editor:()=>({prompt:()=>null,send:async command=>{
+      if(renaming && command.action==='OPEN') { reading.resolve(); await answer.promise; }
+      return {ok:true,data:{queryId:'doc',draft:{sql:row.sql},version:row.version,name:row.name,drift:[]}};
+    }})
+  });
+  screen.rename=()=>assert.fail('renamed the query opened since');
+  await send('open','doc');
+  renaming=true;
+  const pending=send('keepName','doc','Renamed');
+  await reading.promise;
+  renaming=false;
+  await send('newQuery');
+  answer.resolve();
+  await pending;
+  assert.equal(screen.model.q.id,null);
+  assert.notEqual(screen.model.q.name,'Renamed');
+});
+
+test('the example is not imported if it cannot be read, or arrives after another query was opened',async()=>{
+  const {send,notices,screen}=await connected({example:async()=>({ok:false,data:{message:'No example here'}})});
+  await send('importExample');
+  assert.equal(notices.at(-1),'No example here');
+  assert.equal(screen.model.q.name,'Untitled query');
+
+  const answer=Promise.withResolvers();
+  const later=await connected({example:()=>answer.promise});
+  later.files.sqlFile=()=>assert.fail('imported into another query');
+  const importing=later.send('importExample');
+  later.session.visit('elsewhere');
+  answer.resolve({ok:true,data:{sql:'select 1'}});
+  await importing;
+  assert.deepEqual(later.notices,[]);
 });
