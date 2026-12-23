@@ -18,7 +18,7 @@ function harness(api={},options={}) {
     recent(rows){ screen.rows = rows; }, keepVisuals(){}, sqlDraft:()=>!!screen.draftPending,
     acceptSql(sql){ screen.accepted = sql; }, showProject(){}, tidy(){}, restoreVisuals(){}, dispose(){}
   };
-  const prefs = {rememberConnection(){},recent:()=>[],options:()=>options,lastConnection:()=>null,
+  const prefs = {use:()=>false,panels:()=>({}),collapsed:()=>false,rememberConnection(){},recent:()=>[],options:()=>options,lastConnection:()=>null,
     savePanels:()=>writes.push('panels'),saveOptions:()=>writes.push('options'),
     saveRecent:()=>writes.push('recent'),saveZoom:()=>writes.push('zoom')};
   const files = {recentProjects:async ()=>[{id:'p',name:'Private',queries:[{sql:'secret'}]}]};
@@ -59,6 +59,22 @@ test('the screen receives frozen display data and only the title and identity of
   assert.deepEqual(screen.rows,[{id:'p',name:'Private'}]);
   assert.ok(Object.isFrozen(screen.rows[0]));
   assert.throws(()=>screen.model.q.sources.push({}),TypeError);
+});
+
+test('the settings of the account that signed in replace those of the last one before a database opens',async()=>{
+  const {workspace,screen,prefs,send} = harness();
+  const seen=[];
+  let account='last';
+  Object.assign(prefs,{
+    use(next) { account=next; return true; },
+    options:()=>({autoJoin:account!=='owner'}), panels:()=>({grid:account.length}), collapsed:()=>account==='owner',
+    lastConnection() { seen.push(account); return null; }
+  });
+  screen.arrange=panes=>seen.push(panes);
+  await workspace.start();
+  assert.deepEqual(seen,[{panels:{grid:5},collapsed:true},'owner']);
+  send('options',{});
+  assert.equal(screen.model.options.autoJoin,false);
 });
 
 test('tour commands cannot write personal preferences even when sent directly',async()=>{

@@ -117,6 +117,11 @@ public abstract class BrowserTest {
         page.reload();
     }
 
+    /** The database this browser opens again at the next visit of the account that used it last. */
+    Object lastDatabase() {
+        return page.evaluate("() => localStorage.getItem('qs.connection.' + localStorage.getItem('qs.account'))");
+    }
+
     /**
      * Answers the next call to this path (a glob, such as {@code **}{@code /api/connections}) with this status
      * and JSON body instead of the server. Only for answers the test server cannot be made to give: failures,

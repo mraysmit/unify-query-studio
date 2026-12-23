@@ -102,7 +102,7 @@ public abstract class DemoSafetyCases extends BrowserTest {
         assertThat(page.locator("#sqlNotice")).isVisible();
         assertThat(page.locator("#tableSearch")).hasValue("Cust");
         assertThat(page.locator("#tableTabs .doc-name")).hasText("Products");
-        assertThat(page.evaluate("localStorage.getItem('qs.connection')")).isEqualTo("copy");
+        assertThat(lastDatabase()).isEqualTo("copy");
         passed();
     }
 
@@ -201,7 +201,7 @@ public abstract class DemoSafetyCases extends BrowserTest {
         passed();
         assertThat(opened).noneMatch(path -> path.endsWith("/copy/catalog"));
         assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
-        assertThat(page.evaluate("localStorage.getItem('qs.connection')")).isEqualTo("copy");
+        assertThat(lastDatabase()).isEqualTo("copy");
         fromFile("openItem");
         assertThat(page.locator("#openDatabases .recent-files strong")).hasText(new String[]{"Northstar PostgreSQL"});
     }

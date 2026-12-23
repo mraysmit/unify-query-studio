@@ -90,6 +90,38 @@ public abstract class NewConnectionCases extends BrowserTest {
     }
 
     @Test
+    protected void c26_theLastDatabaseOptionsAndPanesOfOneAccountAreNotUsedForAnother() {
+        emptyDesign();
+        fromFile("optionsButton");
+        page.locator("#optAutoJoin").uncheck();
+        page.locator("#saveOptions").click();
+        Locator pane = page.locator(".splitter[data-resize~='canvasViewport']");
+        String size = pane.getAttribute("aria-valuenow");
+        pane.focus();
+        page.keyboard().press("ArrowDown");
+        String taller = String.valueOf(Integer.parseInt(size) + 10);
+        assertThat(pane).hasAttribute("aria-valuenow", taller);
+        Locator shutter = page.locator("#shutter");
+        shutter.click();
+        answer("**/api/personal", 200, "{\"enabled\":false,\"historyScope\":\"another\"}");
+        reload();
+        assertThat(page.locator("#startCard")).isVisible(); // their own last database is not opened
+        assertThat(shutter).hasAttribute("aria-expanded", "true");
+        assertThat(pane).hasAttribute("aria-valuenow", size);
+        openSample("northstar");
+        page.keyboard().press("Escape");
+        fromFile("optionsButton");
+        assertThat(page.locator("#optAutoJoin")).isChecked();
+        page.locator("#dialogFoot [data-close]").click();
+        reload(); // signed in as the first account again
+        assertThat(page.locator("#databaseName")).hasText("Northstar sample");
+        assertThat(shutter).hasAttribute("aria-expanded", "false");
+        assertThat(pane).hasAttribute("aria-valuenow", taller);
+        fromFile("optionsButton");
+        assertThat(page.locator("#optAutoJoin")).not().isChecked();
+    }
+
+    @Test
     protected void c26_recentFilesFollowSuccessfulOpensAcrossCloseAndReload(@TempDir Path dir) throws Exception {
         signIn();
         var start = page.locator("#connectionList .recent-files");

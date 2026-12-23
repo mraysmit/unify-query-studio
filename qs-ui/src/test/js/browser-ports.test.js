@@ -7,6 +7,7 @@ test('unreadable and malformed preferences become defaults, unexpected propertie
   const bad = preferences(() => { throw Error('disabled'); });
   assert.deepEqual(bad.options(), {});
   assert.equal(bad.lastConnection(), null);
+  assert.equal(bad.use('account'), true);
   bad.rememberConnection('other');
   bad.rememberConnection(null);
   for (const raw of ['{', 'null', 'false', '[]', '{"autoJoin":7,"secret":"no"}']) {
@@ -52,6 +53,7 @@ test('SQL file handoff preserves the chosen name, statement and encoding',async(
 test('only supported options, font sizes and finite panel sizes are read back',()=>{
   const values = new Map();
   const prefs = preferences(()=>({getItem:key=>values.get(key),setItem:(k,v)=>values.set(k,v)}));
+  prefs.use('account');
   prefs.saveOptions({showTableNames:false,autoJoin:true,legacy:'unknown'});
   assert.deepEqual(prefs.options(),{showTableNames:false,autoJoin:true});
   prefs.saveZoom({family:'monospace',size:16});
@@ -60,4 +62,35 @@ test('only supported options, font sizes and finite panel sizes are read back',(
   assert.equal(prefs.zoom(),null);
   prefs.savePanels({grid:230,tools:'NaN'});
   assert.deepEqual(prefs.panels(),{grid:230});
+});
+
+test('accounts that share a browser do not share settings, a last database or an open query',()=>{
+  const memory = () => {
+    const values = new Map();
+    return {getItem:key=>values.get(key) ?? null,setItem:(k,v)=>values.set(k,v),removeItem:key=>values.delete(key)};
+  };
+  const storage = memory(), tab = memory();
+  const visit = () => preferences(()=>storage,()=>tab);
+  const first = visit();
+  first.saveOptions({autoJoin:false});
+  assert.deepEqual(first.options(),{}); // nobody is signed in yet
+  assert.equal(first.use('one'),true);
+  first.saveOptions({autoJoin:false});
+  first.savePanels({grid:230});
+  first.collapse(true);
+  first.saveZoom({family:'serif',size:16});
+  first.rememberConnection('northstar');
+  first.rememberDraft('open');
+  const all = p => [p.options(),p.panels(),p.collapsed(),p.zoom(),p.lastConnection(),p.draftId()];
+  const own = [{autoJoin:false},{grid:230},true,{family:'serif',size:16},'northstar','open'];
+  const again = visit(); // before the server has said who it is, the page looks as it did for the last account
+  assert.deepEqual(all(again),own);
+  assert.equal(again.use('one'),false);
+  assert.equal(again.use('two'),true);
+  assert.deepEqual(all(again),[{},{},false,null,null,null]);
+  assert.equal(visit().use('one'),true);
+  const unknown = visit();
+  assert.equal(unknown.use(null),true); // the server could not say who it is
+  assert.deepEqual(all(unknown),[{},{},false,null,null,null]);
+  assert.deepEqual(all(visit()),own);
 });

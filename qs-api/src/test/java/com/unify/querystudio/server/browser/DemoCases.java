@@ -165,10 +165,10 @@ public abstract class DemoCases extends BrowserTest {
         page.evaluate("() => QueryStudioDemo.run({speed:0.03, ids:['draft']})");
         assertThat(failures(results())).isEmpty();
         assertThat(page.locator("#demo-results")).containsText("Cancel keeps the entire draft");
-        assertThat(page.evaluate("localStorage.getItem('qs.connection')")).isEqualTo("northstar");
+        assertThat(lastDatabase()).isEqualTo("northstar");
         fromFile("changeConnection");
         assertThat(page.locator("#startCard")).isVisible();
-        assertThat(page.evaluate("localStorage.getItem('qs.connection')")).isNull();
+        assertThat(lastDatabase()).isNull();
     }
 
     @Test
@@ -234,7 +234,7 @@ public abstract class DemoCases extends BrowserTest {
         finished();
         assertThat(failures(results())).isEmpty();
         assertThat(page.locator("#startCard")).isVisible();
-        assertThat(page.evaluate("() => localStorage.getItem('qs.connection')")).isNull();
+        assertThat(lastDatabase()).isNull();
     }
 
     @Test
