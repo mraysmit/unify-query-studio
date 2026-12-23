@@ -70,9 +70,9 @@ Every refusal after sign-in has the same form: a code, a message, the request ID
 | `POST /api/v1/workspaces/{id}/editors` | Open a new query, a saved query or imported SQL |
 | `POST /api/v1/workspaces/{id}/commands` | Close open queries. Nothing closes while one has changes you have not agreed to discard |
 | `GET /api/v1/workspaces/{id}/editors/{editorId}` | One open query in full, with any pending prompt |
-| `POST /api/v1/workspaces/{id}/editors/{editorId}/edits` | Apply one grid edit |
-| `POST /api/v1/workspaces/{id}/editors/{editorId}/drafts` | Replace the working copy, or keep unfinished SQL |
-| `POST /api/v1/workspaces/{id}/editors/{editorId}/commands` | Apply NEW, EDIT, SAVE, OPEN, CANCEL, DISCARD or REVERT_SQL |
+| `POST /api/v1/workspaces/{id}/editors/{editorId}/edits` | Make one change: a grid edit, applied or unfinished SQL, the layout, the title or the description |
+| `POST /api/v1/workspaces/{id}/editors/{editorId}/commands` | Apply NEW, SAVE, SAVE_AS, OPEN, RENAMED, CANCEL, DISCARD or REVERT_SQL |
+| `POST /api/v1/workspaces/{id}/editors/{editorId}/runs` | Run a preview of the query the server holds |
 | `POST /api/v1/connections/{id}/sql:parse`, `/design:compile`, `/choices` or `/edits` | Parse, compile, list field and total choices, or edit a grid sent with the request |
 | `GET /api/v1/connections/{id}/example` | SQL for the product example |
 | `POST /api/v1/connections/{id}/runs` | Run a preview of the SQL or table sent with the request |
@@ -220,6 +220,7 @@ Target databases and limits are set under the `qs.*` prefix ([QueryStudioConfig]
 | `qs.workspace.retention` | How long open queries are kept after the last change | `PT24H` |
 | `qs.run.max-rows` | Most rows a preview returns | `1000` |
 | `qs.run.timeout` | Statement timeout | `PT30S` |
+| `qs.run.max-per-user` | Most queries one user can run at once | `4` |
 | `qs.pool.max-size` | Most open connections per target database | `8` |
 | `qs.pool.acquisition-timeout` | How long a request waits for a connection | `PT5S` |
 | `qs.dev.sign-in.enabled` / `.user` / `.roles` | Dev-mode sign-in (dev profile only) | `true` / `dev` / `user` |

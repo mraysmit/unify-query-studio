@@ -4,6 +4,56 @@
 
 This is the history of finished changes, with their commits, tests and checks. The [implementation plan](IMPLEMENTATION_PLAN.md) says what comes next. Each entry describes the code at the commits it names, so a later entry can replace an earlier one.
 
+## A11 · Edit speed
+
+**23 December 2026.** An edit now has to reach the server before its SQL appears. `0320c96` times that over HTTP and in Chromium on `/unify.html`, each as the median of 21 edits after warming up, with nothing else running.
+
+| From | Before | After `9d842d0` |
+| --- | --- | --- |
+| Leaving the cell to the new SQL, in the browser on SQLite | 155 ms, slowest 199 ms | 22 ms, slowest 27 ms |
+| Sending the edit to having its SQL, over HTTP | about 30 ms on SQLite, PostgreSQL and the 1,000-table catalog, slowest 47 ms | not changed |
+
+The page waited 120 ms before compiling, to group fast changes. Edits already go to the server one at a time, so `9d842d0` removes the wait. The limit in N5 is 200 ms.
+
+**Found while checking.** The full browser run after `9d842d0` failed in two places where the page used something before it was ready. Tests for both are in `2cf889f`, and the fixes are in `6ba82f4`.
+
+| Case | Cause | Correction |
+| --- | --- | --- |
+| G35 | Text being typed in Column Headings or Top Values was replaced when an earlier edit came back. | The text stays until it is entered or another query opens. |
+| D23 | The demo chose a Total before that list had loaded. | The demo waits until a control is enabled, as a person has to. |
+
+`2cf889f` also covers an import that reaches the server after another query was opened.
+
+**Verification of A1 and A11 at `6ba82f4`.** JDK 25, Docker and Chromium on one Windows computer.
+
+| Check | Result |
+| --- | --- |
+| Chromium, both pages, SQLite and PostgreSQL | 1,159 of 1,159 cases passed |
+| Page JavaScript, browser and Node tests together | 100% of lines and branches |
+| `qs-server` without HTTP | 43 passed |
+| HTTP, contract and architecture | 155 passed |
+| Node | 292 passed |
+| Components | 25 passed, 100% coverage |
+| Packaged application, built from a clean clone | 2 passed |
+
+The engine modules have not changed since `53e3b47`, where their 559 tests passed. The timings in the table above were taken at `9d842d0`. The manual accessibility and release checks are still open.
+
+## A1 · Save and Run use the server's copy
+
+**23 December 2026.** For a standalone query, the page now sends only what changed. The server holds the only copy of the design, and Save and Run use it. Projects and the demo have no open query on the server and keep the older connection routes until step 4. The rules are in the [technical design](TECHNICAL_DESIGN.md#save-and-run-use-the-servers-copy-a1).
+
+| Part | Failing test | Implementation |
+| --- | --- | --- |
+| Save | `bcf00d9`, `31cf9cf` | `19fa9ad` compiles the held grid when saving, and takes only a name and the layout from the page. |
+| Opening a saved query | `cbfce8d` | `0fcb781` reads the saved SQL into a grid on the server and keeps that grid after a save. |
+| Run on the server | `ad0e453` | `9128459` adds a route that runs an open query, stops the run when the query closes, and allows each user four runs at once (`qs.run.max-per-user`). |
+| Run from the page | `cb769fb` | `a9dd46b` uses that route and sends no design. |
+| Edits | `48d7193`, `bb242cf` | `35b78f1` replaces whole-draft writes with one edit request for grid changes, SQL, layout, title and description. The `/drafts` route and the `EDIT` command are gone. |
+
+[WorkspaceTest](../qs-api/src/test/java/com/unify/querystudio/server/WorkspaceTest.java) covers the routes, and [workspace.test.js](../qs-ui/src/test/js/workspace.test.js) covers what the page sends.
+
+**Found while checking.** `35b78f1` broke Import SQL in a project and in the demo, which have no copy of the query on the server. The demo's own checks caught it. No test had imported SQL into a project, so `d25a6af` adds one in Node and one in the browser. `a077aae` is the fix.
+
 ## Step 3b · Many open queries in one workspace, server part
 
 **23 December 2026.** One workspace now holds any number of open queries on one database. The pages still open one query in each workspace until the tab strip is built.

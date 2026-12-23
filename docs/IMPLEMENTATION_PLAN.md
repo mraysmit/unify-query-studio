@@ -162,7 +162,7 @@ A review compared this plan and the technical design with the code. It confirmed
 
 | ID | Finding | Change | Due |
 | --- | --- | --- | --- |
-| A1 | Save and Run trust the SQL the browser sends. Save never compares it with the stored grid. | The server compiles its own copy. Remove `seed` and `/drafts`. [Design](TECHNICAL_DESIGN.md#save-and-run-use-the-servers-copy-a1) | Exit condition for step 3. Projects and demos in step 4 |
+| A1 | Save and Run trust the SQL the browser sends. Save never compares it with the stored grid. | The server compiles its own copy. Remove `seed` and `/drafts`. [Design](TECHNICAL_DESIGN.md#save-and-run-use-the-servers-copy-a1) | Standalone queries done. Projects and demos in step 4 |
 | A2 | Permissions are read from the current HTTP request, and no `qs-server` test covers a refusal. | Pass an actor with roles to every use case and test refusals headlessly. [Design](TECHNICAL_DESIGN.md#every-use-case-receives-an-actor-a2-a3) | Step 3b, with the other signature changes |
 | A3 | Ownership uses a name that can change, and bearer tokens are not checked for audience. V8 added another table keyed by owner. | Move the identity work ahead of projects, before more data depends on it. | Step 3c |
 | A4 | This plan relies on CI, but the repository has none. Test evidence is in `target/`, which Git ignores and `mvn clean` deletes. | Set up CI and keep its reports outside `target/`. | Now, before step 3b |
@@ -172,15 +172,15 @@ A review compared this plan and the technical design with the code. It confirmed
 | A8 | The facade and bootstrap package do not exist, and the test named for the facade allows almost any `application` class. | List the permitted use cases in the test and add `bootstrap`. [Design](TECHNICAL_DESIGN.md#an-enforced-boundary-a8) | Step 3b |
 | A9 | The contract is written by hand and barely tested. Error bodies differ between routes, and request IDs are never logged. | One error body, logged request IDs and contract tests. [Design](TECHNICAL_DESIGN.md#errors-and-contract-tests-a9) | Step 3b |
 | A10 | Unsaved work expires after 24 hours and cannot be listed. A retry is recognised only until the next command. | List workspaces, decide how long to keep them, and answer late retries from their receipts. | Step 3b |
-| A11 | Most grid edits now wait for the server, and standalone edits also write to the database. `ResponsivenessTest` times only the old compile route. | Time an edit from leaving the cell to seeing the new SQL. The 200 ms median in N5 applies. | Exit condition for step 3 |
+| A11 | Most grid edits now wait for the server, and standalone edits also write to the database. `ResponsivenessTest` timed only the old compile route. | Time an edit from leaving the cell to seeing the new SQL. The 200 ms median in N5 applies. `EditSpeedTest` and `ResponsivenessTest` now do this. | Exit condition for step 3 |
 | A12 | The React migration has barely begun: about 220 lines of TypeScript against 5,700 of JavaScript. `qs-ui` has none of Ant Design, React Router, RTK Query, Zustand or Recharts. | Adopt the [whole shared stack and theme](#query-studio-adoption), without exceptions, and give the migration its own step. | Theme and libraries in step 3b. The rest in step 5b |
 | A13 | Audit records of failed and invalid runs keep the error text, which can quote values from a query. | Record the outcome and the database's error code instead. | Step 5 |
 | A14 | This plan is also a commit-by-commit log. | Move the implementation record to its own file. | With step 3b |
 | A15 | The 80% branch coverage rule applies only to `client.ts`. | Apply it to `designer.ts` and new API and state files. | Step 3b |
 
-**Closed on 23 December 2026:** A2, A6, A7, A8, A9, A10, A14 and A15. Test reports now stay outside `target/` (A4). The [record](IMPLEMENTATION_RECORD.md#step-3b--many-open-queries-in-one-workspace-server-part) names the tests. A9 leaves the `BUSY` code to the run limit that comes with A1.
+**Closed on 23 December 2026:** A1 for standalone queries, A2, A6, A7, A8, A9, A10, A11, A14 and A15. Test reports now stay outside `target/` (A4). The [record](IMPLEMENTATION_RECORD.md) names the tests.
 
-**Open:** A1, A3, A5, A11, A12 and A13.
+**Open:** A1 for projects and demos, A3, A5, A12 and A13.
 
 **Order of work.** CI (A4), the server part of step 3b, the rest of step 3, step 3c, then step 4. The tab strip can follow the server part of step 3b while step 3 continues.
 
@@ -188,7 +188,7 @@ A review compared this plan and the technical design with the code. It confirmed
 
 The [implementation record](IMPLEMENTATION_RECORD.md) lists each finished change with its commits, tests and checks.
 
-**Remaining work.** Save and Run still use SQL sent by the browser (A1), and edit speed is not measured (A11). The client still sends standalone draft snapshots after SQL replacement and layout or metadata changes. An applied SQL replacement needs a separate draft acknowledgement before it survives a reload. Complete P3 qualification, including manual accessibility and latency checks. Project and demo grids still use the stateless connection endpoint. The server part of step 3b is done, so a workspace can hold every open query, but both pages still open one query in each workspace until the tab strip is built. Step 4 moves project state, switching and demo isolation into Java.
+**Remaining work.** Complete P3 qualification, including manual accessibility and latency checks. Project and demo grids still use the stateless connection endpoint. The server part of step 3b is done, so a workspace can hold every open query, but both pages still open one query in each workspace until the tab strip is built. Step 4 moves project state, switching and demo isolation into Java.
 
 ## Product and release criteria
 
@@ -196,7 +196,7 @@ The [implementation record](IMPLEMENTATION_RECORD.md) lists each finished change
 | --- | --- | --- |
 | Product boundary | Query Studio produces validated dialect SQL and typed parameters. Preview is bounded and read-only. Unify owns operational runs. Exclude pipeline editing, scheduling, result-set exports, federation, DDL and data changes. | Product and Unify integration owner at P0 |
 | Pages | Use `/unify.html` for the Unify walkthrough and retain `/` and `/index.html`. Users go to `/unify.html`, which follows Unify. **Decided 23 December 2026.** The Access-styled page at `/` keeps working for development but is not offered to users. | Whether `/` should then open the Unify page: product before the pilot |
-| Open queries | As many as the user wishes, in tabs, on one database at a time. **Decided 22 December 2026.** Limit simultaneous runs per user, not open tabs. | Run limit agreed with operations before P2 |
+| Open queries | As many as the user wishes, in tabs, on one database at a time. **Decided 22 December 2026.** Limit simultaneous runs per user, not open tabs. | The default is four runs. Operations confirm or change it before P2 |
 | Unsaved work | Not kept for later. On leaving the application, the user saves or discards it. **Decided 23 December 2026.** The server's working copy only covers a page reload and is removed after 24 hours. | Decided |
 | Access | Pilot with private saved queries on authorised connections. F8 sharing and finer table and column controls remain explicit work below. An audience that needs either must wait for that capability. | Product and data owners before P2 |
 | Personal connections | Preserve opt-in roles. Pilot on one instance with private temporary uploads. Reserve the two Northstar IDs for disposable, explicitly configured samples. Never install samples as ordinary production data. | Operations and data owners before P2 |
@@ -281,7 +281,7 @@ This is the regression matrix for existing features. For any gap, add a failing 
 | F7, R, N3–N4 | Preview matches the design, uses typed parameters, handles nulls, precision and binary values, reports truncation, and stops on cancellation or timeout. Preview limits stay out of delivered SQL. | Output, RunBounds, RunsResource, SavedQueryRuns and AuditLog suites |
 | F8, Q, N1 | Save, reopen, rename, delete, dependency tracking, optimistic conflict and schema drift preserve historical versions and ownership. Sharing has the separate gate above. | Saving, SavedQueries, SavedQuerySources, DriftCheck and Permissions suites |
 | K, L, M, D | Keyboard-only and pointer workflows, zoom, high contrast, dialog focus and demo isolation on both visual treatments. | Keyboard, Layout, Demo and DemoSafety suites plus manual evidence |
-| N5 | Warm median below 200 ms for typical design-to-SQL requests on SQLite and PostgreSQL and the large-catalog cases. Apply the same limit to a grid edit sent to the server, from leaving the cell to the new SQL (A11). Record end-to-end typing latency and tail latency separately. | `ResponsivenessTest` with the 1,000-table fixture, extended to `/api/v1` edits, and P2 load report |
+| N5 | Warm median below 200 ms for typical design-to-SQL requests on SQLite and PostgreSQL and the large-catalog cases. Apply the same limit to a grid edit sent to the server, from leaving the cell to the new SQL (A11). Record end-to-end typing latency and tail latency separately. | `ResponsivenessTest` with the 1,000-table fixture and `/api/v1` edits, `EditSpeedTest` in the browser, and P2 load report |
 
 **Same as the rest of the suite (N6).** Put each screen beside the matching one in Unify. Where they differ, Query Studio changes. Check the theme, controls, spacing, icons, loading, empty and error states, keyboard behaviour, focus and wording. Then ask someone who knows one product to complete a task in Query Studio without help. Record and fix every difference.
 

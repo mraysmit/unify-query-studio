@@ -104,6 +104,8 @@ So `qs-catalog` implements Calcite's schema SPI directly: `CatalogReader` builds
 
 *Measured (2026-12-05):* `design:compile` answers with a `Server-Timing` header (`catalog;dur=…, compile;dur=…`), and `ResponsivenessTest` checks N5 with the median of 21 requests after warming up, on Northstar and on a generated catalog of 1,000 tables (`LargeCatalog`: 12 columns and a foreign key a table). Reading a whole catalog takes about 1 ms a table on SQLite, so read eagerly the large catalog's median was 1,081 ms; read lazily it is 43 ms (Northstar about 25 ms). Decided: no catalog cache, since N5 holds without one; it is reconsidered only if a measurement on a real database says otherwise.
 
+*Measured (2026-12-23, A11):* `ResponsivenessTest` also times a grid edit that the server stores and then compiles: a median of about 30 ms on SQLite, PostgreSQL and the 1,000-table catalog. `EditSpeedTest` times the same edit in Chromium on SQLite, from leaving the cell to the new SQL. The page used to wait 120 ms before it compiled, to group fast changes. Edits now go to the server one at a time, so it compiles as soon as the server has one. That took the median from 155 ms to 22 ms.
+
 **Schemas (decided 2026-12-05).** A database with schemas gets one Calcite sub-schema per schema, and every table is named by schema and table: saved SQL says `"public"."Orders"`, never `"Orders"`, so a name means the same table whatever the connection's default schema, and two schemas may each have an `Orders`. A database without schemas (SQLite) reports none, and its tables stay in the root, named alone. A table's identity is its qualified name everywhere: `CatalogTable.qualifiedName()`, foreign keys (`RelReferentialConstraint` names), the catalog API (`qualifiedName`, `referencedTable`), `design:add-source` (`table` is a qualified name) and the page. The cost: the same design saved on SQLite and on PostgreSQL gives different SQL.
 
 **Visibility.** System schemas and tables are hidden per dialect (for example `sqlite_*`; PostgreSQL's `pg_*` schemas and `information_schema`). Per-connection permissions can hide further schemas, tables or columns; hidden objects are absent from the Calcite schema, so the validator rejects any query that names them.
@@ -299,7 +301,7 @@ Saved queries live in the server's own database as canonical Calcite SQL plus la
 4. **No limit on editors.** Reading a workspace returns a summary of each editor. The full state is read when its tab is first selected. The 256 KiB request limit still bounds each change.
 5. **Closing.** A close command lists the editors and their revisions, and marks those whose changes the user agreed to discard. If another listed editor is unsaved, or a revision has moved, the server closes nothing and returns the unsaved editors. The browser saves through the ordinary Save command, then repeats the close. Switching database follows the same rule once the new database is ready, and closes the editors and changes the connection in one transaction.
 6. **Saved queries.** Saving or renaming a query updates the base version of its open editor in the same transaction. Delete is refused while an editor in the workspace has the query open. Other workspaces rely on the existing version conflict check.
-7. **Runs.** Each run records its editor and revision. Closing the editor cancels its run. Limit simultaneous runs per user before other people use tabs: nothing limits them today, and one user could take all eight connections in a database's default pool.
+7. **Runs.** Each run records its editor and revision. Closing the editor cancels its run. A user may run four queries at once, unless `qs.run.max-per-user` says otherwise, so that one user cannot take all eight connections in a database's default pool.
 8. **Expiry.** The workspace expires, not the editor. A command in any tab renews them all, so a tab left untouched does not disappear while its owner works in another. `qs.workspace.retention` sets the time, 24 hours by default. This removes what a closed browser or a crash leaves behind. It does not keep unsaved work for later: the user saves or discards that on leaving (decided 23 December 2026).
 9. **Two browser windows.** Each new window starts its own workspace. Duplicating a browser tab normally copies session storage, so both copies show the same workspace. The second write to one editor is refused as stale, and that page offers to load the current copy.
 
@@ -314,9 +316,9 @@ Saved queries live in the server's own database as canonical Calcite SQL plus la
 | `GET /api/v1/workspaces/{id}` | Database, project scope, revision and editor summaries in tab order: ID, name, query ID and unsaved flag |
 | `POST /api/v1/workspaces/{id}/editors` | Open a tab: empty, a saved query, or imported SQL. Returns the existing editor if the query is open |
 | `GET /api/v1/workspaces/{id}/editors/{editorId}` | The editor's full state |
-| `POST /api/v1/workspaces/{id}/editors/{editorId}/edits` and `/commands` | Grid edits and Save, Revert SQL, Open version, Cancel and Discard. `NEW` goes when the tab strip arrives: a new query is then a new editor |
-| `POST /api/v1/workspaces/{id}/editors/{editorId}/drafts` | Replaces the working copy or keeps unfinished SQL, until [A1](#save-and-run-use-the-servers-copy-a1) removes it |
-| `POST /api/v1/workspaces/{id}/editors/{editorId}/runs` | Preview the server's copy of the query. Not built yet (see [Save and Run](#save-and-run-use-the-servers-copy-a1)) |
+| `POST /api/v1/workspaces/{id}/editors/{editorId}/edits` | One change to the query: a grid edit, applied SQL, unfinished SQL, the layout, the title or the description |
+| `POST /api/v1/workspaces/{id}/editors/{editorId}/commands` | Save, Save as, Revert SQL, Open (also an earlier version), Renamed, Cancel and Discard. `NEW` goes when the tab strip arrives: a new query is then a new editor |
+| `POST /api/v1/workspaces/{id}/editors/{editorId}/runs` | Preview the server's copy of the query |
 | `POST /api/v1/workspaces/{id}/commands` | `CLOSE` closes editors. Switching database follows in step 4 |
 
 **Browser.** Draw only the selected tab and keep the others as data. The demo's `keepVisuals` and `restoreVisuals` in [workbench.js](../qs-ui/src/main/resources/META-INF/resources/js/ui/workbench.js) already save most of this state for one query. The session, the queue of unsent edits and the run become one per editor, so a failed write in one tab does not hold up another. Build the tab strip with Ant Design's tabs and the suite's theme, so that it works like tabs in the other products.
@@ -329,7 +331,8 @@ Only standalone queries use workspaces. Project and demo grids use the stateless
 - **Changes.** Each change carries a command ID and the revision it expects. The server locks the rows, checks the revision, then stores the new state and a receipt in one transaction. Save writes the library version in the same transaction.
 - **Retries.** A repeated command is answered from its receipt with the editor's current state, even after later commands. A used command ID with a different body, or an old revision, gets 409.
 - **Prompts.** `NAME` and `UNSAVED` each carry a decision ID that the answer must repeat.
-- **SQL.** A grid change clears the SQL draft, so Save needs SQL from the browser again. Unfinished SQL is stored separately and blocks Save until it is applied or discarded.
+- **SQL.** The server writes the SQL from the grid it holds, for Save and for Run. Unfinished SQL is stored separately and blocks both until it is applied or discarded.
+- **Rename.** A rename writes a library version of its own. The page then sends `RENAMED`, which moves the open query on to that version and keeps its unsaved changes. The server refuses it if the version has other content.
 - **Expiry.** Starting a workspace deletes the expired ones, with their queries.
 - **In the browser.** The page keeps the workspace ID and editor ID in session storage, in the form `workspace/editor`, and reads the editor again after a reload.
 
@@ -337,8 +340,7 @@ Only standalone queries use workspaces. Project and demo grids use the stateless
 
 | Rule | Comes with |
 | --- | --- |
-| Refuse Delete while the query is open, and give an open query its new version after a rename (rule 6) | The tab strip |
-| Record the editor and revision of each run, cancel it on closing, and limit runs per user (rule 7) | A1 |
+| Refuse Delete while the query is open, and give an open query its new version in the same transaction as the rename (rule 6) | The tab strip |
 | Switch database with several queries open (rule 5) | Step 4 |
 
 These `/api/v1` routes work on a design or SQL sent with the request, not on a workspace:
@@ -351,18 +353,20 @@ These `/api/v1` routes work on a design or SQL sent with the request, not on a w
 
 ## Java use cases and HTTP boundary
 
-**From the review of 22 December 2026. A2 and A7 to A10 were built on 23 December 2026. A1 and A3 are not built yet.** These rules complete the split between `qs-server` and `qs-api`. The A numbers refer to the [review findings](IMPLEMENTATION_PLAN.md#review-findings--22-december-2026), which say when each is due.
+**From the review of 22 December 2026. A1, A2 and A7 to A10 were built on 23 December 2026. A3 is not built yet.** These rules complete the split between `qs-server` and `qs-api`. The A numbers refer to the [review findings](IMPLEMENTATION_PLAN.md#review-findings--22-december-2026), which say when each is due.
 
 ### Save and Run use the server's copy (A1)
 
-Today the browser compiles the grid, sends the SQL back in an `EDIT` command and then saves. The server stores that SQL without comparing it with the grid it holds, so a client can save SQL that does not match its own design. Run also takes its SQL from the browser.
+The server holds the only copy of an open query that counts. The browser says what the user did, and never sends the design or the SQL back to be saved or run.
 
-- **Save** names the editor and revision, plus a query name when one is needed. It carries no SQL. For a grid, the server compiles the stored grid. For an SQL-only query, it validates the stored text.
-- **Run** becomes `POST /api/v1/workspaces/{id}/editors/{editorId}/runs` with a run ID, revision and parameter values. `POST /api/v1/connections/{id}/runs` keeps only its table preview.
-- **`seed` and `/drafts` go.** Opening an editor supplies its starting state. Typed edits then cover applied SQL, unfinished SQL, layout, title and description, so the browser never replaces the whole working copy.
-- **First failing test.** Over HTTP, edit the grid to select one field and try to save SQL that selects another. The saved version must match the grid.
+- **Save** names the editor and revision, plus a query name when one is needed, and how the page shows the query. The server compiles the grid it holds. For a query that only SQL can show, it checks the stored text. A grid with a problem gets 422 with the diagnostics.
+- **Save as.** `SAVE_AS` saves the work as a new query. After a version conflict, *Save a copy* uses it.
+- **Run** is `POST /api/v1/workspaces/{id}/editors/{editorId}/runs` with a run ID, revision and parameter values. Closing the query stops its run. A user who already has `qs.run.max-per-user` runs gets `BUSY`, status 429.
+- **Edits name only what changed.** `/edits` takes a grid edit, or SQL to replace the design, or unfinished SQL, the layout, the title or the description. New SQL gets new column IDs, so a late edit can't reach a column that has gone. SQL that can't be read gets 422 and changes nothing.
+- **The server first.** The page shows a grid edit or applied SQL once the server has it. Layout, title and description show at once and are sent after. If the server refuses one of these, Save and Run send it again first, and stop if it is refused again.
+- **Opening supplies the starting state.** A saved query, an earlier version or imported SQL opens as a grid. The page uses that grid and its column IDs. An empty query opens with the user's *Output all fields* option.
 
-Project and demo grids keep the current route until step 4 gives them editors.
+**Until step 4.** Project and demo grids have no editor, so they still send their design with each edit and their SQL to Save and Run. `POST /api/v1/connections/{id}/runs` accepts SQL for them, and otherwise serves the table preview.
 
 ### Every use case receives an actor (A2, A3)
 
@@ -391,7 +395,7 @@ The use-case classes in `application` are the facade. There is no wrapper class.
 - **Traceable request IDs.** The ID is assigned when the request arrives. It is in `X-Request-ID`, in every log line of the request and in the audit event. A request without a sign-in gets a plain 401, which carries the header too.
 - **Contract tests.** `openapi.yaml` is written by hand. `ContractTest` calls every operation in it with one request that succeeds and one that is refused, checks both answers against the file, and compares its lists of allowed values with the Java enums.
 - **Late retries (A10).** A retried command is answered from its receipt after later commands too, with the editor's current state.
-- **Still to do.** Add a `BUSY` code with status 429 for the per-user run limit, which comes with A1.
+- **Busy.** `BUSY`, status 429, refuses a run over the user's limit. Trying again later can help.
 
 ## Opening and switching databases
 

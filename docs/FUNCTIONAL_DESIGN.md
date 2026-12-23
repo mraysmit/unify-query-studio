@@ -30,7 +30,7 @@ The functional scope follows the prototype's UI concept; the non-functional requ
 | N2 | Multiple databases from one canonical query, added without changing the core | Calcite `SqlDialect` per target |
 | N3 | Bounded cost: statement timeouts, row limits, cancellation, request size limits | Defaults set by an administrator |
 | N4 | Auditability: who ran what SQL against which connection, when, how many rows | Structured log, retained per policy |
-| N5 | Responsiveness: design-to-SQL feedback under 200 ms for typical queries | Each table is read only when a query uses it; checked by `ResponsivenessTest` on a 1,000-table catalog |
+| N5 | Responsiveness: design-to-SQL feedback under 200 ms for typical queries | Each table is read only when a query uses it; checked by `ResponsivenessTest` on a 1,000-table catalog, and by `EditSpeedTest` from leaving a cell to the new SQL |
 | N6 | Suite consistency: look, feel and usability identical to Unify, which every product follows | One theme and the same controls, states, keyboard behaviour and wording across the suite. Required before release |
 
 ## Purpose and principles
@@ -297,7 +297,7 @@ Queries are saved on the server with every version kept, and reopen in the view 
 - **Each tab is separate.** It keeps its own design, view, unfinished SQL, selection, scroll position, results and status. The Navigation Pane, designer options and remembered parameter values are shared.
 - **Saving.** *Save* and Ctrl+S save the query in the selected tab only. A tab with unsaved changes is marked. A new query is *Untitled query*, then *Untitled query 2* and so on, until it is saved under a name.
 - **Closing.** Closing a tab with unsaved changes offers *Save*, *Discard* and *Cancel*. *Close All*, closing the database and switching database ask about each unsaved query in turn, showing its tab. No tab closes until every question is answered and, for a switch, the new database is ready. *Cancel* leaves every tab open. A query already saved along the way stays saved.
-- **Running.** A query keeps running when the user selects another tab, and its rows appear in its own tab. Closing the tab stops it. A user's simultaneous runs are limited. Open tabs are not.
+- **Running.** A query keeps running when the user selects another tab, and its rows appear in its own tab. Closing the tab stops it. A user can run four queries at once, unless the server is set up otherwise. One more is refused with a message, and nothing already running stops. Open tabs are not limited.
 - **Reloading.** A reload brings back every query tab with its unsaved changes and selects the same one. Results are not kept. Read-only table tabs close, as they do now.
 - **Older and newer versions.** A version chosen in *History*, or the newer version offered after a save conflict, opens in that query's own tab after the usual question about unsaved changes.
 
