@@ -58,10 +58,9 @@ class ContractTest {
         post(200, editor + "/edits", command(0, Map.of("edit", ADD)), "id");
         post(200, editor + "/edits", command(1, Map.of("edit", Map.of("action", "TYPE", "text", "Orders.total"))), "id");
         post(409, editor + "/edits", command(0, Map.of("edit", ADD)), "code");
-        var grid = Map.of("design", EMPTY, "lastColumn", 3, "title", "Work", "layout", Map.of("width", 80),
-                "sqlOnly", Map.of("sql", SavedQueriesTest.SQL_1, "reason", "None"));
-        post(200, editor + "/drafts", command(2, Map.of("grid", grid, "pendingSql", "SELECT")), "id");
-        post(400, editor + "/drafts", command(3, Map.of("grid", Map.of("design", EMPTY))), "code");
+        post(200, editor + "/edits", command(2, Map.of("title", "Work", "layout", Map.of("width", 80), "description", "",
+                "pendingSql", "SELECT")), "id");
+        post(400, editor + "/edits", command(3, Map.of()), "code");
         post(200, editor + "/commands", command(3, Map.of("action", "REVERT_SQL")), "id");
         post(200, editor + "/commands", command(4, Map.of("action", "SAVE", "name", "Contract " + UUID.randomUUID(),
                 "layout", Map.of("view", "sql"))), "id");
