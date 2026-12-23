@@ -5,8 +5,12 @@ import org.junit.jupiter.api.Test;
 import java.io.PrintWriter;
 import java.io.StringWriter;
 import java.nio.file.Path;
+import java.util.List;
+import java.util.Set;
 import java.util.spi.ToolProvider;
+import java.util.stream.Stream;
 
+import static java.util.stream.Collectors.toSet;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class ApiArchitectureTest {
@@ -23,23 +27,59 @@ class ApiArchitectureTest {
         }
     }
 
-    @Test
-    void resourcesUseTheServerFacadeOnly() {
+    private static final String SERVER = "com.unify.querystudio.server.";
+
+    /**
+     * All the server offers to the API: its use cases, then what they take and return. Add a type here only when
+     * the API is meant to use it, and take it out when nothing does.
+     */
+    private static final Set<String> PERMITTED = Set.of(
+            "connections.Connections", "connections.Personal",
+            "design.CatalogService", "design.DesignService", "design.FunctionsService", "design.SqlService",
+            "preview.PreviewService", "preview.Runs", "queries.SavedQueries",
+            "workspace.Editors", "workspace.GridEditor", "workspace.Workspaces",
+            "Actor", "Problem", "connections.DatabaseUnavailable", "library.RequestScope", "library.QueryData",
+            "design.DesignEdits", "design.DesignJson", "design.DiagnosticJson", "design.GridChoices");
+
+    private record Use(String from, String to) {
+        boolean by(String part) { return from.startsWith(SERVER + part + "."); }
+        boolean of(String part) { return to.startsWith(SERVER + part + "."); }
+    }
+
+    /** Every reference in the compiled API, with nested types counted as the class that holds them. */
+    private static List<Use> references() {
         var text = new StringWriter();
         var out = new PrintWriter(text);
         int status = ToolProvider.findFirst("jdeps").orElseThrow().run(out, out,
                 "-verbose:class", "-filter:none", "target/classes");
         assertThat(status).as(text.toString()).isZero();
-        var dependencies = text.toString().lines().map(line -> line.strip().split("\\s+"))
-                .filter(parts -> parts.length >= 3 && parts[0].startsWith("com.unify.querystudio.server.http."))
-                .map(parts -> parts[2]).distinct().toList();
-        assertThat(dependencies).isNotEmpty().noneMatch(type ->
-                type.startsWith("java.sql.") || type.startsWith("javax.sql.") || type.startsWith("io.agroal.")
-                || type.startsWith("org.postgresql.") || type.startsWith("org.sqlite.")
-                || type.startsWith("org.apache.calcite.")
-                || type.startsWith("com.unify.querystudio.") && !type.startsWith("com.unify.querystudio.server.http.")
-                    && !type.startsWith("com.unify.querystudio.server.application.")
-                || type.startsWith("com.unify.querystudio.server.application.library.QueryLibrary")
-                || type.startsWith("com.unify.querystudio.server.application.design.Catalogs"));
+        var uses = text.toString().lines().map(line -> line.strip().split("\\s+"))
+                .filter(parts -> parts.length >= 3 && parts[0].startsWith(SERVER) && parts[1].equals("->"))
+                .map(parts -> new Use(parts[0].split("\\$")[0], parts[2].split("\\$")[0])).distinct().toList();
+        assertThat(uses).isNotEmpty();
+        return uses;
+    }
+
+    @Test
+    void resourcesUseOnlyThePermittedUseCases() {
+        var used = references().stream().filter(use -> use.by("http") && use.of("application"))
+                .map(use -> use.to().substring((SERVER + "application.").length())).collect(toSet());
+        assertThat(used).containsExactlyInAnyOrderElementsOf(PERMITTED);
+    }
+
+    @Test
+    void resourcesReachNoDatabaseEngineOrAdapter() {
+        assertThat(references()).filteredOn(use -> use.by("http")).noneMatch(use ->
+                Stream.of("java.sql.", "javax.sql.", "io.agroal.", "org.postgresql.", "org.sqlite.", "org.apache.calcite.")
+                        .anyMatch(use.to()::startsWith)
+                || use.to().startsWith("com.unify.querystudio.") && !use.of("http") && !use.of("application"));
+    }
+
+    @Test
+    void signInAndWiringLiveInBootstrapWhichAloneMayReachInfrastructure() {
+        assertThat(references()).allMatch(use -> use.by("http") || use.by("bootstrap"));
+        assertThat(references()).filteredOn(use -> use.of("infrastructure")).allMatch(use -> use.by("bootstrap"));
+        assertThat(references()).filteredOn(use -> use.by("http")).noneMatch(use ->
+                use.to().startsWith("io.quarkus.oidc.") || use.to().startsWith("io.quarkus.vertx.http.runtime.security."));
     }
 }

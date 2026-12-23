@@ -2,6 +2,8 @@ package com.unify.querystudio.server;
 
 import com.unify.querystudio.server.application.Actor;
 import com.unify.querystudio.server.application.Problem;
+import com.unify.querystudio.server.application.connections.Connections;
+import com.unify.querystudio.server.application.connections.Personal;
 import com.unify.querystudio.server.application.design.*;
 import com.unify.querystudio.server.application.execution.AuditLog;
 import com.unify.querystudio.server.application.library.QueryData.SaveRequest;
@@ -109,6 +111,7 @@ class AccessHeadlessTest {
     void someoneWithoutARoleCannotTellThatTheDatabaseExists() {
         assertThat(targets.usable(outsider)).isEmpty();
         refused(NOT_FOUND, () -> targets.describe(outsider, "orders"));
+        assertThat(new Connections(targets).list(outsider)).isEmpty();
         refused(NOT_FOUND, () -> catalog.catalog("orders", outsider));
         refused(NOT_FOUND, () -> new FunctionsService(targets).functions("orders", outsider));
         refused(NOT_FOUND, () -> sql.parse("orders", new SqlService.SqlText(SQL), outsider));
@@ -123,6 +126,8 @@ class AccessHeadlessTest {
     @Test
     void someoneWhoMayDesignButNotRunCanBuildAndSaveButNotReadRows() {
         assertThat(targets.usable(designer)).containsExactly("orders");
+        assertThat(new Connections(targets).list(designer)).containsExactly(
+                new Personal.ConnectionInfo("orders", "Orders", "sqlite", false, null));
         assertThat(catalog.catalog("orders", designer).tables()).isNotEmpty();
         assertThat(sql.parse("orders", new SqlService.SqlText(SQL), designer).representable()).isTrue();
         assertThat(queries.create(designer, null, new SaveRequest("Cities", "orders", SQL, null, null, null))).isNotNull();

@@ -1,6 +1,6 @@
 package com.unify.querystudio.server;
 
-import com.unify.querystudio.server.http.DevSignIn;
+import com.unify.querystudio.server.bootstrap.DevSignIn;
 import com.unify.querystudio.server.infrastructure.QueryStudioConfig;
 
 import io.quarkus.arc.profile.IfBuildProfile;
