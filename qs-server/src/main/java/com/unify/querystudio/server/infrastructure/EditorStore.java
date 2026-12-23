@@ -36,7 +36,7 @@ public class EditorStore implements Editors.Store {
     private void bind(PreparedStatement s, RequestScope scope, UUID id) throws SQLException {
         s.setObject(1, id);
         s.setString(2, scope.owner());
-        s.setString(3, scope.workspace());
+        s.setString(3, scope.project());
     }
 
     public void create(RequestScope scope, View initial) {

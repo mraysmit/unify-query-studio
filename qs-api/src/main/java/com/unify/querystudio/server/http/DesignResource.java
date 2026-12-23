@@ -30,7 +30,7 @@ public class DesignResource {
 
     @POST @Path("design:rename-source")
     public Response renameSource(@PathParam("id") String id, DesignService.RenameSource request) {
-        return response(service.renameSource(id, request));
+        return response(service.renameSource(id, request, library.scope()));
     }
 
     private static Response response(DesignService.Result result) {

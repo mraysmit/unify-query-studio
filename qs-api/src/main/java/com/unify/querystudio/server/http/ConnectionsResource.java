@@ -15,11 +15,15 @@ public class ConnectionsResource {
     @Inject
     Targets databases;
 
+    @Inject
+    LibraryRequest library;
+
     /** The connections the signed-in user may use. */
     @GET
     public List<ConnectionInfo> list() {
-        return databases.usable().stream()
-                .map(databases::describe)
+        var scope = library.scope();
+        return databases.usable(scope).stream()
+                .map(id -> databases.describe(scope, id))
                 .toList();
     }
 }

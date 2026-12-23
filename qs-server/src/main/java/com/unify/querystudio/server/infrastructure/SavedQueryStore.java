@@ -57,7 +57,7 @@ public class SavedQueryStore implements QueryLibrary {
     private void identify(PreparedStatement s, UUID id, RequestScope scope) throws SQLException {
         s.setObject(1, id);
         s.setString(2, scope.owner());
-        s.setString(3, scope.workspace());
+        s.setString(3, scope.project());
     }
 
     public UUID create(RequestScope scope, Write write, String name, String description, String connectionId, String sql,
@@ -75,7 +75,7 @@ public class SavedQueryStore implements QueryLibrary {
 
     void create(Connection c, UUID id, RequestScope scope, String name, String description, String connectionId,
                         String sql, Map<String, Object> layout, List<FieldReference> refs, Instant at) throws SQLException {
-        UUID key = scope.workspace().isEmpty() ? id : UUID.randomUUID();
+        UUID key = scope.project().isEmpty() ? id : UUID.randomUUID();
         try (PreparedStatement s = c.prepareStatement("""
                 INSERT INTO saved_query (logical_id, owner, workspace, name, connection_id, created_at, description, id, latest_version)
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1) ON CONFLICT DO NOTHING""")) {
@@ -118,7 +118,7 @@ public class SavedQueryStore implements QueryLibrary {
     }
 
     public void closeProject(RequestScope scope) {
-        String workspace = scope.workspace();
+        String workspace = scope.project();
         if (workspace.isEmpty()) throw new IllegalArgumentException("Workspace required");
         inTransaction(scope, c -> {
             for (String sql : List.of(
@@ -142,7 +142,7 @@ public class SavedQueryStore implements QueryLibrary {
                      SELECT logical_id, name, description, connection_id, latest_version FROM saved_query
                      WHERE owner = ? AND workspace = ? ORDER BY name""")) {
             s.setString(1, scope.owner());
-            s.setString(2, scope.workspace());
+            s.setString(2, scope.project());
             List<Summary> out = new ArrayList<>();
             try (ResultSet r = s.executeQuery()) {
                 while (r.next()) {
@@ -196,7 +196,7 @@ public class SavedQueryStore implements QueryLibrary {
              PreparedStatement s = c.prepareStatement("SELECT logical_id FROM saved_query WHERE owner = ? AND connection_id = ? AND workspace = ?")) {
             s.setString(1, scope.owner());
             s.setString(2, connectionId);
-            s.setString(3, scope.workspace());
+            s.setString(3, scope.project());
             Set<String> ids = new HashSet<>();
             try (ResultSet r = s.executeQuery()) {
                 while (r.next()) {
@@ -332,7 +332,7 @@ public class SavedQueryStore implements QueryLibrary {
 
     private static void bind(PreparedStatement s, RequestScope scope) throws SQLException {
         s.setString(1, scope.owner());
-        s.setString(2, scope.workspace());
+        s.setString(2, scope.project());
     }
 
     // Serialize changes within a library, including two simultaneous deliveries of the first write.

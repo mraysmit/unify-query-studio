@@ -32,7 +32,7 @@ final class SourceEdits {
         var sent = before.columns().stream().filter(SourceEdits::populated).map(c ->
                 new ColumnJson(c.id(), c.table(), c.field(), c.expression(), null, null, null, c.show(), null)).toList();
         var input = copy(before, before, sent, before.criteria());
-        var result = service.renameSource(id, new DesignService.RenameSource(input, edit.source(), edit.text()));
+        var result = service.renameSource(id, new DesignService.RenameSource(input, edit.source(), edit.text()), scope);
         var renamed = ((DesignService.Renamed) answer(result)).design();
         var columns = new ArrayList<ColumnJson>();
         List<Map<String, String>> rows = new ArrayList<>();

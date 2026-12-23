@@ -73,7 +73,7 @@ public class Editors {
 
     public View start(RequestScope scope, String connectionId) {
         if (connectionId == null || connectionId.isBlank()) throw invalid("Choose a database.");
-        targets.target(connectionId);
+        targets.target(scope, connectionId);
         var view = new View(UUID.randomUUID(), 0, connectionId, null, 0, null, null, false, null, null, List.of(), null, null);
         store.create(scope, view);
         return view;
@@ -81,7 +81,7 @@ public class Editors {
 
     public View get(RequestScope scope, UUID id) {
         View current = store.read(scope, id);
-        targets.target(current.connectionId());
+        targets.target(scope, current.connectionId());
         return current;
     }
 

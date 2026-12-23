@@ -24,19 +24,20 @@ import java.util.UUID;
 @Produces(MediaType.APPLICATION_JSON)
 public class PersonalResource {
     @Inject Personal personal;
+    @Inject LibraryRequest library;
 
     public record Capabilities(boolean enabled, String historyScope) {}
 
     @GET
     public Capabilities capabilities() {
-        return new Capabilities(personal.enabled(), personal.historyScope());
+        return new Capabilities(personal.enabled(library.scope()), personal.historyScope(library.scope()));
     }
 
     @POST
     @Path("/postgresql")
     @Consumes(MediaType.APPLICATION_JSON)
     public ConnectionInfo postgres(@HeaderParam("X-Query-Studio-Reconnect") String expected, Postgres request) {
-        return personal.postgres(request, expected);
+        return personal.postgres(library.scope(), request, expected);
     }
 
     @POST
@@ -45,7 +46,7 @@ public class PersonalResource {
     public Response sqlite(@HeaderParam("X-Query-Studio-Reconnect") String expected,
                            @QueryParam("name") String name, @QueryParam("upload") UUID upload,
                            @QueryParam("offset") long offset, @QueryParam("total") long total, byte[] body) throws IOException {
-        var result = personal.sqlite(name, upload, offset, total, body, expected);
+        var result = personal.sqlite(library.scope(), name, upload, offset, total, body, expected);
         return result == null ? Response.accepted().build() : Response.ok(result).build();
     }
 
@@ -54,24 +55,24 @@ public class PersonalResource {
     @POST
     @Path("/attempts/{id}/commit")
     public Outcome commit(@PathParam("id") UUID id) {
-        return new Outcome(personal.commit(id));
+        return new Outcome(personal.commit(library.scope(), id));
     }
 
     @GET
     @Path("/attempts/{id}")
     public Outcome status(@PathParam("id") UUID id) {
-        return new Outcome(personal.outcome(id));
+        return new Outcome(personal.outcome(library.scope(), id));
     }
 
     @DELETE
     @Path("/attempts/{id}")
     public Outcome cancel(@PathParam("id") UUID id) {
-        return new Outcome(personal.cancel(id));
+        return new Outcome(personal.cancel(library.scope(), id));
     }
 
     @DELETE
     @Path("/{id}")
     public void forget(@PathParam("id") String id) {
-        personal.forget(id);
+        personal.forget(library.scope(), id);
     }
 }

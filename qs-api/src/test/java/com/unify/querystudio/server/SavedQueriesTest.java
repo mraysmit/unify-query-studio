@@ -71,9 +71,9 @@ class SavedQueriesTest {
     @Test
     void aRepositoryCallNeedsOnlyTheExplicitScope() {
         var workspace = java.util.UUID.randomUUID().toString();
-        var user = new com.unify.querystudio.server.application.library.RequestScope("owner", workspace);
-        var other = new com.unify.querystudio.server.application.library.RequestScope("other", workspace);
-        var standalone = new com.unify.querystudio.server.application.library.RequestScope("owner", "");
+        var user = new com.unify.querystudio.server.application.library.RequestScope(new com.unify.querystudio.server.application.Actor("owner", java.util.Set.of()), workspace);
+        var other = new com.unify.querystudio.server.application.library.RequestScope(new com.unify.querystudio.server.application.Actor("other", java.util.Set.of()), workspace);
+        var standalone = new com.unify.querystudio.server.application.library.RequestScope(new com.unify.querystudio.server.application.Actor("owner", java.util.Set.of()), "");
         var id = repository.create(user, null, "Scoped", "", "northstar", SQL_1, Map.of(), java.util.List.of());
         try {
             org.assertj.core.api.Assertions.assertThat(repository.latest(id, user)).isPresent();

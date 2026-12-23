@@ -6,6 +6,7 @@ import com.unify.querystudio.server.application.connections.Personal;
 import com.unify.querystudio.server.application.connections.Targets;
 import com.unify.querystudio.server.application.design.Catalogs;
 import com.unify.querystudio.server.application.library.QueryData.*;
+import com.unify.querystudio.server.application.Actor;
 import com.unify.querystudio.server.application.library.RequestScope;
 import com.unify.querystudio.server.application.queries.SavedQueries;
 import com.unify.querystudio.server.application.workspace.Editors;
@@ -42,7 +43,7 @@ class SavedQueriesHeadlessTest {
         var targets = new SQLite(NorthstarDatabase.create(directory.resolve("cities.db")));
         var queries = new SavedQueries(store, targets, new Catalogs(targets, store));
         var service = new Editors(new EditorStore(db, json, store), targets, queries);
-        var owner = new RequestScope("designer", "");
+        var owner = new RequestScope(new Actor("designer", Set.of()), "");
         var fresh = service.start(owner, "northstar");
         var draft = new Draft("SELECT \"city\" FROM \"Customers\"", Map.of("width", 80), "Selected cities");
         var edited = service.apply(owner, fresh.id(), new Command(UUID.randomUUID(), 0, Action.EDIT,
@@ -66,8 +67,8 @@ class SavedQueriesHeadlessTest {
         assertThat(queries.versions(owner, committed.queryId())).hasSize(1);
         assertThatThrownBy(() -> restarted.apply(owner, fresh.id(), new Command(save.id(), save.revision(),
                 Action.SAVE, null, "Different", naming.decision(), null))).isInstanceOf(Problem.class);
-        for (var other : new RequestScope[]{new RequestScope("other", ""),
-                new RequestScope("designer", UUID.randomUUID().toString())}) {
+        for (var other : new RequestScope[]{new RequestScope(new Actor("other", Set.of()), ""),
+                new RequestScope(new Actor("designer", Set.of()), UUID.randomUUID().toString())}) {
             assertThatThrownBy(() -> restarted.get(other, fresh.id())).isInstanceOfSatisfying(Problem.class,
                     e -> assertThat(e.reason).isEqualTo(Problem.Reason.NOT_FOUND));
         }
@@ -92,7 +93,7 @@ class SavedQueriesHeadlessTest {
         var store = new SavedQueryStore(db, new ObjectMapper());
         var targets = new SQLite(NorthstarDatabase.create(directory.resolve("northstar.db")));
         var queries = new SavedQueries(store, targets, new Catalogs(targets, store));
-        var owner = new RequestScope("owner", "");
+        var owner = new RequestScope(new Actor("owner", Set.of()), "");
         var write = UUID.randomUUID();
         var first = new SaveRequest("Cities", "northstar", "SELECT \"city\" FROM \"Customers\"",
                 Map.of("width", 80), null, "My query");
@@ -100,14 +101,14 @@ class SavedQueriesHeadlessTest {
         assertThat(queries.create(owner, write, first)).isEqualTo(id);
         assertThat(queries.versions(owner, id)).hasSize(1);
         assertThat(queries.get(owner, id).references()).isNotEmpty();
-        assertThatThrownBy(() -> queries.get(new RequestScope("other", ""), id))
+        assertThatThrownBy(() -> queries.get(new RequestScope(new Actor("other", Set.of()), ""), id))
                 .isInstanceOf(SavedQueries.Missing.class);
 
         var edit = new SaveRequest(first.name(), first.connectionId(), first.sql(), first.layout(), 1, "Edited");
         var update = UUID.randomUUID();
         assertThat(queries.update(owner, id, update, edit)).isEqualTo(new Saved(2));
         assertThat(queries.update(owner, id, null, edit)).isInstanceOf(Stale.class);
-        var copy = new RequestScope("owner", UUID.randomUUID().toString());
+        var copy = new RequestScope(new Actor("owner", Set.of()), UUID.randomUUID().toString());
         var history = queries.versions(owner, id);
         assertThat(history).hasSize(2);
         assertThatThrownBy(() -> queries.restore(owner, history.getFirst()))
@@ -134,7 +135,7 @@ class SavedQueriesHeadlessTest {
     private record SQLite(Path file) implements Targets, Targets.Target {
         public String id() { return "northstar"; }
         public DialectSupport dialect() { return DialectSupport.forId("sqlite"); }
-        public Target target(String id) {
+        public Target target(RequestScope scope, String id) {
             assertThat(id).isEqualTo(id());
             return this;
         }
@@ -145,8 +146,8 @@ class SavedQueriesHeadlessTest {
                 throw new Unavailable(e);
             }
         }
-        public Set<String> usable() { return Set.of(id()); }
-        public Target runnable(String id) { throw new AssertionError("Unexpected execution"); }
-        public Personal.ConnectionInfo describe(String id) { throw new UnsupportedOperationException(); }
+        public Set<String> usable(RequestScope scope) { return Set.of(id()); }
+        public Target runnable(RequestScope scope, String id) { throw new AssertionError("Unexpected execution"); }
+        public Personal.ConnectionInfo describe(RequestScope scope, String id) { throw new UnsupportedOperationException(); }
     }
 }

@@ -9,6 +9,7 @@ import com.unify.querystudio.server.application.connections.Targets;
 import com.unify.querystudio.server.application.design.*;
 import com.unify.querystudio.server.application.execution.AuditLog;
 import com.unify.querystudio.server.application.execution.Execution;
+import com.unify.querystudio.server.application.Actor;
 import com.unify.querystudio.server.application.library.RequestScope;
 import com.unify.querystudio.server.application.preview.PreviewService;
 import com.unify.querystudio.server.application.preview.Runs;
@@ -138,7 +139,7 @@ class DesignerHeadlessTest {
         assertThat(reset.dirty()).isFalse();
         assertThat(reset.grid()).isNull();
     }
-    private final RequestScope owner = new RequestScope("analyst", "");
+    private final RequestScope owner = new RequestScope(new Actor("analyst", Set.of()), "");
 
     @Test
     void sourceEditsPreserveWorkingColumnsAndCriteriaAcrossRenames(@TempDir Path directory) {
@@ -264,7 +265,7 @@ class DesignerHeadlessTest {
         }
         assertThat(actual).containsExactlyInAnyOrderElementsOf(expected);
         assertThat(audit.events).containsExactly("OK");
-        assertThat(sql.example(target.id())).contains("Products");
+        assertThat(sql.example(target.id(), owner)).contains("Products");
         assertThat(previews.table(target.id(), UUID.randomUUID().toString(), target.table("Customers"), owner)
                 .rows().values()).isNotEmpty();
     }
@@ -285,14 +286,14 @@ class DesignerHeadlessTest {
         public String id() { return "orders"; }
         List<String> table(String name) { return engine.equals("sqlite") ? List.of(name) : List.of("public", name); }
         public DialectSupport dialect() { return DialectSupport.forId(engine); }
-        public Target target(String id) { assertThat(id).isEqualTo(id()); return this; }
-        public Target runnable(String id) { return target(id); }
+        public Target target(RequestScope scope, String id) { assertThat(id).isEqualTo(id()); return this; }
+        public Target runnable(RequestScope scope, String id) { return target(scope, id); }
         public SchemaPlus schema(Target t) {
             try { return CatalogReader.read(() -> DriverManager.getConnection(url), dialect()); }
             catch (SQLException e) { throw new Unavailable(e); }
         }
-        public Set<String> usable() { return Set.of(id()); }
-        public Personal.ConnectionInfo describe(String id) { throw new UnsupportedOperationException(); }
+        public Set<String> usable(RequestScope scope) { return Set.of(id()); }
+        public Personal.ConnectionInfo describe(RequestScope scope, String id) { throw new UnsupportedOperationException(); }
         public int maxRows() { return 100; }
         public Duration timeout() { return Duration.ofSeconds(5); }
         public RunResult execute(Target target, CompiledQuery query, int rows, Function<RunHandle, RunResult> consume) {

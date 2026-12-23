@@ -1,5 +1,6 @@
 package com.unify.querystudio.server.http;
 
+import com.unify.querystudio.server.application.Actor;
 import com.unify.querystudio.server.application.library.RequestScope;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.vertx.ext.web.RoutingContext;
@@ -28,8 +29,9 @@ public class LibraryRequest {
     }
 
     public RequestScope scope() {
-        UUID workspace = header("X-Query-Studio-Project");
-        return new RequestScope(identity.getPrincipal().getName(), workspace == null ? "" : workspace.toString());
+        UUID project = header("X-Query-Studio-Project");
+        return new RequestScope(new Actor(identity.getPrincipal().getName(), identity.getRoles()),
+                project == null ? "" : project.toString(), header("X-Query-Studio-Attempt"));
     }
 
     public UUID writeId() {

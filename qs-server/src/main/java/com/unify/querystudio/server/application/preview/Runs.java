@@ -61,7 +61,7 @@ public class Runs {
     /** Cancels the run if this user started it; false otherwise, without saying whether it exists. */
     public boolean cancel(String runId, RequestScope scope) {
         Running r = running.get(runId);
-        if (r == null || !r.scope.equals(scope)) {
+        if (r == null || !r.scope.sameLibrary(scope)) {
             return false;
         }
         return r.cancel();

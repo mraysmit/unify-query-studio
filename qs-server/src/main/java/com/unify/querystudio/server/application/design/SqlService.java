@@ -54,7 +54,7 @@ public class SqlService {
     }
 
     private Parsed parse(String id, SqlText body, RequestScope scope, Integer after) {
-        Targets.Target target = databases.target(id);
+        Targets.Target target = databases.target(scope, id);
         if (body == null || body.sql() == null) {
             throw new Problem(Problem.Reason.INVALID_INPUT, "No SQL given.");
         }
@@ -81,8 +81,8 @@ public class SqlService {
         return parsed;
     }
 
-    public String example(String id) {
-        var products = CatalogService.tables(catalogs.schema(databases.target(id))).stream()
+    public String example(String id, RequestScope scope) {
+        var products = CatalogService.tables(catalogs.schema(databases.target(scope, id))).stream()
                 .filter(table -> table.name().equals("Products"))
                 .map(table -> table.qualifiedName())
                 .min(java.util.Comparator.comparing(parts -> String.join(".", parts)))

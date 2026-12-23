@@ -41,7 +41,7 @@ public class DesignerResource {
 
     @GET @Path("example")
     public SqlService.SqlText example(@PathParam("id") String id) {
-        return new SqlService.SqlText(sql.example(id));
+        return new SqlService.SqlText(sql.example(id, library.scope()));
     }
 
     @POST @Path("runs")

@@ -15,8 +15,14 @@ import java.util.function.Function;
 
 @ApplicationScoped
 public class JdbcExecution implements Execution {
-    @Inject TargetDatabases databases;
-    @Inject QueryStudioConfig config;
+    private final TargetDatabases databases;
+    private final QueryStudioConfig config;
+
+    @Inject
+    public JdbcExecution(TargetDatabases databases, QueryStudioConfig config) {
+        this.databases = databases;
+        this.config = config;
+    }
 
     public int maxRows() { return config.run().maxRows(); }
     public Duration timeout() { return config.run().timeout(); }

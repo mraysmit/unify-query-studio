@@ -95,7 +95,7 @@ public class PreviewService {
                 queryId, request == null ? null : request.version());
         Targets.Target target;
         try {
-            target = databases.runnable(id);
+            target = databases.runnable(scope, id);
         } catch (Problem e) {
             audit.run(attempt, null, null, null, "DENIED", null);
             throw e;

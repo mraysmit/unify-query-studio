@@ -136,7 +136,7 @@ public class DesignService {
         AuditLog.Attempt attempt = new AuditLog.Attempt(scope.owner(), id, null, null, null, null);
         Targets.Target target;
         try {
-            target = databases.runnable(id);
+            target = databases.runnable(scope, id);
         } catch (Problem e) {
             audit.columnHeadings(attempt, null, null, null, "DENIED", null);
             return Headings.unreadable("Column Headings can't be read from the data without the right to run queries on "
@@ -194,7 +194,7 @@ public class DesignService {
     }
 
     public GridChoices choices(String id, GridChoices.Request request, RequestScope scope) {
-        var target = databases.target(id);
+        var target = databases.target(scope, id);
         return GridChoices.from(fieldTypes(target, scope, request == null ? null : request.sources()));
     }
 
@@ -220,12 +220,12 @@ public class DesignService {
     }
 
     public DesignEdits.Card card(String id, DesignJson.SourceJson source, RequestScope scope) {
-        var schema = catalogs.withSavedQueries(databases.target(id), scope);
+        var schema = catalogs.withSavedQueries(databases.target(scope, id), scope);
         return new DesignEdits.Card(source.alias(), fields(schema, source.table()));
     }
 
     public DesignEdits.Result edit(String id, DesignEdits.Request request, RequestScope scope) {
-        var target = databases.target(id);
+        var target = databases.target(scope, id);
         Map<String, Map<String, String>> types = Map.of();
         if (request != null && request.edit() != null && request.edit().action() != null && request.design() != null) {
             switch (request.edit().action()) {
@@ -243,7 +243,7 @@ public class DesignService {
     }
 
     public Result compile(String id, Long revision, DesignJson design, RequestScope scope) {
-        Targets.Target target = databases.target(id);
+        Targets.Target target = databases.target(scope, id);
         DesignView view;
         try {
             view = design.toDesignView();
@@ -320,8 +320,8 @@ public class DesignService {
     public record Renamed(DesignJson design) {
     }
 
-    public Result renameSource(String id, RenameSource request) {
-        databases.target(id);
+    public Result renameSource(String id, RenameSource request, RequestScope scope) {
+        databases.target(scope, id);
         if (request == null || request.design() == null || request.from() == null || request.to() == null) {
             throw new Problem(Problem.Reason.INVALID_INPUT, "Send the design, the source's name and its new name.");
         }
@@ -339,7 +339,7 @@ public class DesignService {
     }
 
     public Result addSource(String id, AddSource request, RequestScope scope) {
-        Targets.Target target = databases.target(id);
+        Targets.Target target = databases.target(scope, id);
         if (request == null || (request.table() == null) == (request.query() == null)
                 || request.table() != null && (request.table().isEmpty() || request.table().stream().anyMatch(java.util.Objects::isNull))) {
             throw new Problem(Problem.Reason.INVALID_INPUT, "Name a table or a saved query to add, not both.");

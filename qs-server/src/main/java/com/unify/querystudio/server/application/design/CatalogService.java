@@ -1,6 +1,7 @@
 package com.unify.querystudio.server.application.design;
 
 import com.unify.querystudio.server.application.connections.Targets;
+import com.unify.querystudio.server.application.library.RequestScope;
 import com.unify.querystudio.catalog.CatalogTable;
 import com.unify.querystudio.compiler.SavedQuerySchema;
 import jakarta.inject.Inject;
@@ -35,14 +36,17 @@ public class CatalogService {
     public record Table(String name, List<String> qualifiedName, String type) {
     }
 
-    @Inject
-    Targets databases;
+    private final Targets databases;
+    private final Catalogs catalogs;
 
     @Inject
-    Catalogs catalogs;
+    public CatalogService(Targets databases, Catalogs catalogs) {
+        this.databases = databases;
+        this.catalogs = catalogs;
+    }
 
-    public Catalog catalog(String id) {
-        SchemaPlus schema = catalogs.schema(databases.target(id));
+    public Catalog catalog(String id, RequestScope scope) {
+        SchemaPlus schema = catalogs.schema(databases.target(scope, id));
         List<String> notices = new ArrayList<>();
         if (schema.subSchemas().get(SavedQuerySchema.NAME) != null) {
             notices.add(SavedQuerySchema.RESERVED);

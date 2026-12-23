@@ -6,7 +6,7 @@ import com.unify.querystudio.dialects.DialectSupport;
 import io.agroal.api.AgroalDataSource;
 import com.unify.querystudio.server.application.connections.TargetRegistry;
 import com.unify.querystudio.server.application.connections.Personal;
-import com.unify.querystudio.server.infrastructure.PoolFactory;
+import com.unify.querystudio.server.application.library.RequestScope;
 import jakarta.annotation.PostConstruct;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
@@ -61,10 +61,15 @@ public class PersonalConnections implements Personal {
 
     private final Map<String, Workspace> workspaces = new ConcurrentHashMap<>();
 
-    @Inject Access request;
-    @Inject QueryStudioConfig config;
-    @Inject PoolFactory factory;
+    private final QueryStudioConfig config;
+    private final PoolFactory factory;
     private final ScheduledExecutorService expiry = Executors.newSingleThreadScheduledExecutor();
+
+    @Inject
+    public PersonalConnections(QueryStudioConfig config, PoolFactory factory) {
+        this.config = config;
+        this.factory = factory;
+    }
 
     @PostConstruct
     void scheduleExpiry() {
@@ -79,48 +84,44 @@ public class PersonalConnections implements Personal {
         }), 1, 1, TimeUnit.MINUTES);
     }
 
-    public boolean enabled() {
-        return request.permitted(config.personal().roles().orElse(Set.of()));
-    }
-
-    private String owner() {
-        return request.owner();
+    public boolean enabled(RequestScope scope) {
+        return scope.actor().inAny(config.personal().roles().orElse(Set.of()));
     }
 
     /** Stable browser storage namespace, including for users with only configured databases. */
-    public String historyScope() {
-        return HexFormat.of().formatHex(digest().digest(owner().getBytes(StandardCharsets.UTF_8)));
+    public String historyScope(RequestScope scope) {
+        return HexFormat.of().formatHex(digest().digest(scope.owner().getBytes(StandardCharsets.UTF_8)));
     }
 
-    private Workspace workspace() {
-        if (!enabled()) throw new Problem(Problem.Reason.FORBIDDEN, "Not permitted.");
-        return workspaces.computeIfAbsent(owner(), key -> new Workspace());
+    private Workspace workspace(RequestScope scope) {
+        if (!enabled(scope)) throw new Problem(Problem.Reason.FORBIDDEN, "Not permitted.");
+        return workspaces.computeIfAbsent(scope.owner(), key -> new Workspace());
     }
 
-    Entry find(String id) {
-        Workspace space = workspaces.get(owner());
-        return space != null && enabled() ? space.entries.find(request.attempt(), id) : null;
+    Entry find(RequestScope scope, String id) {
+        Workspace space = workspaces.get(scope.owner());
+        return space != null && enabled(scope) ? space.entries.find(scope.attempt(), id) : null;
     }
 
-    Set<String> ids() {
-        Workspace space = workspaces.get(owner());
-        return space != null && enabled() ? space.entries.ids() : Set.of();
+    Set<String> ids(RequestScope scope) {
+        Workspace space = workspaces.get(scope.owner());
+        return space != null && enabled(scope) ? space.entries.ids() : Set.of();
     }
 
-    public void forget(String id) {
-        workspace().entries.forget(id);
+    public void forget(RequestScope scope, String id) {
+        workspace(scope).entries.forget(id);
     }
 
-    public String commit(UUID attempt) {
-        Workspace space = workspace();
+    public String commit(RequestScope scope, UUID attempt) {
+        Workspace space = workspace(scope);
         synchronized (space) {
             if (space.upload != null && attempt.equals(space.upload.attempt())) throw new Problem(Problem.Reason.CONFLICT, "Upload in progress.");
             return space.entries.commit(attempt);
         }
     }
 
-    public String cancel(UUID attempt) {
-        Workspace space = workspace();
+    public String cancel(RequestScope scope, UUID attempt) {
+        Workspace space = workspace(scope);
         synchronized (space) {
             if (space.upload != null && attempt.equals(space.upload.attempt())) {
                 discard(space.upload.file());
@@ -130,8 +131,8 @@ public class PersonalConnections implements Personal {
         }
     }
 
-    public String outcome(UUID attempt) {
-        return workspace().entries.status(attempt);
+    public String outcome(RequestScope scope, UUID attempt) {
+        return workspace(scope).entries.status(attempt);
     }
 
     private static void checkName(String name) {
@@ -140,8 +141,8 @@ public class PersonalConnections implements Personal {
         }
     }
 
-    public ConnectionInfo postgres(Postgres input, String expected) {
-        Workspace space = workspace();
+    public ConnectionInfo postgres(RequestScope scope, Postgres input, String expected) {
+        Workspace space = workspace(scope);
         if (input == null || input.host() == null || !input.host().matches("[A-Za-z0-9][A-Za-z0-9.-]{0,252}")
                 || input.port() < 1 || input.port() > 65535) throw new Problem(Problem.Reason.INVALID_INPUT, "Check the server and port.");
         checkName(input.name());
@@ -160,15 +161,15 @@ public class PersonalConnections implements Personal {
         Map<String, String> properties = Map.of("user", input.username(), "password", input.password() == null ? "" : input.password(),
                 "sslmode", local ? "prefer" : "verify-full", "connectTimeout", "5", "loginTimeout", "8");
         // Credentials are driver properties. Neither the display name nor password is part of the stable identity.
-        String id = key((url + "\0" + input.username()).getBytes(StandardCharsets.UTF_8), "postgresql");
-        space.entries.begin(request.attempt());
-        return register(space, id, input.name(), "postgresql", url, properties, null,
+        String id = key(scope, (url + "\0" + input.username()).getBytes(StandardCharsets.UTF_8), "postgresql");
+        space.entries.begin(scope.attempt());
+        return register(scope, space, id, input.name(), "postgresql", url, properties, null,
                 new PostgresTarget(host, input.port(), input.database(), input.username()), expected);
     }
 
     /** One bounded, sequential transfer per owner. No client path is ever resolved on the server. */
-    public ConnectionInfo sqlite(String name, UUID upload, long offset, long total, byte[] part, String expected) throws IOException {
-        Workspace space = workspace();
+    public ConnectionInfo sqlite(RequestScope scope, String name, UUID upload, long offset, long total, byte[] part, String expected) throws IOException {
+        Workspace space = workspace(scope);
         checkName(name);
         if (upload == null || part == null || part.length == 0 || part.length > 192 * 1024 || total < HEADER.length || total > MAX_BYTES
                 || offset < 0 || offset > total - part.length) {
@@ -180,12 +181,12 @@ public class PersonalConnections implements Personal {
                 if (!Arrays.equals(HEADER, Arrays.copyOf(part, HEADER.length))) {
                     throw new Problem(Problem.Reason.INVALID_INPUT, "Choose a valid SQLite database file.");
                 }
-                space.entries.begin(request.attempt());
+                space.entries.begin(scope.attempt());
                 if (space.upload != null) discard(space.upload.file());
-                space.upload = new Upload(upload, total, Files.createTempFile("query-studio-", ".db"), digest(), request.attempt(), System.currentTimeMillis());
+                space.upload = new Upload(upload, total, Files.createTempFile("query-studio-", ".db"), digest(), scope.attempt(), System.currentTimeMillis());
             }
             current = space.upload;
-            if (current == null || !current.id().equals(upload) || !java.util.Objects.equals(current.attempt(), request.attempt()) || total != current.total() || Files.size(current.file()) != offset) {
+            if (current == null || !current.id().equals(upload) || !java.util.Objects.equals(current.attempt(), scope.attempt()) || total != current.total() || Files.size(current.file()) != offset) {
                 throw new Problem(Problem.Reason.INVALID_INPUT, "The SQLite upload was interrupted. Choose the file again.");
             }
             try (OutputStream out = new DigestOutputStream(Files.newOutputStream(current.file(), StandardOpenOption.APPEND), current.digest())) {
@@ -194,11 +195,11 @@ public class PersonalConnections implements Personal {
             if (offset + part.length < total) return null;
             space.upload = null;
         }
-        String id = key(current.digest().digest(), "sqlite");
-        return register(space, id, name, "sqlite", "jdbc:sqlite:" + current.file(), Map.of(), current.file(), null, expected);
+        String id = key(scope, current.digest().digest(), "sqlite");
+        return register(scope, space, id, name, "sqlite", "jdbc:sqlite:" + current.file(), Map.of(), current.file(), null, expected);
     }
 
-    private ConnectionInfo register(Workspace space, String id, String name, String dialect,
+    private ConnectionInfo register(RequestScope scope, Workspace space, String id, String name, String dialect,
                                                          String url, Map<String, String> properties, Path file,
                                                          PostgresTarget postgres, String expected) {
         AgroalDataSource source = null;
@@ -213,7 +214,7 @@ public class PersonalConnections implements Personal {
             Entry entry = new Entry(name.strip(), dialect, url, config.personal().roles(), source, file, postgres);
             synchronized (space) {
                 if (config.connections().containsKey(id)) throw new Problem(Problem.Reason.CONFLICT, "This connection ID is reserved.");
-                space.entries.stage(request.attempt(), id, entry);
+                space.entries.stage(scope.attempt(), id, entry);
                 published = true;
             }
             return new ConnectionInfo(id, entry.name(), entry.dialect(), true, entry.postgres());
@@ -229,9 +230,9 @@ public class PersonalConnections implements Personal {
     }
 
     // Reconnecting the same owner and target reconnects its saved queries after Forget or a restart.
-    private String key(byte[] target, String dialect) {
+    private String key(RequestScope scope, byte[] target, String dialect) {
         MessageDigest digest = digest();
-        digest.update((owner() + "\0" + dialect + "\0").getBytes(StandardCharsets.UTF_8));
+        digest.update((scope.owner() + "\0" + dialect + "\0").getBytes(StandardCharsets.UTF_8));
         return "personal-" + HexFormat.of().formatHex(digest.digest(target));
     }
 
@@ -253,7 +254,7 @@ public class PersonalConnections implements Personal {
     }
 
     @PreDestroy
-    void close() {
+    public void close() {
         expiry.shutdownNow();
         for (Workspace space : workspaces.values()) {
             space.entries.close();

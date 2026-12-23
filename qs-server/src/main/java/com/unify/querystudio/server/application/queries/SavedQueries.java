@@ -53,7 +53,7 @@ public class SavedQueries {
 
     public UUID create(RequestScope scope, UUID key, SaveRequest request) {
         require(request);
-        var target = databases.target(request.connectionId());
+        var target = databases.target(scope, request.connectionId());
         Write write = key == null ? null : store.identify(key, "create", request);
         // Check access first. A committed write needs no fresh catalog or compilation.
         // The store checks again under its transaction lock for concurrent deliveries.
@@ -72,7 +72,7 @@ public class SavedQueries {
 
     public QueryView get(RequestScope scope, UUID id) {
         var view = store.latest(id, scope).orElseThrow(Missing::new);
-        var target = databases.target(view.connectionId());
+        var target = databases.target(scope, view.connectionId());
         return view.withDrift(Drift.check(view.references(), catalogs.withSavedQueries(target, scope)));
     }
 
@@ -82,7 +82,7 @@ public class SavedQueries {
         if (request.baseVersion() == null) {
             throw new Invalid("baseVersion is required: the version this edit started from.");
         }
-        var target = databases.target(connectionId);
+        var target = databases.target(scope, connectionId);
         Write write = key == null ? null : store.identify(key, "update/" + id, request);
         if (write != null) {
             var receipt = store.receipt(scope, write);
@@ -104,13 +104,13 @@ public class SavedQueries {
     }
 
     public void restore(RequestScope scope, QueryView view) {
-        if (scope.workspace().isEmpty() || view == null || view.id() == null || view.version() < 1
+        if (scope.project().isEmpty() || view == null || view.id() == null || view.version() < 1
                 || view.savedAt() == null || view.name() == null || view.name().isBlank() || view.name().length() > 255
                 || view.connectionId() == null || view.sql() == null || view.sql().isBlank() || view.references() == null
                 || view.references().stream().anyMatch(r -> r == null || r.table() == null || r.column() == null || r.type() == null)) {
             throw new Invalid("Invalid project version.");
         }
-        databases.target(view.connectionId());
+        databases.target(scope, view.connectionId());
         UUID id;
         try {
             id = UUID.fromString(view.id());
@@ -121,7 +121,7 @@ public class SavedQueries {
     }
 
     public void closeProject(RequestScope scope) {
-        if (scope.workspace().isEmpty()) throw new Invalid("Workspace required.");
+        if (scope.project().isEmpty()) throw new Invalid("Workspace required.");
         store.closeProject(scope);
     }
 
@@ -134,7 +134,7 @@ public class SavedQueries {
 
     public List<com.unify.querystudio.compiler.FieldReference> references(RequestScope scope,
                                                                            String connectionId, String sql) {
-        return compile(scope, databases.target(connectionId), sql).references();
+        return compile(scope, databases.target(scope, connectionId), sql).references();
     }
 
     private CompiledQuery compile(RequestScope scope, Targets.Target target, String sql) {

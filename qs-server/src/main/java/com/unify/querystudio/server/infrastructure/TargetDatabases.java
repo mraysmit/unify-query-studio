@@ -2,6 +2,7 @@ package com.unify.querystudio.server.infrastructure;
 
 import com.unify.querystudio.server.application.Problem;
 import com.unify.querystudio.server.application.connections.Targets;
+import com.unify.querystudio.server.application.library.RequestScope;
 import com.unify.querystudio.server.application.connections.Personal;
 
 import com.unify.querystudio.dialects.DialectSupport;
@@ -29,59 +30,58 @@ public class TargetDatabases implements Targets {
     public record Target(String id, QueryStudioConfig.Connection config, DialectSupport dialect) implements Targets.Target {
     }
 
-    @Inject
-    QueryStudioConfig config;
+    private final QueryStudioConfig config;
+    private final PoolFactory factory;
+    private final PersonalConnections personal;
 
     @Inject
-    com.unify.querystudio.server.infrastructure.PoolFactory factory;
-
-    @Inject
-    PersonalConnections personal;
+    public TargetDatabases(QueryStudioConfig config, PoolFactory factory, PersonalConnections personal) {
+        this.config = config;
+        this.factory = factory;
+        this.personal = personal;
+    }
 
     /** One pool per configured connection, made when the connection is first used. */
     private final Map<String, AgroalDataSource> pools = new ConcurrentHashMap<>();
-
-    @Inject
-    Personal.Access identity;
 
     /**
      * The connection with this ID, if the signed-in user may use it. A connection they may not use
      * answers 404 exactly like one that does not exist, so its existence is not revealed.
      */
-    public Target target(String id) {
+    public Target target(RequestScope scope, String id) {
         QueryStudioConfig.Connection c = config.connections().get(id);
-        if (c == null) c = personal.find(id);
-        if (c == null || !mayUse(c)) {
+        if (c == null) c = personal.find(scope, id);
+        if (c == null || !mayUse(scope, c)) {
             throw new Problem(Problem.Reason.NOT_FOUND, "Connection not found.");
         }
         return new Target(id, c, DialectSupport.forId(c.dialect()));
     }
 
     /** The connection, if the user may also run queries on it; 403 if they may only use it. */
-    public Target runnable(String id) {
-        Target target = target(id);
-        if (!inAny(target.config().runRoles())) {
+    public Target runnable(RequestScope scope, String id) {
+        Target target = target(scope, id);
+        if (!inAny(scope, target.config().runRoles())) {
             throw new Problem(Problem.Reason.FORBIDDEN, "You may design queries on this connection but not run them.");
         }
         return target;
     }
 
     /** IDs of the connections the signed-in user may use. */
-    public Set<String> usable() {
+    public Set<String> usable(RequestScope scope) {
         Set<String> ids = new TreeSet<>();
         config.connections().forEach((id, c) -> {
-            if (mayUse(c)) ids.add(id);
+            if (mayUse(scope, c)) ids.add(id);
         });
-        ids.addAll(personal.ids());
+        ids.addAll(personal.ids(scope));
         return ids;
     }
 
-    private boolean mayUse(QueryStudioConfig.Connection c) {
-        return inAny(c.useRoles()) || inAny(c.runRoles());
+    private boolean mayUse(RequestScope scope, QueryStudioConfig.Connection c) {
+        return inAny(scope, c.useRoles()) || inAny(scope, c.runRoles());
     }
 
-    private boolean inAny(Optional<Set<String>> roles) {
-        return identity.permitted(roles.orElse(Set.of()));
+    private static boolean inAny(RequestScope scope, Optional<Set<String>> roles) {
+        return scope.actor().inAny(roles.orElse(Set.of()));
     }
 
     /**
@@ -101,8 +101,8 @@ public class TargetDatabases implements Targets {
         }).getConnection();
     }
 
-    public Personal.ConnectionInfo describe(String id) {
-        var connection = target(id).config();
+    public Personal.ConnectionInfo describe(RequestScope scope, String id) {
+        var connection = target(scope, id).config();
         return new Personal.ConnectionInfo(id, connection.name(), connection.dialect(),
                 connection instanceof PersonalConnections.Entry, connection instanceof PersonalConnections.Entry e ? e.postgres() : null);
     }
@@ -116,7 +116,7 @@ public class TargetDatabases implements Targets {
     }
 
     @PreDestroy
-    void closePools() {
+    public void close() {
         pools.values().forEach(AgroalDataSource::close);
         pools.clear();
     }
