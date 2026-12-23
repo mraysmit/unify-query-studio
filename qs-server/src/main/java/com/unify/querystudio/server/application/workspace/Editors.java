@@ -3,14 +3,17 @@ package com.unify.querystudio.server.application.workspace;
 import com.unify.querystudio.compiler.FieldReference;
 import com.unify.querystudio.server.application.Problem;
 import com.unify.querystudio.server.application.connections.Targets;
+import com.unify.querystudio.server.application.design.DesignJson;
 import com.unify.querystudio.server.application.design.DesignService;
 import com.unify.querystudio.server.application.design.DiagnosticJson;
+import com.unify.querystudio.server.application.design.SqlService;
 import com.unify.querystudio.server.application.library.QueryData.QueryView;
 import com.unify.querystudio.server.application.library.RequestScope;
 import com.unify.querystudio.server.application.queries.SavedQueries;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -51,35 +54,22 @@ public class Editors {
             return new View(id, 0, connectionId, null, 0, null, null, false, null, null, List.of(), null, null);
         }
 
-        /** The saved query, unchanged, in place of whatever was open. */
-        View of(QueryView saved) {
-            return new View(id, revision, connectionId, UUID.fromString(saved.id()), saved.version(), saved.name(),
-                    new Draft(saved.sql(), saved.layout(), saved.description()), false, null, null,
-                    saved.drift() == null ? List.of() : saved.drift().stream().map(c -> new Drifted(c.table(), c.column(),
-                            c.problem().name(), c.savedType(), c.currentType())).toList(), null, null);
-        }
-
-        View imported(String sql) {
-            return new View(id, revision, connectionId, null, 0, null, new Draft(sql, null, null), true,
-                    null, null, List.of(), null, null);
-        }
-
         /** What the user calls it: its saved name, or the title of a design not saved yet. */
         public String title() {
             return name != null || grid == null ? name : grid.title();
         }
 
-        private View next(UUID query, int version, String name, Draft draft, boolean dirty, Prompt prompt) {
+        private View next(UUID query, int version, String name, Draft draft, boolean dirty, Prompt prompt, GridEditor.Grid grid) {
             return new View(id, revision + 1, connectionId, query, version, name, draft, dirty,
-                    prompt, prompt == null ? null : UUID.randomUUID(), dirty ? drift : List.of(), dirty ? grid : null, dirty ? pendingSql : null);
+                    prompt, prompt == null ? null : UUID.randomUUID(), dirty ? drift : List.of(), grid, dirty ? pendingSql : null);
         }
 
         private View ask(Prompt prompt) {
-            return next(queryId, version, name, draft, dirty, prompt);
+            return next(queryId, version, name, draft, dirty, prompt, grid);
         }
 
         private View empty() {
-            return next(null, 0, null, null, false, null);
+            return next(null, 0, null, null, false, null, null);
         }
     }
 
@@ -109,13 +99,15 @@ public class Editors {
     private final Targets targets;
     private final SavedQueries queries;
     private final DesignService designs;
+    private final SqlService sql;
 
     @Inject
-    public Editors(Store store, Targets targets, SavedQueries queries, DesignService designs) {
+    public Editors(Store store, Targets targets, SavedQueries queries, DesignService designs, SqlService sql) {
         this.store = store;
         this.targets = targets;
         this.queries = queries;
         this.designs = designs;
+        this.sql = sql;
     }
 
     public View get(RequestScope scope, Address at) {
@@ -152,7 +144,7 @@ public class Editors {
             if (name.length() > 255) throw invalid("The query name is too long.");
             var refs = queries.references(scope, v.connectionId(), draft.sql());
             return new Change(v.next(v.queryId() == null ? UUID.randomUUID() : v.queryId(),
-                    v.version() + 1, name, draft, false, null), refs);
+                    v.version() + 1, name, draft, false, null, v.grid()), refs);
         }
         View next = switch (c.action()) {
             case NEW -> v.dirty() ? v.ask(Prompt.UNSAVED) : v.empty();
@@ -168,17 +160,17 @@ public class Editors {
                 if (v.pendingSql() == null) throw stale();
                 boolean dirty = v.pendingSql().baseDirty();
                 yield new View(v.id(), v.revision() + 1, v.connectionId(), v.queryId(), v.version(),
-                        v.name(), v.draft(), dirty, null, null, v.drift(), dirty ? v.grid() : null, null);
+                        v.name(), v.draft(), dirty, null, null, v.drift(), dirty || v.draft() != null ? v.grid() : null, null);
             }
             case EDIT -> {
                 if (c.draft() == null || c.draft().sql() == null) throw invalid("A draft is required.");
                 if (v.grid() != null) throw new Problem(CONFLICT, "This query has a design. Change the design instead of sending SQL.");
-                yield v.next(v.queryId(), v.version(), v.name(), c.draft(), true, null);
+                yield v.next(v.queryId(), v.version(), v.name(), c.draft(), true, null, null);
             }
             case OPEN -> {
                 if (v.dirty()) throw new Problem(CONFLICT, "Resolve the unsaved query first.");
                 if (c.queryId() == null) throw invalid("Choose a query.");
-                yield v.empty().of(saved(queries, scope, v.connectionId(), c.queryId()));
+                yield open(scope, v.empty(), c.queryId());
             }
             case SAVE -> throw new IllegalStateException();
         };
@@ -204,10 +196,39 @@ public class Editors {
         return new Draft(sql, layout == null ? grid.layout() : layout, grid.description());
     }
 
-    static QueryView saved(SavedQueries queries, RequestScope scope, String connectionId, UUID id) {
-        QueryView saved = queries.get(scope, id);
-        if (!connectionId.equals(saved.connectionId())) throw new Problem(NOT_FOUND, "Query unavailable.");
-        return saved;
+    /** The saved query, unchanged, in place of whatever was open. */
+    View open(RequestScope scope, View blank, UUID query) {
+        QueryView saved = queries.get(scope, query);
+        if (!blank.connectionId().equals(saved.connectionId())) throw new Problem(NOT_FOUND, "Query unavailable.");
+        var draft = new Draft(saved.sql(), saved.layout(), saved.description());
+        var drift = saved.drift() == null ? List.<Drifted>of() : saved.drift().stream().map(c -> new Drifted(c.table(), c.column(),
+                c.problem().name(), c.savedType(), c.currentType())).toList();
+        return new View(blank.id(), blank.revision(), blank.connectionId(), UUID.fromString(saved.id()), saved.version(),
+                saved.name(), draft, false, null, null, drift, grid(scope, blank.connectionId(), draft), null);
+    }
+
+    /** SQL from a file, as a query not saved yet. */
+    View imported(RequestScope scope, View blank, String text) {
+        var draft = new Draft(text, null, null);
+        return new View(blank.id(), blank.revision(), blank.connectionId(), null, 0, null, draft, true, null, null,
+                List.of(), grid(scope, blank.connectionId(), draft), null);
+    }
+
+    /** The grid that SQL and its saved layout mean, or the text alone when no grid can show it. */
+    private GridEditor.Grid grid(RequestScope scope, String connection, Draft draft) {
+        var parsed = sql.parseWorking(connection, new SqlService.WorkingText(draft.sql(), 0), scope);
+        var layout = draft.layout() == null ? Map.<String, Object>of() : draft.layout();
+        if (parsed.design() == null) {
+            String reason = parsed.reason() != null ? parsed.reason()
+                    : parsed.diagnostics().stream().map(DiagnosticJson::message).collect(Collectors.joining(" "));
+            return new GridEditor.Grid(DesignJson.blank(), 0, layout, draft.description(), null,
+                    new GridEditor.SqlOnly(draft.sql(), reason));
+        }
+        var types = new LinkedHashMap<String, String>();
+        if (layout.get("parameters") instanceof Map<?, ?> declared)
+            declared.forEach((name, type) -> { if (type instanceof String t) types.put(name.toString(), t); });
+        var design = parsed.design().withSaved(types, Boolean.TRUE.equals(layout.get("headingsFromData")));
+        return new GridEditor.Grid(design, parsed.lastColumn(), layout, draft.description(), null, null);
     }
 
     private static Problem invalid(String message) { return new Problem(INVALID_INPUT, message); }

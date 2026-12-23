@@ -47,8 +47,8 @@ class SavedQueriesHeadlessTest {
         var queries = new SavedQueries(store, targets, new Catalogs(targets, store));
         var designs = new com.unify.querystudio.server.application.design.DesignService(store, targets, new Catalogs(targets, store), null, null);
         var working = new WorkspaceStore(db, json, store, Duration.ofHours(24));
-        var service = new Editors(working, targets, queries, designs);
-        var workspaces = new Workspaces(working, targets, queries);
+        var service = new Editors(working, targets, queries, designs, new com.unify.querystudio.server.application.design.SqlService(targets, new Catalogs(targets, store)));
+        var workspaces = new Workspaces(working, targets, service);
         var owner = new RequestScope(new Actor("designer", Set.of()), "");
         var workspace = workspaces.start(owner, "northstar").id();
         var fresh = new Address(workspace, workspaces.open(owner, workspace,
@@ -69,7 +69,7 @@ class SavedQueriesHeadlessTest {
         var save = new Command(UUID.randomUUID(), naming.revision(), Action.SAVE, null,
                 "Cities", naming.decision(), null);
         var committed = service.apply(owner, fresh, save);
-        var restarted = new Editors(new WorkspaceStore(db, json, store, Duration.ofHours(24)), targets, queries, designs);
+        var restarted = new Editors(new WorkspaceStore(db, json, store, Duration.ofHours(24)), targets, queries, designs, new com.unify.querystudio.server.application.design.SqlService(targets, new Catalogs(targets, store)));
         assertThat(restarted.apply(owner, fresh, save)).isEqualTo(committed);
         assertThat(committed.dirty()).isFalse();
         assertThat(queries.versions(owner, committed.queryId())).hasSize(1);

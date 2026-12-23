@@ -64,8 +64,7 @@ public final class GridEditor {
             var design = command.seed() != null ? command.seed() : prior == null ? null : prior.design();
             var edit = command.edit();
             if (design == null && edit.action() == DesignEdits.Action.ADD_SOURCE)
-                design = new DesignJson(List.of(), List.of(), List.of(), List.of(Map.of(), Map.of()), false,
-                        false, null, false, Map.of(), null, false, false, List.of());
+                design = DesignJson.blank();
             int sequence = Math.max(prior == null ? 0 : prior.lastColumn(), edit.lastColumn() == null ? 0 : edit.lastColumn());
             var result = designs.edit(current.connectionId(),
                     new DesignEdits.Request(current.revision(), design, edit.withLastColumn(sequence)), scope);

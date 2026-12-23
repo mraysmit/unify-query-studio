@@ -3,7 +3,6 @@ package com.unify.querystudio.server.application.workspace;
 import com.unify.querystudio.server.application.Problem;
 import com.unify.querystudio.server.application.connections.Targets;
 import com.unify.querystudio.server.application.library.RequestScope;
-import com.unify.querystudio.server.application.queries.SavedQueries;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
@@ -44,13 +43,13 @@ public class Workspaces {
 
     private final Store store;
     private final Targets targets;
-    private final SavedQueries queries;
+    private final Editors editors;
 
     @Inject
-    public Workspaces(Store store, Targets targets, SavedQueries queries) {
+    public Workspaces(Store store, Targets targets, Editors editors) {
         this.store = store;
         this.targets = targets;
-        this.queries = queries;
+        this.editors = editors;
     }
 
     public View start(RequestScope scope, String connectionId) {
@@ -80,8 +79,8 @@ public class Workspaces {
             throw invalid("Open a saved query or supply SQL, not both.");
         String connection = get(scope, workspace).connectionId();
         var blank = Editors.View.blank(UUID.randomUUID(), connection);
-        var initial = command.queryId() != null ? blank.of(Editors.saved(queries, scope, connection, command.queryId()))
-                : command.sql() != null ? blank.imported(command.sql()) : blank;
+        var initial = command.queryId() != null ? editors.open(scope, blank, command.queryId())
+                : command.sql() != null ? editors.imported(scope, blank, command.sql()) : blank;
         return store.open(scope, workspace, command, initial);
     }
 

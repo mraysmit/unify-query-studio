@@ -88,8 +88,8 @@ class AccessHeadlessTest {
         sql = new SqlService(targets, catalogs);
         queries = new SavedQueries(library, targets, catalogs);
         var store = new WorkspaceStore(db, json, library, Duration.ofHours(24));
-        editors = new Editors(store, targets, queries, designs);
-        workspaces = new Workspaces(store, targets, queries);
+        editors = new Editors(store, targets, queries, designs, sql);
+        workspaces = new Workspaces(store, targets, editors);
         previews = new PreviewService(targets, catalogs, new Runs(), execution, audit, library);
     }
 

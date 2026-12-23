@@ -22,6 +22,21 @@ public record DesignJson(List<SourceJson> sources, List<JoinJson> joins, List<Co
                          Boolean outputAllFields, Map<String, String> parameterTypes, java.math.BigDecimal topPercent,
                          Boolean uniqueRecords, Boolean crosstab, List<String> columnHeadings) {
 
+    /** An empty working grid, with the two criteria rows Access shows. */
+    public static DesignJson blank() {
+        return new DesignJson(List.of(), List.of(), List.of(), List.of(Map.of(), Map.of()), false, false, null, false,
+                Map.of(), null, false, false, List.of());
+    }
+
+    /**
+     * What the saved layout keeps beside the SQL: declared parameter types, and that a crosstab reads its
+     * headings from the data. Its SQL names the headings found when it was saved.
+     */
+    public DesignJson withSaved(Map<String, String> parameterTypes, boolean headingsFromData) {
+        return new DesignJson(sources, joins, columns, criteria, totals, uniqueValues, topValues, outputAllFields, parameterTypes,
+                topPercent, uniqueRecords, crosstab, headingsFromData && Boolean.TRUE.equals(crosstab) ? List.of() : columnHeadings);
+    }
+
     /** The parameter types the Parameters dialog declares, by name; none when the design declares none. */
     public Map<String, String> declaredTypes() {
         return parameterTypes == null ? Map.of() : parameterTypes;

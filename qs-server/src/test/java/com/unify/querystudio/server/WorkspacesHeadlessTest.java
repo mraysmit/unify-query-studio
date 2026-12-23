@@ -77,8 +77,9 @@ class WorkspacesHeadlessTest {
         var catalogs = new Catalogs(targets, library);
         queries = new SavedQueries(library, targets, catalogs);
         editors = new Editors(store, targets, queries,
-                new com.unify.querystudio.server.application.design.DesignService(library, targets, catalogs, null, null));
-        workspaces = new Workspaces(store, targets, queries);
+                new com.unify.querystudio.server.application.design.DesignService(library, targets, catalogs, null, null),
+                new com.unify.querystudio.server.application.design.SqlService(targets, catalogs));
+        workspaces = new Workspaces(store, targets, editors);
     }
 
     @AfterEach

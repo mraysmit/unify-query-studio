@@ -55,8 +55,8 @@ class DesignerHeadlessTest {
         var designs = new DesignService(library, target, catalogs, new Events(), target);
         var queries = new SavedQueries(library, target, catalogs);
         var store = new WorkspaceStore(db, json, library, Duration.ofHours(24));
-        var editors = new Editors(store, target, queries, designs);
-        var workspaces = new Workspaces(store, target, queries);
+        var editors = new Editors(store, target, queries, designs, new com.unify.querystudio.server.application.design.SqlService(target, catalogs));
+        var workspaces = new Workspaces(store, target, editors);
         var grids = new GridEditor(editors, designs);
         var workspace = workspaces.start(owner, target.id());
         var start = open(workspaces, workspace);
@@ -78,7 +78,7 @@ class DesignerHeadlessTest {
                     .isInstanceOfSatisfying(Problem.class, p -> assertThat(p.reason).isEqualTo(Problem.Reason.INVALID_INPUT));
             assertThat(editors.get(owner, new Editors.Address(workspace.id(), start.id()))).isEqualTo(saved);
         }
-        var again = new Editors(new WorkspaceStore(db, json, library, Duration.ofHours(24)), target, queries, designs);
+        var again = new Editors(new WorkspaceStore(db, json, library, Duration.ofHours(24)), target, queries, designs, new com.unify.querystudio.server.application.design.SqlService(target, catalogs));
         var resumed = new GridEditor(again, designs);
         assertThat(again.get(owner, new Editors.Address(workspace.id(), start.id()))).isEqualTo(saved);
         assertThat(resumed.edit(owner, new Editors.Address(workspace.id(), start.id()), first)).isEqualTo(saved);
