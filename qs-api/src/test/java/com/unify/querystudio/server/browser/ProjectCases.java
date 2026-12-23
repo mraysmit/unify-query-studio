@@ -407,4 +407,21 @@ public abstract class ProjectCases extends BrowserTest {
         assertThat(page.locator("#startProjectName")).hasText("Get started");
         assertThat(page.locator("#cancelProject")).isHidden();
     }
+
+    @Test
+    protected void f9_importSqlInAProjectOpensTheFileAsAnUnsavedQuery() {
+        signIn();
+        var project = page.waitForFileChooser(() -> page.locator("#startCard [data-open-project]").click());
+        project.setFiles(Path.of("..", "samples", "Northstar.qstudio").toAbsolutePath());
+        page.locator("#savedQueries .saved-query").getByText("Seattle customers").dblclick();
+        assertThat(card("Customers")).isVisible();
+        var chooser = page.waitForFileChooser(() -> page.locator("#importSql").click());
+        chooser.setFiles(new FilePayload("Names.sql", "application/sql", "SELECT name FROM Customers".getBytes()));
+        assertThat(page.locator("#queryName")).hasText("Names");
+        assertThat(cell(0, "field").locator("input")).hasValue("name");
+        assertThat(page.locator("#projectTitle")).hasText("Northstar.qstudio");
+        fromFile("closeProject");
+        page.locator("#discardProject").click();
+        assertThat(page.locator("#startCard")).isVisible();
+    }
 }

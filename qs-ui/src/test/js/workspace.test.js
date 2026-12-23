@@ -661,6 +661,18 @@ test('imported SQL reaches the server before it takes the place of the open quer
   assert.equal(remembered.at(-1),'here');
 });
 
+test('SQL is imported into a project, whose queries have no copy on the server',async()=>{
+  const {send,screen,files}=await connected({revision:()=>({ok:true,data:{revision:0}})});
+  screen.nameProject=async()=>'Work';
+  screen.endProgress=()=>{};
+  files.download=()=>{};
+  await send('saveProject');
+  files.readText=()=>'select 1';
+  await send('importSql',{name:'Ones.sql'});
+  assert.equal(screen.model.project.name,'Work');
+  assert.deepEqual([screen.model.q.name,screen.model.q.sqlOnly.sql,screen.model.dirty],['Ones','select 1',true]);
+});
+
 test('a rapid sequence of edits waits for the server and cannot overwrite another editor',async()=>{
   const start=Promise.withResolvers(),reply=Promise.withResolvers(),seen=[];
   const {session,screen,send}=await connected({grid:async(id,design,edit,revision)=>{
