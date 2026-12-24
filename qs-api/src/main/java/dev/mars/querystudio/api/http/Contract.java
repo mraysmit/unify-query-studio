@@ -1,16 +1,16 @@
-package com.unify.querystudio.server.http;
+package dev.mars.querystudio.api.http;
 
-import com.unify.querystudio.server.application.design.DesignEdits;
-import com.unify.querystudio.server.application.design.DesignJson;
-import com.unify.querystudio.server.application.design.DesignService;
-import com.unify.querystudio.server.application.design.DiagnosticJson;
-import com.unify.querystudio.server.application.design.GridChoices;
-import com.unify.querystudio.server.application.design.SqlService;
-import com.unify.querystudio.server.application.library.QueryData.QueryView;
-import com.unify.querystudio.server.application.preview.PreviewService;
-import com.unify.querystudio.server.application.workspace.Editors;
-import com.unify.querystudio.server.application.workspace.GridEditor;
-import com.unify.querystudio.server.application.workspace.Workspaces;
+import dev.mars.querystudio.server.application.design.DesignEdits;
+import dev.mars.querystudio.server.application.design.DesignJson;
+import dev.mars.querystudio.server.application.design.DesignService;
+import dev.mars.querystudio.server.application.design.DiagnosticJson;
+import dev.mars.querystudio.server.application.design.GridChoices;
+import dev.mars.querystudio.server.application.design.SqlService;
+import dev.mars.querystudio.server.application.library.QueryData.QueryView;
+import dev.mars.querystudio.server.application.preview.PreviewService;
+import dev.mars.querystudio.server.application.workspace.Editors;
+import dev.mars.querystudio.server.application.workspace.GridEditor;
+import dev.mars.querystudio.server.application.workspace.Workspaces;
 
 import java.math.BigDecimal;
 import java.util.LinkedHashMap;
