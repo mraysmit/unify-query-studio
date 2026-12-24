@@ -1,4 +1,4 @@
-package com.unify.querystudio.compiler;
+package dev.mars.querystudio.engine.compiler;
 
 import org.apache.calcite.sql.SqlCall;
 import org.apache.calcite.sql.SqlDynamicParam;
@@ -8,7 +8,7 @@ import org.apache.calcite.sql.SqlBasicTypeNameSpec;
 import org.apache.calcite.sql.SqlDataTypeSpec;
 import org.apache.calcite.sql.util.SqlShuttle;
 import org.apache.calcite.sql.fun.SqlStdOperatorTable;
-import com.unify.querystudio.dialects.DialectSupport;
+import dev.mars.querystudio.engine.dialects.DialectSupport;
 import org.apache.calcite.avatica.util.Casing;
 import org.apache.calcite.avatica.util.Quoting;
 import org.apache.calcite.config.CalciteConnectionConfigImpl;
