@@ -1,9 +1,9 @@
-package com.unify.querystudio.design;
+package dev.mars.querystudio.engine.design;
 
 import java.util.stream.Collectors;
 import org.apache.calcite.sql.parser.SqlParser;
 import org.apache.calcite.sql.parser.SqlParseException;
-import com.unify.querystudio.compiler.QueryCompiler;
+import dev.mars.querystudio.engine.compiler.QueryCompiler;
 import org.apache.calcite.rel.RelFieldCollation.Direction;
 import org.apache.calcite.sql.SqlCall;
 import org.apache.calcite.sql.SqlIdentifier;
