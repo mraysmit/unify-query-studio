@@ -1,15 +1,15 @@
-package com.unify.querystudio.server.application.workspace;
+package dev.mars.querystudio.server.application.workspace;
 
-import com.unify.querystudio.compiler.FieldReference;
-import com.unify.querystudio.server.application.Problem;
-import com.unify.querystudio.server.application.connections.Targets;
-import com.unify.querystudio.server.application.design.DesignJson;
-import com.unify.querystudio.server.application.design.DesignService;
-import com.unify.querystudio.server.application.design.DiagnosticJson;
-import com.unify.querystudio.server.application.design.SqlService;
-import com.unify.querystudio.server.application.library.QueryData.QueryView;
-import com.unify.querystudio.server.application.library.RequestScope;
-import com.unify.querystudio.server.application.queries.SavedQueries;
+import dev.mars.querystudio.engine.compiler.FieldReference;
+import dev.mars.querystudio.server.application.Problem;
+import dev.mars.querystudio.server.application.connections.Targets;
+import dev.mars.querystudio.server.application.design.DesignJson;
+import dev.mars.querystudio.server.application.design.DesignService;
+import dev.mars.querystudio.server.application.design.DiagnosticJson;
+import dev.mars.querystudio.server.application.design.SqlService;
+import dev.mars.querystudio.server.application.library.QueryData.QueryView;
+import dev.mars.querystudio.server.application.library.RequestScope;
+import dev.mars.querystudio.server.application.queries.SavedQueries;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
@@ -20,7 +20,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
-import static com.unify.querystudio.server.application.Problem.Reason.*;
+import static dev.mars.querystudio.server.application.Problem.Reason.*;
 
 /**
  * One open query: a working copy with its own revision, independent of the library's versions and of the
