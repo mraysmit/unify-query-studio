@@ -1,6 +1,6 @@
-package com.unify.querystudio.server.unifyui;
+package dev.mars.querystudio.api.unifyui;
 
-import com.unify.querystudio.server.browser.OnPostgresql;
+import dev.mars.querystudio.api.browser.OnPostgresql;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.junit.TestProfile;
 
