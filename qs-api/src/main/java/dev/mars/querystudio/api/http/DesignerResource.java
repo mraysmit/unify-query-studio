@@ -1,14 +1,14 @@
-package com.unify.querystudio.server.http;
+package dev.mars.querystudio.api.http;
 
-import com.unify.querystudio.server.application.design.DesignService;
-import com.unify.querystudio.server.application.design.SqlService;
-import com.unify.querystudio.server.application.preview.PreviewService;
-import com.unify.querystudio.server.http.Contract.*;
+import dev.mars.querystudio.server.application.design.DesignService;
+import dev.mars.querystudio.server.application.design.SqlService;
+import dev.mars.querystudio.server.application.preview.PreviewService;
+import dev.mars.querystudio.api.http.Contract.*;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Response;
 
-import static com.unify.querystudio.server.http.Contract.map;
+import static dev.mars.querystudio.api.http.Contract.map;
 
 /** Parse, compile, edit and preview a design that the request carries. */
 @Path("/api/v1/connections/{id}")
