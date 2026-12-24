@@ -424,7 +424,7 @@ Where the two differ, Access's behaviour wins, unless the prototype adds somethi
 
 ## Behaviour checklist
 
-Each behaviour below has an end-to-end test that drives the page in a real browser (Chromium, through Playwright), signed in as a user would. The checklist is phase 4's gate; with PostgreSQL added, it is part of the definition of done. Test names start with the item's code, in the classes named in each heading (`qs-api/src/test/java/com/unify/querystudio/server/ui/`). Every item runs twice: on SQLite, and on PostgreSQL in the class of the same name ending `OnPostgresqlTest` (the `OnPostgresql` test profile points the same connection at PostgreSQL). Where the two databases write different SQL or report different types, the test states what each writes; the exact SQL is the shared suite's golden files' concern.
+Each behaviour below has an end-to-end test that drives the page in a real browser (Chromium, through Playwright), signed in as a user would. The checklist is phase 4's gate; with PostgreSQL added, it is part of the definition of done. Test names start with the item's code, in the classes named in each heading (`qs-api/src/test/java/dev/mars/querystudio/api/ui/`). Every item runs twice: on SQLite, and on PostgreSQL in the class of the same name ending `OnPostgresqlTest` (the `OnPostgresql` test profile points the same connection at PostgreSQL). Where the two databases write different SQL or report different types, the test states what each writes; the exact SQL is the shared suite's golden files' concern.
 
 **Connecting and the table list** (`ConnectingTest` and, for C11–C19, `ChoosingADatabaseTest` with SQLite and PostgreSQL available together, plus `NewConnectionTest` for C20–C26)
 
