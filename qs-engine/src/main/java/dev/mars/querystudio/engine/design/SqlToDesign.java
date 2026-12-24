@@ -1,7 +1,7 @@
-package com.unify.querystudio.design;
+package dev.mars.querystudio.engine.design;
 
-import com.unify.querystudio.compiler.NamedParameters;
-import com.unify.querystudio.compiler.ParameterException;
+import dev.mars.querystudio.engine.compiler.NamedParameters;
+import dev.mars.querystudio.engine.compiler.ParameterException;
 
 import org.apache.calcite.avatica.util.Casing;
 import org.apache.calcite.avatica.util.Quoting;
