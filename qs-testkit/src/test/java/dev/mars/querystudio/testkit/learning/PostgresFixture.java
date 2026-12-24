@@ -1,6 +1,6 @@
-package learning;
+package dev.mars.querystudio.testkit.learning;
 
-import com.unify.querystudio.testkit.NorthstarPostgres;
+import dev.mars.querystudio.testkit.NorthstarPostgres;
 import org.apache.calcite.config.CalciteConnectionConfigImpl;
 import org.apache.calcite.plan.Contexts;
 import org.apache.calcite.rel.RelNode;
