@@ -1,16 +1,16 @@
-package com.unify.querystudio.server.browser;
+package dev.mars.querystudio.api.browser;
 
 import com.microsoft.playwright.Locator;
-import com.unify.querystudio.design.Crosstab;
-import com.unify.querystudio.catalog.CatalogReader;
-import com.unify.querystudio.compiler.QueryCompiler;
-import com.unify.querystudio.design.DesignCompiler;
-import com.unify.querystudio.dialects.DialectSupport;
-import com.unify.querystudio.design.DesignView;
-import com.unify.querystudio.design.GridColumn;
-import com.unify.querystudio.design.JoinLine;
-import com.unify.querystudio.design.Source;
-import com.unify.querystudio.design.Total;
+import dev.mars.querystudio.engine.design.Crosstab;
+import dev.mars.querystudio.engine.catalog.CatalogReader;
+import dev.mars.querystudio.engine.compiler.QueryCompiler;
+import dev.mars.querystudio.engine.design.DesignCompiler;
+import dev.mars.querystudio.engine.dialects.DialectSupport;
+import dev.mars.querystudio.engine.design.DesignView;
+import dev.mars.querystudio.engine.design.GridColumn;
+import dev.mars.querystudio.engine.design.JoinLine;
+import dev.mars.querystudio.engine.design.Source;
+import dev.mars.querystudio.engine.design.Total;
 import org.apache.calcite.rel.RelFieldCollation.Direction;
 import org.apache.calcite.sql.JoinType;
 import org.apache.calcite.sql.fun.SqlStdOperatorTable;
