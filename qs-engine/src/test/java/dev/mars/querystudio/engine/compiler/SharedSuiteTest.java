@@ -1,9 +1,9 @@
-package com.unify.querystudio.compiler;
+package dev.mars.querystudio.engine.compiler;
 
-import com.unify.querystudio.catalog.CatalogReader;
-import com.unify.querystudio.dialects.DialectSupport;
-import com.unify.querystudio.testkit.NorthstarDatabase;
-import com.unify.querystudio.testkit.NorthstarPostgres;
+import dev.mars.querystudio.engine.catalog.CatalogReader;
+import dev.mars.querystudio.engine.dialects.DialectSupport;
+import dev.mars.querystudio.testkit.NorthstarDatabase;
+import dev.mars.querystudio.testkit.NorthstarPostgres;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.io.TempDir;
