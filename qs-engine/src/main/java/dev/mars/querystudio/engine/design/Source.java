@@ -1,4 +1,4 @@
-package com.unify.querystudio.design;
+package dev.mars.querystudio.engine.design;
 
 import java.util.List;
 
@@ -22,7 +22,7 @@ public record Source(String alias, List<String> table) {
 
     /** A saved query, which the {@code queries} schema names by its ID. */
     public boolean savedQuery() {
-        return table.size() == 2 && table.getFirst().equals(com.unify.querystudio.compiler.SavedQuerySchema.NAME);
+        return table.size() == 2 && table.getFirst().equals(dev.mars.querystudio.engine.compiler.SavedQuerySchema.NAME);
     }
 
     boolean aliased() {
