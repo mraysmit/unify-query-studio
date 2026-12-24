@@ -1,4 +1,4 @@
-package com.unify.querystudio.design;
+package dev.mars.querystudio.engine.design;
 
 /**
  * A grid column's Crosstab row, in a crosstab query (Access's crosstab query type). A column without one is
