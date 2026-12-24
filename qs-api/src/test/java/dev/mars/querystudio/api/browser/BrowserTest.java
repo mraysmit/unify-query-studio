@@ -1,4 +1,4 @@
-package com.unify.querystudio.server.browser;
+package dev.mars.querystudio.api.browser;
 
 import com.microsoft.playwright.Browser;
 import com.microsoft.playwright.BrowserContext;
@@ -93,7 +93,7 @@ public abstract class BrowserTest {
     @AfterEach
     protected void closeContext(TestInfo test) throws IOException {
         if (coverage != null) {
-            Path dir = com.unify.querystudio.server.CoverageRun.current();
+            Path dir = dev.mars.querystudio.api.CoverageRun.current();
             String prefix = designerPath().equals("/unify.html") ? "Unify" : "";
             String name = prefix + getClass().getSimpleName() + "-" + test.getTestMethod().orElseThrow().getName();
             captureCoverage();
