@@ -21,7 +21,7 @@ Start here to build a read-only preview and save a portable project. The Access 
 1. From the project root, generate the SQLite files in **`samples/`**. This creates missing files and keeps existing ones. The folder survives `mvn clean`.
 
    ```sh
-   mvn -pl qs-testkit compile org.codehaus.mojo:exec-maven-plugin:3.6.2:java "-Dexec.mainClass=com.unify.querystudio.testkit.NorthstarDatabase"
+   mvn -pl qs-testkit compile org.codehaus.mojo:exec-maven-plugin:3.6.2:java "-Dexec.mainClass=dev.mars.querystudio.testkit.NorthstarDatabase"
    ```
 
    In **Open database → SQLite file**, browse to `samples/northstar.db` or `samples/northstar-secondary.db`. The two files contain the same rows, with different SQLite metadata so each opens as a separate database. Files you upload this way appear in **Recent files**. To run the guided demo, use the configured connections below.
