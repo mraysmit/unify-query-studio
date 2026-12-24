@@ -8,7 +8,7 @@ Query Studio is a designer, not a query tool. What it produces is a valid SQL st
 
 ## Designer modules
 
-The [production plan](docs/IMPLEMENTATION_PLAN.md#implementation-order) tracks the transfer of browser workflows into Java. The three artifacts build separately. Both pages still share the client editor and workspace described in the [earlier modular design](docs/archive/2026-12-21/modularisation-design.md). The [implementation record](docs/IMPLEMENTATION_RECORD.md) lists finished changes and their checks. The [earlier record](docs/archive/2026-12-21/modularisation-tasks.md) links the qualification evidence to the [original review](docs/archive/2026-12-21/modularisation-review.md) and [source inventory](docs/modularisation-inventory.csv).
+The [production plan](docs/IMPLEMENTATION_PLAN.md#implementation-order) tracks the transfer of browser workflows into Java. Maven builds four production JARs and one test-support JAR. The parent POM only coordinates the build. Both pages still share the client editor and workspace described in the [earlier modular design](docs/archive/2026-12-21/modularisation-design.md). The [implementation record](docs/IMPLEMENTATION_RECORD.md) lists finished changes and their checks. The [earlier record](docs/archive/2026-12-21/modularisation-tasks.md) links the qualification evidence to the [original review](docs/archive/2026-12-21/modularisation-review.md) and [source inventory](docs/modularisation-inventory.csv).
 
 ## Features
 
@@ -34,22 +34,24 @@ Keep the downloaded file and any original SQLite databases. The project is reada
 
 ## Architecture
 
-![Architecture: browser to API to the Calcite compiler to the target database](docs/images/architecture.png)
+```mermaid
+flowchart LR
+    api[qs-api] --> server[qs-server] --> engine[qs-engine]
+    api -->|runtime| ui[qs-ui]
+    api -.->|test| kit[qs-testkit]
+    server -.->|test| kit
+    engine -.->|test| kit
+```
 
 The browser calls `qs-api` over HTTP. The API invokes `qs-server` in the same JVM. Every query has one canonical form, a Calcite `SqlSelect`. It is saved as Calcite-dialect SQL, with the canvas layout stored next to it. The design view the browser shows and the SQL the database runs are both produced from that form.
 
 | Module | Responsibility |
 | --- | --- |
-| [qs-catalog](qs-catalog) | Builds a Calcite schema for each connection from JDBC metadata. Each table loads its details on first use |
-| [qs-design](qs-design) | Converts between the design view (canvas and grid) and the canonical `SqlSelect` |
-| [qs-compiler](qs-compiler) | Parameters, validation, `SqlToRel` / `RelToSql`, diagnostics, schema drift |
-| [qs-dialects](qs-dialects) | Rules for each database: dialect, column type resolution, parameter binding |
-| [qs-execution](qs-execution) | Read-only JDBC execution with row and time limits and cancellation |
+| [qs-engine](qs-engine) | Catalog metadata, design mapping, SQL validation and compilation, database dialects and read-only JDBC execution |
 | [qs-server](qs-server) | Java application services, permissions, query processing, version storage, target adapters and audit |
 | [qs-api](qs-api) | Quarkus REST resources, OIDC, runtime configuration and application packaging |
 | [qs-ui](qs-ui) | React File menu, typed workspace client and both designers, packaged as static resources |
-| [qs-testkit](qs-testkit) | The Northstar sample database (SQLite and PostgreSQL) and the golden-SQL test harness |
-| [learning-tests](learning-tests) | Tests that pin down how Calcite and the JDBC drivers behave, kept from the spikes |
+| [qs-testkit](qs-testkit) | Shared Northstar fixtures for SQLite and PostgreSQL. Its tests check Calcite and JDBC driver behaviour |
 
 The [Access](qs-ui/src/main/resources/META-INF/resources/index.html) and [Unify](qs-ui/src/main/resources/META-INF/resources/unify.html) designers load the [shared bootstrap](qs-ui/src/main/resources/META-INF/resources/js/bootstrap.js). They share a [React File menu](qs-ui/src/frontend/FileMenu.tsx) and a [TypeScript client](qs-ui/src/frontend/client.ts) for standalone query workspaces. Maven builds the Vite bundle for both pages. The rest of the designer, portable project handling and tours still use native ES modules.
 
@@ -111,6 +113,7 @@ See the [technical design](docs/TECHNICAL_DESIGN.md#api-contract-sketch) for the
 ```sh
 mvn install                 # build every module and run all tests
 mvn install -DskipTests     # build only; also skips the JavaScript tests
+mvn -pl qs-engine -am test  # engine, golden SQL, property tests and test kit
 mvn -pl qs-server -am test  # headless services and their dependencies
 mvn -pl qs-ui test          # UI tests without Docker or Quarkus
 mvn -pl qs-api -am test     # include HTTP and Chromium tests
@@ -139,7 +142,7 @@ npm run coverage            # unit tests with coverage
 Run the full browser and discovery suites together. After Maven succeeds, the coverage command compares the Chromium captures with each route and method in the JUnit matrix. It then requires 100% line and within-line coverage across Chromium and Node for the native modules. Vitest measures the TypeScript client and React components separately. The output directories keep separate runs. Only the current run counts. Rerun Maven if the HTML, CSS or JavaScript has changed. A filtered run is useful for diagnosis and will fail the full matrix check.
 
 ```sh
-mvn -o -pl qs-api -am test "-Dsurefire.failIfNoSpecifiedTests=false" "-Dtest=BrowserMatrixTest,ApiArchitectureTest,ServerArchitectureTest,com.unify.querystudio.server.ui.*Test,com.unify.querystudio.server.unifyui.*Test" "-Dui.js-coverage=target/js-coverage"
+mvn -o -pl qs-api -am test "-Dsurefire.failIfNoSpecifiedTests=false" "-Dtest=BrowserMatrixTest,ApiArchitectureTest,ServerArchitectureTest,dev.mars.querystudio.api.ui.*Test,dev.mars.querystudio.api.unifyui.*Test" "-Dui.js-coverage=target/js-coverage"
 cd qs-ui && npm run browser-coverage
 ```
 
@@ -148,7 +151,7 @@ cd qs-ui && npm run browser-coverage
 1. From the project root, generate the SQLite files in **`samples/`**. This creates missing files and keeps existing ones. The folder survives `mvn clean`.
 
    ```sh
-   mvn -pl qs-testkit compile org.codehaus.mojo:exec-maven-plugin:3.6.2:java "-Dexec.mainClass=com.unify.querystudio.testkit.NorthstarDatabase"
+   mvn -pl qs-testkit compile org.codehaus.mojo:exec-maven-plugin:3.6.2:java "-Dexec.mainClass=dev.mars.querystudio.testkit.NorthstarDatabase"
    ```
 
    In **Open database → SQLite file**, browse to `samples/northstar.db` or `samples/northstar-secondary.db`. The two files contain the same rows, with different SQLite metadata so each opens as a separate database. Files you upload this way appear in **Recent files**. To run the guided demo, use the configured connections below.
@@ -205,7 +208,7 @@ The tour makes temporary server saves under the signed-in account. It removes on
 
 ## Configuration
 
-Target databases and limits are set under the `qs.*` prefix ([QueryStudioConfig](qs-server/src/main/java/com/unify/querystudio/server/infrastructure/QueryStudioConfig.java)):
+Target databases and limits are set under the `qs.*` prefix ([QueryStudioConfig](qs-server/src/main/java/dev/mars/querystudio/server/infrastructure/QueryStudioConfig.java)):
 
 | Key | Meaning | Default |
 | --- | --- | --- |
