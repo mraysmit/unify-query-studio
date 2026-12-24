@@ -21,12 +21,15 @@ export function createSql(read, schedule, cancel) {
     cancel(compileTimer);
     compileTimer = null;
   }
-  async function compile() {
+  async function compile(grid) {
     cancel(compileTimer);
     compileTimer = null;
     const asked = ++revision, {query,connection,api,current} = scope();
     if (query.sqlOnly || (!hasFields(query) && !query.outputAllFields)) return {empty:true};
     const answer = await api.compile(connection,designJson(query),asked);
+    // A submitted edit advances the revision only when the server accepts it.
+    // Wait before checking the revision so a rejected or unchanged edit still keeps valid SQL.
+    if (grid?.pending() && !await grid.ready()) return null;
     return current() && asked === revision && (answer.data?.revision ?? asked) === asked ? answer : null;
   }
 
