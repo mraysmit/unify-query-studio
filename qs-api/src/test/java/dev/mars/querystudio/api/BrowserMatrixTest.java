@@ -1,6 +1,6 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.api;
 
-import com.unify.querystudio.server.browser.DesignerPage;
+import dev.mars.querystudio.api.browser.DesignerPage;
 import io.quarkus.test.junit.TestProfile;
 import org.junit.jupiter.api.Test;
 import org.junit.platform.engine.support.descriptor.MethodSource;
@@ -21,7 +21,7 @@ import static org.junit.platform.engine.discovery.DiscoverySelectors.selectPacka
 
 /** Record JUnit discovery, including inherited cases. Execution evidence comes from the browser runs. */
 class BrowserMatrixTest {
-    private static final String SERVER = BrowserMatrixTest.class.getPackageName();
+    private static final String API = BrowserMatrixTest.class.getPackageName();
 
     private TestPlan discoverBrowserTests() {
         // This nested discovery must not start Quarkus profiles or allocate another test database.
@@ -30,7 +30,7 @@ class BrowserMatrixTest {
                 .enableLauncherDiscoveryListenerAutoRegistration(false)
                 .build();
         var request = LauncherDiscoveryRequestBuilder.request()
-                .selectors(selectPackage(SERVER + ".ui"), selectPackage(SERVER + ".unifyui"))
+                .selectors(selectPackage(API + ".ui"), selectPackage(API + ".unifyui"))
                 .build();
         var thread = Thread.currentThread();
         var previous = thread.getContextClassLoader();
