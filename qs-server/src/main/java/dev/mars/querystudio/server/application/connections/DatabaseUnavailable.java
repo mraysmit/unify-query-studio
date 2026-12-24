@@ -1,4 +1,4 @@
-package com.unify.querystudio.server.application.connections;
+package dev.mars.querystudio.server.application.connections;
 
 /** A target database could not be reached. */
 public final class DatabaseUnavailable extends RuntimeException {
