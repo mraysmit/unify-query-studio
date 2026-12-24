@@ -1,9 +1,9 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.api;
 
-import com.unify.querystudio.server.infrastructure.TargetDatabases;
-import com.unify.querystudio.server.infrastructure.QueryStudioConfig;
+import dev.mars.querystudio.server.infrastructure.TargetDatabases;
+import dev.mars.querystudio.server.infrastructure.QueryStudioConfig;
 
-import com.unify.querystudio.dialects.DialectSupport;
+import dev.mars.querystudio.engine.dialects.DialectSupport;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.oidc.server.OidcWiremockTestResource;
