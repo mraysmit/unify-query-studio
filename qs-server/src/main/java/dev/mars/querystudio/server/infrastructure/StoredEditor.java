@@ -1,8 +1,8 @@
-package com.unify.querystudio.server.infrastructure;
+package dev.mars.querystudio.server.infrastructure;
 
-import com.unify.querystudio.server.application.design.DesignJson;
-import com.unify.querystudio.server.application.workspace.Editors;
-import com.unify.querystudio.server.application.workspace.GridEditor;
+import dev.mars.querystudio.server.application.design.DesignJson;
+import dev.mars.querystudio.server.application.workspace.Editors;
+import dev.mars.querystudio.server.application.workspace.GridEditor;
 
 import java.math.BigDecimal;
 import java.util.List;
