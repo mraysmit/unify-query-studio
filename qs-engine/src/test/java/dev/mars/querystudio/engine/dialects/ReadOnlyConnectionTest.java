@@ -1,4 +1,4 @@
-package com.unify.querystudio.dialects;
+package dev.mars.querystudio.engine.dialects;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -53,7 +53,7 @@ class ReadOnlyConnectionTest {
 
     @Test
     void postgresqlConnectionsCanReadButNotWrite() throws Exception {
-        String url = com.unify.querystudio.testkit.NorthstarPostgres.create();
+        String url = dev.mars.querystudio.testkit.NorthstarPostgres.create();
         try (Connection c = DialectSupport.forId("postgresql").openReadOnly(url)) {
             try (ResultSet rs = c.createStatement().executeQuery("SELECT count(*) FROM \"Orders\"")) {
                 assertThat(rs.next()).isTrue();
