@@ -1,4 +1,4 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.api;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -26,7 +26,7 @@ class PersonalConnectionsTest {
     @Test
     void stagedTargetsAreOwnerPrivateUntilCommitAndCancellationCannotReplaceAPool(
             @org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
-        byte[] file = java.nio.file.Files.readAllBytes(com.unify.querystudio.testkit.NorthstarDatabase.create(dir.resolve("stage.db")));
+        byte[] file = java.nio.file.Files.readAllBytes(dev.mars.querystudio.testkit.NorthstarDatabase.create(dir.resolve("stage.db")));
         String header = "X-Query-Studio-Attempt";
         String attempt = UUID.randomUUID().toString();
         String endpoint = PERSONAL + "/attempts/" + attempt;
@@ -86,7 +86,7 @@ class PersonalConnectionsTest {
 
     @Test
     void entireMaximumUploadIsReadableThenReleased(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
-        var file = com.unify.querystudio.testkit.NorthstarDatabase.create(dir.resolve("large.db"));
+        var file = dev.mars.querystudio.testkit.NorthstarDatabase.create(dir.resolve("large.db"));
         int maximum = 64 * 1024 * 1024;
         try (var input = new java.io.RandomAccessFile(file.toFile(), "rw")) {
             input.setLength(maximum);
@@ -154,7 +154,7 @@ class PersonalConnectionsTest {
 
     @Test
     void personalFilesArePrivateAndCanBeReconnectedWithoutLosingTheirIdentity(@org.junit.jupiter.api.io.TempDir java.nio.file.Path dir) throws Exception {
-        byte[] file = java.nio.file.Files.readAllBytes(com.unify.querystudio.testkit.NorthstarDatabase.create(dir.resolve("local.db")));
+        byte[] file = java.nio.file.Files.readAllBytes(dev.mars.querystudio.testkit.NorthstarDatabase.create(dir.resolve("local.db")));
         String id = null;
         for (int i = 0; i < 2; i++) {
             String added = user("owner").contentType("application/octet-stream").body(file)
