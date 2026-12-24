@@ -1,7 +1,7 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.api;
 
-import com.unify.querystudio.testkit.NorthstarDatabase;
-import com.unify.querystudio.testkit.NorthstarPostgres;
+import dev.mars.querystudio.testkit.NorthstarDatabase;
+import dev.mars.querystudio.testkit.NorthstarPostgres;
 import io.quarkus.test.common.QuarkusTestResourceLifecycleManager;
 
 import java.nio.file.Files;
