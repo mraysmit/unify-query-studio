@@ -1,4 +1,4 @@
-package com.unify.querystudio.server.infrastructure;
+package dev.mars.querystudio.server.infrastructure;
 
 import io.smallrye.config.ConfigMapping;
 import io.smallrye.config.WithDefault;
