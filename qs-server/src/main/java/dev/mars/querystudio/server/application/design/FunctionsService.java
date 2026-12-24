@@ -1,7 +1,7 @@
-package com.unify.querystudio.server.application.design;
+package dev.mars.querystudio.server.application.design;
 
-import com.unify.querystudio.server.application.connections.Targets;
-import com.unify.querystudio.server.application.library.RequestScope;
+import dev.mars.querystudio.server.application.connections.Targets;
+import dev.mars.querystudio.server.application.library.RequestScope;
 import jakarta.inject.Inject;
 
 import java.util.List;
