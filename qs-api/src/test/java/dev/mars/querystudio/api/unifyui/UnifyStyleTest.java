@@ -1,9 +1,9 @@
-package com.unify.querystudio.server.unifyui;
+package dev.mars.querystudio.api.unifyui;
 
 import com.microsoft.playwright.Locator;
-import com.unify.querystudio.server.NorthstarConnection;
-import com.unify.querystudio.server.browser.BrowserTest;
-import com.unify.querystudio.server.browser.DesignerPage;
+import dev.mars.querystudio.api.NorthstarConnection;
+import dev.mars.querystudio.api.browser.BrowserTest;
+import dev.mars.querystudio.api.browser.DesignerPage;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.common.http.TestHTTPResource;
 import io.quarkus.test.junit.QuarkusTest;
