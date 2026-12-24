@@ -1,6 +1,6 @@
-package com.unify.querystudio.design;
+package dev.mars.querystudio.engine.design;
 
-import com.unify.querystudio.compiler.SavedQuerySchema;
+import dev.mars.querystudio.engine.compiler.SavedQuerySchema;
 import org.apache.calcite.rel.RelReferentialConstraint;
 import org.apache.calcite.rel.type.RelDataType;
 import org.apache.calcite.rel.type.RelDataTypeField;
