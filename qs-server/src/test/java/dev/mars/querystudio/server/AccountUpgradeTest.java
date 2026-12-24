@@ -1,12 +1,12 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.server;
 
-import com.unify.querystudio.server.application.Actor;
-import com.unify.querystudio.server.application.library.QueryData.QueryView;
-import com.unify.querystudio.server.application.library.QueryData.Summary;
-import com.unify.querystudio.server.application.library.RequestScope;
-import com.unify.querystudio.server.infrastructure.SavedQueryStore;
-import com.unify.querystudio.server.infrastructure.WorkspaceStore;
-import com.unify.querystudio.testkit.NorthstarPostgres;
+import dev.mars.querystudio.server.application.Actor;
+import dev.mars.querystudio.server.application.library.QueryData.QueryView;
+import dev.mars.querystudio.server.application.library.QueryData.Summary;
+import dev.mars.querystudio.server.application.library.RequestScope;
+import dev.mars.querystudio.server.infrastructure.SavedQueryStore;
+import dev.mars.querystudio.server.infrastructure.WorkspaceStore;
+import dev.mars.querystudio.testkit.NorthstarPostgres;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
