@@ -1,4 +1,4 @@
-package com.unify.querystudio.dialects;
+package dev.mars.querystudio.engine.dialects;
 
 /**
  * One column as {@link java.sql.DatabaseMetaData#getColumns} describes it: the raw input a
