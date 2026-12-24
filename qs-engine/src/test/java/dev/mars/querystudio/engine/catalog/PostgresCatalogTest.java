@@ -1,7 +1,7 @@
-package com.unify.querystudio.catalog;
+package dev.mars.querystudio.engine.catalog;
 
-import com.unify.querystudio.dialects.DialectSupport;
-import com.unify.querystudio.testkit.NorthstarPostgres;
+import dev.mars.querystudio.engine.dialects.DialectSupport;
+import dev.mars.querystudio.testkit.NorthstarPostgres;
 import org.apache.calcite.jdbc.JavaTypeFactoryImpl;
 import org.apache.calcite.rel.RelReferentialConstraint;
 import org.apache.calcite.schema.Schema;
