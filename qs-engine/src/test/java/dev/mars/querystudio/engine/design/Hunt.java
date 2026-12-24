@@ -1,4 +1,4 @@
-package com.unify.querystudio.design;
+package dev.mars.querystudio.engine.design;
 
 import org.opentest4j.TestAbortedException;
 
@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * The findings of a hunt: a run of many fresh random designs, outside the build (`mvn -pl qs-design test -Phunt`), for
+ * The findings of a hunt: a run of many fresh random designs, outside the build (`mvn -pl qs-engine test -Phunt`), for
  * faults the build's fixed designs miss. Unlike a property, which stops at its first failure, a hunt goes on: each
  * kind of failure (its exception and first line, numbers aside) is kept once, with the shortest design that shows it
  * and how often it came up, and all of them are reported at the end, so they can be fixed in one batch.
