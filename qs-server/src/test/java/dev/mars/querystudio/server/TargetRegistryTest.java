@@ -1,7 +1,7 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.server;
 
-import com.unify.querystudio.server.application.Problem;
-import com.unify.querystudio.server.application.connections.TargetRegistry;
+import dev.mars.querystudio.server.application.Problem;
+import dev.mars.querystudio.server.application.connections.TargetRegistry;
 import org.junit.jupiter.api.Test;
 
 import java.util.ArrayList;
