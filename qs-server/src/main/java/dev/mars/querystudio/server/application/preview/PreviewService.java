@@ -1,18 +1,18 @@
-package com.unify.querystudio.server.application.preview;
+package dev.mars.querystudio.server.application.preview;
 
-import com.unify.querystudio.server.application.Problem;
-import com.unify.querystudio.server.application.execution.AuditLog;
-import com.unify.querystudio.server.application.execution.Execution;
-import com.unify.querystudio.server.application.library.QueryLibrary;
-import com.unify.querystudio.server.application.library.QueryData.QueryView;
-import com.unify.querystudio.compiler.CompilationException;
-import com.unify.querystudio.compiler.CompiledQuery;
-import com.unify.querystudio.compiler.ParameterException;
-import com.unify.querystudio.compiler.QueryCompiler;
-import com.unify.querystudio.execution.QueryCancelledException;
-import com.unify.querystudio.execution.QueryFailedException;
-import com.unify.querystudio.execution.QueryTimeoutException;
-import com.unify.querystudio.execution.RunResult;
+import dev.mars.querystudio.server.application.Problem;
+import dev.mars.querystudio.server.application.execution.AuditLog;
+import dev.mars.querystudio.server.application.execution.Execution;
+import dev.mars.querystudio.server.application.library.QueryLibrary;
+import dev.mars.querystudio.server.application.library.QueryData.QueryView;
+import dev.mars.querystudio.engine.compiler.CompilationException;
+import dev.mars.querystudio.engine.compiler.CompiledQuery;
+import dev.mars.querystudio.engine.compiler.ParameterException;
+import dev.mars.querystudio.engine.compiler.QueryCompiler;
+import dev.mars.querystudio.engine.execution.QueryCancelledException;
+import dev.mars.querystudio.engine.execution.QueryFailedException;
+import dev.mars.querystudio.engine.execution.QueryTimeoutException;
+import dev.mars.querystudio.engine.execution.RunResult;
 import jakarta.inject.Inject;
 
 import java.time.Duration;
@@ -21,11 +21,11 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
-import com.unify.querystudio.server.application.design.Catalogs;
-import com.unify.querystudio.server.application.design.DiagnosticJson;
-import com.unify.querystudio.server.application.library.RequestScope;
-import com.unify.querystudio.server.application.connections.DatabaseUnavailable;
-import com.unify.querystudio.server.application.connections.Targets;
+import dev.mars.querystudio.server.application.design.Catalogs;
+import dev.mars.querystudio.server.application.design.DiagnosticJson;
+import dev.mars.querystudio.server.application.library.RequestScope;
+import dev.mars.querystudio.server.application.connections.DatabaseUnavailable;
+import dev.mars.querystudio.server.application.connections.Targets;
 
 @jakarta.inject.Singleton
 public class PreviewService {
@@ -86,7 +86,7 @@ public class PreviewService {
     }
 
     public Result table(String id, String runId, List<String> parts, RequestScope scope) {
-        String sql = com.unify.querystudio.server.application.design.SqlService.tableSql(parts);
+        String sql = dev.mars.querystudio.server.application.design.SqlService.tableSql(parts);
         return run(id, new RunRequest(runId, sql, null, null, PREVIEW_ROWS, Map.of(), Map.of()), scope);
     }
 
