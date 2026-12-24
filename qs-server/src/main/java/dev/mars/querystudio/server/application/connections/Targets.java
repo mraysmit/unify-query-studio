@@ -1,7 +1,7 @@
-package com.unify.querystudio.server.application.connections;
+package dev.mars.querystudio.server.application.connections;
 
-import com.unify.querystudio.server.application.library.RequestScope;
-import com.unify.querystudio.dialects.DialectSupport;
+import dev.mars.querystudio.server.application.library.RequestScope;
+import dev.mars.querystudio.engine.dialects.DialectSupport;
 import org.apache.calcite.schema.SchemaPlus;
 import java.util.Set;
 
