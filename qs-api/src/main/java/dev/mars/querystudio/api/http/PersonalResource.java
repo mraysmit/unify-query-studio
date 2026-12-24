@@ -1,8 +1,8 @@
-package com.unify.querystudio.server.http;
+package dev.mars.querystudio.api.http;
 
-import com.unify.querystudio.server.application.connections.Personal;
-import com.unify.querystudio.server.application.connections.Personal.Postgres;
-import com.unify.querystudio.server.application.connections.Personal.ConnectionInfo;
+import dev.mars.querystudio.server.application.connections.Personal;
+import dev.mars.querystudio.server.application.connections.Personal.Postgres;
+import dev.mars.querystudio.server.application.connections.Personal.ConnectionInfo;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.Consumes;
