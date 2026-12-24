@@ -4,14 +4,14 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <parent>
-    <groupId>com.unify.querystudio</groupId>
+    <groupId>dev.mars</groupId>
     <artifactId>query-studio-parent</artifactId>
     <version>0.1.0-SNAPSHOT</version>
   </parent>
 
-  <artifactId>qs-design</artifactId>
-  <name>Query Studio :: Design</name>
-  <description>Maps the Access-style design view to canonical Calcite SQL and back: criteria cells, join graph, grid.</description>
+  <artifactId>qs-engine</artifactId>
+  <name>Query Studio :: Query engine</name>
+  <description>Calcite catalog, design mapping, SQL compilation, database dialects and JDBC execution.</description>
 
   <properties>
     <!-- Which tagged tests run: everything but the hunts, unless -Phunt. -->
@@ -24,26 +24,9 @@
       <groupId>org.apache.calcite</groupId>
       <artifactId>calcite-core</artifactId>
     </dependency>
-    <!-- End-to-end design tests: design -> canonical SQL -> compile -> run on SQLite. -->
     <dependency>
-      <groupId>com.unify.querystudio</groupId>
-      <artifactId>qs-compiler</artifactId>
-      <version>${project.version}</version>
-    </dependency>
-    <dependency>
-      <groupId>com.unify.querystudio</groupId>
-      <artifactId>qs-catalog</artifactId>
-      <scope>test</scope>
-    </dependency>
-    <dependency>
-      <groupId>com.unify.querystudio</groupId>
+      <groupId>dev.mars</groupId>
       <artifactId>qs-testkit</artifactId>
-      <scope>test</scope>
-    </dependency>
-    <!-- DesignMeaningProperties runs the SQL each generated design gives, as Query Studio runs it. -->
-    <dependency>
-      <groupId>com.unify.querystudio</groupId>
-      <artifactId>qs-execution</artifactId>
       <scope>test</scope>
     </dependency>
     <dependency>
@@ -92,7 +75,7 @@
   </build>
 
   <profiles>
-    <!-- mvn -pl qs-design test -Phunt: only the hunts, for faults the build's fixed designs miss (see Hunt). -->
+    <!-- mvn -pl qs-engine test -Phunt: only the hunts, for faults the build's fixed designs miss (see Hunt). -->
     <profile>
       <id>hunt</id>
       <properties>
