@@ -1,6 +1,6 @@
-package com.unify.querystudio.server.infrastructure;
+package dev.mars.querystudio.server.infrastructure;
 
-import com.unify.querystudio.dialects.DialectSupport;
+import dev.mars.querystudio.engine.dialects.DialectSupport;
 import io.agroal.api.AgroalDataSource;
 import io.agroal.api.security.NamePrincipal;
 import io.agroal.api.security.SimplePassword;
