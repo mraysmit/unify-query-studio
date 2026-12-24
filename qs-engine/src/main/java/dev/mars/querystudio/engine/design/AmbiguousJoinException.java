@@ -1,4 +1,4 @@
-package com.unify.querystudio.design;
+package dev.mars.querystudio.engine.design;
 
 /** The join lines form a graph Access calls ambiguous; {@link #table()} is where the conflict meets. */
 public final class AmbiguousJoinException extends RuntimeException {
