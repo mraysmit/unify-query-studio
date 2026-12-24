@@ -1,9 +1,9 @@
-package com.unify.querystudio.server.infrastructure;
+package dev.mars.querystudio.server.infrastructure;
 
-import com.unify.querystudio.compiler.FieldReference;
-import com.unify.querystudio.server.application.library.QueryLibrary;
-import com.unify.querystudio.server.application.library.RequestScope;
-import com.unify.querystudio.server.application.library.QueryData.*;
+import dev.mars.querystudio.engine.compiler.FieldReference;
+import dev.mars.querystudio.server.application.library.QueryLibrary;
+import dev.mars.querystudio.server.application.library.RequestScope;
+import dev.mars.querystudio.server.application.library.QueryData.*;
 import javax.sql.DataSource;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
