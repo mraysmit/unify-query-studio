@@ -1,4 +1,4 @@
-package com.unify.querystudio.server.browser;
+package dev.mars.querystudio.api.browser;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.options.FilePayload;
@@ -268,7 +268,7 @@ public abstract class NewConnectionCases extends BrowserTest {
         page.locator("#connectionFile").setInputFiles(new FilePayload("empty.db", "application/octet-stream", new byte[0]));
         page.locator("#connectDatabase").click();
         assertThat(page.locator("#connectionError")).containsText("64 MiB");
-        var file = com.unify.querystudio.testkit.NorthstarDatabase.create(dir.resolve("First.db"));
+        var file = dev.mars.querystudio.testkit.NorthstarDatabase.create(dir.resolve("First.db"));
         page.locator("#connectionFile").setInputFiles(file);
         hold("api/personal/sqlite");
         page.locator("#connectDatabase").click();
