@@ -1,17 +1,17 @@
-package com.unify.querystudio.server.http;
+package dev.mars.querystudio.api.http;
 
-import com.unify.querystudio.server.application.Problem;
-import com.unify.querystudio.server.application.connections.DatabaseUnavailable;
-import com.unify.querystudio.server.application.design.DiagnosticJson;
-import com.unify.querystudio.server.application.library.QueryData;
-import com.unify.querystudio.server.application.library.QueryData.QueryView;
-import com.unify.querystudio.server.application.preview.PreviewService;
-import com.unify.querystudio.server.application.queries.SavedQueries;
-import com.unify.querystudio.server.application.workspace.Editors;
-import com.unify.querystudio.server.http.Contract.Code;
-import com.unify.querystudio.server.http.Contract.Diagnostic;
-import com.unify.querystudio.server.http.Contract.Failure;
-import com.unify.querystudio.server.http.Contract.Newer;
+import dev.mars.querystudio.server.application.Problem;
+import dev.mars.querystudio.server.application.connections.DatabaseUnavailable;
+import dev.mars.querystudio.server.application.design.DiagnosticJson;
+import dev.mars.querystudio.server.application.library.QueryData;
+import dev.mars.querystudio.server.application.library.QueryData.QueryView;
+import dev.mars.querystudio.server.application.preview.PreviewService;
+import dev.mars.querystudio.server.application.queries.SavedQueries;
+import dev.mars.querystudio.server.application.workspace.Editors;
+import dev.mars.querystudio.api.http.Contract.Code;
+import dev.mars.querystudio.api.http.Contract.Diagnostic;
+import dev.mars.querystudio.api.http.Contract.Failure;
+import dev.mars.querystudio.api.http.Contract.Newer;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
@@ -24,7 +24,7 @@ import tools.jackson.databind.exc.MismatchedInputException;
 
 import java.util.List;
 
-import static com.unify.querystudio.server.http.Contract.Code.*;
+import static dev.mars.querystudio.api.http.Contract.Code.*;
 
 /** Answers every refusal and failure with the one error body, and logs it under the request's ID. */
 @Singleton
