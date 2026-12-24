@@ -1,9 +1,9 @@
-package com.unify.querystudio.server.http;
+package dev.mars.querystudio.api.http;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Response;
-import com.unify.querystudio.server.application.design.DesignService;
+import dev.mars.querystudio.server.application.design.DesignService;
 
 @Path("/api/connections/{id}")
 public class DesignResource {
@@ -12,7 +12,7 @@ public class DesignResource {
 
     @POST @Path("design:compile")
     public Response compile(@PathParam("id") String id, @QueryParam("revision") Long revision,
-                            com.unify.querystudio.server.application.design.DesignJson design) {
+                            dev.mars.querystudio.server.application.design.DesignJson design) {
         var result = service.compile(id, revision, design, library.scope());
         return compiled(result, result.answer());
     }
