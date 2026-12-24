@@ -356,6 +356,27 @@ public abstract class GridCases extends BrowserTest {
     }
 
     @Test
+    protected void g16_aDelayedDiagnosticCannotUnderlinePastTheShorterFieldBeingTyped() {
+        emptyDesign();
+        addTable("Orders");
+        addField("Orders", "total");
+        assertThat(sql()).containsText("\"total\"");
+        hold("/design:compile");
+        Locator blank = page.locator(".grid-column.blank [data-row='field'] input");
+        blank.fill("Doubled: \"total\" * * 2");
+        blank.press("Enter");
+        waitUntilHeld();
+
+        // The server's range refers to '* *' in the previous expression. The new text is still uncommitted.
+        Locator field = cell(1, "field").locator("input");
+        field.fill("total");
+        answerTheHeldCompile();
+        assertThat(field).hasAttribute("aria-invalid", "true");
+        assertThat(field).hasValue("total");
+        assertThat(cell(1, "field").locator(".cell-fault-layer")).hasCount(0);
+    }
+
+    @Test
     protected void g16_aNameTheDatabaseDoesNotHaveIsUnderlinedToo() {
         emptyDesign();
         addTable("Orders");
@@ -1168,21 +1189,29 @@ public abstract class GridCases extends BrowserTest {
     @Test
     protected void g35_anAnswerForADesignSinceChangedIsNotShown_soHeadingsTypedMeanwhileStand() {
         page.clock().install();
-        crosstab();
+        // Finish setup so the held compile is for the completed crosstab, not an earlier grid edit.
+        page.waitForResponse(r -> r.url().contains("/design:compile") && r.request().postData().contains("\"SUM\""),
+                this::crosstab).finished();
         // Complete, the crosstab is compiled with its headings read from the data, and the server is slow to answer.
         hold("/design:compile");
         cell(2, "crosstab").locator("select").selectOption("VALUE");
         waitUntilHeld();
-        // Meanwhile Column Headings are typed. The designer compiles them once typing stops, and before that the
-        // late answer comes.
+        // Force the old compile to answer before the server acknowledges the new headings.
+        page.evaluate("() => { window.heldCompile = window.heldCalls.shift(); }");
+        hold("/edits");
         page.clock().pauseAt(((Number) page.evaluate("Date.now()")).longValue() + 1_000);
         page.locator("#propertiesButton").click();
         Locator headings = page.locator("#propColumnHeadings");
-        enter(headings, "'Shipped', 'Completed'");
+        enter(headings, "'Shipped','Completed'");
+        waitUntilHeld();
+        page.evaluate("() => window.heldCalls.unshift(window.heldCompile)");
         answerTheHeldCompile();
         assertThat(sql()).not().containsText("Processing"); // it was for the design before the typing
-        page.clock().runFor(1_000);
+        release();
+        // Normalised spacing confirms the edit has landed before the timer for recompilation runs.
         assertThat(headings).hasValue("'Shipped', 'Completed'");
+        assertThat(sql()).not().containsText("Processing");
+        page.clock().runFor(1_000);
         assertThat(sql()).containsText("AS \"Completed\"");
         assertThat(sql()).not().containsText("Processing");
     }
