@@ -1,16 +1,16 @@
-package com.unify.querystudio.server.application.workspace;
+package dev.mars.querystudio.server.application.workspace;
 
-import com.unify.querystudio.server.application.Problem;
-import com.unify.querystudio.server.application.connections.Targets;
-import com.unify.querystudio.server.application.library.RequestScope;
-import com.unify.querystudio.server.application.preview.Runs;
+import dev.mars.querystudio.server.application.Problem;
+import dev.mars.querystudio.server.application.connections.Targets;
+import dev.mars.querystudio.server.application.library.RequestScope;
+import dev.mars.querystudio.server.application.preview.Runs;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
 import java.util.List;
 import java.util.UUID;
 
-import static com.unify.querystudio.server.application.Problem.Reason.*;
+import static dev.mars.querystudio.server.application.Problem.Reason.*;
 
 /**
  * One database in one library, with any number of queries open. Only opening and closing change a
