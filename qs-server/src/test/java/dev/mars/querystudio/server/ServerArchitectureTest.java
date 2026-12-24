@@ -1,4 +1,4 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.server;
 
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -19,11 +19,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /** Read compiled references with the JDK, including fully qualified types and nested REST records. */
 class ServerArchitectureTest {
-    private static final String SERVER = "com.unify.querystudio.server.";
+    private static final String SERVER = "dev.mars.querystudio.server.";
 
     @Test
     void noServerCodeIsLeftOutsideTheApplicationHttpAndInfrastructurePackages() throws Exception {
-        Path root = Path.of("target/classes/com/unify/querystudio/server");
+        Path root = Path.of("target/classes/dev/mars/querystudio/server");
         try (var classes = Files.list(root)) {
             assertThat(classes.filter(Files::isRegularFile).map(path -> path.getFileName().toString())
                     .filter(name -> name.endsWith(".class")).toList()).isEmpty();
@@ -36,7 +36,8 @@ class ServerArchitectureTest {
     @Test
     void serverIsAnIndependentJavaLibrary() {
         var classes = Path.of("target/classes");
-        assertThat(classes.resolve("com/unify/querystudio/server/http")).doesNotExist();
+        assertThat(classes.resolve("dev/mars/querystudio/api")).doesNotExist();
+        assertThat(classes.resolve("dev/mars/querystudio/server/http")).doesNotExist();
         assertThat(classes.resolve("META-INF/resources")).doesNotExist();
         assertThat(getClass().getClassLoader().getResource("jakarta/ws/rs/Path.class")).isNull();
         assertThat(getClass().getClassLoader().getResource("io/quarkus/runtime/Quarkus.class")).isNull();
@@ -44,8 +45,8 @@ class ServerArchitectureTest {
 
     @Test
     void serviceContractsReturnDomainOutcomesAndMeasurements() {
-        var outcome = com.unify.querystudio.server.application.preview.PreviewService.Result.class;
-        var compile = com.unify.querystudio.server.application.design.DesignService.Result.class;
+        var outcome = dev.mars.querystudio.server.application.preview.PreviewService.Result.class;
+        var compile = dev.mars.querystudio.server.application.design.DesignService.Result.class;
         assertThat(outcome.getRecordComponents()).noneMatch(field -> field.getName().equals("status"));
         assertThat(compile.getRecordComponents()).noneMatch(field -> field.getName().equals("timing")
                 && field.getType() == String.class);
@@ -53,7 +54,7 @@ class ServerArchitectureTest {
 
     @Test
     void serverUsesOnlyDeclaredDependencies() {
-        assertThat(violations(Path.of("target/classes/com/unify/querystudio/server"))).isEmpty();
+        assertThat(violations(Path.of("target/classes/dev/mars/querystudio/server"))).isEmpty();
     }
 
     @Test
@@ -65,7 +66,7 @@ class ServerArchitectureTest {
                 "com.fasterxml.jackson.annotation.JsonInclude");
         fixture(classes, "infrastructure.Store", SERVER + "http.Queries", "java.sql.Connection");
         fixture(classes, "http.Queries", SERVER + "application.library.Save", "javax.sql.DataSource",
-                SERVER + "application.library.QueryLibrary", "com.unify.querystudio.compiler.QueryCompiler");
+                SERVER + "application.library.QueryLibrary", "dev.mars.querystudio.engine.compiler.QueryCompiler");
         fixture(classes, "NewLegacyClass", "java.lang.String");
         fixture(classes, "JsonValues", "io.vertx.core.Vertx");
         assertThat(violations(classes)).containsExactlyInAnyOrder(
@@ -80,7 +81,7 @@ class ServerArchitectureTest {
                 "infrastructure.Store -> http.Queries",
                 "http.Queries -> javax.sql.DataSource",
                 "http.Queries -> application.library.QueryLibrary",
-                "http.Queries -> com.unify.querystudio.compiler.QueryCompiler",
+                "http.Queries -> dev.mars.querystudio.engine.compiler.QueryCompiler",
                 "cyclic package dependency: application.library",
                 "cyclic package dependency: http",
                 "cyclic package dependency: infrastructure",
@@ -167,9 +168,9 @@ class ServerArchitectureTest {
         if (from.equals(to)) return;
         String dependency = library(to);
         boolean sql = JDBC.contains(dependency);
-        boolean http = HTTP.contains(dependency) || to.startsWith("http.");
+        boolean http = HTTP.contains(dependency) || to.startsWith("http.") || to.startsWith("dev.mars.querystudio.api.");
         boolean infrastructure = to.startsWith("infrastructure.");
-        boolean unclassified = !to.contains(".") || to.startsWith("com.unify.querystudio.server.");
+        boolean unclassified = !to.contains(".") || to.startsWith("dev.mars.querystudio.server.");
         boolean forbidden;
         if (from.startsWith("application.")) {
             forbidden = http || sql || infrastructure || unclassified
@@ -179,7 +180,7 @@ class ServerArchitectureTest {
             forbidden = infrastructure || sql || unclassified
                     || to.equals("application.library.QueryLibrary")
                     || to.equals("application.design.Catalogs")
-                    || to.startsWith("com.unify.querystudio.compiler.");
+                    || to.startsWith("dev.mars.querystudio.engine.compiler.");
         } else if (from.startsWith("infrastructure.")) {
             forbidden = http || unclassified;
         } else {
