@@ -1,16 +1,16 @@
-package com.unify.querystudio.server.infrastructure;
+package dev.mars.querystudio.server.infrastructure;
 
-import com.unify.querystudio.server.application.Problem;
-import com.unify.querystudio.server.application.library.QueryData.NotFound;
-import com.unify.querystudio.server.application.library.QueryData.Stale;
-import com.unify.querystudio.server.application.library.QueryLibrary.Write;
-import com.unify.querystudio.server.application.library.RequestScope;
-import com.unify.querystudio.server.application.workspace.Editors;
-import com.unify.querystudio.server.application.workspace.Editors.Address;
-import com.unify.querystudio.server.application.workspace.Editors.Change;
-import com.unify.querystudio.server.application.workspace.Editors.Mutation;
-import com.unify.querystudio.server.application.workspace.Workspaces;
-import com.unify.querystudio.server.application.workspace.Workspaces.*;
+import dev.mars.querystudio.server.application.Problem;
+import dev.mars.querystudio.server.application.library.QueryData.NotFound;
+import dev.mars.querystudio.server.application.library.QueryData.Stale;
+import dev.mars.querystudio.server.application.library.QueryLibrary.Write;
+import dev.mars.querystudio.server.application.library.RequestScope;
+import dev.mars.querystudio.server.application.workspace.Editors;
+import dev.mars.querystudio.server.application.workspace.Editors.Address;
+import dev.mars.querystudio.server.application.workspace.Editors.Change;
+import dev.mars.querystudio.server.application.workspace.Editors.Mutation;
+import dev.mars.querystudio.server.application.workspace.Workspaces;
+import dev.mars.querystudio.server.application.workspace.Workspaces.*;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 import tools.jackson.core.JacksonException;
@@ -30,7 +30,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 
-import static com.unify.querystudio.server.application.Problem.Reason.*;
+import static dev.mars.querystudio.server.application.Problem.Reason.*;
 
 /**
  * Workspaces and their open queries. Every write locks the library, then the workspace, then its
