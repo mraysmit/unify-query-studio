@@ -1,4 +1,4 @@
-package learning;
+package dev.mars.querystudio.testkit.learning;
 
 import org.apache.calcite.rel.RelNode;
 import org.apache.calcite.rel.type.RelDataType;
