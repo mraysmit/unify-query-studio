@@ -1,8 +1,8 @@
-package com.unify.querystudio.server.http;
+package dev.mars.querystudio.api.http;
 
-import com.unify.querystudio.server.application.Actor;
-import com.unify.querystudio.server.application.Problem;
-import com.unify.querystudio.server.application.library.RequestScope;
+import dev.mars.querystudio.server.application.Actor;
+import dev.mars.querystudio.server.application.Problem;
+import dev.mars.querystudio.server.application.library.RequestScope;
 import io.quarkus.security.identity.SecurityIdentity;
 import io.vertx.ext.web.RoutingContext;
 import jakarta.enterprise.context.RequestScoped;
