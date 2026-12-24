@@ -1,7 +1,7 @@
-package com.unify.querystudio.catalog;
+package dev.mars.querystudio.engine.catalog;
 
-import com.unify.querystudio.dialects.ColumnTypeResolver;
-import com.unify.querystudio.dialects.JdbcColumn;
+import dev.mars.querystudio.engine.dialects.ColumnTypeResolver;
+import dev.mars.querystudio.engine.dialects.JdbcColumn;
 import org.apache.calcite.rel.RelReferentialConstraint;
 import org.apache.calcite.rel.RelReferentialConstraintImpl;
 import org.apache.calcite.rel.type.RelDataType;
