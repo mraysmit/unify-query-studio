@@ -20,24 +20,28 @@ Start with the [review findings](#review-findings--22-december-2026) and [implem
 
 The [M00–M19 work](archive/2026-12-21/modularisation-tasks.md#qualification-evidence) established a useful regression baseline. The browser still coordinates editing, project import, save and switching. Some REST resources still call the compiler and store directly. This plan supersedes the earlier allocation of those responsibilities. Preserve the tested behaviours while moving their ownership.
 
-### Three build boundaries
+### Maven modules
 
 ```text
 qs-ui       Browser application, two pages, one typed HTTP client
    |        HTTPS /api/v1, described by OpenAPI
 qs-api      Java REST resources, authentication, wire types, error mapping
    |        In-process calls through public Java use cases
-qs-server   Java application services, domain model, engines and adapters
-   |        JDBC, application store, target databases, staged files and audit
+qs-server   Application services, permissions, storage, database pools and audit
+   |        In-process calls with catalog and connection access supplied by the server
+qs-engine   Query design, catalog, compilation, dialects and JDBC execution
 ```
 
 Use one Java deployment initially. The Quarkus launcher in `qs-api` assembles the server and serves the versioned UI bundle on the same origin. Keep the server independently executable in plain JVM tests. Separate builds and release identifiers allow independent testing without introducing a network hop for each edit. Keep Java 25, Maven, Calcite, JDBC and Flyway. Migrate the native browser modules to the shared React stack in stages.
 
 | Deliverable | Owns | Enforced boundary |
 | --- | --- | --- |
-| **Java server** · `qs-server` | Public Java records and use cases for workspaces, editing, projects, connections, saved queries, execution and demos. Internal services implement policy, transactions and lifecycle. Reuse `qs-catalog`, `qs-design`, `qs-compiler`, `qs-dialects` and `qs-execution`. Keep storage, pools, file handling and audit behind server interfaces. | Application and domain packages have no dependency on HTTP, JSON transport, Quarkus, UI or concrete adapters. External formats such as the project file have their own server codecs. Other modules may use only the listed use cases and construction factories, which a test must enforce (A8). |
+| **Query engine** · `qs-engine` | Map designs to SQL, load metadata, compile for each dialect and run read-only queries. | No server, HTTP, identity, storage policy or UI dependencies. |
+| **Java server** · `qs-server` | Public Java records and use cases for workspaces, editing, projects, connections, saved queries, execution and demos. Internal services implement policy, transactions and lifecycle. Delegate query processing to `qs-engine`. Keep storage, pools, file handling and audit behind server interfaces. | Application and domain packages have no dependency on HTTP, JSON transport, Quarkus, UI or concrete adapters. External formats such as the project file have their own server codecs. Other modules may use only the listed use cases and construction factories, which a test must enforce (A8). |
 | **Java API** · `qs-api` | Authenticate, derive a trusted principal, enforce transport limits, decode requests, invoke the server, map typed outcomes, stream results and publish the contract. Isolate CDI, runtime configuration and lifecycle in a bootstrap package. | Only bootstrap can call server factories. Resources depend on public use cases. No SQL, JDBC, repositories, design rules, grant decisions, multi-step workflow coordination or transaction control in resources. |
 | **Production UI** · `qs-ui` | Own the HTML, styles, assets, components, accessibility, navigation, focus, keyboard, file picker, download, clipboard and visible feedback. Use React and strict TypeScript with a client built on generated OpenAPI types. Maintain one component set for Access and Unify. | Only the client adapter makes HTTP requests. Components receive display data and send user intentions. No domain model, SQL generation, project codec, authorisation, persistence rules or second state machine in JavaScript. |
+
+The fifth module, `qs-testkit`, supplies shared database fixtures through test-scoped dependencies. Its own tests check Calcite and JDBC driver behaviour.
 
 Enforce dependencies in CI, which is [still to be set up](#review-findings--22-december-2026) (A4), with Maven dependency checks, Java package/bytecode tests and a browser import graph. Fail on resource-to-engine or store imports, server-to-API dependencies, direct component requests or private client policy modules. Also check behaviour through the public facade. Import checks alone cannot detect rules copied into event handlers.
 
@@ -204,7 +208,7 @@ The [implementation record](IMPLEMENTATION_RECORD.md) lists each finished change
 
 ### What governs the build
 
-1. Use the [technical requirements F1–F8 and N1–N6](TECHNICAL_DESIGN.md#requirements) and [architecture](images/architecture.png) for system responsibilities. Use the latest [UI checklist](FUNCTIONAL_DESIGN.md#behaviour-checklist) and [Access reference](archive/2026-12-21/access-reference.md) for interactions. Record a proposed behavior change in the checklist before implementing it.
+1. Use the [technical requirements F1–F8 and N1–N6](TECHNICAL_DESIGN.md#requirements) and [architecture](TECHNICAL_DESIGN.md#architecture-overview) for system responsibilities. Use the latest [UI checklist](FUNCTIONAL_DESIGN.md#behaviour-checklist) and [Access reference](archive/2026-12-21/access-reference.md) for interactions. Record a proposed behavior change in the checklist before implementing it.
 2. Use the [screen layout](images/ui-screen-layout.png) for the query window, the latest U10–U11 decisions for Unify styling, and the [illustrated UX review](archive/ux-review-2026-12-19.md) for defects to reproduce. Its screenshots capture the 19 December build. Recheck each issue on the current pages. Use the [original HTML mockup](../query-studio.html) for design intent only. The later single-window views supersede its stacked output layout. Preserve standard SQL and Calcite semantics.
 3. The [demo coverage map](IMPLEMENTATION_PLAN.md#automated-demo-coverage) assigns scenarios and browser-only cases. Keep private data, failure injection and destructive checks in isolated test fixtures. Update the map with every behavior change.
 
@@ -377,4 +381,4 @@ Run `npm test` in `qs-ui` after editing the checklist. The tests load the [share
 
 When adding a browser behaviour, record its checklist ID, route, profile and concrete suite, including subclasses that inherit the method. Run `mvn test "-Dtest=BrowserMatrixTest"` in `qs-api` to check the assignments against JUnit discovery. Preserve existing coverage when moving a test. The [full browser check](../README.md#building-and-testing) compares the resulting matrix with actual per-test Chromium captures.
 
-Add a scenario to the shared registry, the [control driver](../qs-ui/src/main/resources/META-INF/resources/js/tour/driver.js), the [DemoCases title list](../qs-api/src/test/java/com/unify/querystudio/server/browser/DemoCases.java) and the table above. Add any scenario that presses Run to the SQL-before-Run test. Keep exact expected results in the walkthrough and verify the complete tour on both pages against both databases. Test user data, timing and failure paths with disposable fixtures in the browser suites.
+Add a scenario to the shared registry, the [control driver](../qs-ui/src/main/resources/META-INF/resources/js/tour/driver.js), the [DemoCases title list](../qs-api/src/test/java/dev/mars/querystudio/api/browser/DemoCases.java) and the table above. Add any scenario that presses Run to the SQL-before-Run test. Keep exact expected results in the walkthrough and verify the complete tour on both pages against both databases. Test user data, timing and failure paths with disposable fixtures in the browser suites.
