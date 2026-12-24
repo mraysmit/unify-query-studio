@@ -1,12 +1,12 @@
-package com.unify.querystudio.server.application.preview;
+package dev.mars.querystudio.server.application.preview;
 
-import com.unify.querystudio.server.application.Actor;
-import com.unify.querystudio.server.application.library.RequestScope;
+import dev.mars.querystudio.server.application.Actor;
+import dev.mars.querystudio.server.application.library.RequestScope;
 import org.junit.jupiter.api.Test;
 import java.util.Set;
 import java.util.UUID;
 
-import static com.unify.querystudio.server.application.preview.Runs.Reservation.*;
+import static dev.mars.querystudio.server.application.preview.Runs.Reservation.*;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class RunsTest {
