@@ -1,7 +1,7 @@
-package com.unify.querystudio.server.http;
+package dev.mars.querystudio.api.http;
 
-import com.unify.querystudio.server.application.preview.PreviewService;
-import com.unify.querystudio.server.application.preview.PreviewService.RunRequest;
+import dev.mars.querystudio.server.application.preview.PreviewService;
+import dev.mars.querystudio.server.application.preview.PreviewService.RunRequest;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.POST;
 import jakarta.ws.rs.Path;
