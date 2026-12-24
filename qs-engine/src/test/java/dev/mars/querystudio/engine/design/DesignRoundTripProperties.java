@@ -1,9 +1,9 @@
-package com.unify.querystudio.design;
+package dev.mars.querystudio.engine.design;
 
-import com.unify.querystudio.catalog.CatalogReader;
-import com.unify.querystudio.compiler.QueryCompiler;
-import com.unify.querystudio.dialects.DialectSupport;
-import com.unify.querystudio.testkit.NorthstarDatabase;
+import dev.mars.querystudio.engine.catalog.CatalogReader;
+import dev.mars.querystudio.engine.compiler.QueryCompiler;
+import dev.mars.querystudio.engine.dialects.DialectSupport;
+import dev.mars.querystudio.testkit.NorthstarDatabase;
 import net.jqwik.api.Arbitraries;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Combinators;
@@ -80,7 +80,7 @@ class DesignRoundTripProperties {
         assertThat(DesignToSql.toSql(((SqlToDesign.Representable) back).design())).isEqualTo(sql);
     }
 
-    // ------------------------------------------------------------------ the hunt: mvn -pl qs-design test -Phunt
+    // ------------------------------------------------------------------ the hunt: mvn -pl qs-engine test -Phunt
 
     static final Hunt HUNT = new Hunt("The round-trip hunt");
 
