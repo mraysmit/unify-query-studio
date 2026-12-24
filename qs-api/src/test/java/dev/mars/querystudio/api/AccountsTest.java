@@ -1,6 +1,6 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.api;
 
-import com.unify.querystudio.testkit.NorthstarDatabase;
+import dev.mars.querystudio.testkit.NorthstarDatabase;
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
