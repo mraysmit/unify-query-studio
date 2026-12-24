@@ -1,4 +1,4 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.api;
 
 import io.agroal.api.AgroalDataSource;
 import io.quarkus.test.common.QuarkusTestResource;
@@ -15,11 +15,11 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.unify.querystudio.server.SavedQueriesTest.SQL_1;
-import static com.unify.querystudio.server.SavedQueriesTest.SQL_2;
-import static com.unify.querystudio.server.SavedQueriesTest.as;
-import static com.unify.querystudio.server.SavedQueriesTest.query;
-import static com.unify.querystudio.server.SavedQueriesTest.save;
+import static dev.mars.querystudio.api.SavedQueriesTest.SQL_1;
+import static dev.mars.querystudio.api.SavedQueriesTest.SQL_2;
+import static dev.mars.querystudio.api.SavedQueriesTest.as;
+import static dev.mars.querystudio.api.SavedQueriesTest.query;
+import static dev.mars.querystudio.api.SavedQueriesTest.save;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.contains;
 
