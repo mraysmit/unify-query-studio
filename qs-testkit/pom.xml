@@ -4,14 +4,14 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
   <parent>
-    <groupId>com.unify.querystudio</groupId>
+    <groupId>dev.mars</groupId>
     <artifactId>query-studio-parent</artifactId>
     <version>0.1.0-SNAPSHOT</version>
   </parent>
 
   <artifactId>qs-testkit</artifactId>
   <name>Query Studio :: Test kit</name>
-  <description>Sample databases for tests across modules: the prototype's Northstar data on SQLite and on PostgreSQL.</description>
+  <description>Shared Northstar fixtures and learning tests for Calcite, SQLite and PostgreSQL.</description>
 
   <dependencies>
     <dependency>
@@ -29,6 +29,11 @@
     <dependency>
       <groupId>com.fasterxml.jackson.core</groupId>
       <artifactId>jackson-databind</artifactId>
+    </dependency>
+    <dependency>
+      <groupId>org.apache.calcite</groupId>
+      <artifactId>calcite-core</artifactId>
+      <scope>test</scope>
     </dependency>
     <dependency>
       <groupId>org.junit.jupiter</groupId>
