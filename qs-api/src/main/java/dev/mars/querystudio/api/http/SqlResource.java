@@ -1,9 +1,9 @@
-package com.unify.querystudio.server.http;
+package dev.mars.querystudio.api.http;
 
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Response;
-import com.unify.querystudio.server.application.design.SqlService;
+import dev.mars.querystudio.server.application.design.SqlService;
 
 @Path("/api/connections/{id}")
 public class SqlResource {
