@@ -1,13 +1,13 @@
-package com.unify.querystudio.design;
+package dev.mars.querystudio.engine.design;
 
-import com.unify.querystudio.catalog.CatalogReader;
-import com.unify.querystudio.compiler.CompiledQuery;
-import com.unify.querystudio.compiler.QueryCompiler;
-import com.unify.querystudio.dialects.DialectSupport;
-import com.unify.querystudio.execution.QueryRunner;
-import com.unify.querystudio.execution.RunResult;
-import com.unify.querystudio.testkit.NorthstarDatabase;
-import com.unify.querystudio.testkit.NorthstarPostgres;
+import dev.mars.querystudio.engine.catalog.CatalogReader;
+import dev.mars.querystudio.engine.compiler.CompiledQuery;
+import dev.mars.querystudio.engine.compiler.QueryCompiler;
+import dev.mars.querystudio.engine.dialects.DialectSupport;
+import dev.mars.querystudio.engine.execution.QueryRunner;
+import dev.mars.querystudio.engine.execution.RunResult;
+import dev.mars.querystudio.testkit.NorthstarDatabase;
+import dev.mars.querystudio.testkit.NorthstarPostgres;
 import net.jqwik.api.Arbitrary;
 import net.jqwik.api.Assume;
 import net.jqwik.api.Example;
@@ -92,7 +92,7 @@ class DesignMeaningProperties {
         onPostgresql(design);
     }
 
-    // ------------------------------------------------------------------ the hunt: mvn -pl qs-design test -Phunt
+    // ------------------------------------------------------------------ the hunt: mvn -pl qs-engine test -Phunt
 
     static final Hunt HUNT = new Hunt("The meaning hunt");
 
