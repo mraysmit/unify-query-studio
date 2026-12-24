@@ -1,11 +1,11 @@
-package com.unify.querystudio.execution;
+package dev.mars.querystudio.engine.execution;
 
-import com.unify.querystudio.catalog.CatalogReader;
-import com.unify.querystudio.compiler.CompiledQuery;
-import com.unify.querystudio.compiler.QueryCompiler;
-import com.unify.querystudio.compiler.ResultColumn;
-import com.unify.querystudio.dialects.DialectSupport;
-import com.unify.querystudio.testkit.NorthstarDatabase;
+import dev.mars.querystudio.engine.catalog.CatalogReader;
+import dev.mars.querystudio.engine.compiler.CompiledQuery;
+import dev.mars.querystudio.engine.compiler.QueryCompiler;
+import dev.mars.querystudio.engine.compiler.ResultColumn;
+import dev.mars.querystudio.engine.dialects.DialectSupport;
+import dev.mars.querystudio.testkit.NorthstarDatabase;
 import org.apache.calcite.jdbc.JavaTypeFactoryImpl;
 import org.apache.calcite.sql.type.SqlTypeName;
 import org.junit.jupiter.api.BeforeAll;
