@@ -1,10 +1,10 @@
-package com.unify.querystudio.server.application.design;
+package dev.mars.querystudio.server.application.design;
 
-import com.unify.querystudio.design.DesignView;
-import com.unify.querystudio.design.GridColumn;
-import com.unify.querystudio.design.JoinLine;
-import com.unify.querystudio.design.Source;
-import com.unify.querystudio.design.Total;
+import dev.mars.querystudio.engine.design.DesignView;
+import dev.mars.querystudio.engine.design.GridColumn;
+import dev.mars.querystudio.engine.design.JoinLine;
+import dev.mars.querystudio.engine.design.Source;
+import dev.mars.querystudio.engine.design.Total;
 import org.apache.calcite.rel.RelFieldCollation.Direction;
 import org.apache.calcite.sql.JoinType;
 import org.apache.calcite.sql.fun.SqlStdOperatorTable;
@@ -77,7 +77,7 @@ public record DesignJson(List<SourceJson> sources, List<JoinJson> joins, List<Co
             g = g.total(total(x.total()));
             if (x.sort() != null) g = g.sort(sort(x.sort()));
             if (x.show() != null) g = g.show(x.show());
-            if (x.crosstab() != null) g = g.crosstab(com.unify.querystudio.design.Crosstab.valueOf(x.crosstab()));
+            if (x.crosstab() != null) g = g.crosstab(dev.mars.querystudio.engine.design.Crosstab.valueOf(x.crosstab()));
             if (!rows.isEmpty()) {
                 g = g.criteria(rows.stream().map(r -> r.getOrDefault(x.id(), "")).toArray(String[]::new));
             }
