@@ -1,6 +1,6 @@
-package com.unify.querystudio.server.application.connections;
+package dev.mars.querystudio.server.application.connections;
 
-import com.unify.querystudio.server.application.Problem;
+import dev.mars.querystudio.server.application.Problem;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
