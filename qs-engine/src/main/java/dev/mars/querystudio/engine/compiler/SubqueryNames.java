@@ -1,4 +1,4 @@
-package com.unify.querystudio.compiler;
+package dev.mars.querystudio.engine.compiler;
 
 import org.apache.calcite.sql.SqlBasicCall;
 import org.apache.calcite.sql.SqlCall;
