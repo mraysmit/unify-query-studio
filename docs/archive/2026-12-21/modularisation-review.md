@@ -25,7 +25,7 @@ The scan included blank lines, comments, both page variants and their tests. It 
 
 ## Findings in priority order
 
-Source references below use the [browser modules](../../../qs-ui/src/main/resources/META-INF/resources/js), their [Unify copies](../../../qs-ui/src/main/resources/META-INF/resources/unify/js) and the [server package](../../../qs-server/src/main/java/com/unify/querystudio/server). The two controllers have matching line numbers. Priority expresses migration order and exposure to lost work or false assurance.
+Source references below use the [browser modules](../../../qs-ui/src/main/resources/META-INF/resources/js), their [Unify copies](../../../qs-ui/src/main/resources/META-INF/resources/unify/js) and the [server package](../../../qs-server/src/main/java/dev/mars/querystudio/server). The two controllers have matching line numbers. Priority expresses migration order and exposure to lost work or false assurance.
 
 ### R1 · A module move can silently weaken the checks
 
