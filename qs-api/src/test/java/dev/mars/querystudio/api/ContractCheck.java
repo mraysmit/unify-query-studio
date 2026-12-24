@@ -1,4 +1,4 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.api;
 
 import com.networknt.schema.SchemaRegistry;
 import com.networknt.schema.SpecificationVersion;
