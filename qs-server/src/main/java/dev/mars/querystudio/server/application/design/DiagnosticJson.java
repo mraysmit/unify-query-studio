@@ -1,7 +1,7 @@
-package com.unify.querystudio.server.application.design;
+package dev.mars.querystudio.server.application.design;
 
-import com.unify.querystudio.compiler.Diagnostic;
-import com.unify.querystudio.design.CellRange;
+import dev.mars.querystudio.engine.compiler.Diagnostic;
+import dev.mars.querystudio.engine.design.CellRange;
 
 /**
  * A problem located on a design element (technical design, diagnostics): {@code element} is
