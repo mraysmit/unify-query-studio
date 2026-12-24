@@ -1,7 +1,7 @@
 // Reports how much of the page's script modules the tests ran, from V8's precise coverage: the browser
 // tests' (Chromium) and, if given, the unit tests' (Node), counted together.
 //
-//   mvn -pl qs-api test -Dtest='BrowserMatrixTest,ApiArchitectureTest,com.unify.querystudio.server.ui.*Test,com.unify.querystudio.server.unifyui.*Test' -Dui.js-coverage=target/js-coverage
+//   mvn -pl qs-api test -Dtest='BrowserMatrixTest,ApiArchitectureTest,dev.mars.querystudio.api.ui.*Test,dev.mars.querystudio.api.unifyui.*Test' -Dui.js-coverage=target/js-coverage
 //   cd qs-ui
 //   node src/test/js/unit-coverage.mjs target/js-unit-coverage
 //   node src/test/js/browser-coverage.mjs ../qs-api/target/js-coverage target/js-unit-coverage --matrix --parts --check --out=../test-reports/qs-ui/browser-coverage.txt
