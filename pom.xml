@@ -4,7 +4,7 @@
          xsi:schemaLocation="http://maven.apache.org/POM/4.0.0 https://maven.apache.org/xsd/maven-4.0.0.xsd">
   <modelVersion>4.0.0</modelVersion>
 
-  <groupId>com.unify.querystudio</groupId>
+  <groupId>dev.mars</groupId>
   <artifactId>query-studio-parent</artifactId>
   <version>0.1.0-SNAPSHOT</version>
   <packaging>pom</packaging>
@@ -12,13 +12,8 @@
   <description>Access-style visual query designer; Apache Calcite generates SQL for the target database. See docs/TECHNICAL_DESIGN.md.</description>
 
   <modules>
-    <module>learning-tests</module>
     <module>qs-testkit</module>
-    <module>qs-dialects</module>
-    <module>qs-catalog</module>
-    <module>qs-compiler</module>
-    <module>qs-design</module>
-    <module>qs-execution</module>
+    <module>qs-engine</module>
     <module>qs-server</module>
     <module>qs-ui</module>
     <module>qs-api</module>
@@ -93,33 +88,13 @@
         <version>${testcontainers.version}</version>
       </dependency>
       <dependency>
-        <groupId>com.unify.querystudio</groupId>
+        <groupId>dev.mars</groupId>
         <artifactId>qs-testkit</artifactId>
         <version>${project.version}</version>
       </dependency>
       <dependency>
-        <groupId>com.unify.querystudio</groupId>
-        <artifactId>qs-dialects</artifactId>
-        <version>${project.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>com.unify.querystudio</groupId>
-        <artifactId>qs-catalog</artifactId>
-        <version>${project.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>com.unify.querystudio</groupId>
-        <artifactId>qs-compiler</artifactId>
-        <version>${project.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>com.unify.querystudio</groupId>
-        <artifactId>qs-design</artifactId>
-        <version>${project.version}</version>
-      </dependency>
-      <dependency>
-        <groupId>com.unify.querystudio</groupId>
-        <artifactId>qs-execution</artifactId>
+        <groupId>dev.mars</groupId>
+        <artifactId>qs-engine</artifactId>
         <version>${project.version}</version>
       </dependency>
     </dependencies>
