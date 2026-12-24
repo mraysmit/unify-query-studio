@@ -1,6 +1,6 @@
-package com.unify.querystudio.compiler;
+package dev.mars.querystudio.engine.compiler;
 
-import com.unify.querystudio.dialects.DialectSupport;
+import dev.mars.querystudio.engine.dialects.DialectSupport;
 import org.apache.calcite.plan.RelOptTable;
 import org.apache.calcite.rel.RelHomogeneousShuttle;
 import org.apache.calcite.rel.RelNode;
