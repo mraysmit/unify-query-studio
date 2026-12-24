@@ -1,4 +1,4 @@
-package com.unify.querystudio.design;
+package dev.mars.querystudio.engine.design;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
