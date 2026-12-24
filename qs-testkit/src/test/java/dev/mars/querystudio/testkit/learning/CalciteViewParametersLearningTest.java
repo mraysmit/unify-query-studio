@@ -1,4 +1,4 @@
-package learning;
+package dev.mars.querystudio.testkit.learning;
 
 import org.apache.calcite.plan.Context;
 import org.apache.calcite.plan.Contexts;
