@@ -811,21 +811,29 @@ public abstract class GridCases extends BrowserTest {
 
     @Test
     protected void g18_theZoomBoxOfTheEmptyColumnAddsAColumn_enterIsOk_andOkWithoutAChangeLeavesTheCell() {
+        page.clock().install();
         emptyDesign();
         addTable("Customers");
         blank().press("Shift+F2");
         page.locator("#zoomText").fill("city");
+        page.clock().pauseAt(((Number) page.evaluate("Date.now()")).longValue() + 1_000);
         page.locator("#zoomText").press("Enter");
         assertThat(columns()).hasCount(1);
         assertThat(cell(0, "field").locator("input")).hasValue("city");
         assertThat(blank()).isFocused();
         Locator criteria = cell(0, "c0").locator("input");
-        criteria.fill("'Paris'");
+        // Move to Criteria before the next paint and type into whichever cell still has focus.
+        criteria.focus();
+        page.clock().runFor(32);
+        page.keyboard().insertText("'Paris'");
+        page.clock().resume();
+        assertThat(criteria).hasValue("'Paris'");
         page.locator("#runQuery").click();
         // The run's end, not the placeholder Datasheet view shows while it runs.
         assertThat(page.locator("#queryStatus")).containsText(Pattern.compile("rows? ·"));
         view("Design View");
         criteria.press("Shift+F2");
+        assertThat(page.locator("#zoomText")).hasValue("'Paris'");
         page.locator("#zoomOk").click();
         assertThat(criteria).hasValue("'Paris'");
         assertThat(page.locator("#queryStatus")).not().containsText("Query changed");

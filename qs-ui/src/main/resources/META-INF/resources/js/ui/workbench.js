@@ -1182,11 +1182,11 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
    * Adds the column typed into the blank column. The input is emptied first: redrawing the grid removes
    * it while focused, which fires its change event, and that must not add the column a second time.
    */
-  async function addTyped(input) {
+  function addTyped(input) {
     const text = input.value;
     input.value = '';
-    if (!await edit('addTypedColumn', text)) return;
-    requestAnimationFrame(() => document.querySelector('.grid-column.blank input')?.focus());
+    // The grid preserves the active cell. The user may already have moved on when the edit lands.
+    edit('addTypedColumn', text);
   }
   /**
    * Access's Zoom box (Shift+F2): the cell's text in a large box for long expressions. OK puts it back as
