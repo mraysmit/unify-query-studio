@@ -1,8 +1,8 @@
-package com.unify.querystudio.server.application.design;
+package dev.mars.querystudio.server.application.design;
 
-import com.unify.querystudio.server.application.Problem;
-import com.unify.querystudio.server.application.design.DesignJson.ColumnJson;
-import com.unify.querystudio.server.application.library.RequestScope;
+import dev.mars.querystudio.server.application.Problem;
+import dev.mars.querystudio.server.application.design.DesignJson.ColumnJson;
+import dev.mars.querystudio.server.application.library.RequestScope;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
