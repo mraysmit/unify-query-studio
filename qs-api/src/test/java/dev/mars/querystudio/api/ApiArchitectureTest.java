@@ -1,4 +1,4 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.api;
 
 import org.junit.jupiter.api.Test;
 
@@ -17,7 +17,8 @@ class ApiArchitectureTest {
     @Test
     void apiPackagesOnlyHttpAndLoadsDesignerAssetsFromTheirOwnModule() {
         var classes = Path.of("target/classes");
-        var root = classes.resolve("com/unify/querystudio/server");
+        var root = classes.resolve("dev/mars/querystudio/api");
+        assertThat(classes.resolve("dev/mars/querystudio/server")).doesNotExist();
         assertThat(root.resolve("http/SavedQueriesResource.class")).isRegularFile();
         assertThat(root.resolve("application")).doesNotExist();
         assertThat(root.resolve("infrastructure")).doesNotExist();
@@ -27,7 +28,8 @@ class ApiArchitectureTest {
         }
     }
 
-    private static final String SERVER = "com.unify.querystudio.server.";
+    private static final String API = "dev.mars.querystudio.api.";
+    private static final String SERVER = "dev.mars.querystudio.server.";
 
     /**
      * All the server offers to the API: its use cases, then what they take and return. Add a type here only when
@@ -42,7 +44,7 @@ class ApiArchitectureTest {
             "design.DesignEdits", "design.DesignJson", "design.DiagnosticJson", "design.GridChoices");
 
     private record Use(String from, String to) {
-        boolean by(String part) { return from.startsWith(SERVER + part + "."); }
+        boolean by(String part) { return from.startsWith(API + part + "."); }
         boolean of(String part) { return to.startsWith(SERVER + part + "."); }
     }
 
@@ -54,7 +56,7 @@ class ApiArchitectureTest {
                 "-verbose:class", "-filter:none", "target/classes");
         assertThat(status).as(text.toString()).isZero();
         var uses = text.toString().lines().map(line -> line.strip().split("\\s+"))
-                .filter(parts -> parts.length >= 3 && parts[0].startsWith(SERVER) && parts[1].equals("->"))
+                .filter(parts -> parts.length >= 3 && parts[0].startsWith(API) && parts[1].equals("->"))
                 .map(parts -> new Use(parts[0].split("\\$")[0], parts[2].split("\\$")[0])).distinct().toList();
         assertThat(uses).isNotEmpty();
         return uses;
@@ -72,7 +74,7 @@ class ApiArchitectureTest {
         assertThat(references()).filteredOn(use -> use.by("http")).noneMatch(use ->
                 Stream.of("java.sql.", "javax.sql.", "io.agroal.", "org.postgresql.", "org.sqlite.", "org.apache.calcite.")
                         .anyMatch(use.to()::startsWith)
-                || use.to().startsWith("com.unify.querystudio.") && !use.of("http") && !use.of("application"));
+                || use.to().startsWith("dev.mars.querystudio.") && !use.to().startsWith(API + "http.") && !use.of("application"));
     }
 
     @Test
