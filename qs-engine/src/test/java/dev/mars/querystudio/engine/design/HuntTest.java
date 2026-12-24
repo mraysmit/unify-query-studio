@@ -1,4 +1,4 @@
-package com.unify.querystudio.design;
+package dev.mars.querystudio.engine.design;
 
 import org.junit.jupiter.api.Test;
 import org.opentest4j.TestAbortedException;
