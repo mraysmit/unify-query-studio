@@ -1,21 +1,21 @@
-package com.unify.querystudio.server.application.design;
+package dev.mars.querystudio.server.application.design;
 
-import com.unify.querystudio.server.application.Problem;
-import com.unify.querystudio.server.application.connections.DatabaseUnavailable;
-import com.unify.querystudio.server.application.connections.Targets;
-import com.unify.querystudio.server.application.library.RequestScope;
-import com.unify.querystudio.server.application.execution.AuditLog;
-import com.unify.querystudio.server.application.execution.Execution;
-import com.unify.querystudio.server.application.library.QueryLibrary;
-import com.unify.querystudio.server.application.library.QueryData.QueryView;
-import com.unify.querystudio.compiler.CompilationException;
-import com.unify.querystudio.compiler.QueryCompiler;
-import com.unify.querystudio.design.Canvas;
-import com.unify.querystudio.design.DesignCompiler;
-import com.unify.querystudio.design.DesignException;
-import com.unify.querystudio.design.DesignToSql;
-import com.unify.querystudio.design.DesignView;
-import com.unify.querystudio.compiler.SavedQuerySchema;
+import dev.mars.querystudio.server.application.Problem;
+import dev.mars.querystudio.server.application.connections.DatabaseUnavailable;
+import dev.mars.querystudio.server.application.connections.Targets;
+import dev.mars.querystudio.server.application.library.RequestScope;
+import dev.mars.querystudio.server.application.execution.AuditLog;
+import dev.mars.querystudio.server.application.execution.Execution;
+import dev.mars.querystudio.server.application.library.QueryLibrary;
+import dev.mars.querystudio.server.application.library.QueryData.QueryView;
+import dev.mars.querystudio.engine.compiler.CompilationException;
+import dev.mars.querystudio.engine.compiler.QueryCompiler;
+import dev.mars.querystudio.engine.design.Canvas;
+import dev.mars.querystudio.engine.design.DesignCompiler;
+import dev.mars.querystudio.engine.design.DesignException;
+import dev.mars.querystudio.engine.design.DesignToSql;
+import dev.mars.querystudio.engine.design.DesignView;
+import dev.mars.querystudio.engine.compiler.SavedQuerySchema;
 import jakarta.inject.Inject;
 import org.apache.calcite.jdbc.JavaTypeFactoryImpl;
 import org.apache.calcite.rel.RelReferentialConstraint;
@@ -144,9 +144,9 @@ public class DesignService {
                     + "this connection; type the headings in Column Headings.");
         }
         String sql;
-        com.unify.querystudio.compiler.CompiledQuery query;
+        dev.mars.querystudio.engine.compiler.CompiledQuery query;
         try {
-            sql = com.unify.querystudio.design.ColumnHeadings.query(view);
+            sql = dev.mars.querystudio.engine.design.ColumnHeadings.query(view);
             query = new QueryCompiler(schema, target.dialect()).compile(sql);
         } catch (DesignException e) {
             return Headings.unreadable(List.of(diagnostic(design, e)));
@@ -158,13 +158,13 @@ public class DesignService {
                     + "type the headings in Column Headings.");
         }
         attempt = new AuditLog.Attempt(scope.request(), scope.actor(), id, null, sql, null, null);
-        com.unify.querystudio.execution.RunResult result;
+        dev.mars.querystudio.engine.execution.RunResult result;
         try {
-            result = execution.execute(target, query, MAX_HEADINGS, com.unify.querystudio.execution.RunHandle::await);
+            result = execution.execute(target, query, MAX_HEADINGS, dev.mars.querystudio.engine.execution.RunHandle::await);
         } catch (DatabaseUnavailable e) {
             audit.columnHeadings(attempt, query.targetSql(), null, null, "UNREACHABLE", null);
             throw e;
-        } catch (com.unify.querystudio.execution.QueryTimeoutException e) {
+        } catch (dev.mars.querystudio.engine.execution.QueryTimeoutException e) {
             audit.columnHeadings(attempt, query.targetSql(), null, null, "TIMEOUT", null);
             return Headings.unreadable("Reading the column headings took longer than " + execution.timeout().toSeconds()
                     + " seconds and was stopped; type the headings in Column Headings.");
@@ -179,7 +179,7 @@ public class DesignService {
         }
         org.apache.calcite.sql.type.SqlTypeName type = result.columns().getFirst().type().getSqlTypeName();
         return new Headings(result.rows().stream()
-                .map(row -> com.unify.querystudio.design.ColumnHeadings.literal(row.getFirst(), type)).toList(), List.of());
+                .map(row -> dev.mars.querystudio.engine.design.ColumnHeadings.literal(row.getFirst(), type)).toList(), List.of());
     }
 
     /** A crosstab with its parts and no Column Headings typed, as Access runs one: its headings come from the data. */
@@ -187,11 +187,11 @@ public class DesignService {
         if (!view.crosstab() || !view.columnHeadings().isEmpty()) {
             return false;
         }
-        java.util.function.ToLongFunction<com.unify.querystudio.design.Crosstab> count = role ->
+        java.util.function.ToLongFunction<dev.mars.querystudio.engine.design.Crosstab> count = role ->
                 view.columns().stream().filter(c -> c.crosstab() == role).count();
-        return count.applyAsLong(com.unify.querystudio.design.Crosstab.ROW_HEADING) > 0
-                && count.applyAsLong(com.unify.querystudio.design.Crosstab.COLUMN_HEADING) == 1
-                && count.applyAsLong(com.unify.querystudio.design.Crosstab.VALUE) == 1;
+        return count.applyAsLong(dev.mars.querystudio.engine.design.Crosstab.ROW_HEADING) > 0
+                && count.applyAsLong(dev.mars.querystudio.engine.design.Crosstab.COLUMN_HEADING) == 1
+                && count.applyAsLong(dev.mars.querystudio.engine.design.Crosstab.VALUE) == 1;
     }
 
     public GridChoices choices(String id, GridChoices.Request request, RequestScope scope) {
@@ -294,7 +294,7 @@ public class DesignService {
     private static String writtenSql(DesignView view) {
         try {
             return DesignToSql.toSql(view);
-        } catch (DesignException | com.unify.querystudio.design.AmbiguousJoinException e) {
+        } catch (DesignException | dev.mars.querystudio.engine.design.AmbiguousJoinException e) {
             return null;
         }
     }
