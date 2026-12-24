@@ -1,10 +1,10 @@
-package com.unify.querystudio.server.application.workspace;
+package dev.mars.querystudio.server.application.workspace;
 
-import com.unify.querystudio.server.application.Problem;
-import com.unify.querystudio.server.application.design.DesignEdits;
-import com.unify.querystudio.server.application.design.DesignJson;
-import com.unify.querystudio.server.application.design.DesignService;
-import com.unify.querystudio.server.application.library.RequestScope;
+import dev.mars.querystudio.server.application.Problem;
+import dev.mars.querystudio.server.application.design.DesignEdits;
+import dev.mars.querystudio.server.application.design.DesignJson;
+import dev.mars.querystudio.server.application.design.DesignService;
+import dev.mars.querystudio.server.application.library.RequestScope;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
