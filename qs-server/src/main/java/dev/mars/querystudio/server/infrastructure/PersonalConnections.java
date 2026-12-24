@@ -1,12 +1,12 @@
-package com.unify.querystudio.server.infrastructure;
+package dev.mars.querystudio.server.infrastructure;
 
-import com.unify.querystudio.server.application.Problem;
-import com.unify.querystudio.catalog.CatalogReader;
-import com.unify.querystudio.dialects.DialectSupport;
+import dev.mars.querystudio.server.application.Problem;
+import dev.mars.querystudio.engine.catalog.CatalogReader;
+import dev.mars.querystudio.engine.dialects.DialectSupport;
 import io.agroal.api.AgroalDataSource;
-import com.unify.querystudio.server.application.connections.TargetRegistry;
-import com.unify.querystudio.server.application.connections.Personal;
-import com.unify.querystudio.server.application.library.RequestScope;
+import dev.mars.querystudio.server.application.connections.TargetRegistry;
+import dev.mars.querystudio.server.application.connections.Personal;
+import dev.mars.querystudio.server.application.library.RequestScope;
 import jakarta.annotation.PostConstruct;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
