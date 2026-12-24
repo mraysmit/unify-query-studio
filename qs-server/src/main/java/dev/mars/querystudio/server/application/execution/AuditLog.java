@@ -1,6 +1,6 @@
-package com.unify.querystudio.server.application.execution;
+package dev.mars.querystudio.server.application.execution;
 
-import com.unify.querystudio.server.application.Actor;
+import dev.mars.querystudio.server.application.Actor;
 
 import java.time.Duration;
 import java.util.UUID;
