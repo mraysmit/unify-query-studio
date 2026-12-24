@@ -1,8 +1,8 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.api;
 
-import com.unify.querystudio.server.application.design.DesignEdits;
-import com.unify.querystudio.server.application.workspace.Editors;
-import com.unify.querystudio.server.http.Contract;
+import dev.mars.querystudio.server.application.design.DesignEdits;
+import dev.mars.querystudio.server.application.workspace.Editors;
+import dev.mars.querystudio.api.http.Contract;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.oidc.server.OidcWiremockTestResource;
@@ -17,8 +17,8 @@ import java.util.TreeSet;
 import java.util.UUID;
 import java.util.stream.Stream;
 
-import static com.unify.querystudio.server.ContractCheck.CONTRACT;
-import static com.unify.querystudio.server.RunsResourceTest.SLOW;
+import static dev.mars.querystudio.api.ContractCheck.CONTRACT;
+import static dev.mars.querystudio.api.RunsResourceTest.SLOW;
 import static org.assertj.core.api.Assertions.assertThat;
 
 /** openapi.yaml is written by hand, so real answers from every operation in it are checked against it. */
