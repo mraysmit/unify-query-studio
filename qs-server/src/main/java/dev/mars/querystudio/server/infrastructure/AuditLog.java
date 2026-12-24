@@ -1,4 +1,4 @@
-package com.unify.querystudio.server.infrastructure;
+package dev.mars.querystudio.server.infrastructure;
 
 import io.agroal.api.AgroalDataSource;
 import jakarta.enterprise.context.ApplicationScoped;
@@ -24,7 +24,7 @@ import java.util.UUID;
  * auto-committed statement, so a failed run is still recorded.
  */
 @ApplicationScoped
-public class AuditLog implements com.unify.querystudio.server.application.execution.AuditLog {
+public class AuditLog implements dev.mars.querystudio.server.application.execution.AuditLog {
     @Inject
     AgroalDataSource db;
 
