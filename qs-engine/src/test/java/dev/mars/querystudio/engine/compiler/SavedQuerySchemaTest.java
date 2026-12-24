@@ -1,8 +1,8 @@
-package com.unify.querystudio.compiler;
+package dev.mars.querystudio.engine.compiler;
 
-import com.unify.querystudio.catalog.CatalogReader;
-import com.unify.querystudio.dialects.DialectSupport;
-import com.unify.querystudio.testkit.NorthstarDatabase;
+import dev.mars.querystudio.engine.catalog.CatalogReader;
+import dev.mars.querystudio.engine.dialects.DialectSupport;
+import dev.mars.querystudio.testkit.NorthstarDatabase;
 import org.apache.calcite.schema.SchemaPlus;
 import org.apache.calcite.sql.type.SqlTypeName;
 import org.junit.jupiter.api.BeforeAll;
