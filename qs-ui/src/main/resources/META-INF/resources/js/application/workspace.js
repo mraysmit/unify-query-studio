@@ -372,7 +372,7 @@ export function createWorkspace(session,services,screen) {
   function scheduleCompile() { sqlWorkflow.scheduleCompile(compileNow); }
   function compileNow() { compiling = compile(); return compiling; }
   async function compile() {
-    const r = await sqlWorkflow.compile();
+    const r = await sqlWorkflow.compile(grid);
     if (!r) return null;
     if (r.empty) {
       showCompiled(null, []);
