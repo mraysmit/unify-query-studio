@@ -1,4 +1,4 @@
-package com.unify.querystudio.design;
+package dev.mars.querystudio.engine.design;
 
 import org.apache.calcite.rel.RelFieldCollation.Direction;
 import org.apache.calcite.sql.fun.SqlStdOperatorTable;
@@ -11,12 +11,12 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.util.List;
 
-import static com.unify.querystudio.design.DesignToSqlTest.CUSTOMERS;
-import static com.unify.querystudio.design.DesignToSqlTest.CUSTOMER_ORDERS;
-import static com.unify.querystudio.design.DesignToSqlTest.ORDERS;
-import static com.unify.querystudio.design.DesignToSqlTest.field;
-import static com.unify.querystudio.design.DesignToSqlTest.oneLine;
-import static com.unify.querystudio.design.DesignToSqlTest.run;
+import static dev.mars.querystudio.engine.design.DesignToSqlTest.CUSTOMERS;
+import static dev.mars.querystudio.engine.design.DesignToSqlTest.CUSTOMER_ORDERS;
+import static dev.mars.querystudio.engine.design.DesignToSqlTest.ORDERS;
+import static dev.mars.querystudio.engine.design.DesignToSqlTest.field;
+import static dev.mars.querystudio.engine.design.DesignToSqlTest.oneLine;
+import static dev.mars.querystudio.engine.design.DesignToSqlTest.run;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
