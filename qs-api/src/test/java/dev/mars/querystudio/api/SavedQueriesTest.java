@@ -1,4 +1,4 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.api;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -71,14 +71,14 @@ class SavedQueriesTest {
     }
 
     @jakarta.inject.Inject
-    com.unify.querystudio.server.application.library.QueryLibrary repository;
+    dev.mars.querystudio.server.application.library.QueryLibrary repository;
 
     @Test
     void aRepositoryCallNeedsOnlyTheExplicitScope() {
         var workspace = java.util.UUID.randomUUID().toString();
-        var user = new com.unify.querystudio.server.application.library.RequestScope(new com.unify.querystudio.server.application.Actor("owner", java.util.Set.of()), workspace);
-        var other = new com.unify.querystudio.server.application.library.RequestScope(new com.unify.querystudio.server.application.Actor("other", java.util.Set.of()), workspace);
-        var standalone = new com.unify.querystudio.server.application.library.RequestScope(new com.unify.querystudio.server.application.Actor("owner", java.util.Set.of()), "");
+        var user = new dev.mars.querystudio.server.application.library.RequestScope(new dev.mars.querystudio.server.application.Actor("owner", java.util.Set.of()), workspace);
+        var other = new dev.mars.querystudio.server.application.library.RequestScope(new dev.mars.querystudio.server.application.Actor("other", java.util.Set.of()), workspace);
+        var standalone = new dev.mars.querystudio.server.application.library.RequestScope(new dev.mars.querystudio.server.application.Actor("owner", java.util.Set.of()), "");
         var id = repository.create(user, null, "Scoped", "", "northstar", SQL_1, Map.of(), java.util.List.of());
         try {
             org.assertj.core.api.Assertions.assertThat(repository.latest(id, user)).isPresent();
