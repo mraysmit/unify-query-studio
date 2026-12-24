@@ -1,4 +1,4 @@
-package com.unify.querystudio.dialects;
+package dev.mars.querystudio.engine.dialects;
 
 import org.apache.calcite.config.NullCollation;
 import org.junit.jupiter.api.Test;
