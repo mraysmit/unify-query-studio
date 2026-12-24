@@ -1,4 +1,4 @@
-package learning;
+package dev.mars.querystudio.testkit.learning;
 
 import org.apache.calcite.sql.SqlDialect;
 import org.apache.calcite.sql.SqlKind;
