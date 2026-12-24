@@ -1,4 +1,4 @@
-package com.unify.querystudio.server.application;
+package dev.mars.querystudio.server.application;
 
 import java.util.Objects;
 
