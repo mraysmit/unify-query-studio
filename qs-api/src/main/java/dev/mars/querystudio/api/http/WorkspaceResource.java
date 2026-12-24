@@ -1,12 +1,12 @@
-package com.unify.querystudio.server.http;
+package dev.mars.querystudio.api.http;
 
-import com.unify.querystudio.server.application.Problem;
-import com.unify.querystudio.server.application.workspace.Editors;
-import com.unify.querystudio.server.application.workspace.Editors.Address;
-import com.unify.querystudio.server.application.workspace.EditorRuns;
-import com.unify.querystudio.server.application.workspace.GridEditor;
-import com.unify.querystudio.server.application.workspace.Workspaces;
-import com.unify.querystudio.server.http.Contract.*;
+import dev.mars.querystudio.server.application.Problem;
+import dev.mars.querystudio.server.application.workspace.Editors;
+import dev.mars.querystudio.server.application.workspace.Editors.Address;
+import dev.mars.querystudio.server.application.workspace.EditorRuns;
+import dev.mars.querystudio.server.application.workspace.GridEditor;
+import dev.mars.querystudio.server.application.workspace.Workspaces;
+import dev.mars.querystudio.api.http.Contract.*;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.MediaType;
@@ -15,7 +15,7 @@ import jakarta.ws.rs.core.Response;
 import java.util.List;
 import java.util.UUID;
 
-import static com.unify.querystudio.server.http.Contract.map;
+import static dev.mars.querystudio.api.http.Contract.map;
 
 /** A workspace and the queries open in it. Each query is an editor with a revision of its own. */
 @Path("/api/v1/workspaces")
