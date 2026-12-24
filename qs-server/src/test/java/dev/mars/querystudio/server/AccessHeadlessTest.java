@@ -1,22 +1,22 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.server;
 
-import com.unify.querystudio.server.application.Actor;
-import com.unify.querystudio.server.application.Problem;
-import com.unify.querystudio.server.application.connections.Connections;
-import com.unify.querystudio.server.application.connections.Personal;
-import com.unify.querystudio.server.application.design.*;
-import com.unify.querystudio.server.application.execution.AuditLog;
-import com.unify.querystudio.server.application.library.QueryData.SaveRequest;
-import com.unify.querystudio.server.application.library.RequestScope;
-import com.unify.querystudio.server.application.preview.PreviewService;
-import com.unify.querystudio.server.application.preview.Runs;
-import com.unify.querystudio.server.application.queries.SavedQueries;
-import com.unify.querystudio.server.application.workspace.Editors;
-import com.unify.querystudio.server.application.workspace.GridEditor;
-import com.unify.querystudio.server.application.workspace.Workspaces;
-import com.unify.querystudio.server.infrastructure.*;
-import com.unify.querystudio.testkit.NorthstarDatabase;
-import com.unify.querystudio.testkit.NorthstarPostgres;
+import dev.mars.querystudio.server.application.Actor;
+import dev.mars.querystudio.server.application.Problem;
+import dev.mars.querystudio.server.application.connections.Connections;
+import dev.mars.querystudio.server.application.connections.Personal;
+import dev.mars.querystudio.server.application.design.*;
+import dev.mars.querystudio.server.application.execution.AuditLog;
+import dev.mars.querystudio.server.application.library.QueryData.SaveRequest;
+import dev.mars.querystudio.server.application.library.RequestScope;
+import dev.mars.querystudio.server.application.preview.PreviewService;
+import dev.mars.querystudio.server.application.preview.Runs;
+import dev.mars.querystudio.server.application.queries.SavedQueries;
+import dev.mars.querystudio.server.application.workspace.Editors;
+import dev.mars.querystudio.server.application.workspace.GridEditor;
+import dev.mars.querystudio.server.application.workspace.Workspaces;
+import dev.mars.querystudio.server.infrastructure.*;
+import dev.mars.querystudio.testkit.NorthstarDatabase;
+import dev.mars.querystudio.testkit.NorthstarPostgres;
 import io.smallrye.config.PropertiesConfigSource;
 import io.smallrye.config.SmallRyeConfigBuilder;
 import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
@@ -34,7 +34,7 @@ import java.nio.file.Path;
 import java.time.Duration;
 import java.util.*;
 
-import static com.unify.querystudio.server.application.Problem.Reason.*;
+import static dev.mars.querystudio.server.application.Problem.Reason.*;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
@@ -77,7 +77,7 @@ class AccessHeadlessTest {
         var json = new ObjectMapper();
         var library = new SavedQueryStore(db, json);
         var pools = new PoolFactory();
-        personal = new PersonalConnections(config, pools, new com.unify.querystudio.server.infrastructure.FormerOwners(db));
+        personal = new PersonalConnections(config, pools, new dev.mars.querystudio.server.infrastructure.FormerOwners(db));
         targets = new TargetDatabases(config, pools, personal);
         var catalogs = new Catalogs(targets, library);
         var execution = new JdbcExecution(targets, config);
