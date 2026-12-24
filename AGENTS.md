@@ -1,5 +1,11 @@
 # Query Studio project guidance
 
+## Maven and Java naming
+
+Use `dev.mars` for the Maven groupId of the parent and all Query Studio modules. Keep Java sources and tests under `dev.mars.querystudio`, with matching directory paths. Use `dev.mars.querystudio.api` for the HTTP layer and `dev.mars.querystudio.server` for the headless server.
+
+Keep query processing in the `catalog`, `compiler`, `design`, `dialects` and `execution` packages under `dev.mars.querystudio.engine` in `qs-engine`. Preserve the dependency directions checked by `EngineArchitectureTest`. Put shared database fixtures in `qs-testkit` and its learning tests under `src/test`. Other modules may depend on `qs-testkit` only in test scope.
+
 ## One suite: identical look, feel and usability
 
 Query Studio, Unify and annper are parts of one suite of applications. **Their look, feel and usability must be identical, and all of them follow Unify.** Someone who can use one of them must be able to use the others without learning new controls. This is a firm requirement from the user. Do not propose exceptions to it.
