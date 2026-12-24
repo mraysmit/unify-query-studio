@@ -1,7 +1,7 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.api;
 
-import com.unify.querystudio.server.bootstrap.DevSignIn;
-import com.unify.querystudio.server.infrastructure.QueryStudioConfig;
+import dev.mars.querystudio.api.bootstrap.DevSignIn;
+import dev.mars.querystudio.server.infrastructure.QueryStudioConfig;
 
 import io.quarkus.arc.profile.IfBuildProfile;
 import io.quarkus.security.identity.SecurityIdentity;
