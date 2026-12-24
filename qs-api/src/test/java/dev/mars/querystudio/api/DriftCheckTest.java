@@ -1,4 +1,4 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.api;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -11,8 +11,8 @@ import java.sql.DriverManager;
 import java.sql.Statement;
 import java.util.UUID;
 
-import static com.unify.querystudio.server.SavedQueriesTest.as;
-import static com.unify.querystudio.server.SavedQueriesTest.save;
+import static dev.mars.querystudio.api.SavedQueriesTest.as;
+import static dev.mars.querystudio.api.SavedQueriesTest.save;
 import static org.hamcrest.Matchers.containsInAnyOrder;
 import static org.hamcrest.Matchers.empty;
 import static org.hamcrest.Matchers.equalTo;
