@@ -1,24 +1,24 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.server;
 
-import com.unify.querystudio.catalog.CatalogReader;
-import com.unify.querystudio.dialects.DialectSupport;
-import com.unify.querystudio.server.application.connections.DatabaseUnavailable;
-import com.unify.querystudio.server.application.connections.Personal;
-import com.unify.querystudio.server.application.connections.Targets;
-import com.unify.querystudio.server.application.design.Catalogs;
-import com.unify.querystudio.server.application.library.QueryData.*;
-import com.unify.querystudio.server.application.Actor;
-import com.unify.querystudio.server.application.library.RequestScope;
-import com.unify.querystudio.server.application.queries.SavedQueries;
-import com.unify.querystudio.server.application.workspace.Editors;
-import com.unify.querystudio.server.application.workspace.Editors.*;
-import com.unify.querystudio.server.application.workspace.GridEditor;
-import com.unify.querystudio.server.application.workspace.Workspaces;
-import com.unify.querystudio.server.application.Problem;
-import com.unify.querystudio.server.infrastructure.SavedQueryStore;
-import com.unify.querystudio.server.infrastructure.WorkspaceStore;
-import com.unify.querystudio.testkit.NorthstarDatabase;
-import com.unify.querystudio.testkit.NorthstarPostgres;
+import dev.mars.querystudio.engine.catalog.CatalogReader;
+import dev.mars.querystudio.engine.dialects.DialectSupport;
+import dev.mars.querystudio.server.application.connections.DatabaseUnavailable;
+import dev.mars.querystudio.server.application.connections.Personal;
+import dev.mars.querystudio.server.application.connections.Targets;
+import dev.mars.querystudio.server.application.design.Catalogs;
+import dev.mars.querystudio.server.application.library.QueryData.*;
+import dev.mars.querystudio.server.application.Actor;
+import dev.mars.querystudio.server.application.library.RequestScope;
+import dev.mars.querystudio.server.application.queries.SavedQueries;
+import dev.mars.querystudio.server.application.workspace.Editors;
+import dev.mars.querystudio.server.application.workspace.Editors.*;
+import dev.mars.querystudio.server.application.workspace.GridEditor;
+import dev.mars.querystudio.server.application.workspace.Workspaces;
+import dev.mars.querystudio.server.application.Problem;
+import dev.mars.querystudio.server.infrastructure.SavedQueryStore;
+import dev.mars.querystudio.server.infrastructure.WorkspaceStore;
+import dev.mars.querystudio.testkit.NorthstarDatabase;
+import dev.mars.querystudio.testkit.NorthstarPostgres;
 import org.apache.calcite.schema.SchemaPlus;
 import org.flywaydb.core.Flyway;
 import org.junit.jupiter.api.Test;
@@ -46,10 +46,10 @@ class SavedQueriesHeadlessTest {
         var store = new SavedQueryStore(db, json);
         var targets = new SQLite(NorthstarDatabase.create(directory.resolve("cities.db")));
         var queries = new SavedQueries(store, targets, new Catalogs(targets, store));
-        var designs = new com.unify.querystudio.server.application.design.DesignService(store, targets, new Catalogs(targets, store), null, null);
+        var designs = new dev.mars.querystudio.server.application.design.DesignService(store, targets, new Catalogs(targets, store), null, null);
         var working = new WorkspaceStore(db, json, store, Duration.ofHours(24));
-        var service = new Editors(working, targets, queries, designs, new com.unify.querystudio.server.application.design.SqlService(targets, new Catalogs(targets, store)));
-        var workspaces = new Workspaces(working, targets, service, new com.unify.querystudio.server.application.preview.Runs());
+        var service = new Editors(working, targets, queries, designs, new dev.mars.querystudio.server.application.design.SqlService(targets, new Catalogs(targets, store)));
+        var workspaces = new Workspaces(working, targets, service, new dev.mars.querystudio.server.application.preview.Runs());
         var owner = new RequestScope(new Actor("designer", Set.of()), "");
         var workspace = workspaces.start(owner, "northstar").id();
         var fresh = new Address(workspace, workspaces.open(owner, workspace,
@@ -70,7 +70,7 @@ class SavedQueriesHeadlessTest {
         var save = new Command(UUID.randomUUID(), naming.revision(), Action.SAVE,
                 "Cities", naming.decision(), null);
         var committed = service.apply(owner, fresh, save);
-        var restarted = new Editors(new WorkspaceStore(db, json, store, Duration.ofHours(24)), targets, queries, designs, new com.unify.querystudio.server.application.design.SqlService(targets, new Catalogs(targets, store)));
+        var restarted = new Editors(new WorkspaceStore(db, json, store, Duration.ofHours(24)), targets, queries, designs, new dev.mars.querystudio.server.application.design.SqlService(targets, new Catalogs(targets, store)));
         assertThat(restarted.apply(owner, fresh, save)).isEqualTo(committed);
         assertThat(committed.dirty()).isFalse();
         assertThat(queries.versions(owner, committed.queryId())).hasSize(1);
