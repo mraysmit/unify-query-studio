@@ -244,7 +244,7 @@ Remove the pool dependency cycle by injecting a pool factory into both the confi
 
 ## Enforcement and acceptance
 
-1. Check resolved static and dynamic imports, re-exports and cycles in CI. Allow only known entry edges. Prohibit hidden access through ambient globals and injected catch-all service objects. Check server packages for reverse dependencies on REST, Vert.x and JDBC implementation types.
+1. Check resolved static and dynamic imports, re-exports and cycles in the build. Allow only known entry edges. Prohibit hidden access through ambient globals and injected catch-all service objects. Check server packages for reverse dependencies on REST, Vert.x and JDBC implementation types.
 2. Run editor, format, projection and workflow tests with no DOM. Use deterministic clocks and deferred operations. Mount components with frozen input and an intent recorder. Assert no network, storage or document mutation during render or interaction.
 3. Run the actual pages against Quarkus, SQLite and PostgreSQL. Verify downloads, reopening, SQL results, cancellation, conflicts, account isolation, layout and keyboard interaction. Keep coverage discovery recursive and require every expected module. Use the existing accessibility, security, demo and latency checks.
 4. Retire compatibility code only when the old importing paths are empty, each command has one owner, both themes pass and the [completion criteria](modularisation-tasks.md#completion-criteria) are met.

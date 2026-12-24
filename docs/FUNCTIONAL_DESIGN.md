@@ -521,7 +521,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - C23. An authorised user without configured databases can add one. Forget removes a personal connection after confirmation and leaves the original file and saved queries intact.
 - C24. The demo shows both personal database types and uses the dialog to open only authorised samples. It never submits personal connection details.
 - C25. Connect and Cancel remain visible when the PostgreSQL fields need scrolling.
-- C26. Recent files survives Close and reload for the same account in this browser. A successful manual open moves the entry to the top without duplication. Failed or cancelled opens, automatic reopens and demo activity leave the order unchanged. Samples and unavailable connections are excluded. Forget removes the entry and Clear list clears only history on the start screen and in File.
+- C26. Recent files survives Close and reload for the same account in this browser. A successful manual open moves the entry to the top without duplication. Failed or cancelled opens, automatic reopens and demo activity leave the order unchanged. Samples and unavailable connections are excluded. Forget removes the entry and Clear list clears only history on the start screen and in File. Someone else who signs in to the same browser gets their own last database, designer options, pane sizes and Navigation Pane, and never those of the first account.
 
 **Relationships canvas** (`CanvasTest`)
 

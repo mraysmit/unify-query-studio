@@ -370,7 +370,7 @@ These `/api/v1` routes work on a design or SQL sent with the request, not on a w
 
 ## Java use cases and HTTP boundary
 
-**From the review of 22 December 2026. A1, A2 and A7 to A10 were built on 23 December 2026. A3 is not built yet.** These rules complete the split between `qs-server` and `qs-api`. The A numbers refer to the [review findings](IMPLEMENTATION_PLAN.md#review-findings--22-december-2026), which say when each is due.
+**From the review of 22 December 2026. A1 to A3 and A7 to A10 were built on 23 December 2026.** These rules complete the split between `qs-server` and `qs-api`. The A numbers refer to the [review findings](IMPLEMENTATION_PLAN.md#review-findings--22-december-2026), which say when each is due.
 
 ### Save and Run use the server's copy (A1)
 
@@ -387,9 +387,16 @@ The server holds the only copy of an open query that counts. The browser says wh
 
 ### Every use case receives an actor (A2, A3)
 
-Every use case receives a `RequestScope`: an `Actor` with the user's name and roles, the project, and the request ID. `LibraryRequest` in `qs-api` builds it from the token. Nothing in `qs-server` reads the current request, so `AccessHeadlessTest` checks refusals without HTTP: no role, a role that may design but not run, another user's editor or personal connection, and a role removed between two commands.
+Every use case receives a `RequestScope`: an `Actor` with the account's permanent ID, user name and roles, the project, and the request ID. `LibraryRequest` in `qs-api` builds it from the token. Nothing in `qs-server` reads the current request, so `AccessHeadlessTest` checks refusals without HTTP: no role, a role that may design but not run, another user's editor or personal connection, and a role removed between two commands.
 
-**Still to do (A3).** Use the token's `sub` claim as the owner on both sign-in tenants, and accept bearer tokens only for this application's audience. Keep the display name separately, because History and save conflicts show it.
+### Work belongs to an account's permanent ID (A3)
+
+A user name can change, and can later be given to someone else. Work is therefore owned by the token's `sub` claim, the ID that the identity provider never changes or reuses. This is the same for browser sign-in and bearer tokens. Dev sign-in has no token, so there the user name stands in for the ID.
+
+- **Tokens.** `quarkus.oidc.token.audience` must match a bearer token's `aud` claim, and is the client ID by default. A token without `sub` is refused on both tenants. The server checks tokens itself and never asks the provider about one it can't read.
+- **Names are only shown.** `query_version.author` keeps the name the author had when saving, for History and save conflicts. `audit_event` keeps that name in `user_name` and the permanent ID in `account`.
+- **Earlier releases.** They stored work under the user name. Flyway V11 lists those names in `former_owner` and leaves the work where it is, because the server can't tell whose a name was. An administrator links each name to an account with `link_former_owner`, as the [README](../README.md#linking-earlier-work-to-accounts) describes. A name can be linked once. One account can have several names.
+- **Personal databases.** The ID of a personal connection is derived from its owner, so it changes with the upgrade. `PersonalConnections` gives a linked account the earlier ID when a project file names it or queries are saved on it. Reconnecting the same database then finds them.
 
 ### Separate types for HTTP, Java and storage (A7)
 
@@ -416,9 +423,11 @@ The use-case classes in `application` are the facade. There is no wrapper class.
 
 ## Opening and switching databases
 
-Both pages use the same workflow (F1, C1–C26). The start card and *File › Open* build their shortcuts from `GET /api/connections` and omit both reserved Northstar IDs, including the active sample. **Open database** groups authorised Northstar entries under **Demo databases**. Selecting one uses its existing connection ID and the usual unsaved-changes prompt without creating a personal target. The title bar's database button goes directly to *Open*. The browser remembers the last successfully opened connection ID in `qs.connection` and checks it against the authorised list on each visit.
+Both pages use the same workflow (F1, C1–C26). The start card and *File › Open* build their shortcuts from `GET /api/connections` and omit both reserved Northstar IDs, including the active sample. **Open database** groups authorised Northstar entries under **Demo databases**. Selecting one uses its existing connection ID and the usual unsaved-changes prompt without creating a personal target. The title bar's database button goes directly to *Open*. The browser remembers the last successfully opened connection ID for each account and checks it against the authorised list on each visit.
 
-**Recent files** stores up to ten connection IDs in local storage under `qs.recent.<historyScope>`. The scope comes from the signed-in principal via `GET /api/personal`. Both designers resolve names and dialects from the authorised connection list. History changes only after a successful manual open, Forget or Clear list. Closing a database leaves history intact. Automatic reopens and walkthroughs leave history alone.
+**Browser storage belongs to an account.** `GET /api/personal` returns `historyScope`, a SHA-256 hash of the account's permanent ID, and every key ends with it: `qs.connection`, `qs.options`, `qs.panelSizes`, `qs.navShut`, `qs.zoomFont` and `qs.recent` in local storage, and `qs.draft` in session storage. `qs.account` holds the scope used last. The page arranges itself with that account's settings, then replaces them if someone else has signed in. If the server can't name the account, the page uses the defaults and stores nothing. Settings that earlier releases saved without an account are not used.
+
+**Recent files** stores up to ten connection IDs under `qs.recent.<historyScope>`. Both designers resolve names and dialects from the authorised connection list. History changes only after a successful manual open, Forget or Clear list. Closing a database leaves history intact. Automatic reopens and walkthroughs leave history alone.
 
 Before switching, the page waits for any SQL edit being applied. An unparsed draft counts as an edit even when the grid has not changed. The user can return to the draft or discard it. Save stays unavailable for unfinished SQL so an earlier design cannot be saved in its place.
 

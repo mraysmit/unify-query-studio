@@ -43,7 +43,7 @@ Use one Java deployment initially. The Quarkus launcher in `qs-api` assembles th
 
 The fifth module, `qs-testkit`, supplies shared database fixtures through test-scoped dependencies. Its own tests check Calcite and JDBC driver behaviour.
 
-Enforce dependencies in CI, which is [still to be set up](#review-findings--22-december-2026) (A4), with Maven dependency checks, Java package/bytecode tests and a browser import graph. Fail on resource-to-engine or store imports, server-to-API dependencies, direct component requests or private client policy modules. Also check behaviour through the public facade. Import checks alone cannot detect rules copied into event handlers.
+Enforce dependencies in the build with Maven dependency checks, Java package/bytecode tests and a browser import graph. Fail on resource-to-engine or store imports, server-to-API dependencies, direct component requests or private client policy modules. Also check behaviour through the public facade. Import checks alone cannot detect rules copied into event handlers.
 
 ### Shared production baseline · 1
 
@@ -142,7 +142,7 @@ Follow this sequence. P0–P5 below are acceptance criteria referenced by the st
 
 | Step | Work in dependency order | First failing test and exit evidence |
 | --- | --- | --- |
-| 0 · Baseline | Complete P0, which is still open (A5), and set up CI now (A4). Inventory each existing action, current owner, HTTP exchange, stored data and target Java use case. Identify existing tests for both pages. | Reproduce the current Seattle and project journeys. Record current dependency violations and fail the build on new ones. |
+| 0 · Baseline | Complete P0, which is still open (A5), and keep test reports outside `target/` (A4). Inventory each existing action, current owner, HTTP exchange, stored data and target Java use case. Identify existing tests for both pages. | Reproduce the current Seattle and project journeys. Record current dependency violations and fail the build on new ones. |
 | 1 · Separate builds | Introduce the Java facade. Move save and restore policy behind it. Move HTTP, DTOs and Quarkus bootstrap to `qs-api`, and static assets and browser tooling to `qs-ui`. Keep old routes working. | First prohibit `SavedQueriesResource` from calling the compiler or store directly. Run save, conflict and history tests without HTTP. Enforce the import rules, build the UI independently and load both pages from the packaged application. |
 | 2 · First complete slice | Implement a scoped workspace, typed command results, API contract, client and a shared File menu. Deliver New Query → edit → Save Query → reopen against SQLite before expanding the command set. | Start with a headless test that saves exactly one version after a lost reply. Repeat over real HTTP and by clicking File menu items on both pages. A cancelled New preserves the previous draft. |
 | 3 · Designer and execution | Transfer editor transitions, SQL round trips, validation, example and table preview generation, parameters, run, stop and result ownership. Remove corresponding browser processors as each action moves. | The step ends when Save and Run on a standalone query use the server's own copy (A1) and edits meet N5 (A11). A Java-only Seattle test produces the four rows below on both engines. Add invalid SQL, rapid editing, late result and cancellation tests. Repeat through the browser using P3. |
@@ -168,8 +168,8 @@ A review compared this plan and the technical design with the code. It confirmed
 | --- | --- | --- | --- |
 | A1 | Save and Run trust the SQL the browser sends. Save never compares it with the stored grid. | The server compiles its own copy. Remove `seed` and `/drafts`. [Design](TECHNICAL_DESIGN.md#save-and-run-use-the-servers-copy-a1) | Standalone queries done. Projects and demos in step 4 |
 | A2 | Permissions are read from the current HTTP request, and no `qs-server` test covers a refusal. | Pass an actor with roles to every use case and test refusals headlessly. [Design](TECHNICAL_DESIGN.md#every-use-case-receives-an-actor-a2-a3) | Step 3b, with the other signature changes |
-| A3 | Ownership uses a name that can change, and bearer tokens are not checked for audience. V8 added another table keyed by owner. | Move the identity work ahead of projects, before more data depends on it. | Step 3c |
-| A4 | This plan relies on CI, but the repository has none. Test evidence is in `target/`, which Git ignores and `mvn clean` deletes. | Set up CI and keep its reports outside `target/`. | Now, before step 3b |
+| A3 | Ownership uses a name that can change, and bearer tokens are not checked for audience. V8 added another table keyed by owner. | Own work by the account's permanent ID, accept only this application's tokens, and let an administrator link earlier work. [Design](TECHNICAL_DESIGN.md#work-belongs-to-an-accounts-permanent-id-a3) | Step 3c |
+| A4 | Test evidence is in `target/`, which Git ignores and `mvn clean` deletes. | Keep test reports outside `target/`. | Now, before step 3b |
 | A5 | All four P0 items are open, although step 0 requires them and steps 1–3 went ahead. | Complete each one, or record why it is waived and by whom. | Before step 4 |
 | A6 | The technical design did not describe the new API, editor state or V8 tables. The README still says a reload loses unsent edits and leaves out several `/api/v1` routes. | Technical design corrected 23 December 2026. Correct the README. | With step 3b |
 | A7 | The same Java records are the HTTP format, the internal model and the stored draft, with no version number. | Separate the types and number the stored format. [Design](TECHNICAL_DESIGN.md#separate-types-for-http-java-and-storage-a7) | Step 3b, in Flyway V9 |
@@ -182,17 +182,17 @@ A review compared this plan and the technical design with the code. It confirmed
 | A14 | This plan is also a commit-by-commit log. | Move the implementation record to its own file. | With step 3b |
 | A15 | The 80% branch coverage rule applies only to `client.ts`. | Apply it to `designer.ts` and new API and state files. | Step 3b |
 
-**Closed on 23 December 2026:** A1 for standalone queries, A2, A6, A7, A8, A9, A10, A11, A14 and A15. Test reports now stay outside `target/` (A4). The [record](IMPLEMENTATION_RECORD.md) names the tests.
+**Closed on 23 December 2026:** A1 for standalone queries, A2, A3, A6, A7, A8, A9, A10, A11, A14 and A15. Test reports now stay outside `target/` (A4). The [record](IMPLEMENTATION_RECORD.md) names the tests.
 
-**Open:** A1 for projects and demos, A3, A5, A12 and A13.
+**Open:** A1 for projects and demos, A5, A12 and A13. Before the first production upgrade, rehearse linking former user names on a restored copy of that database.
 
-**Order of work.** CI (A4), the server part of step 3b, the rest of step 3, step 3c, then step 4. The tab strip can follow the server part of step 3b while step 3 continues.
+**Order of work.** Test reports (A4), the server part of step 3b, the rest of step 3, step 3c, then step 4. The tab strip can follow the server part of step 3b while step 3 continues.
 
 ### Progress
 
 The [implementation record](IMPLEMENTATION_RECORD.md) lists each finished change with its commits, tests and checks.
 
-**Remaining work.** Complete P3 qualification, including manual accessibility and latency checks. Project and demo grids still use the stateless connection endpoint. The server part of step 3b is done, so a workspace can hold every open query, but both pages still open one query in each workspace until the tab strip is built. Step 4 moves project state, switching and demo isolation into Java.
+**Remaining work.** Complete P3 qualification, including manual accessibility and latency checks. Project and demo grids still use the stateless connection endpoint. The server part of step 3b is done, so a workspace can hold every open query, but both pages still open one query in each workspace until the tab strip is built. Step 3c is done. Step 4 moves project state, switching and demo isolation into Java.
 
 ## Product and release criteria
 
@@ -299,7 +299,7 @@ This is the regression matrix for existing features. For any gap, add a failing 
 
 ## P4 · Package and rehearse the release
 
-- [ ] **Continuous integration.** Extend the pipeline set up under A4 to cover the release. From a clean workspace run the full reactor, unit tests and browser checks below. Archive test and coverage reports, golden SQL changes, visual comparisons and the exact source revision. Build the Quarkus application once and promote the same versioned artifact through staging and production.
+- [ ] **Release build.** From a clean workspace run the full reactor, unit tests and browser checks below. Archive test and coverage reports, golden SQL changes, visual comparisons and the exact source revision. Build the Quarkus application once and promote the same versioned artifact through staging and production.
 - [ ] **Deployment.** Supply a production configuration example without secrets, including HTTPS, identity provider, application database, permitted targets, limits and audit policy. Check that test-only database cleaning, dev sign-in and loopback exceptions are absent. Add readiness checks for required services and separate diagnostics for optional targets.
 - [ ] **Runtime state.** Personal pools, temporary files, pending opens and live cancellation handles belong to the serving process. For the proposed single-instance pilot, verify restart and recovery messages. Before adding replicas, prove request routing for each operation, global quotas, failover, orphan cleanup and cross-instance cancellation. Affinity alone does not recover a lost process.
 - [ ] **Observability.** Track open and compile latency, preview outcomes, refusals, pool wait, active uploads, temporary disk usage, audit failures and connection expiry. Assign alert owners and test each operator action with a controlled staging failure.
@@ -309,7 +309,7 @@ This is the regression matrix for existing features. For any gap, add a failing 
 
 Follow the [test-first delivery rules](TECHNICAL_DESIGN.md#delivery-plan) for every change including configuration. Reproduce the failure, commit the failing test, make the smallest change, then refactor with the suite green. Use real JDBC drivers, generated SQLite files, PostgreSQL containers, protocol fixtures and the existing browser harness. No mocking frameworks. Retain semantic regression cases in Java when deleting browser rules. Keep browser tests for visible results, client wiring and recovery. Verify the generated client against the running API and reject incompatible contract changes within a major version.
 
-Run in a disposable clean CI checkout. The reactor tests `qs-server` without a web runtime, runs Node tests in `qs-ui` and exercises HTTP and Chromium in `qs-api`. Test the packaged application separately with the same artifacts.
+Run in a disposable clean checkout. The reactor tests `qs-server` without a web runtime, runs Node tests in `qs-ui` and exercises HTTP and Chromium in `qs-api`. Test the packaged application separately with the same artifacts.
 
 ```sh
 mvn install "-Dui.js-coverage=target/js-coverage"
@@ -318,7 +318,7 @@ cd qs-ui
 npm run browser-coverage
 ```
 
-Require every applicable test to pass and 100% line and within-line JavaScript coverage for both page trees. Record omissions explicitly. Keep reports as CI artifacts, not in `target/`. Retain one evidence row per work item with checklist ID, failing test revision, implementation revision, environment, report link, reviewer and disposition.
+Require every applicable test to pass and 100% line and within-line JavaScript coverage for both page trees. Record omissions explicitly. Keep reports outside `target/`. Retain one evidence row per work item with checklist ID, failing test revision, implementation revision, environment, report link, reviewer and disposition.
 
 ## P5 · Pilot and rollout decision
 

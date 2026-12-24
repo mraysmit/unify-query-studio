@@ -234,6 +234,26 @@ In production, also set the OIDC provider (`quarkus.oidc.auth-server-url`, `quar
 
 A program that calls the API with a bearer token needs a token issued for this application. Set up the provider to put the client ID in the token's `aud` claim, or set `quarkus.oidc.token.audience` to the name that it uses. The token must also have a `sub` claim. Any other token gets 401.
 
+### Linking earlier work to accounts
+
+Saved queries belong to the permanent ID of an account, which is the `sub` claim in its tokens. Earlier releases stored them under the user name. After the upgrade to database version 11, people do not see their earlier queries until an administrator links their former user name to their account. Do this before they sign in again.
+
+1. Back up the application database. A link cannot be undone.
+2. List the names that are waiting:
+
+   ```sql
+   SELECT name FROM former_owner WHERE account IS NULL;
+   ```
+
+3. Find each person's permanent ID in the identity provider. Check that the name was theirs when the queries were saved, because names can be reused.
+4. Link the name:
+
+   ```sql
+   SELECT link_former_owner('alice', 'the permanent ID');
+   ```
+
+Someone who had several user names can have them all linked to one account. What earlier releases kept in the browser is not carried over: people set their designer options and pane sizes again, and **Recent files** and **Recent projects** start empty. Open earlier projects from their downloaded files.
+
 ## Project status
 
 Delivery phases 0 to 6 are complete: design sign-off, spikes, the Calcite core on SQLite, the server and two-way SQL, the designer UI, PostgreSQL as a second database, and Access designer fidelity. The shared suite and the UI behaviour checklist pass on both databases.
