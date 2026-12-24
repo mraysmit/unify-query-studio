@@ -1,4 +1,4 @@
-package com.unify.querystudio.design;
+package dev.mars.querystudio.engine.design;
 
 /**
  * The design cannot become valid SQL. It names the design element at fault so the designer can mark
