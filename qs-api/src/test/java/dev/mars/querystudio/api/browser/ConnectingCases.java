@@ -1,4 +1,4 @@
-package com.unify.querystudio.server.browser;
+package dev.mars.querystudio.api.browser;
 
 import com.microsoft.playwright.options.AriaRole;
 import com.microsoft.playwright.Page;
