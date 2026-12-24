@@ -1,7 +1,7 @@
-package com.unify.querystudio.server.application.library;
+package dev.mars.querystudio.server.application.library;
 
-import com.unify.querystudio.server.application.library.QueryData.*;
-import com.unify.querystudio.compiler.FieldReference;
+import dev.mars.querystudio.server.application.library.QueryData.*;
+import dev.mars.querystudio.engine.compiler.FieldReference;
 
 import java.util.List;
 import java.util.Map;
