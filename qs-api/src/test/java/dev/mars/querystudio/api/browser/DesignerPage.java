@@ -1,4 +1,4 @@
-package com.unify.querystudio.server.browser;
+package dev.mars.querystudio.api.browser;
 
 import java.lang.annotation.ElementType;
 import java.lang.annotation.Inherited;
