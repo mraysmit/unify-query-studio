@@ -1,4 +1,4 @@
-package com.unify.querystudio.design;
+package dev.mars.querystudio.engine.design;
 
 /**
  * A grid cell that cannot be read; the message is shown against the cell, and {@link #range()}, when
