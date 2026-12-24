@@ -1,8 +1,8 @@
-package com.unify.querystudio.server.http;
+package dev.mars.querystudio.api.http;
 
-import com.unify.querystudio.server.application.library.QueryData.*;
-import com.unify.querystudio.server.application.queries.SavedQueries;
-import com.unify.querystudio.server.application.workspace.Editors.VersionConflict;
+import dev.mars.querystudio.server.application.library.QueryData.*;
+import dev.mars.querystudio.server.application.queries.SavedQueries;
+import dev.mars.querystudio.server.application.workspace.Editors.VersionConflict;
 import jakarta.inject.Inject;
 import jakarta.ws.rs.*;
 import jakarta.ws.rs.core.Response;
