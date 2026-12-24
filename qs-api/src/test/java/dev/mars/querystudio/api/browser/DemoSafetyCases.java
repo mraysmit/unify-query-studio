@@ -1,7 +1,7 @@
-package com.unify.querystudio.server.browser;
+package dev.mars.querystudio.api.browser;
 
 import com.microsoft.playwright.Page;
-import com.unify.querystudio.testkit.NorthstarDatabase;
+import dev.mars.querystudio.testkit.NorthstarDatabase;
 import io.quarkus.test.junit.QuarkusTestProfile;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
