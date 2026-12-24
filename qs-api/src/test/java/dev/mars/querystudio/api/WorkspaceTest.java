@@ -1,4 +1,4 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.api;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import java.util.Map;
 import java.util.UUID;
 
-import static com.unify.querystudio.server.SavedQueriesTest.as;
+import static dev.mars.querystudio.api.SavedQueriesTest.as;
 import static org.hamcrest.Matchers.*;
 
 @QuarkusTest
