@@ -1,4 +1,4 @@
-package com.unify.querystudio.testkit;
+package dev.mars.querystudio.testkit;
 
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
