@@ -1,12 +1,12 @@
-package com.unify.querystudio.server.infrastructure;
+package dev.mars.querystudio.server.infrastructure;
 
-import com.unify.querystudio.compiler.CompiledQuery;
-import com.unify.querystudio.execution.QueryRunner;
-import com.unify.querystudio.execution.RunHandle;
-import com.unify.querystudio.execution.RunResult;
-import com.unify.querystudio.server.application.connections.DatabaseUnavailable;
-import com.unify.querystudio.server.application.connections.Targets;
-import com.unify.querystudio.server.application.execution.Execution;
+import dev.mars.querystudio.engine.compiler.CompiledQuery;
+import dev.mars.querystudio.engine.execution.QueryRunner;
+import dev.mars.querystudio.engine.execution.RunHandle;
+import dev.mars.querystudio.engine.execution.RunResult;
+import dev.mars.querystudio.server.application.connections.DatabaseUnavailable;
+import dev.mars.querystudio.server.application.connections.Targets;
+import dev.mars.querystudio.server.application.execution.Execution;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
 
