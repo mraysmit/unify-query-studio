@@ -1,4 +1,4 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.api;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
