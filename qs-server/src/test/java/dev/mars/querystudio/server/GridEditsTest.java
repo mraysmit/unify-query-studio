@@ -1,8 +1,8 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.server;
 
-import com.unify.querystudio.server.application.Problem;
-import com.unify.querystudio.server.application.design.DesignEdits;
-import com.unify.querystudio.server.application.design.DesignJson;
+import dev.mars.querystudio.server.application.Problem;
+import dev.mars.querystudio.server.application.design.DesignEdits;
+import dev.mars.querystudio.server.application.design.DesignJson;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.ObjectMapper;
 
