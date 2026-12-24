@@ -1,10 +1,10 @@
-package com.unify.querystudio.design;
+package dev.mars.querystudio.engine.design;
 
-import com.unify.querystudio.compiler.CompilationException;
-import com.unify.querystudio.compiler.CompiledQuery;
-import com.unify.querystudio.compiler.Diagnostic;
-import com.unify.querystudio.compiler.QueryCompiler;
-import com.unify.querystudio.compiler.ResultColumn;
+import dev.mars.querystudio.engine.compiler.CompilationException;
+import dev.mars.querystudio.engine.compiler.CompiledQuery;
+import dev.mars.querystudio.engine.compiler.Diagnostic;
+import dev.mars.querystudio.engine.compiler.QueryCompiler;
+import dev.mars.querystudio.engine.compiler.ResultColumn;
 import org.apache.calcite.rel.type.RelDataType;
 import org.apache.calcite.sql.parser.SqlParserPos;
 import org.apache.calcite.sql.type.SqlTypeName;
