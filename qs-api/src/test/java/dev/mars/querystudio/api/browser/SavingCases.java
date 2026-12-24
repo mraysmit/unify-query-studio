@@ -1,4 +1,4 @@
-package com.unify.querystudio.server.browser;
+package dev.mars.querystudio.api.browser;
 
 import com.microsoft.playwright.Locator;
 import com.microsoft.playwright.Page;
@@ -120,7 +120,7 @@ public abstract class SavingCases extends BrowserTest {
         body.put("connectionId", "northstar");
         body.put("sql", "SELECT \"Orders\".\"order_id\" FROM " + table("Orders"));
         body.put("baseVersion", 1);
-        given().auth().oauth2(com.unify.querystudio.server.Users.token("alice"))
+        given().auth().oauth2(dev.mars.querystudio.api.Users.token("alice"))
                 .contentType(ContentType.JSON).body(body).put(server + "api/queries/" + id).then().statusCode(200);
         addField("Customers", "city");
         page.locator("#saveQuery").click();
@@ -377,7 +377,7 @@ public abstract class SavingCases extends BrowserTest {
         body.put("connectionId", "northstar");
         body.put("sql", "SELECT \"Orders\".\"order_id\" FROM " + table("Orders"));
         body.put("baseVersion", 1);
-        given().auth().oauth2(com.unify.querystudio.server.Users.token("alice"))
+        given().auth().oauth2(dev.mars.querystudio.api.Users.token("alice"))
                 .contentType(ContentType.JSON).body(body).put(server + "api/queries/" + id).then().statusCode(200);
         addField("Customers", "city");
         page.locator("#saveQuery").click();
