@@ -1,4 +1,4 @@
-package com.unify.querystudio.server.http;
+package dev.mars.querystudio.api.http;
 
 import io.quarkus.vertx.http.runtime.filters.Filters;
 import io.vertx.ext.web.RoutingContext;
