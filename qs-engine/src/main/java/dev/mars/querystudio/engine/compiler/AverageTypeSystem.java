@@ -1,4 +1,4 @@
-package com.unify.querystudio.compiler;
+package dev.mars.querystudio.engine.compiler;
 
 import org.apache.calcite.rel.type.RelDataType;
 import org.apache.calcite.rel.type.RelDataTypeFactory;
