@@ -123,6 +123,57 @@ test('File Save requests the correct recovery view instead of handing policy to 
 const setHeadings = async(id,design,edit,revision)=>
   ({ok:true,data:{revision:revision+1,design:{...design,columnHeadings:edit.text ? edit.text.split(', ') : []}}});
 
+test('an old compile cannot publish SQL while the server is accepting new headings',async()=>{
+  const answer = Promise.withResolvers(), accept = Promise.withResolvers();
+  const {send,screen} = await connected({
+    compile:async(id,query,revision)=>({ok:true,data:{revision,
+      targetSql:query.columnHeadings.length ? query.columnHeadings.join(', ') : await answer.promise}}),
+    grid:async(...args)=>{ await accept.promise; return setHeadings(...args); }
+  },{outputAllFields:true});
+  const editing = send('edit','setHeadings',"'Shipped', 'Completed'");
+  answer.resolve('Processing');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(screen.model.compiled,null);
+  accept.resolve();
+  await editing;
+  await screen.scheduled();
+  assert.equal(screen.model.compiled.targetSql,"'Shipped', 'Completed'");
+});
+
+test('a compile remains valid if the pending grid edit leaves the design unchanged',async()=>{
+  for (const response of [{ok:true,data:{changed:false,revision:0}}, {ok:false,data:{message:'Invalid edit'}}]) {
+    const answer = Promise.withResolvers(), edit = Promise.withResolvers();
+    const {send,screen} = await connected({
+      compile:async(id,query,revision)=>({ok:true,data:{revision,targetSql:await answer.promise}}),
+      grid:()=>edit.promise
+    },{outputAllFields:true});
+    const editing = send('edit','setHeadings','');
+    answer.resolve('original');
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(screen.model.compiled,null);
+    edit.resolve(response);
+    await editing;
+    await new Promise(resolve=>setImmediate(resolve));
+    assert.equal(screen.model.compiled.targetSql,'original');
+  }
+});
+
+test('a paused edit with an uncertain outcome cannot publish the previous SQL',async()=>{
+  const answer = Promise.withResolvers(), paused = Promise.withResolvers();
+  const {send,screen,session} = await connected({
+    editor:unconfirmed,
+    compile:async(id,query,revision)=>({ok:true,data:{revision,targetSql:await answer.promise}})
+  },{outputAllFields:true});
+  screen.syncDraft=state=>{ if (state==='paused') paused.resolve(); };
+  const editing = send('edit','setHeadings',"'Shipped'");
+  await paused.promise;
+  answer.resolve('Processing');
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.equal(screen.model.compiled,null);
+  session.dispose();
+  await editing;
+});
+
 test('Fill from data requests fresh headings and cannot replace a newer edit',async()=>{
   let next, asked;
   const {send,screen} = await connected({
