@@ -1,6 +1,6 @@
-package com.unify.querystudio.server.application.library;
+package dev.mars.querystudio.server.application.library;
 
-import com.unify.querystudio.server.application.Actor;
+import dev.mars.querystudio.server.application.Actor;
 
 import java.util.Objects;
 import java.util.UUID;
