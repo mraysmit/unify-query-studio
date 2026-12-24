@@ -1,16 +1,16 @@
-package com.unify.querystudio.server.application.queries;
+package dev.mars.querystudio.server.application.queries;
 
-import com.unify.querystudio.compiler.CompilationException;
-import com.unify.querystudio.compiler.CompiledQuery;
-import com.unify.querystudio.compiler.Drift;
-import com.unify.querystudio.compiler.QueryCompiler;
-import com.unify.querystudio.server.application.connections.Targets;
-import com.unify.querystudio.server.application.design.Catalogs;
-import com.unify.querystudio.server.application.design.DiagnosticJson;
-import com.unify.querystudio.server.application.library.QueryData.*;
-import com.unify.querystudio.server.application.library.QueryLibrary;
-import com.unify.querystudio.server.application.library.QueryLibrary.Write;
-import com.unify.querystudio.server.application.library.RequestScope;
+import dev.mars.querystudio.engine.compiler.CompilationException;
+import dev.mars.querystudio.engine.compiler.CompiledQuery;
+import dev.mars.querystudio.engine.compiler.Drift;
+import dev.mars.querystudio.engine.compiler.QueryCompiler;
+import dev.mars.querystudio.server.application.connections.Targets;
+import dev.mars.querystudio.server.application.design.Catalogs;
+import dev.mars.querystudio.server.application.design.DiagnosticJson;
+import dev.mars.querystudio.server.application.library.QueryData.*;
+import dev.mars.querystudio.server.application.library.QueryLibrary;
+import dev.mars.querystudio.server.application.library.QueryLibrary.Write;
+import dev.mars.querystudio.server.application.library.RequestScope;
 import jakarta.inject.Inject;
 import jakarta.inject.Singleton;
 
@@ -132,7 +132,7 @@ public class SavedQueries {
         }
     }
 
-    public List<com.unify.querystudio.compiler.FieldReference> references(RequestScope scope,
+    public List<dev.mars.querystudio.engine.compiler.FieldReference> references(RequestScope scope,
                                                                            String connectionId, String sql) {
         return compile(scope, databases.target(scope, connectionId), sql).references();
     }
