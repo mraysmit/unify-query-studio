@@ -1,8 +1,8 @@
-package com.unify.querystudio.server.ui;
+package dev.mars.querystudio.api.ui;
 
-import com.unify.querystudio.server.browser.DesignerPage;
-import com.unify.querystudio.server.browser.OutputCases;
-import com.unify.querystudio.server.NorthstarConnection;
+import dev.mars.querystudio.api.browser.DesignerPage;
+import dev.mars.querystudio.api.browser.OutputCases;
+import dev.mars.querystudio.api.NorthstarConnection;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.oidc.server.OidcWiremockTestResource;
