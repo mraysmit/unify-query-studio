@@ -1,11 +1,11 @@
-package com.unify.querystudio.server.application.design;
+package dev.mars.querystudio.server.application.design;
 
-import com.unify.querystudio.server.application.connections.Targets;
-import com.unify.querystudio.server.application.library.RequestScope;
+import dev.mars.querystudio.server.application.connections.Targets;
+import dev.mars.querystudio.server.application.library.RequestScope;
 
-import com.unify.querystudio.server.application.library.QueryLibrary;
-import com.unify.querystudio.server.application.library.QueryData.QueryView;
-import com.unify.querystudio.compiler.SavedQuerySchema;
+import dev.mars.querystudio.server.application.library.QueryLibrary;
+import dev.mars.querystudio.server.application.library.QueryData.QueryView;
+import dev.mars.querystudio.engine.compiler.SavedQuerySchema;
 import jakarta.inject.Inject;
 import org.apache.calcite.schema.SchemaPlus;
 
