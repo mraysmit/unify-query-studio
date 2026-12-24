@@ -1,4 +1,4 @@
-package com.unify.querystudio.server;
+package dev.mars.querystudio.api;
 
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
@@ -20,7 +20,7 @@ import java.util.logging.Handler;
 import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 
-import static com.unify.querystudio.server.SavedQueriesTest.as;
+import static dev.mars.querystudio.api.SavedQueriesTest.as;
 import static io.restassured.RestAssured.given;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -41,7 +41,7 @@ class ErrorsTest {
         @Override public void flush() {}
         @Override public void close() {}
     };
-    private static final Logger LOGGER = Logger.getLogger("com.unify.querystudio");
+    private static final Logger LOGGER = Logger.getLogger("dev.mars.querystudio");
 
     @Inject DataSource db;
 
