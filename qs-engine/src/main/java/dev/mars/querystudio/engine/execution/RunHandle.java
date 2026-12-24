@@ -1,6 +1,6 @@
-package com.unify.querystudio.execution;
+package dev.mars.querystudio.engine.execution;
 
-import com.unify.querystudio.compiler.ResultColumn;
+import dev.mars.querystudio.engine.compiler.ResultColumn;
 
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
