@@ -1,4 +1,4 @@
-package learning;
+package dev.mars.querystudio.testkit.learning;
 
 import org.apache.calcite.plan.Contexts;
 import org.apache.calcite.runtime.CalciteContextException;
