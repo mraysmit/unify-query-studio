@@ -1,7 +1,7 @@
-package com.unify.querystudio.server.browser;
+package dev.mars.querystudio.api.browser;
 
-import com.unify.querystudio.server.NorthstarConnection;
-import com.unify.querystudio.testkit.NorthstarPostgres;
+import dev.mars.querystudio.api.NorthstarConnection;
+import dev.mars.querystudio.testkit.NorthstarPostgres;
 import io.quarkus.test.common.QuarkusTestResourceLifecycleManager;
 import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusIntegrationTest;
