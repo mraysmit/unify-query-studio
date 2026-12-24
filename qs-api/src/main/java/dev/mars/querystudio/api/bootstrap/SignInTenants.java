@@ -1,4 +1,4 @@
-package com.unify.querystudio.server.bootstrap;
+package dev.mars.querystudio.api.bootstrap;
 
 import io.quarkus.oidc.TenantResolver;
 import io.vertx.ext.web.RoutingContext;
