@@ -1,4 +1,4 @@
-package com.unify.querystudio.compiler;
+package dev.mars.querystudio.engine.compiler;
 
 /**
  * A problem found while compiling, with its position in the canonical SQL (1-based; 0 when the
