@@ -1,4 +1,4 @@
-package com.unify.querystudio.server.bootstrap;
+package dev.mars.querystudio.api.bootstrap;
 
 import io.quarkus.arc.profile.IfBuildProfile;
 import io.quarkus.security.identity.IdentityProviderManager;
