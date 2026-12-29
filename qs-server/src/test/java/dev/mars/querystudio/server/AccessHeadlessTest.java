@@ -11,6 +11,7 @@ import dev.mars.querystudio.server.application.library.RequestScope;
 import dev.mars.querystudio.server.application.preview.PreviewService;
 import dev.mars.querystudio.server.application.preview.Runs;
 import dev.mars.querystudio.server.application.queries.SavedQueries;
+import dev.mars.querystudio.server.application.workspace.EditorRuns;
 import dev.mars.querystudio.server.application.workspace.Editors;
 import dev.mars.querystudio.server.application.workspace.GridEditor;
 import dev.mars.querystudio.server.application.workspace.Workspaces;
@@ -31,6 +32,7 @@ import tools.jackson.databind.ObjectMapper;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.sql.SQLException;
 import java.time.Duration;
 import java.util.*;
 
@@ -45,6 +47,7 @@ class AccessHeadlessTest {
     private final RequestScope designer = as("ada", "analysts");
     private final RequestScope outsider = as("ada", "visitors");
     private final List<String> audited = new ArrayList<>();
+    private final PGSimpleDataSource db = new PGSimpleDataSource();
 
     private Path file;
     private PersonalConnections personal;
@@ -71,7 +74,6 @@ class AccessHeadlessTest {
                         "qs.connections.orders.jdbc-url", "jdbc:sqlite:" + file,
                         "qs.connections.orders.use-roles", "analysts", "qs.connections.orders.run-roles", "runners",
                         "qs.personal.roles", "analysts"), "test", 500)).build().getConfigMapping(QueryStudioConfig.class);
-        var db = new PGSimpleDataSource();
         db.setUrl(NorthstarPostgres.url("postgres"));
         Flyway.configure().dataSource(db).load().migrate();
         var json = new ObjectMapper();
@@ -111,6 +113,33 @@ class AccessHeadlessTest {
     }
 
     @Test
+    void parsingAndTablePreviewsRequireCompleteInput() {
+        refused(INVALID_INPUT, () -> sql.parse("orders", null, designer));
+        refused(INVALID_INPUT, () -> sql.parse("orders", new SqlService.SqlText(null), designer));
+        refused(INVALID_INPUT, () -> sql.parseWorking("orders", null, designer));
+        refused(INVALID_INPUT, () -> sql.parseWorking("orders", new SqlService.WorkingText(SQL, null), designer));
+        refused(INVALID_INPUT, () -> previews.preview("orders", null, runner));
+        for (var parts : Arrays.<List<String>>asList(null, List.of(), List.of("main", ""), Arrays.asList(null, "Orders"))) {
+            refused(INVALID_INPUT, () -> previews.table("orders", UUID.randomUUID().toString(), parts, runner));
+        }
+        assertThat(SqlService.tableSql(List.of("main", "His \"Orders\"")))
+                .isEqualTo("SELECT * FROM \"main\".\"His \"\"Orders\"\"\"");
+        assertThat(audited).isEmpty();
+    }
+
+    @Test
+    void malformedRunIdsAreAuditedOnlyAfterCheckingAccess() {
+        refused(FORBIDDEN, () -> previews.run("orders", null, designer));
+        refused(INVALID_INPUT, () -> previews.run("orders", null, runner));
+        // UUID.fromString accepts shortened groups, but run IDs use the full representation.
+        for (String id : new String[]{null, "1-1-1-1-1"}) {
+            var request = new PreviewService.RunRequest(id, SQL, null, null, 5, Map.of(), Map.of());
+            refused(INVALID_INPUT, () -> previews.run("orders", request, runner));
+        }
+        assertThat(audited).containsExactly("DENIED", "INVALID", "INVALID", "INVALID");
+    }
+
+    @Test
     void someoneWithoutARoleCannotTellThatTheDatabaseExists() {
         assertThat(targets.usable(outsider)).isEmpty();
         refused(NOT_FOUND, () -> targets.describe(outsider, "orders"));
@@ -137,6 +166,27 @@ class AccessHeadlessTest {
         refused(FORBIDDEN, () -> previews.run("orders", run(), designer));
         assertThat(audited).containsExactly("DENIED");
         assertThat(previews.run("orders", run(), runner).outcome()).isEqualTo(PreviewService.Outcome.COMPLETED);
+        assertThat(audited).containsExactly("DENIED", "OK");
+    }
+
+    @Test
+    void previewingAnOlderSqlDraftChecksRunAccessAndUsesItsDeclaredParameterTypes() throws SQLException {
+        var at = open(designer);
+        try (var c = db.getConnection(); var s = c.prepareStatement("""
+                UPDATE query_editor SET state = state || jsonb_build_object('draft', jsonb_build_object(
+                    'sql', ?::text, 'layout', '{"parameters":{"Minimum":"INTEGER","obsolete":42}}'::jsonb))
+                WHERE id = ?
+                """)) {
+            s.setString(1, "SELECT :Minimum AS \"minimum\" FROM \"Orders\"");
+            s.setObject(2, at.editor());
+            assertThat(s.executeUpdate()).isOne();
+        }
+        var runs = new EditorRuns(editors, previews);
+        var request = new EditorRuns.Run(UUID.randomUUID().toString(), 0, Map.of("Minimum", "12"));
+        refused(FORBIDDEN, () -> runs.run(designer, at, request));
+        var result = runs.run(runner, at, request);
+        assertThat(result.outcome()).as("%s", result).isEqualTo(PreviewService.Outcome.COMPLETED);
+        assertThat(result.rows().values()).isNotEmpty().allSatisfy(row -> assertThat(row).containsExactly(12L));
         assertThat(audited).containsExactly("DENIED", "OK");
     }
 
