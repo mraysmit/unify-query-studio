@@ -140,4 +140,41 @@
       </plugin>
     </plugins>
   </build>
+
+  <profiles>
+    <profile>
+      <id>backend-coverage</id>
+      <properties>
+        <jacoco.version>0.8.16</jacoco.version>
+        <!-- Every module in this reactor uses the same run id, even without clean. -->
+        <maven.build.timestamp.format>yyyyMMdd-HHmmss-SSS</maven.build.timestamp.format>
+        <coverage.file>backend-${maven.build.timestamp}.exec</coverage.file>
+      </properties>
+      <build>
+        <plugins>
+          <plugin>
+            <groupId>org.jacoco</groupId>
+            <artifactId>jacoco-maven-plugin</artifactId>
+            <version>${jacoco.version}</version>
+            <executions>
+              <execution>
+                <goals><goal>prepare-agent</goal></goals>
+                <configuration>
+                  <destFile>${project.build.directory}/${coverage.file}</destFile>
+                  <append>true</append>
+                  <!-- quarkus-jacoco instruments these classes before CDI transforms them. -->
+                  <exclClassLoaders>*QuarkusClassLoader</exclClassLoaders>
+                  <includes>
+                    <include>dev.mars.querystudio.engine.*</include>
+                    <include>dev.mars.querystudio.server.*</include>
+                    <include>dev.mars.querystudio.api.*</include>
+                  </includes>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+  </profiles>
 </project>
