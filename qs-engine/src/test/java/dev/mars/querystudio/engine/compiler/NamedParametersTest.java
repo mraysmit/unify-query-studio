@@ -71,6 +71,30 @@ class NamedParametersTest {
     }
 
     @Test
+    void markingAndRestoringPreserveCommentsCastsAndArithmetic() {
+        String sql = ":_base::integer - :Δ2 / :factor /* :not ? */ -- :ignored ?\n+ :last -- :end";
+        var marked = NamedParameters.mark(sql);
+        assertThat(marked.names()).containsExactly("_base", "Δ2", "factor", "last");
+        assertThat(marked.sql()).isEqualTo("?::integer - ? / ? /* :not ? */ -- :ignored ?\n+ ? -- :end");
+        assertThat(NamedParameters.unmark(marked.sql(), List.of(0, 1, 2, 3), marked.names()::get)).isEqualTo(sql);
+    }
+
+    @Test
+    void incompleteInputOnlyMarksNamesOutsideUnfinishedQuotesAndComments() {
+        for (var suffix : List.of(":", ":7", "-", "/", "/* :hidden ?", "'unfinished :hidden ?", "\"name :hidden ?")) {
+            var marked = NamedParameters.mark(":value " + suffix);
+            assertThat(marked.names()).containsExactly("value");
+            assertThat(marked.sql()).isEqualTo("? " + suffix);
+        }
+    }
+
+    @Test
+    void unmarkFollowsTheRecordedOrderAndLeavesUnassignedQuestionMarksAlone() {
+        assertThat(NamedParameters.unmark("? + ? + ?", List.of(1, 0), List.of("a", "b")::get))
+                .isEqualTo(":b + :a + ?");
+    }
+
+    @Test
     void aPositionInTheMarkedSqlMapsBackToTheTextAsWritten() {
         // "a = :Min AND b > :b_2 OR 0" marks as "a = ? AND b > ? OR 0".
         NamedParameters.Marked m = NamedParameters.mark("a = :Min AND b > :b_2 OR 0");
@@ -107,6 +131,7 @@ class NamedParametersTest {
     void theSameNameIsTheSameParameter_whereverItWasParsed() throws Exception {
         assertThat(named(":A").equalsDeep(named(":A"), Litmus.IGNORE)).isTrue();
         assertThat(named(":A").equalsDeep(named(":B"), Litmus.IGNORE)).isFalse();
+        assertThat(named(":A").equalsDeep(named("\"A\""), Litmus.IGNORE)).isFalse();
     }
 
     @Test
