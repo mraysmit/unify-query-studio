@@ -23,6 +23,56 @@ class TargetRegistryTest {
     }
 
     @Test
+    void replacementsAtCapacityReleaseEachSupersededConnectionExactlyOnce() {
+        var released = new ArrayList<String>();
+        var registry = new TargetRegistry<String>(() -> 0L, released::add);
+        var batch = UUID.randomUUID();
+        var other = UUID.randomUUID();
+        registry.stage(null, "orders", "live");
+        registry.begin(batch);
+        registry.begin(other);
+        registry.stage(batch, "orders", "first");
+        for (int i = 1; i < 8; i++) registry.stage(batch, "db" + i, "staged" + i);
+        assertThatThrownBy(() -> registry.stage(other, "extra", "rejected"))
+                .isInstanceOf(Problem.class).hasMessageContaining("staged");
+        registry.stage(batch, "orders", "second");
+        assertThat(released).containsExactly("first");
+        assertThat(registry.find(other, "orders")).isEqualTo("live");
+        assertThat(registry.commit(batch)).isEqualTo("committed");
+        assertThat(registry.commit(batch)).isEqualTo("committed");
+        assertThat(registry.find(null, "orders")).isEqualTo("second");
+        assertThat(released).containsExactly("first", "live");
+        assertThatThrownBy(() -> registry.begin(batch)).isInstanceOf(Problem.class).hasMessageContaining("finished");
+        registry.close();
+        assertThat(released).hasSize(10).doesNotHaveDuplicates().contains("second").doesNotContain("rejected");
+    }
+
+    @Test
+    void pendingAndFinishedAttemptsHaveSeparateLimitsAndExpire() {
+        var clock = new AtomicLong();
+        var registry = new TargetRegistry<String>(clock::get, value -> fail("Nothing was staged"));
+        var pending = new ArrayList<UUID>();
+        for (int i = 0; i < 8; i++) {
+            var id = UUID.randomUUID();
+            registry.begin(id);
+            pending.add(id);
+        }
+        var next = UUID.randomUUID();
+        assertThatThrownBy(() -> registry.begin(next)).isInstanceOf(Problem.class).hasMessageContaining("pending");
+        pending.forEach(registry::cancel);
+        for (int i = pending.size(); i < 128; i++) {
+            var id = UUID.randomUUID();
+            registry.begin(id);
+            registry.cancel(id);
+        }
+        assertThatThrownBy(() -> registry.begin(next)).isInstanceOf(Problem.class).hasMessageContaining("pending");
+        clock.set(600_000);
+        registry.begin(next);
+        assertThat(registry.status(next)).isEqualTo("pending");
+        assertThatThrownBy(() -> registry.status(pending.getFirst())).isInstanceOf(Problem.class);
+    }
+
+    @Test
     void expiryReleasesEveryPrivateTargetWithoutTouchingTheLiveOne() {
         var released = new ArrayList<String>();
         var clock = new AtomicLong();
