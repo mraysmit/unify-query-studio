@@ -39,7 +39,7 @@ class PostgresqlParameterBinderTest {
     String typeOf(Object value, SqlTypeName type) throws Exception {
         try (Connection c = DriverManager.getConnection(url);
              PreparedStatement ps = c.prepareStatement("SELECT pg_typeof(?)::text")) {
-            binder.bind(ps, 1, value, types.createSqlType(type));
+            binder.bind(ps, 1, value, type == null ? null : types.createSqlType(type));
             try (ResultSet rs = ps.executeQuery()) {
                 rs.next();
                 return rs.getString(1);
@@ -61,6 +61,9 @@ class PostgresqlParameterBinderTest {
 
     @Test
     void numbersBindAsNumbers() throws Exception {
+        assertThat(typeOf(7, SqlTypeName.INTEGER)).isEqualTo("bigint");
+        assertThat(typeOf(new BigDecimal("3.75"), SqlTypeName.INTEGER)).isEqualTo("numeric");
+        assertThat(typeOf(new BigDecimal("3"), null)).isEqualTo("numeric");
         assertThat(typeOf(new BigDecimal("2.5"), SqlTypeName.DECIMAL)).isEqualTo("numeric");
         assertThat(typeOf(9_000_000_000L, SqlTypeName.BIGINT)).isEqualTo("bigint");
         assertThat(typeOf(2.5d, SqlTypeName.DOUBLE)).isEqualTo("double precision");
