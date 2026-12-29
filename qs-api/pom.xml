@@ -143,6 +143,87 @@
   </build>
   <profiles>
     <profile>
+      <id>backend-coverage</id>
+      <dependencies>
+        <dependency>
+          <groupId>io.quarkus</groupId>
+          <artifactId>quarkus-jacoco</artifactId>
+          <scope>test</scope>
+        </dependency>
+      </dependencies>
+      <build>
+        <plugins>
+          <plugin>
+            <artifactId>maven-surefire-plugin</artifactId>
+            <configuration>
+              <systemPropertyVariables>
+                <quarkus.jacoco.data-file>${project.build.directory}/${coverage.file}</quarkus.jacoco.data-file>
+                <quarkus.jacoco.reuse-data-file>true</quarkus.jacoco.reuse-data-file>
+                <quarkus.jacoco.report>false</quarkus.jacoco.report>
+                <quarkus.jacoco.instrument-artifacts.engine.group-id>dev.mars</quarkus.jacoco.instrument-artifacts.engine.group-id>
+                <quarkus.jacoco.instrument-artifacts.engine.artifact-id>qs-engine</quarkus.jacoco.instrument-artifacts.engine.artifact-id>
+                <quarkus.jacoco.instrument-artifacts.server.group-id>dev.mars</quarkus.jacoco.instrument-artifacts.server.group-id>
+                <quarkus.jacoco.instrument-artifacts.server.artifact-id>qs-server</quarkus.jacoco.instrument-artifacts.server.artifact-id>
+                <quarkus.jacoco.instrument-artifacts.api.group-id>dev.mars</quarkus.jacoco.instrument-artifacts.api.group-id>
+                <quarkus.jacoco.instrument-artifacts.api.artifact-id>qs-api</quarkus.jacoco.instrument-artifacts.api.artifact-id>
+              </systemPropertyVariables>
+            </configuration>
+          </plugin>
+          <!-- The API runs last. Group the three production modules without adding a direct
+               dependency on the engine or a reporting module to the reactor. -->
+          <plugin>
+            <artifactId>maven-antrun-plugin</artifactId>
+            <version>3.2.0</version>
+            <dependencies>
+              <dependency>
+                <groupId>org.jacoco</groupId>
+                <artifactId>org.jacoco.ant</artifactId>
+                <version>${jacoco.version}</version>
+              </dependency>
+            </dependencies>
+            <executions>
+              <execution>
+                <id>backend-report</id>
+                <phase>verify</phase>
+                <goals><goal>run</goal></goals>
+                <configuration>
+                  <skip>${skipTests}</skip>
+                  <target xmlns:jacoco="antlib:org.jacoco.ant">
+                    <taskdef uri="antlib:org.jacoco.ant" resource="org/jacoco/ant/antlib.xml" classpathref="maven.plugin.classpath"/>
+                    <property name="reports" location="../test-reports/backend"/>
+                    <jacoco:report>
+                      <executiondata>
+                        <file file="../qs-engine/target/${coverage.file}"/>
+                        <file file="../qs-server/target/${coverage.file}"/>
+                        <file file="target/${coverage.file}"/>
+                      </executiondata>
+                      <structure name="Query Studio backend">
+                        <group name="qs-engine">
+                          <classfiles><fileset dir="../qs-engine/target/classes" includes="**/*.class"/></classfiles>
+                          <sourcefiles encoding="UTF-8"><fileset dir="../qs-engine/src/main/java"/></sourcefiles>
+                        </group>
+                        <group name="qs-server">
+                          <classfiles><fileset dir="../qs-server/target/classes" includes="**/*.class"/></classfiles>
+                          <sourcefiles encoding="UTF-8"><fileset dir="../qs-server/src/main/java"/></sourcefiles>
+                        </group>
+                        <group name="qs-api">
+                          <classfiles><fileset dir="target/classes" includes="**/*.class"/></classfiles>
+                          <sourcefiles encoding="UTF-8"><fileset dir="src/main/java"/></sourcefiles>
+                        </group>
+                      </structure>
+                      <html destdir="${reports}"/>
+                      <xml destfile="${reports}/jacoco.xml"/>
+                      <csv destfile="${reports}/jacoco.csv"/>
+                    </jacoco:report>
+                  </target>
+                </configuration>
+              </execution>
+            </executions>
+          </plugin>
+        </plugins>
+      </build>
+    </profile>
+    <profile>
       <id>browser-coverage</id>
       <activation><property><name>ui.js-coverage</name></property></activation>
       <build>
