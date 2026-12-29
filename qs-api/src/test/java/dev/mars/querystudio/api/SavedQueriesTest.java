@@ -4,11 +4,18 @@ import io.quarkus.test.common.QuarkusTestResource;
 import io.quarkus.test.junit.QuarkusTest;
 import io.quarkus.test.oidc.server.OidcWiremockTestResource;
 import io.restassured.http.ContentType;
+import io.restassured.response.Response;
 import io.restassured.specification.RequestSpecification;
 import org.junit.jupiter.api.Test;
 
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static io.restassured.RestAssured.given;
 import static org.hamcrest.Matchers.contains;
@@ -205,6 +212,57 @@ class SavedQueriesTest {
         as("alice").get("/api/queries").then().statusCode(200).body("id", not(hasItem(id)));
         as("alice").delete("/api/queries/" + id).then().statusCode(404); // gone already
         as("alice").delete("/api/queries/not-a-uuid").then().statusCode(404);
+    }
+
+    @Test
+    void deletingAQueryWhileAnEditIsInFlightDoesNotRecreateIt() throws Exception {
+        String id = save("alice", "Concurrent delete", SQL_1);
+        String path = "/api/queries/" + id;
+        String write = UUID.randomUUID().toString();
+        try (var workers = Executors.newVirtualThreadPerTaskExecutor(); var c = applicationDb.getConnection()) {
+            Future<Response> deletion, edit;
+            c.setAutoCommit(false);
+            try {
+                // Hold the query row. DELETE will own the library lock while PUT reads the still-visible
+                // query and compiles the edit, then waits for DELETE to release the library.
+                int holder;
+                try (var lock = c.prepareStatement("SELECT pg_backend_pid() FROM saved_query WHERE logical_id = ? FOR UPDATE")) {
+                    lock.setObject(1, UUID.fromString(id));
+                    try (var row = lock.executeQuery()) {
+                        org.assertj.core.api.Assertions.assertThat(row.next()).isTrue();
+                        holder = row.getInt(1);
+                    }
+                }
+                deletion = workers.submit(() -> as("alice").delete(path));
+                int deleting = awaitBlockedRequest(c, holder);
+                edit = workers.submit(() -> as("alice").header("X-Query-Studio-Write", write)
+                        .body(query("Edited", SQL_2, 1)).put(path));
+                awaitBlockedRequest(c, deleting);
+            } finally {
+                c.rollback();
+            }
+            deletion.get(10, TimeUnit.SECONDS).then().statusCode(204);
+            edit.get(10, TimeUnit.SECONDS).then().statusCode(404).body("code", equalTo("NOT_FOUND"));
+        }
+        as("alice").get(path).then().statusCode(404);
+        as("alice").get("/api/queries/writes/" + write).then().statusCode(404);
+    }
+
+    private static int awaitBlockedRequest(Connection c, int blocker) throws SQLException, InterruptedException {
+        try (var waiters = c.prepareStatement("""
+                SELECT pid FROM pg_locks
+                WHERE NOT granted AND ? = ANY(pg_blocking_pids(pid))
+                """)) {
+            waiters.setInt(1, blocker);
+            long start = System.nanoTime();
+            while (System.nanoTime() - start < TimeUnit.SECONDS.toNanos(10)) {
+                try (var rows = waiters.executeQuery()) {
+                    if (rows.next()) return rows.getInt(1);
+                }
+                Thread.sleep(20);
+            }
+            throw new AssertionError("No request waited for PostgreSQL backend " + blocker);
+        }
     }
 
     @Test
