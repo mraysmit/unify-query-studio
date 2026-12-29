@@ -82,6 +82,21 @@ class CatalogReaderTest {
     }
 
     @Test
+    void implicitForeignKeysUseTheParentsPrimaryKeyAndMissingParentsAreIgnored() throws Exception {
+        try (var connection = DriverManager.getConnection("jdbc:sqlite::memory:");
+             var statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE Parent (label TEXT, id INTEGER PRIMARY KEY)");
+            statement.execute("CREATE TABLE Child (parent_id INTEGER REFERENCES Parent, legacy INTEGER REFERENCES Gone(id))");
+            var schema = CatalogReader.read(connection, DialectSupport.forId("sqlite"));
+            var keys = schema.tables().get("Child").getStatistic().getReferentialConstraints();
+            assertThat(keys).singleElement().satisfies(fk -> {
+                assertThat(fk.getTargetQualifiedName()).containsExactly("Parent");
+                assertThat(fk.getColumnPairs()).containsExactly(IntPair.of(0, 1));
+            });
+        }
+    }
+
+    @Test
     void foreignKeysAreReferentialConstraintsFromReferencingToReferencedTable() {
         List<RelReferentialConstraint> items = table("OrderItems").getStatistic().getReferentialConstraints();
         assertThat(items).hasSize(2);
