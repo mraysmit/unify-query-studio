@@ -25,11 +25,13 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.postgresql.ds.PGSimpleDataSource;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ObjectNode;
 
 import java.nio.file.Path;
 import java.sql.DriverManager;
 import java.sql.SQLException;
 import java.time.Duration;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -95,6 +97,90 @@ class SavedQueriesHeadlessTest {
 
     private static Command command(View view, Action action) {
         return new Command(UUID.randomUUID(), view.revision(), action, null, view.decision(), null);
+    }
+
+    @Test
+    void replayingWritesInsideTheStoreCannotDuplicateVersionsOrResurrectDeletedQueries() {
+        var db = new PGSimpleDataSource();
+        db.setUrl(NorthstarPostgres.url("postgres"));
+        Flyway.configure().dataSource(db).load().migrate();
+        var store = new SavedQueryStore(db, new ObjectMapper());
+        var owner = new RequestScope(new Actor(UUID.randomUUID().toString(), Set.of()), "");
+        var create = store.identify(UUID.randomUUID(), "create",
+                new SaveRequest("One", "northstar", "SELECT 1", null, null, null));
+        var id = store.create(owner, create, "One", null, "northstar", "SELECT 1", null, List.of());
+        assertThat(store.create(owner, create, "One", null, "northstar", "SELECT 1", null, List.of())).isEqualTo(id);
+        var update = store.identify(UUID.randomUUID(), "update/" + id,
+                new SaveRequest("Two", "northstar", "SELECT 2", null, 1, null));
+        for (int delivery = 0; delivery < 2; delivery++) {
+            assertThat(store.update(id, owner, update, 1, "Two", null, "SELECT 2", null, List.of()))
+                    .isEqualTo(new Saved(2));
+        }
+        assertThat(store.revision(owner)).isEqualTo(2);
+        var second = store.latest(id, owner).orElseThrow();
+        var project = new RequestScope(owner.actor(), UUID.randomUUID().toString());
+        assertThatThrownBy(() -> store.restore(project, id, second)).isInstanceOf(Conflict.class);
+        assertThat(store.list(project)).isEmpty();
+        assertThatThrownBy(() -> store.closeProject(owner)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(store.versions(id, owner)).hasSize(2);
+        assertThat(store.delete(id, owner)).isTrue();
+        assertThat(store.update(id, owner, null, 2, "Three", null, "SELECT 3", null, List.of())).isInstanceOf(NotFound.class);
+        assertThat(store.latest(id, owner)).isEmpty();
+    }
+
+    @Test
+    void malformedSavesAndProjectVersionsDoNotChangeEitherLibrary(@TempDir Path directory) {
+        var db = new PGSimpleDataSource();
+        db.setUrl(NorthstarPostgres.url("postgres"));
+        Flyway.configure().dataSource(db).load().migrate();
+        var json = new ObjectMapper();
+        var store = new SavedQueryStore(db, json);
+        var targets = new SQLite(NorthstarDatabase.create(directory.resolve("restore.db")));
+        var queries = new SavedQueries(store, targets, new Catalogs(targets, store));
+        var owner = new RequestScope(new Actor(UUID.randomUUID().toString(), Set.of()), "");
+        var project = new RequestScope(owner.actor(), UUID.randomUUID().toString());
+        String sql = "SELECT \"city\" FROM \"Customers\"";
+        for (var bad : new SaveRequest[]{null, new SaveRequest(null, targets.id(), sql, null, null, null),
+                new SaveRequest(" ", targets.id(), sql, null, null, null),
+                new SaveRequest("Cities", null, sql, null, null, null),
+                new SaveRequest("Cities", targets.id(), null, null, null, null)}) {
+            assertThatThrownBy(() -> queries.create(owner, null, bad)).isInstanceOf(SavedQueries.Invalid.class);
+        }
+        var first = new SaveRequest("Cities", targets.id(), sql, null, null, null);
+        var id = queries.create(owner, null, first);
+        assertThatThrownBy(() -> queries.update(owner, id, null, first))
+                .isInstanceOf(SavedQueries.Invalid.class).hasMessageContaining("baseVersion");
+        assertThatThrownBy(() -> queries.closeProject(owner)).isInstanceOf(SavedQueries.Invalid.class);
+        assertThat(queries.revision(owner)).isOne();
+
+        var saved = (ObjectNode) json.valueToTree(queries.get(owner, id));
+        assertThatThrownBy(() -> queries.restore(project, null)).isInstanceOf(SavedQueries.Invalid.class);
+        for (String key : List.of("id", "name", "connectionId", "savedAt", "sql", "references")) {
+            var missing = saved.deepCopy();
+            missing.remove(key);
+            assertThatThrownBy(() -> queries.restore(project, json.treeToValue(missing, QueryView.class)))
+                    .as("missing %s", key).isInstanceOf(SavedQueries.Invalid.class);
+        }
+        for (var bad : List.of(saved.deepCopy().put("version", 0), saved.deepCopy().put("sql", " "),
+                saved.deepCopy().put("name", " "), saved.deepCopy().put("name", "x".repeat(256)))) {
+            assertThatThrownBy(() -> queries.restore(project, json.treeToValue(bad, QueryView.class)))
+                    .isInstanceOf(SavedQueries.Invalid.class);
+        }
+        for (String references : List.of("[null]", "[{\"table\":[\"Customers\"],\"type\":\"VARCHAR\"}]",
+                "[{\"table\":[\"Customers\"],\"column\":\"city\"}]")) {
+            var bad = saved.deepCopy();
+            bad.set("references", json.readTree(references));
+            assertThatThrownBy(() -> queries.restore(project, json.treeToValue(bad, QueryView.class)))
+                    .as(references).isInstanceOf(SavedQueries.Invalid.class);
+        }
+        var malformed = json.treeToValue(saved.deepCopy().put("id", "broken"), QueryView.class);
+        assertThatThrownBy(() -> queries.restore(project, malformed)).isInstanceOf(SavedQueries.Missing.class);
+        assertThat(queries.list(project)).isEmpty();
+        assertThat(queries.revision(project)).isZero();
+        queries.restore(project, json.treeToValue(saved, QueryView.class));
+        assertThat(queries.get(project, id).sql()).isEqualTo(sql);
+        queries.closeProject(project);
+        assertThat(queries.versions(owner, id)).hasSize(1);
     }
 
     @Test
