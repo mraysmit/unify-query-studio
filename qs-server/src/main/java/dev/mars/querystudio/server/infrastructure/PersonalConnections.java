@@ -32,6 +32,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.LongSupplier;
 
 /** Private, server-lifetime targets. Only a signed-in owner with a current grant may resolve them. */
 @ApplicationScoped
@@ -55,8 +56,12 @@ public class PersonalConnections implements Personal {
     private record Upload(UUID id, long total, Path file, MessageDigest digest, UUID attempt, long started) {}
 
     private static final class Workspace {
-        final TargetRegistry<Entry> entries = new TargetRegistry<>(System::currentTimeMillis, Entry::close);
+        final TargetRegistry<Entry> entries;
         Upload upload;
+
+        Workspace(LongSupplier now) {
+            entries = new TargetRegistry<>(now, Entry::close);
+        }
     }
 
     private final Map<String, Workspace> workspaces = new ConcurrentHashMap<>();
@@ -64,26 +69,36 @@ public class PersonalConnections implements Personal {
     private final QueryStudioConfig config;
     private final PoolFactory factory;
     private final FormerOwners former;
+    private final LongSupplier now;
     private final ScheduledExecutorService expiry = Executors.newSingleThreadScheduledExecutor();
 
     @Inject
     public PersonalConnections(QueryStudioConfig config, PoolFactory factory, FormerOwners former) {
+        this(config, factory, former, System::currentTimeMillis);
+    }
+
+    PersonalConnections(QueryStudioConfig config, PoolFactory factory, FormerOwners former, LongSupplier now) {
         this.config = config;
         this.factory = factory;
         this.former = former;
+        this.now = now;
     }
 
     @PostConstruct
     void scheduleExpiry() {
-        expiry.scheduleWithFixedDelay(() -> workspaces.values().forEach(space -> {
+        expiry.scheduleWithFixedDelay(this::expire, 1, 1, TimeUnit.MINUTES);
+    }
+
+    void expire() {
+        workspaces.values().forEach(space -> {
             synchronized (space) {
                 space.entries.expire();
-                if (space.upload != null && System.currentTimeMillis() - space.upload.started() > 600_000) {
+                if (space.upload != null && now.getAsLong() - space.upload.started() > 600_000) {
                     discard(space.upload.file());
                     space.upload = null;
                 }
             }
-        }), 1, 1, TimeUnit.MINUTES);
+        });
     }
 
     public boolean enabled(RequestScope scope) {
@@ -97,7 +112,7 @@ public class PersonalConnections implements Personal {
 
     private Workspace workspace(RequestScope scope) {
         if (!enabled(scope)) throw new Problem(Problem.Reason.FORBIDDEN, "Not permitted.");
-        return workspaces.computeIfAbsent(scope.owner(), key -> new Workspace());
+        return workspaces.computeIfAbsent(scope.owner(), key -> new Workspace(now));
     }
 
     Entry find(RequestScope scope, String id) {
@@ -185,7 +200,7 @@ public class PersonalConnections implements Personal {
                 }
                 space.entries.begin(scope.attempt());
                 if (space.upload != null) discard(space.upload.file());
-                space.upload = new Upload(upload, total, Files.createTempFile("query-studio-", ".db"), digest(), scope.attempt(), System.currentTimeMillis());
+                space.upload = new Upload(upload, total, Files.createTempFile("query-studio-", ".db"), digest(), scope.attempt(), now.getAsLong());
             }
             current = space.upload;
             if (current == null || !current.id().equals(upload) || !java.util.Objects.equals(current.attempt(), scope.attempt()) || total != current.total() || Files.size(current.file()) != offset) {
