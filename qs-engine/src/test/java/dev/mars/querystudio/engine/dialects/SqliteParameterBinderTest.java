@@ -46,6 +46,13 @@ class SqliteParameterBinderTest {
         assertThat(bound(new BigDecimal("400"), SqlTypeName.DECIMAL)).containsExactly("integer", 400);
         assertThat(bound(new BigDecimal("400.00"), SqlTypeName.DECIMAL)).containsExactly("integer", 400);
         assertThat(bound(9_000_000_000L, SqlTypeName.BIGINT)).containsExactly("integer", 9_000_000_000L);
+        assertThat(bound(7, SqlTypeName.INTEGER)).containsExactly("integer", 7);
+        assertThat(bound(BigDecimal.valueOf(Long.MAX_VALUE), SqlTypeName.BIGINT)).containsExactly("integer", Long.MAX_VALUE);
+        assertThat(bound(BigDecimal.valueOf(Long.MIN_VALUE), SqlTypeName.BIGINT)).containsExactly("integer", Long.MIN_VALUE);
+        for (var outOfRange : List.of(BigDecimal.valueOf(Long.MAX_VALUE).add(BigDecimal.ONE),
+                BigDecimal.valueOf(Long.MIN_VALUE).subtract(BigDecimal.ONE))) {
+            assertThat(bound(outOfRange, SqlTypeName.DECIMAL)).containsExactly("real", outOfRange.doubleValue());
+        }
     }
 
     @Test
