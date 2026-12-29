@@ -18,7 +18,7 @@ final class JsonValues {
     static Object of(Object value) {
         return switch (value) {
             case null -> null;
-            case Long l when Math.abs(l) > SAFE_INTEGER -> l.toString();
+            case Long l when l < -SAFE_INTEGER || l > SAFE_INTEGER -> l.toString();
             case BigDecimal d -> d.toPlainString();
             case TemporalAccessor t -> t.toString();
             case byte[] bytes -> "(" + bytes.length + " bytes)";
