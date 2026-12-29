@@ -32,6 +32,14 @@ class PostgresqlColumnTypeResolverTest {
         return resolver.resolve(new JdbcColumn("c", jdbcType, typeName, size, digits, true), types);
     }
 
+    @Test
+    void incompleteJdbcMetadataUsesTheUnconstrainedType() {
+        var numeric = resolve(Types.NUMERIC, null, 0, 0);
+        assertThat(numeric.getPrecision()).isEqualTo(types.getTypeSystem().getMaxPrecision(SqlTypeName.DECIMAL));
+        assertThat(numeric.getScale()).isZero();
+        assertThat(resolve(Types.TIMESTAMP, null, 0, 0).getSqlTypeName()).isEqualTo(SqlTypeName.TIMESTAMP);
+    }
+
     @ParameterizedTest
     @CsvSource({
             Types.SMALLINT + ", int2, SMALLINT", Types.INTEGER + ", int4, INTEGER", Types.BIGINT + ", int8, BIGINT",
