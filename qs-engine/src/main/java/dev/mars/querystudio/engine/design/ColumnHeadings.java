@@ -28,12 +28,18 @@ public final class ColumnHeadings {
         GridColumn heading = columns.stream().filter(c -> c.crosstab() == Crosstab.COLUMN_HEADING).findFirst()
                 .orElseThrow(() -> new DesignException("A crosstab needs at least one Row Heading, one Column Heading and one Value.", null));
         int rows = columns.stream().mapToInt(c -> c.criteria().size()).max().orElse(0);
+        // The headings query reorders and duplicates columns. Diagnostics belong to the original grid.
+        int headingIndex = columns.indexOf(heading);
+        List<Integer> original = new ArrayList<>();
         List<GridColumn> query = new ArrayList<>();
         query.add(plain(heading).sort(Direction.ASCENDING));
+        original.add(headingIndex);
         List<String> notNull = new ArrayList<>(Collections.nCopies(Math.max(rows, 1), ""));
-        for (GridColumn c : columns) {
+        for (int i = 0; i < columns.size(); i++) {
+            GridColumn c = columns.get(i);
             if (c.total() instanceof Total.Where || c.crosstab() == Crosstab.COLUMN_HEADING) {
                 query.add(plain(c).show(false).criteria(c.criteria().toArray(String[]::new)));
+                original.add(i);
                 for (int r = 0; r < c.criteria().size(); r++) {
                     if (!c.criteria().get(r).isBlank()) {
                         notNull.set(r, "IS NOT NULL");
@@ -46,7 +52,13 @@ public final class ColumnHeadings {
         }
         // In each criteria row with a condition, so that a row without one still adds no rows.
         query.add(plain(heading).show(false).criteria(notNull.toArray(String[]::new)));
-        return DesignToSql.toSql(new DesignView(design.sources(), design.joins(), query, false, true, null, false, null));
+        original.add(headingIndex);
+        try {
+            return DesignToSql.toSql(new DesignView(design.sources(), design.joins(), query, false, true, null, false, null));
+        } catch (DesignException e) {
+            if (e.column() == null) throw e;
+            throw DesignException.inCell(e.getMessage(), original.get(e.column()), e.criteriaRow(), e.range(), e);
+        }
     }
 
     /** The column alone: its Field and Table rows, grouped, unsorted, shown, without criteria or a name. */
