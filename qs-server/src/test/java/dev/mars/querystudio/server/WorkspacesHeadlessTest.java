@@ -64,7 +64,10 @@ class WorkspacesHeadlessTest {
                 .withSources(new PropertiesConfigSource(Map.of(
                         "qs.connections.orders.name", "Orders", "qs.connections.orders.dialect", "sqlite",
                         "qs.connections.orders.jdbc-url", "jdbc:sqlite:" + file,
-                        "qs.connections.orders.use-roles", "analysts"), "test", 500))
+                        "qs.connections.orders.use-roles", "analysts",
+                        "qs.connections.archive.name", "Archive", "qs.connections.archive.dialect", "sqlite",
+                        "qs.connections.archive.jdbc-url", "jdbc:sqlite:" + file,
+                        "qs.connections.archive.use-roles", "analysts"), "test", 500))
                 .build().getConfigMapping(QueryStudioConfig.class);
         db.setUrl(NorthstarPostgres.url("postgres"));
         Flyway.configure().dataSource(db).load().migrate();
@@ -284,15 +287,149 @@ class WorkspacesHeadlessTest {
     @Test
     void incompleteCommandsAreRefusedBeforeAnythingIsRead() {
         var id = workspaces.start(owner, "orders").id();
+        var missing = new Address(id, UUID.randomUUID());
+        for (var bad : new GridCommand[]{null, sql(null, 0, CITIES), sql(UUID.randomUUID(), -1, CITIES)})
+            refused(INVALID_INPUT, () -> grids.edit(owner, missing, bad));
+        for (var bad : new Editors.Command[]{null, new Editors.Command(null, 0, Action.NEW, null, null, null),
+                new Editors.Command(UUID.randomUUID(), 0, null, null, null, null),
+                new Editors.Command(UUID.randomUUID(), -1, Action.NEW, null, null, null)})
+            refused(INVALID_INPUT, () -> editors.apply(owner, missing, bad));
         for (var bad : new Open[]{null, new Open(null, 0, null, null), new Open(UUID.randomUUID(), -1, null, null)})
             refused(INVALID_INPUT, () -> workspaces.open(owner, id, bad));
         var editor = new Closing(UUID.randomUUID(), 0, false);
         for (var bad : new Close[]{null, new Close(null, 0, List.of(editor)), new Close(UUID.randomUUID(), -1, List.of(editor)),
                 new Close(UUID.randomUUID(), 0, null), new Close(UUID.randomUUID(), 0, List.of()),
+                new Close(UUID.randomUUID(), 0, Arrays.asList(editor, null)),
                 new Close(UUID.randomUUID(), 0, List.of(editor, editor)),
                 new Close(UUID.randomUUID(), 0, List.of(new Closing(null, 0, false)))})
             refused(INVALID_INPUT, () -> workspaces.close(owner, id, bad));
         refused(INVALID_INPUT, () -> workspaces.start(owner, " "));
+        refused(INVALID_INPUT, () -> workspaces.start(owner, null));
+        assertThatThrownBy(() -> new RequestScope(owner.actor(), "1-1-1-1-1"))
+                .isInstanceOf(IllegalArgumentException.class).hasMessage("Invalid project");
+    }
+
+    @Test
+    void discardingUnfinishedSqlKeepsChangesToTheUnderlyingDraft() {
+        var opened = open(workspaces.start(owner, "orders"), saved("Cities", CITIES));
+        var at = new Address(opened.workspace().id(), opened.editor().id());
+        var typing = grids.edit(owner, at, new GridCommand(UUID.randomUUID(), 0, null, null, "SELECT ",
+                null, null, null));
+        assertThat(typing.pendingSql().baseDirty()).isFalse();
+        var described = grids.edit(owner, at, new GridCommand(UUID.randomUUID(), typing.revision(), null,
+                null, null, null, null, "New description"));
+        assertThat(described.pendingSql().baseDirty()).isTrue();
+        var titled = grids.edit(owner, at, new GridCommand(UUID.randomUUID(), described.revision(), null,
+                null, null, null, "Draft", null));
+        var reverted = respond(at, titled, Action.REVERT_SQL, null);
+        assertThat(reverted.dirty()).isTrue();
+        assertThat(reverted.pendingSql()).isNull();
+        assertThat(reverted.grid().description()).isEqualTo("New description");
+        assertThat(reverted.grid().design()).isEqualTo(opened.editor().grid().design());
+    }
+
+    private Editors.View respond(Address at, Editors.View view, Action action, String name) {
+        return editors.apply(owner, at, new Editors.Command(UUID.randomUUID(), view.revision(), action,
+                name, view.decision(), null));
+    }
+
+    @Test
+    void aQueryFromAnotherConnectionCannotReplaceTheOpenEditor() {
+        var id = saved("Cities", CITIES);
+        var opened = open(workspaces.start(owner, "archive"), null);
+        var at = new Address(opened.workspace().id(), opened.editor().id());
+        refused(NOT_FOUND, () -> editors.apply(owner, at, new Editors.Command(UUID.randomUUID(), 0,
+                Action.OPEN, null, null, id)));
+        assertThat(editors.get(owner, at)).isEqualTo(opened.editor());
+    }
+
+    @Test
+    void aDecisionAppliesOnlyToItsOwnPrompt() {
+        var opened = open(workspaces.start(owner, "orders"), null);
+        var at = new Address(opened.workspace().id(), opened.editor().id());
+        for (var action : List.of(Action.CANCEL, Action.DISCARD, Action.REVERT_SQL))
+            refused(CONFLICT, () -> respond(at, opened.editor(), action, null));
+        refused(INVALID_INPUT, () -> respond(at, opened.editor(), Action.OPEN, null));
+        refused(INVALID_INPUT, () -> save(at, 0, "Empty"));
+
+        var edited = write(at, 0, CITIES);
+        refused(CONFLICT, () -> editors.apply(owner, at, new Editors.Command(UUID.randomUUID(), edited.revision(),
+                Action.OPEN, null, null, UUID.randomUUID())));
+        var first = respond(at, edited, Action.NEW, null);
+        assertThat(first.prompt()).isEqualTo(Editors.Prompt.UNSAVED);
+        var kept = respond(at, first, Action.CANCEL, null);
+        assertThat(kept.grid()).isEqualTo(edited.grid());
+        assertThat(kept.dirty()).isTrue();
+        var second = respond(at, kept, Action.NEW, null);
+        refused(CONFLICT, () -> editors.apply(owner, at, new Editors.Command(UUID.randomUUID(), second.revision(),
+                Action.DISCARD, null, first.decision(), null)));
+        refused(CONFLICT, () -> respond(at, second, Action.NEW, null));
+        assertThat(editors.get(owner, at)).isEqualTo(second);
+        var empty = respond(at, second, Action.DISCARD, null);
+        assertThat(empty.dirty()).isFalse();
+        assertThat(empty.grid()).isNull();
+        assertThat(empty.prompt()).isNull();
+    }
+
+    @Test
+    void aNamePromptAndSaveAsRequireANewNameBeforeWriting() {
+        var opened = open(workspaces.start(owner, "orders"), null);
+        var at = new Address(opened.workspace().id(), opened.editor().id());
+        var edited = write(at, 0, CITIES);
+        var asked = respond(at, edited, Action.SAVE, null);
+        assertThat(asked.prompt()).isEqualTo(Editors.Prompt.NAME);
+        refused(INVALID_INPUT, () -> respond(at, asked, Action.SAVE, "   "));
+        refused(INVALID_INPUT, () -> respond(at, asked, Action.SAVE, "x".repeat(256)));
+        refused(CONFLICT, () -> respond(at, asked, Action.DISCARD, null));
+        assertThat(queries.list(owner)).isEmpty();
+        var saved = respond(at, asked, Action.SAVE, "  Cities  ");
+        assertThat(saved.name()).isEqualTo("Cities");
+        refused(INVALID_INPUT, () -> respond(at, saved, Action.SAVE_AS, null));
+        refused(INVALID_INPUT, () -> respond(at, saved, Action.SAVE_AS, " "));
+        var copy = respond(at, saved, Action.SAVE_AS, "Copy");
+        assertThat(copy.queryId()).isNotEqualTo(saved.queryId());
+        assertThat(queries.versions(owner, saved.queryId())).hasSize(1);
+        assertThat(queries.get(owner, copy.queryId()).sql()).isEqualTo(saved.draft().sql());
+    }
+
+    private void storeDraft(Address at, String sql) throws SQLException {
+        try (var c = db.getConnection(); var s = c.prepareStatement("""
+                UPDATE query_editor SET state = state || jsonb_build_object('dirty', true, 'draft', jsonb_build_object('sql', ?::text)) WHERE id = ?
+                """)) {
+            s.setString(1, sql);
+            s.setObject(2, at.editor());
+            assertThat(s.executeUpdate()).isOne();
+        }
+    }
+
+    @Test
+    void savingAnOldDraftRequiresSqlAndPreservesTheLayoutAcrossARename() throws SQLException {
+        var opened = open(workspaces.start(owner, "orders"), null);
+        var at = new Address(opened.workspace().id(), opened.editor().id());
+        storeDraft(at, null);
+        refused(INVALID_INPUT, () -> save(at, 0, "Cities"));
+        storeDraft(at, "  ");
+        refused(INVALID_INPUT, () -> save(at, 0, "Cities"));
+        storeDraft(at, CITIES);
+        var layout = Map.<String, Object>of("width", 100);
+        var saved = editors.apply(owner, at, new Editors.Command(UUID.randomUUID(), 0, Action.SAVE, "Cities",
+                null, null, null, layout, false));
+        assertThat(queries.get(owner, saved.queryId()).layout()).isEqualTo(layout);
+        queries.update(owner, saved.queryId(), null, new SaveRequest("Places", "orders", CITIES, layout, 1, null));
+        var renamed = respond(at, saved, Action.RENAMED, null);
+        assertThat(renamed.name()).isEqualTo("Places");
+        assertThat(renamed.grid()).isNull();
+        assertThat(save(at, renamed.revision(), null).draft()).isEqualTo(saved.draft());
+    }
+
+    @Test
+    void changingTheLayoutIsNotARename() {
+        var id = saved("Cities", CITIES);
+        var opened = open(workspaces.start(owner, "orders"), id);
+        var at = new Address(opened.workspace().id(), opened.editor().id());
+        queries.update(owner, id, null, new SaveRequest("Places", "orders", CITIES, Map.of("width", 100), 1, null));
+        refused(CONFLICT, () -> respond(at, opened.editor(), Action.RENAMED, null));
+        assertThat(editors.get(owner, at)).isEqualTo(opened.editor());
     }
 
     /** Queries opened before they kept a grid have SQL only. The first edit makes the grid from it. */
@@ -300,13 +437,7 @@ class WorkspacesHeadlessTest {
     void workStoredAsSqlOnlyIsStillAGridToEditAndSqlToSave() throws SQLException {
         var opened = open(workspaces.start(owner, "orders"), null);
         var at = new Address(opened.workspace().id(), opened.editor().id());
-        try (var c = db.getConnection(); var s = c.prepareStatement("""
-                UPDATE query_editor SET state = state || jsonb_build_object('dirty', true, 'draft', jsonb_build_object('sql', ?::text)) WHERE id = ?
-                """)) {
-            s.setString(1, CITIES);
-            s.setObject(2, at.editor());
-            assertThat(s.executeUpdate()).isOne();
-        }
+        storeDraft(at, CITIES);
         var described = grids.edit(owner, at, new GridCommand(UUID.randomUUID(), 0, null, null, null, null, null, "Where"));
         assertThat(described.grid().design().columns().getFirst().field()).isEqualTo("city");
         assertThat(save(at, 1, "Kept").draft().description()).isEqualTo("Where");
