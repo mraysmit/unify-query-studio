@@ -59,6 +59,29 @@ class WorkspaceTest {
     }
 
     @Test
+    void aProjectWorkspaceIsOnlyVisibleInThatProject() {
+        var header = "X-Query-Studio-Project";
+        var project = UUID.randomUUID().toString();
+        String id = as("alice").header(header, project).body(Map.of("connectionId", "northstar")).post(ROOT)
+                .then().statusCode(201).body("project", equalTo(project)).extract().path("id");
+        var path = ROOT + "/" + id;
+        as("alice").get(path).then().statusCode(404);
+        as("alice").header(header, UUID.randomUUID().toString()).get(path).then().statusCode(404);
+        as("alice").header(header, project).get(path).then().statusCode(200).body("project", equalTo(project));
+    }
+
+    @Test
+    void discardWithoutAnEditorRevisionCannotCloseEvenTheFirstRevision() {
+        var workspace = workspace();
+        var editor = open(workspace, 0, Map.of("sql", "SELECT \"city\" FROM \"Customers\""));
+        var id = editor.substring(editor.lastIndexOf('/') + 1);
+        post(workspace + "/commands", 1, Map.of("action", "CLOSE",
+                "editors", java.util.List.of(Map.of("id", id, "discard", true))))
+                .statusCode(200).body("workspace.revision", equalTo(1)).body("unsaved.id", contains(id));
+        as("alice").get(editor).then().statusCode(200).body("revision", equalTo(0)).body("dirty", is(true));
+    }
+
+    @Test
     void manyQueriesOpenListAndCloseTogether() {
         var workspace = workspace();
         var first = open(workspace, 0, Map.of("sql", "SELECT \"city\" FROM \"Customers\""));

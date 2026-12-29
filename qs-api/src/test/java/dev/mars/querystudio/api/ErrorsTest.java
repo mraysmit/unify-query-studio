@@ -73,11 +73,21 @@ class ErrorsTest {
         refused(as("alice").delete("/api/runs/" + unknown), 404, "NOT_FOUND", false);
         refused(as("alice").get("/api/connections/nowhere/catalog"), 404, "NOT_FOUND", false);
         refused(as("alice").header("X-Query-Studio-Project", "no").get("/api/queries"), 400, "INVALID_INPUT", false);
+        refused(as("alice").header("X-Query-Studio-Project", UUID.randomUUID().toString(), UUID.randomUUID().toString())
+                .get("/api/queries"), 400, "INVALID_INPUT", false);
+        refused(as("alice").body("null").post(WORKSPACES), 400, "INVALID_INPUT", false);
         refused(as("alice").body("{").post(WORKSPACES), 400, "INVALID_INPUT", false);
         refused(as("alice").body("[]").post(WORKSPACES), 400, "INVALID_INPUT", false);
         refused(as("alice").body(Map.of("name", "")).post("/api/queries"), 400, "INVALID_INPUT", false);
         refused(as("alice").contentType("text/plain").body("x").post(WORKSPACES), 415, "INVALID_INPUT", false);
         refused(as("alice").put(WORKSPACES), 405, "INVALID_INPUT", false);
+    }
+
+    @Test
+    void aQueryThatFailsDuringExecutionIsDistinctFromInvalidSql() {
+        var run = Map.of("runId", UUID.randomUUID(),
+                "sql", "SELECT 1 / (\"order_id\" - \"order_id\") FROM \"public\".\"Orders\"");
+        refused(as("alice", "pg").body(run).post("/api/connections/northstar-pg/runs"), 502, "QUERY_FAILED", false);
     }
 
     @Test

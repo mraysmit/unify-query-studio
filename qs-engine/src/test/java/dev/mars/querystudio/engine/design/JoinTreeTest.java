@@ -29,6 +29,8 @@ class JoinTreeTest {
     static final JoinLine C_O = line(C, "customer_id", O, "customer_id", JoinType.INNER);
     static final JoinLine O_I = line(O, "order_id", I, "order_id", JoinType.INNER);
     static final JoinLine P_I = line(P, "product_id", I, "product_id", JoinType.INNER);
+    static final List<JoinLine> OUTER_CYCLE = List.of(as(C_O, JoinType.LEFT), as(O_I, JoinType.LEFT),
+            line(I, "order_id", C, "customer_id", JoinType.LEFT));
 
     static JoinLine as(JoinLine l, JoinType type) {
         return new JoinLine(l.leftSource(), l.leftColumn(), l.rightSource(), l.rightColumn(), type);
@@ -109,6 +111,18 @@ class JoinTreeTest {
     void twoOutersPointingTogetherAreAmbiguous_O_to_I_from_P() {
         assertThatThrownBy(() -> JoinTree.from(List.of(O, I, P), List.of(as(O_I, JoinType.LEFT), as(P_I, JoinType.LEFT))))
                 .isInstanceOfSatisfying(AmbiguousJoinException.class, e -> assertThat(e.table()).isEqualTo("OrderItems"));
+    }
+
+    @Test
+    void anOuterJoinCycleHasNoStartingTable() {
+        assertThatThrownBy(() -> JoinTree.from(List.of(C, O, I), OUTER_CYCLE))
+                .isInstanceOfSatisfying(AmbiguousJoinException.class, e -> assertThat(e.table()).isEqualTo("Customers"));
+    }
+
+    @Test
+    void anUnrelatedSourceCannotHideAnOuterJoinCycle() {
+        assertThatThrownBy(() -> JoinTree.from(List.of(P, I, O, C), OUTER_CYCLE))
+                .isInstanceOfSatisfying(AmbiguousJoinException.class, e -> assertThat(e.table()).isEqualTo("Customers"));
     }
 
     @Test
