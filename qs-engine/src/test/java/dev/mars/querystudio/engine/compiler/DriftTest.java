@@ -50,6 +50,15 @@ class DriftTest {
     }
 
     @Test
+    void aMissingSchemaIsOneMissingTableEvenForMultipleReferences() throws Exception {
+        var table = List.of("archived", "Customers");
+        var references = List.of(new FieldReference(table, "name", "VARCHAR"),
+                new FieldReference(table, "city", "VARCHAR"));
+        assertThat(Drift.check(references, schema("missing-schema.db", "CREATE TABLE Customers (name TEXT, city TEXT)")))
+                .containsExactly(new Drift.Change(table, null, Drift.Problem.TABLE_MISSING, null, null));
+    }
+
+    @Test
     void aQueryRecordsEveryFieldItUses_inSelectJoinsCriteriaAndSort_andNoOthers() {
         CompiledQuery q = northstar.compile("""
                 SELECT "Customers"."name" FROM "Customers" INNER JOIN "Orders" ON "Customers"."customer_id" = "Orders"."customer_id"
