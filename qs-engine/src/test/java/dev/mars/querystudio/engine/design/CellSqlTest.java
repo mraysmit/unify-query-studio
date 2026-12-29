@@ -46,6 +46,8 @@ class CellSqlTest {
             // implied operand
             "total  ~ >= 100                          ~ \"Orders\".\"total\" >= 100",
             "total  ~ <>5                             ~ \"Orders\".\"total\" <> 5",
+            "total  ~ <= .5                           ~ \"Orders\".\"total\" <= 0.5",
+            "total  ~ _minimum IS NULL                ~ \"_minimum\" IS NULL",
             "total  ~ BETWEEN 150 AND 300             ~ \"Orders\".\"total\" BETWEEN ASYMMETRIC 150 AND 300",
             "total  ~ NOT BETWEEN 150 AND 300         ~ \"Orders\".\"total\" NOT BETWEEN ASYMMETRIC 150 AND 300",
             "total  ~ between 150 and 300             ~ \"Orders\".\"total\" BETWEEN ASYMMETRIC 150 AND 300",
@@ -83,11 +85,14 @@ class CellSqlTest {
     @Test
     void anEmptyCellHasNoCriterion() {
         assertThat(CellSql.predicate("   ", STATUS)).isNull();
+        assertThat(CellSql.predicate(null, STATUS)).isNull();
+        assertThat(error(() -> CellSql.expression(null))).hasMessage("The Field cell is empty.");
     }
 
     @Test
     void unbalancedInputIsReportedNotGuessed() {
         assertThatThrownBy(() -> CellSql.predicate(">= (100", TOTAL)).isInstanceOf(CriteriaException.class);
+        assertThatThrownBy(() -> CellSql.predicate("BETWEEN 1 OR 5", TOTAL)).isInstanceOf(CriteriaException.class);
         assertThatThrownBy(() -> CellSql.predicate("'unclosed", STATUS))
                 .isInstanceOf(CriteriaException.class)
                 .hasMessageContaining("quote");
@@ -152,6 +157,13 @@ class CellSqlTest {
     }
 
     @Test
+    void anUnderlineMustHaveANonNegativeStartAndIncludeAtLeastOneCharacter() {
+        assertThatThrownBy(() -> new CellRange(-1, 2)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new CellRange(2, 2)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new CellRange(3, 2)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
     void aFieldCellThatCannotBeReadNamesTheCharactersAtFault() {
         String cell = "\"Orders\".\"total\" * * 2";
         assertThat(underlined(cell, error(() -> CellSql.expression(cell)))).isEqualTo("* *");
@@ -207,6 +219,29 @@ class CellSqlTest {
         SqlParserPos pos = positionOf(CellSql.predicate(cell, TOTAL, 3), "nope");
         assertThat(CellSql.range(cell, true, 2, pos)).isNull();
         assertThat(CellSql.range(cell, true, 3, SqlParserPos.ZERO)).isNull();
+        assertThat(CellSql.range(cell, true, 3, null)).isNull();
+        assertThat(CellSql.range(null, true, 3, pos)).isNull();
+        assertThat(CellSql.range("  ", false, 3, pos)).isNull();
+    }
+
+    @Test
+    void aPositionOnTheImpliedOperandPointsToTheFirstTypedCharacter() {
+        assertThat(CellSql.range("  >= :Min", true, 1, new SqlParserPos(1, 1))).isEqualTo(new CellRange(2, 3));
+    }
+
+    @Test
+    void aPositionPastTheEndPointsToTheLastNonBlankCharacter() {
+        assertThat(CellSql.range("  x   ", false, 1, new SqlParserPos(1, 7))).isEqualTo(new CellRange(2, 3));
+        // The criteria parser joins the segments on one line.
+        assertThat(CellSql.range("> 1 OR\n < 3", true, 4, new SqlParserPos(5, 2))).isEqualTo(new CellRange(10, 11));
+    }
+
+    @Test
+    void aMultilineFieldKeepsItsOffsetsAfterANamedParameter() {
+        String cell = ":minimum +\n  \"Orders\".\"total\"";
+        var pos = positionOf(CellSql.expression(cell, 3), "total");
+        var range = CellSql.range(cell, false, 3, pos);
+        assertThat(cell.substring(range.start(), range.end())).isEqualTo("\"Orders\".\"total\"");
     }
 
     @Test
