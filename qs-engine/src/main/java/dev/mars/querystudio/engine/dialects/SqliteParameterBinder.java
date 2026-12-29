@@ -36,7 +36,8 @@ public final class SqliteParameterBinder implements ParameterBinder {
 
     private static void bindDecimal(PreparedStatement statement, int index, BigDecimal d) throws SQLException {
         BigDecimal stripped = d.stripTrailingZeros();
-        if (stripped.scale() <= 0 && stripped.precision() - stripped.scale() <= 18) {
+        if (stripped.scale() <= 0 && stripped.compareTo(BigDecimal.valueOf(Long.MIN_VALUE)) >= 0
+                && stripped.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) <= 0) {
             statement.setLong(index, stripped.longValueExact());
         } else {
             statement.setDouble(index, d.doubleValue());
