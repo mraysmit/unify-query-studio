@@ -1,15 +1,40 @@
 package dev.mars.querystudio.server.application.preview;
 
+import dev.mars.querystudio.engine.catalog.CatalogReader;
+import dev.mars.querystudio.engine.compiler.QueryCompiler;
+import dev.mars.querystudio.engine.dialects.DialectSupport;
+import dev.mars.querystudio.engine.execution.QueryCancelledException;
+import dev.mars.querystudio.engine.execution.QueryRunner;
 import dev.mars.querystudio.server.application.Actor;
 import dev.mars.querystudio.server.application.library.RequestScope;
 import org.junit.jupiter.api.Test;
+
+import java.sql.DriverManager;
+import java.time.Duration;
 import java.util.Set;
 import java.util.UUID;
 
 import static dev.mars.querystudio.server.application.preview.Runs.Reservation.*;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class RunsTest {
+    @Test
+    void cancellationBeforeTheHandleArrivesStopsThePreparedQuery() throws Exception {
+        var registry = new Runs();
+        var owner = new RequestScope(new Actor("alice", Set.of()), "");
+        var dialect = DialectSupport.forId("sqlite");
+        try (var connection = DriverManager.getConnection("jdbc:sqlite::memory:")) {
+            var query = new QueryCompiler(CatalogReader.read(connection, dialect), dialect).compile("SELECT 1");
+            assertThat(registry.reserve("preview", owner, null, 1)).isEqualTo(RESERVED);
+            assertThat(registry.cancel("preview", owner)).isTrue();
+            var handle = new QueryRunner(dialect).start(connection, query, 1, Duration.ofSeconds(5));
+            assertThatThrownBy(() -> registry.await("preview", handle)).isInstanceOf(QueryCancelledException.class);
+            assertThat(registry.complete("preview")).isFalse();
+            registry.finished("preview");
+        }
+    }
+
     @Test
     void onlyTheOriginatingProjectCanCancelAndCancelledRowsCannotBePublished() {
         var registry = new Runs();
@@ -24,6 +49,7 @@ class RunsTest {
         assertThat(registry.cancel(id, origin)).isFalse();
         assertThat(registry.reserve(id, origin, null, 2)).isEqualTo(RESERVED);
         assertThat(registry.complete(id)).isTrue();
+        assertThat(registry.complete(id)).isFalse();
         assertThat(registry.cancel(id, origin)).isFalse();
         registry.finished(id);
     }
