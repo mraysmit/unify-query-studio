@@ -159,8 +159,11 @@ public final class SqlToDesign {
             }
             Integer topValues = null;
             if (fetch != null) {
-                if (!(fetch instanceof SqlNumericLiteral n) || !n.isInteger() || n.intValue(false) < 1) {
+                if (!(fetch instanceof SqlNumericLiteral n) || !n.isInteger() || n.bigDecimalValue().signum() < 1) {
                     throw new NotRepresentable("Top Values must be a whole number of rows to show this query in Design view.");
+                }
+                if (n.bigDecimalValue().compareTo(java.math.BigDecimal.valueOf(Integer.MAX_VALUE)) > 0) {
+                    throw new NotRepresentable("Top Values cannot exceed " + Integer.MAX_VALUE + " rows in Design view.");
                 }
                 topValues = n.intValue(true);
             }
