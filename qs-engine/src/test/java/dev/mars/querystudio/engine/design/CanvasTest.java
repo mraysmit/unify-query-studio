@@ -147,6 +147,21 @@ class CanvasTest {
     @Test
     void autoJoin_isNeverUsedWithAView() {
         assertThat(add(noForeignKeys, "Store", "RegionView").joins()).isEmpty();
+        assertThat(add(noForeignKeys, "RegionView", "Store").joins()).isEmpty();
+    }
+
+    @Test
+    void addingATableSkipsMissingSourcesAndSavedQueriesWhenLookingForJoins() {
+        var saved = Canvas.addSavedQuery(EMPTY, northstar, "q1", "Big orders");
+        assertThat(Canvas.addSource(saved, northstar, List.of("Customers")).joins()).isEmpty();
+        var stale = DesignView.of(List.of(Source.of("Missing")), List.of(), List.of());
+        var next = Canvas.addSource(stale, northstar, List.of("Customers"));
+        assertThat(next.sources()).containsExactly(Source.of("Missing"), Source.of("Customers"));
+        assertThat(next.joins()).isEmpty();
+        assertThatThrownBy(() -> Canvas.addSource(EMPTY, northstar, List.of("missing", "Customers")))
+                .isInstanceOf(DesignException.class).hasMessageContaining("missing.Customers");
+        assertThatThrownBy(() -> Canvas.addSavedQuery(EMPTY, noForeignKeys, "q1", "Removed"))
+                .isInstanceOf(DesignException.class).hasMessageContaining("Removed");
     }
 
     @Test
