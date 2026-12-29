@@ -69,6 +69,14 @@ class SavedQuerySchemaTest {
     }
 
     @Test
+    void validationOfAnAssembledQueryReportsARecursiveSource() throws Exception {
+        var query = org.apache.calcite.sql.parser.SqlParser.create(
+                "SELECT * FROM \"queries\".\"loop\"").parseQuery();
+        assertThatThrownBy(() -> compiler.validate(query)).isInstanceOf(CompilationException.class)
+                .hasMessageContaining("loop").hasMessageContaining("uses itself");
+    }
+
+    @Test
     void aSavedQueryIsASourceNamedByItsId_expandedIntoTheTargetSql() throws Exception {
         CompiledQuery q = compiler.compile("""
                 SELECT "Customers"."name", "Big orders"."total"
