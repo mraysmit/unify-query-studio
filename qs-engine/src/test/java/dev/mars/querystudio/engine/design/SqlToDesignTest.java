@@ -297,6 +297,8 @@ class SqlToDesignTest {
                 .isEqualTo("Window functions can only be shown in SQL view.");
         assertThat(sqlOnly("SELECT \"name\" FROM \"Customers\" ORDER BY \"name\" NULLS FIRST"))
                 .isEqualTo("NULLS FIRST and NULLS LAST can only be shown in SQL view.");
+        assertThat(sqlOnly("SELECT * FROM Customers ORDER BY city DESC NULLS LAST")).contains("NULLS LAST");
+        assertThat(sqlOnly("SELECT * FROM Customers FETCH NEXT :limit ROWS ONLY")).contains("whole number");
     }
 
     @Test
@@ -304,12 +306,14 @@ class SqlToDesignTest {
         String percent = "SELECT \"Customers\".\"name\" FROM \"Customers\" QUALIFY (ROW_NUMBER() OVER (ORDER BY \"Customers\".\"name\") - 1) * 100"
                 + " < COUNT(*) OVER () * %s ORDER BY \"Customers\".\"name\"";
         assertThat(design(percent.formatted("10")).topPercent()).isEqualByComparingTo("10");
-        for (String other : List.of("0", "\"Customers\".\"customer_id\"")) {
+        for (String other : List.of("0", "101", "\"Customers\".\"customer_id\"")) {
             assertThat(sqlOnly(percent.formatted(other))).contains("QUALIFY");
         }
         assertThat(sqlOnly(percent.formatted("10").replace(" < ", " > "))).contains("QUALIFY");
         assertThat(sqlOnly(percent.formatted("10").replace("* 10", "+ 10"))).contains("QUALIFY");
         assertThat(sqlOnly(percent.formatted("10") + " FETCH NEXT 3 ROWS ONLY")).contains("QUALIFY");
+        assertThat(sqlOnly("SELECT * FROM Customers QUALIFY active")).contains("QUALIFY");
+        assertThat(sqlOnly("SELECT DISTINCT * FROM Customers QUALIFY 1 < COUNT(*) OVER () * 10")).contains("QUALIFY");
     }
 
     @Test
@@ -321,6 +325,8 @@ class SqlToDesignTest {
         for (String join : List.of("NATURAL JOIN \"Orders\"", "INNER JOIN \"Orders\" USING (\"customer_id\")",
                 "FULL JOIN \"Orders\" ON \"Customers\".\"customer_id\" = \"Orders\".\"customer_id\"",
                 "INNER JOIN \"Orders\" ON \"Customers\".\"customer_id\" > \"Orders\".\"customer_id\"",
+                "INNER JOIN Orders ON customer_id = Orders.customer_id",
+                "INNER JOIN Orders ON Customers.customer_id = customer_id",
                 "INNER JOIN \"Orders\" ON \"Customers\".\"customer_id\" = 3",
                 "INNER JOIN \"Orders\" ON 3 = \"Orders\".\"customer_id\"")) {
             assertThat(sqlOnly(from + join)).as(join).startsWith("Query Studio can't represent the join expression");
@@ -380,6 +386,8 @@ class SqlToDesignTest {
     void criteriaACellCannotHoldStaySqlOnly() {
         String from = "SELECT \"Customers\".\"name\" FROM \"Customers\" WHERE ";
         for (String where : List.of(
+                "\"Customers\".\"active\"",
+                "is_active()",
                 "(\"Customers\".\"city\" = 'Paris' OR \"Customers\".\"country\" = 'UK') AND \"Customers\".\"name\" = 'Ann'",
                 // An OR inside an AND inside one condition: a cell has no brackets to hold it.
                 "\"Customers\".\"name\" = 'Ann' AND (\"Customers\".\"customer_id\" = 1 OR \"Customers\".\"customer_id\" > 2 "
@@ -410,6 +418,25 @@ class SqlToDesignTest {
                 field("Customers", "city").show(false).sort(Direction.ASCENDING),
                 field("Customers", "name").show(false).sort(Direction.ASCENDING));
         assertThat(DesignToSql.toSql(design(outOfOrder))).endsWith("ORDER BY \"Customers\".\"city\", \"Customers\".\"name\"");
+    }
+
+    @Test
+    void aSortWithoutAnOutputNameUsesTheSourceEvenAfterAStarExpressionAndHiddenCriterion() {
+        var d = design("SELECT *, 1 FROM Customers WHERE \"city\" = 'Paris' ORDER BY \"name\" DESC");
+        assertThat(d.columns()).containsExactly(GridColumn.allFields("Customers"), GridColumn.expression("1"),
+                field("Customers", "city").show(false).criteria("'Paris'"),
+                field("Customers", "name").show(false).sort(Direction.DESCENDING));
+    }
+
+    @Test
+    void sortingAndFilteringACrosstabTotalShareAHiddenColumnBesideTheValue() {
+        var d = design("SELECT Orders.status, SUM(CASE WHEN Orders.city = 'Paris' THEN Orders.total END) AS \"Paris\" "
+                + "FROM Orders GROUP BY Orders.status HAVING SUM(Orders.total) > 5 ORDER BY SUM(Orders.total)");
+        assertThat(d.crosstab()).isTrue();
+        assertThat(d.columns().get(2).crosstab()).isEqualTo(Crosstab.VALUE);
+        assertThat(d.columns().get(2).sort()).isNull();
+        assertThat(d.columns().get(3)).isEqualTo(field("Orders", "total").total(Total.aggregate(SqlStdOperatorTable.SUM))
+                .show(false).criteria("> 5").sort(Direction.ASCENDING));
     }
 
     @Test
@@ -446,6 +473,9 @@ class SqlToDesignTest {
         String outer = "SELECT \"Customers\".\"name\" FROM \"Customers\" WHERE EXISTS (";
         for (String subquery : List.of(
                 "SELECT DISTINCT * FROM \"Orders\")",
+                "SELECT * FROM Orders HAVING COUNT(*) > 0)",
+                "SELECT * FROM Orders QUALIFY ROW_NUMBER() OVER () = 1)",
+                "SELECT 1 FROM Orders)",
                 "SELECT * FROM \"Orders\" ORDER BY \"Orders\".\"total\")",
                 "SELECT * FROM \"Orders\" FETCH NEXT 1 ROWS ONLY)",
                 "SELECT * FROM \"Orders\" GROUP BY \"Orders\".\"status\" HAVING COUNT(*) > 1)",
@@ -458,6 +488,24 @@ class SqlToDesignTest {
                 + "\"Orders\".\"customer_id\" WHERE EXISTS (SELECT * FROM \"OrderItems\")")).isInstanceOf(SqlToDesign.SqlOnly.class);
         assertThat(SqlToDesign.toDesign("SELECT COUNT(*) FROM \"Customers\" WHERE EXISTS (SELECT * FROM \"Orders\")"))
                 .isInstanceOf(SqlToDesign.SqlOnly.class);
+    }
+
+    @Test
+    void topValuesMustFitInTheDesignsRowCount() {
+        String query = "SELECT * FROM Customers FETCH NEXT %s ROWS ONLY";
+        assertThat(design(query.formatted(Integer.MAX_VALUE)).topValues()).isEqualTo(Integer.MAX_VALUE);
+        for (String limit : List.of("2147483648", "4294967297")) {
+            assertThat(sqlOnly(query.formatted(limit))).contains("Top Values");
+        }
+    }
+
+    @Test
+    void uniqueRecordsKeepsExpressionsAsCriteriaEvenWhenTheyCompareTwoSources() {
+        var d = design("SELECT Customers.city FROM Customers WHERE EXISTS (SELECT * FROM Orders WHERE "
+                + "UPPER(Customers.city) = Orders.status AND Orders.total = Customers.customer_id)");
+        assertThat(d.joins()).containsExactly(new JoinLine("Orders", "total", "Customers", "customer_id", JoinType.INNER));
+        assertThat(d.columns().getLast()).isEqualTo(GridColumn.expression("UPPER(\"Customers\".\"city\")")
+                .show(false).criteria("\"Orders\".\"status\""));
     }
 
     @Test
