@@ -1,8 +1,10 @@
 package dev.mars.querystudio.engine.compiler;
 
+import org.apache.calcite.sql.JoinConditionType;
 import org.apache.calcite.sql.SqlBasicCall;
 import org.apache.calcite.sql.SqlCall;
 import org.apache.calcite.sql.SqlIdentifier;
+import org.apache.calcite.sql.SqlJoin;
 import org.apache.calcite.sql.SqlKind;
 import org.apache.calcite.sql.SqlNode;
 import org.apache.calcite.sql.SqlNodeList;
@@ -10,17 +12,19 @@ import org.apache.calcite.sql.SqlOrderBy;
 import org.apache.calcite.sql.SqlSelect;
 import org.apache.calcite.sql.fun.SqlStdOperatorTable;
 import org.apache.calcite.sql.parser.SqlParserPos;
+import org.apache.calcite.sql.validate.SqlValidatorUtil;
 
 import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.TreeSet;
 
 /**
  * Columns named true or false in a subquery. SQLite ignores those names there (its {@code SELECT *} shows such a
  * column as {@code column1}) and reads an outer query's {@code "true"} as the text {@code 'true'}; Calcite writes such
  * subqueries where the database lacks a clause, as for Top Values as a percentage, so a crosstab's true and false
- * columns came back as text. In each subquery in a FROM they are named {@code true_} and {@code false_}; the query
+ * columns came back as text. In each subquery in a FROM they gain underscores until the name is unused. The query
  * around it refers to them so, and outputs them under their own names still.
  */
 final class SubqueryNames {
@@ -87,11 +91,12 @@ final class SubqueryNames {
 
     /** Each subquery in the FROM: kept itself, then its true and false columns renamed, noted under its alias. */
     private static void fromItems(SqlNode from, Map<String, String> bare, Map<String, Map<String, String>> qualified) {
-        if (from instanceof SqlCall call && call.getKind() == SqlKind.JOIN) {
-            for (SqlNode side : call.getOperandList()) {
-                if (side != null && (side.getKind() == SqlKind.AS || side.getKind() == SqlKind.JOIN)) {
-                    fromItems(side, bare, qualified);
-                }
+        if (from instanceof SqlJoin join) {
+            fromItems(join.getLeft(), bare, qualified);
+            fromItems(join.getRight(), bare, qualified);
+            if (!bare.isEmpty() && join.getConditionType() == JoinConditionType.ON) {
+                // SqlJoin's sixth operand is the ON condition.
+                join.setOperand(5, rename(join.getCondition(), bare, qualified));
             }
             return;
         }
@@ -103,10 +108,15 @@ final class SubqueryNames {
                 if (inner == null) return;
                 Map<String, String> names = new HashMap<>();
                 SqlNodeList items = inner.getSelectList();
+                var outputs = new TreeSet<String>(String.CASE_INSENSITIVE_ORDER);
+                for (int i = 0; i < items.size(); i++) {
+                    outputs.add(SqlValidatorUtil.alias(items.get(i), i));
+                }
                 for (int i = 0; i < items.size(); i++) {
                     if (items.get(i) instanceof SqlBasicCall item && item.getKind() == SqlKind.AS
                             && item.operand(1) instanceof SqlIdentifier name && name.isSimple() && troublesome(name.getSimple())) {
                         String renamed = name.getSimple() + "_";
+                        while (!outputs.add(renamed)) renamed += "_";
                         item.setOperand(1, new SqlIdentifier(renamed, POS));
                         names.put(name.getSimple().toLowerCase(Locale.ROOT), renamed);
                     }
