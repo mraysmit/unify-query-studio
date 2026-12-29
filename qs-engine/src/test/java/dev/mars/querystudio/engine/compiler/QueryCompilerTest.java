@@ -274,6 +274,66 @@ class QueryCompilerTest {
     }
 
     @Test
+    void joiningGroupedColumnsNamedTrueAndFalsePreservesBothResults() throws Exception {
+        var q = compiler.compile("""
+                SELECT a."true", a."true_", b."false"
+                FROM (SELECT "customer_id" AS "true", SUM("total") AS "true_" FROM "Orders" GROUP BY "customer_id") AS a
+                JOIN (SELECT DISTINCT "customer_id" AS "false" FROM "Customers") AS b ON a."true" = b."false"
+                ORDER BY a."true"
+                """);
+        var expected = runSql("""
+                SELECT o.customer_id, SUM(o.total), c.customer_id
+                FROM Orders o JOIN Customers c ON o.customer_id = c.customer_id
+                GROUP BY o.customer_id ORDER BY o.customer_id
+                """);
+        assertThat(q.columns()).extracting(ResultColumn::name).containsExactly("true", "true_", "false");
+        assertThat(run(q)).isNotEmpty().isEqualTo(expected);
+        assertThat(runSql(q.sql())).isEqualTo(expected);
+    }
+
+    @Test
+    void aPositionalParameterExplainsHowToNameIt() {
+        assertThatThrownBy(() -> compiler.compile("SELECT ? FROM \"Orders\""))
+                .isInstanceOf(CompilationException.class).hasMessageContaining(":name");
+    }
+
+    @Test
+    void anUnnamedOutputParameterDefaultsToText() throws Exception {
+        var q = compiler.compile("SELECT :Note FROM \"Orders\" FETCH NEXT 1 ROWS ONLY");
+        assertThat(q.columns().getFirst().type().getSqlTypeName()).isEqualTo(SqlTypeName.VARCHAR);
+        assertThat(run(q.bind(java.util.Map.of("Note", "001")))).containsExactly(List.of("001"));
+    }
+
+    @Test
+    void aConditionRemovedDuringPlanningDoesNotPromptForItsParameter() throws Exception {
+        var q = compiler.compile("SELECT \"city\" FROM \"Customers\" WHERE FALSE AND \"city\" = :City");
+        assertThat(q.queryParameters()).isEmpty();
+        assertThat(q.parameters()).isEmpty();
+        assertThat(run(q)).isEmpty();
+    }
+
+    @Test
+    void timeAndTimestampCriteriaKeepTheirTypesAndSequence() {
+        var q = compiler.compile("""
+                SELECT "order_id" FROM "Orders"
+                WHERE CAST("order_date" AS TIMESTAMP) >= TIMESTAMP '2026-10-03 09:15:00'
+                  AND CAST("status" AS TIME) < TIME '17:30:00'
+                """);
+        assertThat(q.parameters()).extracting(BoundValue::value).containsExactly(
+                new org.apache.calcite.util.TimestampString("2026-10-03 09:15:00"),
+                new org.apache.calcite.util.TimeString("17:30:00"));
+    }
+
+    @Test
+    void explicitAllStillComputesSampleVarianceOnSqlite() throws Exception {
+        var q = compiler.compile("SELECT VAR_SAMP(ALL \"total\") FROM \"Orders\"");
+        assertThat(q.targetSql()).doesNotContain("VAR_SAMP");
+        double expected = sampleStdDev(runSql("SELECT total FROM Orders"));
+        double actual = ((Number) run(q).getFirst().getFirst()).doubleValue();
+        assertThat(actual).isCloseTo(expected * expected, org.assertj.core.data.Offset.offset(0.000001));
+    }
+
+    @Test
     void onlyQueriesAreAccepted() {
         assertThatThrownBy(() -> compiler.compile("DELETE FROM \"Orders\""))
                 .isInstanceOf(CompilationException.class)
