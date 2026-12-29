@@ -129,6 +129,27 @@ Test and coverage reports go to `test-reports/`, in a folder for each module. Gi
 
 Once the dependencies have been downloaded, the normal build works offline (`mvn -o`).
 
+### Backend coverage
+
+Run from the repository root with JDK 25 and Docker. The first run downloads the coverage tools.
+
+```sh
+mvn -Pbackend-coverage verify
+```
+
+Open [the JaCoCo report](test-reports/backend/index.html) for the combined totals or select
+`qs-engine`, `qs-server` or `qs-api` to inspect individual packages and source lines.
+[XML](test-reports/backend/jacoco.xml) and [CSV](test-reports/backend/jacoco.csv) are available for automation.
+The profile counts production Java code exercised by the standard Maven tests, including HTTP and
+Chromium calls through Quarkus. The test kit, UI sources, optional property hunts and separately
+launched packaged application are outside this report.
+
+Each invocation uses fresh execution data under each module's `target/`. The API module combines
+the three files during `verify`, so run the full reactor without test filters for a baseline.
+If the build fails before that step, the previous report may still be on disk.
+
+### Browser coverage
+
 The JavaScript unit tests can be run alone from `qs-ui`:
 
 ```sh
