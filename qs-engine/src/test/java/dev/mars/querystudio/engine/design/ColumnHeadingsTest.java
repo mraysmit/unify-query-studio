@@ -70,6 +70,20 @@ class ColumnHeadingsTest {
     }
 
     @Test
+    void errorsInAWhereCellKeepTheOriginalColumnRowAndCharacterRange() {
+        var design = DesignView.of(List.of(ORDERS), List.of(), List.of(
+                field("Orders", "customer_id").crosstab(Crosstab.ROW_HEADING),
+                field("Orders", "status").crosstab(Crosstab.COLUMN_HEADING),
+                field("Orders", "total").total(Total.aggregate(SqlStdOperatorTable.SUM)).crosstab(Crosstab.VALUE),
+                field("Orders", "order_id").total(Total.WHERE).criteria("", ">= 1 0"))).withCrosstab(true);
+        assertThatThrownBy(() -> ColumnHeadings.query(design)).isInstanceOfSatisfying(DesignException.class, e -> {
+            assertThat(e.column()).isEqualTo(3);
+            assertThat(e.criteriaRow()).isEqualTo(1);
+            assertThat(e.range()).isEqualTo(new CellRange(5, 6));
+        });
+    }
+
+    @Test
     void aCrosstabWithoutAColumnHeadingHasNoHeadingsToRead() {
         DesignView design = DesignView.of(List.of(ORDERS), List.of(), List.of(
                 field("Orders", "status").crosstab(Crosstab.ROW_HEADING))).withCrosstab(true);
@@ -87,6 +101,10 @@ class ColumnHeadingsTest {
         assertThat(ColumnHeadings.literal(java.time.LocalDate.of(2026, 11, 1), SqlTypeName.DATE)).isEqualTo("DATE '2026-11-01'");
         assertThat(ColumnHeadings.literal("2026-11-01", SqlTypeName.DATE)).isEqualTo("DATE '2026-11-01'");
         assertThat(ColumnHeadings.literal(true, SqlTypeName.BOOLEAN)).isEqualTo("TRUE");
+        assertThat(ColumnHeadings.literal(false, SqlTypeName.BOOLEAN)).isEqualTo("FALSE");
+        assertThat(ColumnHeadings.literal(1, SqlTypeName.BOOLEAN)).isEqualTo("TRUE");
+        assertThat(ColumnHeadings.literal("2026-11-01 12:30:00", SqlTypeName.TIMESTAMP))
+                .isEqualTo("TIMESTAMP '2026-11-01 12:30:00'");
         assertThat(ColumnHeadings.literal(0, SqlTypeName.BOOLEAN)).isEqualTo("FALSE");
         // Each is a heading DesignToSql takes, named by the value.
         assertThat(DesignToSql.heading(ColumnHeadings.literal("It's", SqlTypeName.VARCHAR)).name()).isEqualTo("It's");
