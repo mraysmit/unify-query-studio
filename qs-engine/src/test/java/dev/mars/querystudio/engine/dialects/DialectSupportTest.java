@@ -45,6 +45,7 @@ class DialectSupportTest {
             assertThat(postgresql.isSystemSchema(system)).as(system).isTrue();
         }
         assertThat(postgresql.isSystemSchema("public")).isFalse();
+        assertThat(postgresql.isSystemSchema(null)).isFalse();
         assertThat(postgresql.isSystemSchema("sales")).isFalse();
         assertThat(postgresql.isSystemTable("Orders")).isFalse();
     }
