@@ -9,6 +9,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
 
 /**
@@ -38,8 +39,10 @@ public record QueryParameter(String name, RelDataType type) {
                     default -> throw wrong("true or false");
                 };
                 case DATE -> new DateString(LocalDate.parse(text).toString());
-                case TIME -> new TimeString(LocalTime.parse(text).toString());
-                case TIMESTAMP -> new TimestampString(LocalDateTime.parse(text.replace(' ', 'T')).toString().replace('T', ' '));
+                // Calcite requires seconds even when they are zero.
+                case TIME -> new TimeString(LocalTime.parse(text).format(DateTimeFormatter.ISO_LOCAL_TIME));
+                case TIMESTAMP -> new TimestampString(LocalDateTime.parse(text.replace(' ', 'T'))
+                        .format(DateTimeFormatter.ISO_LOCAL_DATE_TIME).replace('T', ' '));
                 case null, default -> value.toString();
             };
         } catch (NumberFormatException e) {
