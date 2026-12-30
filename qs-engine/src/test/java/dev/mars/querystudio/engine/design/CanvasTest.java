@@ -5,8 +5,13 @@ import dev.mars.querystudio.engine.compiler.QueryCompiler;
 import dev.mars.querystudio.engine.compiler.SavedQuerySchema;
 import dev.mars.querystudio.engine.dialects.DialectSupport;
 import dev.mars.querystudio.testkit.NorthstarDatabase;
+import org.apache.calcite.rel.type.RelDataType;
+import org.apache.calcite.rel.type.RelDataTypeFactory;
 import org.apache.calcite.schema.SchemaPlus;
+import org.apache.calcite.schema.impl.AbstractTable;
 import org.apache.calcite.sql.JoinType;
+import org.apache.calcite.sql.type.SqlTypeName;
+import org.apache.calcite.tools.Frameworks;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -142,6 +147,22 @@ class CanvasTest {
         assertThat(Canvas.addSource(store, noForeignKeys, List.of("Region"), false).joins()).isEmpty();
         assertThat(Canvas.addSource(store, noForeignKeys, List.of("Linked"), false).joins()).containsExactly(
                 new JoinLine("Store", "store_id", "Linked", "store_id", JoinType.INNER));
+    }
+
+    @Test
+    void matchingNamesWithoutKeyStatisticsDoNotCreateAJoin() {
+        var schema = Frameworks.createRootSchema(true);
+        for (String name : List.of("Stores", "Regions")) {
+            schema.add(name, new AbstractTable() {
+                @Override
+                public RelDataType getRowType(RelDataTypeFactory types) {
+                    return types.builder().add("region_id", SqlTypeName.INTEGER).build();
+                }
+            });
+        }
+        var design = add(schema, "Stores", "Regions");
+        assertThat(design.sources()).containsExactly(Source.of("Stores"), Source.of("Regions"));
+        assertThat(design.joins()).isEmpty();
     }
 
     @Test
