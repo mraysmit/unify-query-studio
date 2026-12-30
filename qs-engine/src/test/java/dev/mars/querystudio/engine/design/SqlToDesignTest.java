@@ -363,7 +363,8 @@ class SqlToDesignTest {
 
     @Test
     void anAggregateTheTotalRowCannotHoldIsAnExpression() {
-        for (String aggregate : List.of("COUNT(DISTINCT \"Orders\".\"customer_id\")", "SUM(\"Orders\".\"total\" + 1)")) {
+        for (String aggregate : List.of("COUNT(DISTINCT \"Orders\".\"customer_id\")", "SUM(\"Orders\".\"total\" + 1)",
+                "COUNT(\"Orders\".*)")) {
             GridColumn c = design("SELECT " + aggregate + " FROM \"Orders\"").columns().getFirst();
             assertThat(c.total()).as(aggregate).isEqualTo(Total.EXPRESSION);
             assertThat(c.expression()).isNotNull();
@@ -440,6 +441,29 @@ class SqlToDesignTest {
     }
 
     @Test
+    void aCrosstabKeepsUnqualifiedExpressionsAndAnExtraGroupingKey() {
+        var d = design("SELECT Orders.order_date, SUM(CASE WHEN status = 'Shipped' THEN total END) AS \"Shipped\" "
+                + "FROM Orders GROUP BY Orders.order_date, status");
+        assertThat(d.crosstab()).isTrue();
+        assertThat(d.columnHeadings()).containsExactly("'Shipped'");
+        assertThat(d.columns()).containsExactly(
+                field("Orders", "order_date").crosstab(Crosstab.ROW_HEADING),
+                GridColumn.expression("\"status\"").crosstab(Crosstab.COLUMN_HEADING),
+                GridColumn.expression("\"total\"").total(Total.aggregate(SqlStdOperatorTable.SUM)).crosstab(Crosstab.VALUE),
+                GridColumn.expression("\"status\"").show(false));
+        assertThat(DesignToSql.toSql(d)).contains("GROUP BY \"Orders\".\"order_date\", \"status\"");
+    }
+
+    @Test
+    void aConditionalSumWithElseZeroMustKeepItsFallbackInsteadOfBecomingACrosstab() {
+        var d = design("SELECT Orders.order_date, SUM(CASE WHEN Orders.status = 'A' THEN Orders.total ELSE 0 END) AS \"A\" "
+                + "FROM Orders GROUP BY Orders.order_date");
+        assertThat(d.crosstab()).isFalse();
+        assertThat(d.columns().getLast().total()).isEqualTo(Total.EXPRESSION);
+        assertThat(DesignToSql.toSql(d)).contains("ELSE 0 END");
+    }
+
+    @Test
     void conditionalAggregatesOfOtherShapesAreExpressions_andACrosstabMayPivotOnExpressions() {
         String row = "SELECT \"Orders\".\"order_date\", ";
         String from = " FROM \"Orders\" GROUP BY \"Orders\".\"order_date\"";
@@ -509,6 +533,17 @@ class SqlToDesignTest {
     }
 
     @Test
+    void unqualifiedNamesInExistsStayCriteriaAndDoNotInventJoinLines() {
+        var d = design("SELECT Customers.city FROM Customers WHERE EXISTS (SELECT * FROM Orders WHERE "
+                + "total = Customers.customer_id AND Orders.customer_id = order_id)");
+        assertThat(d.uniqueRecords()).isTrue();
+        assertThat(d.joins()).isEmpty();
+        assertThat(d.columns()).containsExactly(field("Customers", "city"),
+                GridColumn.expression("\"total\"").show(false).criteria("\"Customers\".\"customer_id\""),
+                field("Orders", "customer_id").show(false).criteria("\"order_id\""));
+    }
+
+    @Test
     void inUniqueRecordsOnlyEqualitiesBetweenTheShownSourceAndAnotherAreJoins() {
         DesignView d = design("SELECT \"Customers\".\"name\" FROM \"Customers\" WHERE EXISTS (SELECT * FROM \"Orders\", \"OrderItems\" WHERE "
                 + "\"Customers\".\"customer_id\" = \"Customers\".\"customer_id\" AND \"Orders\".\"order_id\" = \"OrderItems\".\"order_id\" "
@@ -545,6 +580,7 @@ class SqlToDesignTest {
     @Test
     void subqueriesInFromAndWindowFunctionsStaySqlOnly() {
         sqlOnly("SELECT \"t\".\"name\" FROM (SELECT \"name\" FROM \"Customers\") AS \"t\"");
+        assertThat(sqlOnly("SELECT * FROM TABLE(get_orders())")).contains("SQL view");
         sqlOnly("SELECT \"name\", RANK() OVER (ORDER BY \"name\") FROM \"Customers\"");
     }
 
