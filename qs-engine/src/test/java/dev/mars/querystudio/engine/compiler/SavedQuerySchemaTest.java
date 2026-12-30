@@ -80,10 +80,13 @@ class SavedQuerySchemaTest {
 
     @Test
     void validationOfAnAssembledQueryReportsARecursiveSource() throws Exception {
-        var query = org.apache.calcite.sql.parser.SqlParser.create(
-                "SELECT * FROM \"queries\".\"loop\"").parseQuery();
-        assertThatThrownBy(() -> compiler.validate(query)).isInstanceOf(CompilationException.class)
-                .hasMessageContaining("loop").hasMessageContaining("uses itself");
+        String sql = "SELECT * FROM \"queries\".\"loop\"";
+        var query = org.apache.calcite.sql.parser.SqlParser.create(sql).parseQuery();
+        var compiled = org.assertj.core.api.Assertions.catchThrowableOfType(CompilationException.class,
+                () -> compiler.compile(sql));
+        assertThat(compiled).hasMessage("The saved query loop uses itself, directly or through another query.");
+        assertThatThrownBy(() -> compiler.validate(query)).isInstanceOfSatisfying(CompilationException.class,
+                e -> assertThat(e.diagnostics()).isEqualTo(compiled.diagnostics()));
     }
 
     @Test
