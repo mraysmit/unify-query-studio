@@ -138,6 +138,7 @@ class CellSqlTest {
             "`= 1 2`           ~ `2`",
             "`IN (1,, 2)`      ~ `,`",
             "`>= )`            ~ `>= )`",    // every token the parser names
+            "`>=   )`          ~ `>=   )`",
             "`>=   `           ~ `>=`",      // nothing after the comparison: its end, without the spaces
             "`\"Orders.total  ` ~ `\"Orders.total`", // an unclosed quoted name, to its last character
             "`>= 1\n  0`       ~ `0`",       // a fault on the cell's second line
@@ -161,6 +162,14 @@ class CellSqlTest {
         assertThatThrownBy(() -> new CellRange(-1, 2)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new CellRange(2, 2)).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new CellRange(3, 2)).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void theNonstandardNotEqualOperatorIsReportedInTheOriginalCell() {
+        String cell = "  != 5";
+        var e = error(() -> CellSql.predicate(cell, TOTAL));
+        assertThat(e.getMessage()).contains("!=");
+        assertThat(underlined(cell, e)).isEqualTo("!=");
     }
 
     @Test
