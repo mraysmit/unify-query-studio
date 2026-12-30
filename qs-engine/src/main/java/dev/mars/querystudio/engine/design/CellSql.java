@@ -83,7 +83,8 @@ public final class CellSql {
         if (cell == null || cell.isBlank()) {
             return null;
         }
-        return substitute(parse(criteria(cell), line), column);
+        Mapped sql = criteria(cell);
+        return substitute(parse(sql, line), sql.operand, column);
     }
 
     /**
@@ -193,16 +194,18 @@ public final class CellSql {
      * @param near the AND or OR beside the segment, blamed when the segment is empty
      */
     private static void segment(List<Token> tokens, Mapped sql, Token near) {
-        List<Token> body = tokens.stream().filter(t -> !t.isSpace()).toList();
-        if (body.isEmpty()) {
+        if (tokens.isEmpty()) {
+            if (near == null) {
+                throw new CriteriaException("A comment alone is not a criterion.", new CellRange(0, sql.cell.length()), null);
+            }
             throw new CriteriaException("Something is missing around AND or OR.",
-                    near == null ? null : new CellRange(near.start(), near.end()), null);
+                    new CellRange(near.start(), near.end()), null);
         }
-        Token first = body.getFirst();
+        Token first = tokens.getFirst();
         int from = first.start();
-        int to = body.getLast().end();
-        String operand = "\"" + OPERAND + "\"";
-        if (!first.quoted() && (COMPARISONS.contains(first.text()) || first.isWordIn(OPERATOR_WORDS))) {
+        int to = tokens.getLast().end();
+        String operand = "\"" + sql.operand + "\"";
+        if (COMPARISONS.contains(first.text()) || first.isWordIn(OPERATOR_WORDS)) {
             sql.insert(operand + " ");
         } else if (!isPredicate(sql.cell.substring(from, to))) {
             sql.insert(operand + " = ");
@@ -253,11 +256,11 @@ public final class CellSql {
         return Arrays.stream(m.group(1).split(" ")).filter(t -> !t.isEmpty() && !t.equals("<EOF>")).toList();
     }
 
-    private static SqlNode substitute(SqlNode node, SqlNode column) {
+    private static SqlNode substitute(SqlNode node, String operand, SqlNode column) {
         return node.accept(new SqlShuttle() {
             @Override
             public SqlNode visit(SqlIdentifier id) {
-                return id.isSimple() && id.getSimple().equals(OPERAND) ? column.clone(SqlParserPos.ZERO) : id;
+                return id.isSimple() && id.getSimple().equals(operand) ? column.clone(SqlParserPos.ZERO) : id;
             }
         });
     }
@@ -270,11 +273,16 @@ public final class CellSql {
      */
     private static final class Mapped {
         private final String cell;
+        private final String operand;
         private final StringBuilder text = new StringBuilder();
         private final List<Integer> origin = new ArrayList<>();
 
         Mapped(String cell) {
             this.cell = cell;
+            // Substitution must never replace a field name that was already in the cell.
+            String name = OPERAND;
+            for (int suffix = 1; cell.contains(name); suffix++) name = OPERAND + suffix;
+            this.operand = name;
         }
 
         void copy(int from, int to) {
@@ -367,17 +375,13 @@ public final class CellSql {
     // ------------------------------------------------------------------ tokens
 
     /**
-     * Just enough lexing to find top-level AND/OR and the first word: quotes and brackets are respected.
+     * Find top-level AND/OR and the first word without splitting quoted text or parameter names.
      *
      * @param start where the token starts in the cell
      */
     private record Token(String text, boolean quoted, int start) {
         int end() {
             return start + text.length();
-        }
-
-        boolean isSpace() {
-            return !quoted && text.isBlank();
         }
 
         boolean isWord(String word) {
@@ -395,13 +399,23 @@ public final class CellSql {
         while (i < s.length()) {
             char c = s.charAt(i);
             int start = i;
+            // A segment copies the original span between its first and last tokens. Leave trailing
+            // comments out of that span so a line comment cannot consume the next AND or OR.
             if (Character.isWhitespace(c)) {
-                while (i < s.length() && Character.isWhitespace(s.charAt(i))) i++;
-                tokens.add(new Token(s.substring(start, i), false, start));
+                i++;
+            } else if (s.startsWith("--", i)) {
+                while (i < s.length() && s.charAt(i) != '\n' && s.charAt(i) != '\r') i++;
+            } else if (s.startsWith("/*", i)) {
+                int end = s.indexOf("*/", i + 2);
+                if (end < 0) {
+                    throw new CriteriaException("Close the comment with */.", new CellRange(i, s.length()), null);
+                }
+                i = end + 2;
             } else if (c == '\'' || c == '"') {
                 i = closingQuote(s, i, c);
                 tokens.add(new Token(s.substring(start, i), true, start));
-            } else if (Character.isLetterOrDigit(c) || c == '_' || c == '$' || c == '.') {
+            } else if (Character.isLetterOrDigit(c) || "_$.:".indexOf(c) >= 0) {
+                i++; // Include a leading colon so :And and :Or remain parameter names.
                 while (i < s.length() && (Character.isLetterOrDigit(s.charAt(i)) || "_$.".indexOf(s.charAt(i)) >= 0)) i++;
                 tokens.add(new Token(s.substring(start, i), false, start));
             } else if (s.startsWith(">=", i) || s.startsWith("<=", i) || s.startsWith("<>", i) || s.startsWith("!=", i)
