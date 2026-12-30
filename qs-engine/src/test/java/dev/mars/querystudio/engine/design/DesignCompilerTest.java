@@ -110,6 +110,18 @@ class DesignCompilerTest {
     }
 
     @Test
+    void aBadWhereCellInATotalsQueryPointsToTheFilterBeforeGrouping() {
+        var e = error(design(GridColumn.field("Customers", "country"),
+                GridColumn.field("Orders", "total").total(Total.aggregate(SqlStdOperatorTable.SUM)),
+                GridColumn.field("Orders", "status").show(false).total(Total.WHERE)
+                        .criteria("", "= \"Orders\".\"nope\"")).withTotals(true));
+        assertThat(e.column()).isEqualTo(2);
+        assertThat(e.criteriaRow()).isEqualTo(1);
+        assertThat(e.range()).isEqualTo(new CellRange(11, 17));
+        assertThat(e.getMessage()).contains("nope");
+    }
+
+    @Test
     void aFieldThatIsNotTypedSqlHasNoRange_itsWholeCellIsAtFault() {
         DesignException e = error(design(GridColumn.field("Customers", "name"), GridColumn.field("Orders", "nope")));
         assertThat(e.range()).isNull();
@@ -180,6 +192,37 @@ class DesignCompilerTest {
                     GridColumn.field("Orders", "status").total(Total.aggregate(function))).withTotals(true));
             assertThat(e.column()).isEqualTo(1);
             assertThat(e.getMessage()).contains("number").contains("status");
+        }
+    }
+
+    @Test
+    void sumOfATextExpressionNamesTheExpressionAndItsType() {
+        String expression = "UPPER(\"Orders\".\"status\")";
+        var e = error(design(GridColumn.field("Customers", "country"),
+                GridColumn.expression(expression).total(Total.aggregate(SqlStdOperatorTable.SUM))).withTotals(true));
+        assertThat(e.column()).isEqualTo(1);
+        assertThat(e.getMessage()).contains("Sum", expression, "VARCHAR");
+    }
+
+    @Test
+    void aViewWithUndeclaredColumnTypesCanJoinEitherWayAndBeSummed() throws Exception {
+        try (var c = DriverManager.getConnection("jdbc:sqlite::memory:"); var statement = c.createStatement()) {
+            statement.execute("CREATE TABLE Orders (id INTEGER PRIMARY KEY, amount INTEGER)");
+            statement.execute("INSERT INTO Orders VALUES (1, 12), (2, 5)");
+            statement.execute("CREATE VIEW Doubled AS SELECT id + 0 AS order_id, amount * 2 AS cost FROM Orders");
+            var local = new QueryCompiler(CatalogReader.read(c, SQLITE), SQLITE);
+            var sources = List.of(Source.of("Orders"), Source.of("Doubled"));
+            var cost = GridColumn.field("Doubled", "cost").total(Total.aggregate(SqlStdOperatorTable.SUM));
+            for (var join : List.of(new JoinLine("Orders", "id", "Doubled", "order_id", JoinType.INNER),
+                    new JoinLine("Doubled", "order_id", "Orders", "id", JoinType.INNER))) {
+                var view = DesignView.of(sources, List.of(join), List.of(cost)).withTotals(true);
+                var compiled = DesignCompiler.compile(view, local);
+                try (var rows = statement.executeQuery(compiled.query().sql())) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getInt(1)).isEqualTo(34);
+                    assertThat(rows.next()).isFalse();
+                }
+            }
         }
     }
 
