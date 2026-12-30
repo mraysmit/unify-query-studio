@@ -32,6 +32,7 @@ class SavedQuerySchemaTest {
     static Path dir;
     static final DialectSupport SQLITE = DialectSupport.forId("sqlite");
     static QueryCompiler compiler;
+    static SchemaPlus schema;
     static Path db;
 
     static final Map<String, String> SAVED = Map.of(
@@ -44,7 +45,6 @@ class SavedQuerySchemaTest {
     @BeforeAll
     static void setUp() throws Exception {
         db = NorthstarDatabase.create(dir.resolve("northstar.db"));
-        SchemaPlus schema;
         try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + db)) {
             schema = CatalogReader.read(c, SQLITE);
         }
@@ -66,6 +66,16 @@ class SavedQuerySchemaTest {
         try (Connection c = DriverManager.getConnection("jdbc:sqlite:" + db)) {
             return QueryCompilerTest.rows(c.createStatement().executeQuery(sql));
         }
+    }
+
+    @Test
+    void calciteLookupsReuseTheViewAndReturnNoEntryForAMissingQuery() {
+        var views = schema.subSchemas().get(SavedQuerySchema.NAME).unwrap(SavedQuerySchema.class).tables();
+        var named = views.getIgnoreCase("big");
+        assertThat(named.name()).isEqualTo("big");
+        assertThat(named.entity()).isSameAs(views.get("big"));
+        assertThat(views.getIgnoreCase("missing")).isNull();
+        assertThat(views.get("missing")).isNull();
     }
 
     @Test
