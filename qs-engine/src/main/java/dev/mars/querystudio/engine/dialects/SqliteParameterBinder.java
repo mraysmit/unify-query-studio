@@ -1,5 +1,6 @@
 package dev.mars.querystudio.engine.dialects;
 
+import org.apache.calcite.avatica.util.ByteString;
 import org.apache.calcite.rel.type.RelDataType;
 import org.apache.calcite.util.DateString;
 import org.apache.calcite.util.NlsString;
@@ -21,6 +22,7 @@ public final class SqliteParameterBinder implements ParameterBinder {
     public void bind(PreparedStatement statement, int index, Object value, RelDataType type) throws SQLException {
         switch (value) {
             case null -> statement.setNull(index, Types.NULL);
+            case ByteString bytes -> statement.setBytes(index, bytes.getBytes());
             case NlsString s -> statement.setString(index, s.getValue());
             case Boolean b -> statement.setInt(index, b ? 1 : 0);
             case BigDecimal d -> bindDecimal(statement, index, d);
