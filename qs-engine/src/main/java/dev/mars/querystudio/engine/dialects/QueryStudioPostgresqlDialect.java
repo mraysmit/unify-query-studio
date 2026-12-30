@@ -1,7 +1,14 @@
 package dev.mars.querystudio.engine.dialects;
 
+import org.apache.calcite.avatica.util.ByteString;
+import org.apache.calcite.rex.RexBuilder;
+import org.apache.calcite.rex.RexLiteral;
+import org.apache.calcite.rex.RexNode;
+import org.apache.calcite.sql.SqlBasicFunction;
 import org.apache.calcite.sql.SqlKind;
 import org.apache.calcite.sql.dialect.PostgresqlSqlDialect;
+import org.apache.calcite.sql.type.OperandTypes;
+import org.apache.calcite.sql.type.ReturnTypes;
 import org.apache.calcite.sql.validate.SqlConformance;
 import org.apache.calcite.sql.validate.SqlDelegatingConformance;
 
@@ -20,6 +27,8 @@ import org.apache.calcite.sql.validate.SqlDelegatingConformance;
 public final class QueryStudioPostgresqlDialect extends PostgresqlSqlDialect {
 
     public static final QueryStudioPostgresqlDialect INSTANCE = new QueryStudioPostgresqlDialect();
+    private static final SqlBasicFunction DECODE =
+            SqlBasicFunction.create("DECODE", ReturnTypes.VARBINARY, OperandTypes.STRING_STRING);
 
     private final SqlConformance conformance = new SqlDelegatingConformance(super.getConformance()) {
         @Override
@@ -35,6 +44,16 @@ public final class QueryStudioPostgresqlDialect extends PostgresqlSqlDialect {
     @Override
     public SqlConformance getConformance() {
         return conformance;
+    }
+
+    @Override
+    public RexNode prepareUnparse(RexNode node) {
+        // PostgreSQL reads X'...' as a bit string. DECODE returns bytea, matching the JDBC binding.
+        if (node instanceof RexLiteral literal && literal.getValue2() instanceof ByteString bytes) {
+            var builder = RexBuilder.DEFAULT;
+            return builder.makeCall(DECODE, builder.makeLiteral(bytes.toString(16)), builder.makeLiteral("hex"));
+        }
+        return super.prepareUnparse(node);
     }
 
     @Override
