@@ -5,6 +5,8 @@ import dev.mars.querystudio.engine.dialects.DialectSupport;
 import dev.mars.querystudio.engine.dialects.Functions;
 import dev.mars.querystudio.testkit.NorthstarDatabase;
 import dev.mars.querystudio.testkit.NorthstarPostgres;
+import org.apache.calcite.sql.SqlKind;
+import org.apache.calcite.sql.dialect.PostgresqlSqlDialect;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -76,6 +78,39 @@ class FunctionsTest {
     @Test
     void everyFunctionOfferedOnSqliteRunsThere() throws Exception {
         assertThat(failing(DialectSupport.forId("sqlite"), sqlite, "\"Orders\"")).isEmpty();
+    }
+
+    @Test
+    void onlyTheMissingSampleAggregateIsRewritten() throws Exception {
+        var pg = DialectSupport.forId("postgresql");
+        String sql = "SELECT VAR_SAMP(\"total\"), STDDEV_SAMP(\"total\") FROM \"public\".\"Orders\"";
+        try (var c = DriverManager.getConnection(postgresql); var statement = c.createStatement()) {
+            var schema = CatalogReader.read(c, pg);
+            double variance, deviation;
+            try (var rows = statement.executeQuery(sql)) {
+                assertThat(rows.next()).isTrue();
+                variance = rows.getDouble(1);
+                deviation = rows.getDouble(2);
+            }
+            // Use PostgreSQL's native results as the reference for each partial set of capabilities.
+            for (var missing : List.of(SqlKind.VAR_SAMP, SqlKind.STDDEV_SAMP)) {
+                var dialect = new PostgresqlSqlDialect(PostgresqlSqlDialect.DEFAULT_CONTEXT) {
+                    @Override public boolean supportsAggregateFunction(SqlKind kind) {
+                        return kind != missing && pg.sqlDialect().supportsAggregateFunction(kind);
+                    }
+                };
+                var limited = new DialectSupport(pg.id(), pg.displayName(), dialect, pg.columnTypes(), pg.binder(),
+                        pg.systemSchema(), pg.systemTable(), pg.readOnly(), pg.lacks());
+                var compiled = new QueryCompiler(schema, limited).compile(sql);
+                var nativeKind = missing == SqlKind.VAR_SAMP ? SqlKind.STDDEV_SAMP : SqlKind.VAR_SAMP;
+                assertThat(compiled.sql()).contains(nativeKind.name() + "(").doesNotContain(missing.name() + "(");
+                try (var rows = statement.executeQuery(compiled.sql())) {
+                    assertThat(rows.next()).isTrue();
+                    assertThat(rows.getDouble(1)).isCloseTo(variance, org.assertj.core.data.Offset.offset(1e-8));
+                    assertThat(rows.getDouble(2)).isCloseTo(deviation, org.assertj.core.data.Offset.offset(1e-8));
+                }
+            }
+        }
     }
 
     @Test
