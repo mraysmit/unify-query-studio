@@ -493,6 +493,20 @@ class SqlToDesignTest {
     }
 
     @Test
+    void aWholeRowNullCheckCannotBecomeCriteriaOnTheAllFieldsColumn() {
+        assertThat(sqlOnly("SELECT Orders.* FROM Orders WHERE Orders.* IS NOT NULL")).contains("criteria", "Design view");
+    }
+
+    @Test
+    void anUnknownQualifierInExistsCannotSupplyAJoinEndpoint() {
+        var d = design("SELECT Customers.name FROM Customers WHERE EXISTS (SELECT * FROM Orders "
+                + "WHERE Removed.customer_id = Customers.customer_id)");
+        assertThat(d.joins()).isEmpty();
+        assertThat(d.columns().getLast()).isEqualTo(field("Removed", "customer_id").show(false)
+                .criteria("\"Customers\".\"customer_id\""));
+    }
+
+    @Test
     void existsOfAnyOtherShapeIsNotUniqueRecords() {
         String outer = "SELECT \"Customers\".\"name\" FROM \"Customers\" WHERE EXISTS (";
         for (String subquery : List.of(
@@ -502,6 +516,7 @@ class SqlToDesignTest {
                 "SELECT 1 FROM Orders)",
                 "SELECT * FROM \"Orders\" ORDER BY \"Orders\".\"total\")",
                 "SELECT * FROM \"Orders\" FETCH NEXT 1 ROWS ONLY)",
+                "SELECT * FROM \"Orders\" OFFSET 2 ROWS)",
                 "SELECT * FROM \"Orders\" GROUP BY \"Orders\".\"status\" HAVING COUNT(*) > 1)",
                 "SELECT \"Orders\".* FROM \"Orders\")",
                 "SELECT *, 1 FROM \"Orders\")",
