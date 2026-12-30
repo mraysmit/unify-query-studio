@@ -82,6 +82,14 @@ class DesignToSqlTest {
     // ---------------- the prototype's starter queries ----------------
 
     @Test
+    void aCommentBetweenBoundsDoesNotChangeWhichOrdersMatch() throws Exception {
+        var grid = DesignView.of(List.of(ORDERS), List.of(), List.of(field("Orders", "order_id"),
+                field("Orders", "total").criteria(">= 100 -- include the lower bound\n AND < 300")));
+        var expected = run("SELECT \"order_id\", \"total\" FROM \"Orders\" WHERE \"total\" >= 100 AND \"total\" < 300");
+        assertThat(run(DesignToSql.toSql(grid))).isNotEmpty().containsExactlyInAnyOrderElementsOf(expected);
+    }
+
+    @Test
     void completedOrders() throws Exception {
         DesignView design = DesignView.of(List.of(CUSTOMERS, ORDERS), List.of(CUSTOMER_ORDERS), List.of(
                 field("Customers", "name").alias("customer"),
