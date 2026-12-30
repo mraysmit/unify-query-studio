@@ -50,6 +50,14 @@ class SubqueryNamesTest {
     }
 
     @Test
+    void aCaseElseReadsTheRenamedColumnBesideAnUnaliasedExpression() throws Exception {
+        checkRow("""
+                SELECT CASE WHEN a."true" = 1 THEN 0 ELSE a."false" END AS "result"
+                FROM (SELECT 2 AS "true", 3 + 4, 8 AS "false") AS a
+                """, List.of("result"), List.of(8));
+    }
+
+    @Test
     void anOrderedUnionKeepsItsOwnOutputNames() throws Exception {
         checkRow("""
                 SELECT u."n" FROM (SELECT 3 AS "n" UNION ALL SELECT 4 AS "n" ORDER BY 1) AS u
