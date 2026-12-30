@@ -180,20 +180,23 @@ public final class QueryCompiler {
             throw new CompilationException(List.of(new Diagnostic(p.getLineNum(), p.getColumnNum(),
                     p.getEndLineNum(), p.getEndColumnNum(), firstLine(e.getMessage()))), e);
         } catch (ValidationException | RelConversionException | RuntimeException e) {
-            // A saved query used as a source fails when Calcite reads its row type or expands it.
-            SavedQuerySchema.InvalidSavedQueryException invalid = SavedQuerySchema.find(e);
-            if (invalid != null) {
-                throw new CompilationException(List.of(Diagnostic.whole(invalid.getMessage())), e);
-            }
-            switch (e) {
-                case ParameterException p -> throw new CompilationException(List.of(Diagnostic.whole(p.getMessage())), p);
-                case ValidationException v -> throw new CompilationException(List.of(diagnostic(v)), v);
-                case RelConversionException r ->
-                        throw new CompilationException(List.of(Diagnostic.whole(firstLine(r.getMessage()))), r);
-                case RuntimeException r -> throw r;
-                default -> throw new IllegalStateException(e);
-            }
+            throw plannerFailure(e);
         }
+    }
+
+    /** Calcite can wrap a saved source's error during either validation or expansion. */
+    private static RuntimeException plannerFailure(Exception e) {
+        var invalid = SavedQuerySchema.find(e);
+        if (invalid != null) {
+            return new CompilationException(List.of(Diagnostic.whole(invalid.getMessage())), e);
+        }
+        return switch (e) {
+            case ParameterException p -> new CompilationException(List.of(Diagnostic.whole(p.getMessage())), p);
+            case ValidationException v -> new CompilationException(List.of(diagnostic(v)), v);
+            case RelConversionException r -> new CompilationException(List.of(Diagnostic.whole(firstLine(r.getMessage()))), r);
+            case RuntimeException r -> r;
+            default -> new IllegalStateException(e);
+        };
     }
 
     /**
@@ -250,14 +253,8 @@ public final class QueryCompiler {
             planner.validate(query);
         } catch (SqlParseException e) {
             throw new IllegalStateException("A constant query must parse", e);
-        } catch (ValidationException e) {
-            throw new CompilationException(List.of(diagnostic(e)), e);
-        } catch (RuntimeException e) {
-            SavedQuerySchema.InvalidSavedQueryException invalid = SavedQuerySchema.find(e);
-            if (invalid != null) {
-                throw new CompilationException(List.of(Diagnostic.whole(invalid.getMessage())), e);
-            }
-            throw e;
+        } catch (ValidationException | RuntimeException e) {
+            throw plannerFailure(e);
         }
     }
 
