@@ -77,6 +77,53 @@ class CellSqlTest {
     }
 
     @Test
+    void aLineCommentCannotSwallowTheNextCondition() {
+        var bounded = CellSql.predicate("> 1 -- lower bound\n AND < 3", TOTAL);
+        assertThat(sql(bounded)).isEqualTo(sql(CellSql.predicate("> 1 AND < 3", TOTAL)));
+    }
+
+    @Test
+    void blockCommentsCannotSupplyOperatorsOrStartQuotedText() {
+        var bounded = CellSql.predicate("/* today's */ >= 1 /* OR ( */ AND < 3", TOTAL);
+        assertThat(sql(bounded)).isEqualTo(sql(CellSql.predicate(">= 1 AND < 3", TOTAL)));
+        assertThat(sql(CellSql.predicate("'/* AND */ -- OR'", STATUS))).endsWith("= '/* AND */ -- OR'");
+    }
+
+    @Test
+    void parametersNamedAfterLogicalOperatorsStayInTheirOwnSegment() {
+        var predicate = CellSql.predicate(">= :And OR < :Or", TOTAL);
+        assertThat(sql(predicate)).isEqualTo("\"Orders\".\"total\" >= :And OR \"Orders\".\"total\" < :Or");
+    }
+
+    @Test
+    void aRealFieldNamedLikeTheImpliedOperandKeepsItsName() {
+        var predicate = CellSql.predicate("> \"$operand$\" AND < \"$operand$1\"", TOTAL);
+        assertThat(sql(predicate)).isEqualTo("\"Orders\".\"total\" > \"$operand$\" AND \"Orders\".\"total\" < \"$operand$1\"");
+    }
+
+    @Test
+    void aDollarPrefixedFieldIsAnIdentifier() {
+        assertThat(sql(CellSql.predicate(">= $price", TOTAL))).isEqualTo("\"Orders\".\"total\" >= \"$price\"");
+    }
+
+    @Test
+    void aCommentCannotReplaceAMissingCriterion() {
+        String cell = "> 1 OR /* missing */";
+        assertThat(underlined(cell, error(() -> CellSql.predicate(cell, TOTAL)))).isEqualTo("OR");
+        String unfinished = "> 1 /* still typing";
+        assertThat(underlined(unfinished, error(() -> CellSql.predicate(unfinished, TOTAL)))).isEqualTo("/* still typing");
+        assertThat(error(() -> CellSql.predicate("-- only a comment", TOTAL)).getMessage()).contains("comment");
+        assertThat(sql(CellSql.predicate("> 1 -- ignore this AND", TOTAL))).isEqualTo("\"Orders\".\"total\" > 1");
+    }
+
+    @Test
+    void renamingPreservesCommentsAndOnlyChangesRealFieldReferences() {
+        String cell = "> 1 -- Orders.id\r\n AND < Orders.total /* Orders.total */";
+        assertThat(CellSql.renameSource(cell, true, "Orders", "Sales"))
+                .isEqualTo("> 1 -- Orders.id\r\n AND < \"Sales\".total /* Orders.total */");
+    }
+
+    @Test
     void textInsideStringsIsNeverSplit() {
         assertThat(sql(CellSql.predicate("'Yes AND No OR maybe'", STATUS)))
                 .isEqualTo("\"Orders\".\"status\" = 'Yes AND No OR maybe'");
@@ -240,6 +287,7 @@ class CellSqlTest {
 
     @Test
     void aPositionPastTheEndPointsToTheLastNonBlankCharacter() {
+        assertThat(CellSql.range("x   ", false, 1, new SqlParserPos(1, 5))).isEqualTo(new CellRange(0, 1));
         assertThat(CellSql.range("  x   ", false, 1, new SqlParserPos(1, 7))).isEqualTo(new CellRange(2, 3));
         // The criteria parser joins the segments on one line.
         assertThat(CellSql.range("> 1 OR\n < 3", true, 4, new SqlParserPos(5, 2))).isEqualTo(new CellRange(10, 11));
