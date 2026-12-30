@@ -667,7 +667,8 @@ public final class SqlToDesign {
                 throw new NotRepresentable("The criteria " + text(predicate) + " cannot be shown in Design view.");
             }
             SqlNode target = call.operandCount() > 0 ? call.operand(0) : null;
-            if (target == null || target instanceof org.apache.calcite.sql.SqlLiteral) {
+            if (target == null || target instanceof org.apache.calcite.sql.SqlLiteral
+                    || target instanceof SqlIdentifier id && id.isStar()) {
                 throw new NotRepresentable("The criteria " + text(predicate) + " cannot be shown in Design view.");
             }
             String cell = switch (call.getKind()) {
