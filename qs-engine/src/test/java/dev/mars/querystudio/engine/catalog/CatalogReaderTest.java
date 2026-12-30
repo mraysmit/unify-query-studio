@@ -24,6 +24,7 @@ import java.sql.DriverManager;
 import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class CatalogReaderTest {
 
@@ -93,6 +94,17 @@ class CatalogReaderTest {
                 assertThat(fk.getTargetQualifiedName()).containsExactly("Parent");
                 assertThat(fk.getColumnPairs()).containsExactly(IntPair.of(0, 1));
             });
+        }
+    }
+
+    @Test
+    void aForeignKeyToAMissingColumnReportsItsNameInsteadOfJoiningTheWrongField() throws Exception {
+        try (var connection = DriverManager.getConnection("jdbc:sqlite::memory:");
+             var statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE Parent (id INTEGER PRIMARY KEY)");
+            statement.execute("CREATE TABLE Child (parent_id INTEGER REFERENCES Parent(old_id))");
+            assertThatThrownBy(() -> CatalogReader.read(connection, DialectSupport.forId("sqlite")))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("old_id");
         }
     }
 
