@@ -406,6 +406,22 @@ class QueryCompilerTest {
     }
 
     @Test
+    void avgPreservesTheScaleOfADecimalExpression() throws Exception {
+        var q = compiler.compile("SELECT AVG(CAST(\"total\" AS DECIMAL(12, 2))) FROM \"Orders\"");
+        var type = q.columns().getFirst().type();
+        assertThat(type.getSqlTypeName()).isEqualTo(SqlTypeName.DECIMAL);
+        assertThat(type.getScale()).isEqualTo(2);
+        assertThat(run(q)).isEqualTo(runSql("SELECT AVG(total) FROM Orders"));
+    }
+
+    @Test
+    void anUnsupportedExtractUnitIsLeftForSqliteToReport() {
+        var q = compiler.compile("SELECT EXTRACT(WEEK FROM \"order_date\") FROM \"Orders\"");
+        assertThat(q.targetSql()).contains("EXTRACT(WEEK FROM").doesNotContain("strftime");
+        assertThatThrownBy(() -> run(q)).isInstanceOf(java.sql.SQLException.class);
+    }
+
+    @Test
     void avgOfWholeNumbersIsADouble_asTheDatabaseReturnsIt() throws Exception {
         CompiledQuery q = compiler.compile("SELECT AVG(\"Orders\".\"total\") AS \"a\" FROM \"Orders\"");
         assertThat(q.columns().getFirst().type().getSqlTypeName()).isEqualTo(SqlTypeName.DOUBLE);
