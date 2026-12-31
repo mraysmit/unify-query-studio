@@ -5,6 +5,7 @@ import dev.mars.querystudio.engine.dialects.DialectSupport;
 import dev.mars.querystudio.testkit.NorthstarDatabase;
 import org.apache.calcite.schema.SchemaPlus;
 import org.apache.calcite.sql.type.SqlTypeName;
+import org.apache.calcite.tools.Frameworks;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -121,6 +122,18 @@ class SavedQuerySchemaTest {
     void aSavedQueryThatUsesItselfIsRefused() {
         assertThatThrownBy(() -> compiler.compile("SELECT \"x\".\"total\" FROM \"queries\".\"loop\" AS \"x\""))
                 .isInstanceOf(CompilationException.class).hasMessageContaining("uses itself");
+    }
+
+    @Test
+    void aPlannerWithoutTheParameterRegistryCannotSilentlyLoseSavedQueryParameters() throws Exception {
+        String sql = "SELECT \"total\" FROM \"queries\".\"prompt\"";
+        try (var planner = Frameworks.getPlanner(Frameworks.newConfigBuilder()
+                .defaultSchema(schema).parserConfig(QueryCompiler.CANONICAL).build())) {
+            var validated = planner.validate(planner.parse(sql));
+            assertThatThrownBy(() -> planner.rel(validated))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("QueryCompiler.compile");
+        }
+        assertThat(compiler.compile(sql).queryParameters()).extracting(QueryParameter::name).containsExactly("MinTotal");
     }
 
     @Test
