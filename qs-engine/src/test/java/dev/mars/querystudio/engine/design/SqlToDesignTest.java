@@ -6,7 +6,9 @@ import org.apache.calcite.sql.fun.SqlStdOperatorTable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
+import java.sql.DriverManager;
 import java.util.List;
 import java.util.stream.Stream;
 
@@ -495,6 +497,71 @@ class SqlToDesignTest {
     @Test
     void aWholeRowNullCheckCannotBecomeCriteriaOnTheAllFieldsColumn() {
         assertThat(sqlOnly("SELECT Orders.* FROM Orders WHERE Orders.* IS NOT NULL")).contains("criteria", "Design view");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "SELECT Orders.* FROM Orders ORDER BY Orders.* DESC",
+            "SELECT Orders.order_id FROM Orders ORDER BY Orders.*",
+            "SELECT COUNT(*) FROM Orders GROUP BY Orders.*",
+            "SELECT Orders.* FROM Orders GROUP BY Orders.order_id",
+            "SELECT *, COUNT(*) FROM Orders",
+            "SELECT Orders.* FROM Orders JOIN Customers ON Orders.* = Customers.*",
+            "SELECT Orders.order_id FROM Orders WHERE EXISTS (SELECT * FROM Customers WHERE Customers.* = Orders.*)",
+            "SELECT Orders.order_id FROM Orders WHERE EXISTS (SELECT * FROM Customers WHERE Customers.customer_id = Orders.*)",
+            "SELECT Orders.status, COUNT(CASE WHEN Orders.status = 'A' THEN Orders.* END) AS \"A\" "
+                    + "FROM Orders GROUP BY Orders.status",
+            "SELECT public.Orders.* FROM public.Orders"
+    })
+    void aWholeRowCannotBecomeAnIndividualGridFieldOrJoinEndpoint(String sql) {
+        assertThat(sqlOnly(sql)).contains("SQL view");
+    }
+
+    @Test
+    void aQuotedAsteriskColumnCannotExpandToAllFields() {
+        assertThat(sqlOnly("SELECT Orders.\"*\" FROM Orders")).contains("SQL view");
+    }
+
+    @Test
+    void aTableStarWithAnAliasStillAllowsAnOrdinaryHiddenSort() {
+        var d = design("SELECT o.* FROM Orders AS o ORDER BY o.total DESC");
+        assertThat(d.columns()).containsExactly(GridColumn.allFields("o"),
+                field("o", "total").show(false).sort(Direction.DESCENDING));
+        assertThat(design(DesignToSql.toSql(d))).isEqualTo(d);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"IN", "NOT IN"})
+    void aMembershipSubqueryStaysSqlOnlyInsteadOfBeingReadAsAList(String operator) {
+        assertThat(sqlOnly("SELECT Customers.name FROM Customers WHERE Customers.customer_id "
+                + operator + " (SELECT Orders.customer_id FROM Orders)")).contains("SQL view");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"BETWEEN SYMMETRIC 10 AND 1", "NOT BETWEEN SYMMETRIC 10 AND 1"})
+    void symmetricBoundsSurviveBothDirectionsOfConversion(String criterion) {
+        var d = design("SELECT Orders.total FROM Orders WHERE Orders.total " + criterion);
+        assertThat(d.columns()).containsExactly(field("Orders", "total").criteria(criterion));
+        assertThat(design(DesignToSql.toSql(d))).isEqualTo(d);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"LIKE", "NOT LIKE"})
+    void escapedWildcardsMatchTheSameRowsAfterConversion(String operator) throws Exception {
+        String sql = "SELECT Orders.status FROM Orders WHERE Orders.status " + operator + " 'A!_%' ESCAPE '!'";
+        String rewritten = DesignToSql.toSql(design(sql));
+        try (var connection = DriverManager.getConnection("jdbc:sqlite::memory:");
+             var statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE Orders (status TEXT)");
+            statement.execute("INSERT INTO Orders VALUES ('A_B'), ('A!B')");
+            for (String query : List.of(sql, rewritten)) {
+                try (var rows = statement.executeQuery(query)) {
+                    assertThat(rows.next()).as(query).isTrue();
+                    assertThat(rows.getString(1)).as(query).isEqualTo(operator.equals("LIKE") ? "A_B" : "A!B");
+                    assertThat(rows.next()).isFalse();
+                }
+            }
+        }
     }
 
     @Test
