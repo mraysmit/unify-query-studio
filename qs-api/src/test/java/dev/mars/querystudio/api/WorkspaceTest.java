@@ -170,6 +170,19 @@ class WorkspaceTest {
     }
 
     @Test
+    void aMembershipSubquerySurvivesReloadWithoutAllocatingGridColumns() {
+        var path = start();
+        String sql = "SELECT \"Customers\".\"name\" FROM \"Customers\" WHERE \"Customers\".\"customer_id\" "
+                + "IN (SELECT \"Orders\".\"customer_id\" FROM \"Orders\")";
+        edit(path, 0, Map.of("sql", CITY)).statusCode(200).body("grid.lastColumn", equalTo(1));
+        edit(path, 1, Map.of("sql", sql)).statusCode(200).body("grid.sqlOnly.reason", containsString("SQL view"));
+        as("alice").get(path).then().statusCode(200).body("grid.sqlOnly.sql", equalTo(sql))
+                .body("grid.lastColumn", equalTo(1)).body("revision", equalTo(2));
+        edit(path, 2, Map.of("sql", CITY)).statusCode(200).body("grid.sqlOnly", nullValue())
+                .body("grid.design.columns.id", contains("k2")).body("grid.design.columns.field", contains("city"));
+    }
+
+    @Test
     void anEditThatSaysNothingOrTooMuchOrIsNotAQueryLeavesTheWorkAlone() {
         var path = start();
         edit(path, 0, Map.of("sql", CITY)).statusCode(200);
