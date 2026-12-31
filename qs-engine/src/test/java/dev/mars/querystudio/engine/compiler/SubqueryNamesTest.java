@@ -58,6 +58,14 @@ class SubqueryNamesTest {
     }
 
     @Test
+    void anUnaliasedUnionKeepsTheFirstArmsColumnName() throws Exception {
+        checkRow("""
+                SELECT "n" FROM (SELECT 3 AS "n" UNION ALL SELECT 4 AS "m")
+                WHERE "n" = 4
+                """, List.of("n"), List.of(4));
+    }
+
+    @Test
     void anOrderedUnionKeepsItsOwnOutputNames() throws Exception {
         checkRow("""
                 SELECT u."n" FROM (SELECT 3 AS "n" UNION ALL SELECT 4 AS "n" ORDER BY 1) AS u
