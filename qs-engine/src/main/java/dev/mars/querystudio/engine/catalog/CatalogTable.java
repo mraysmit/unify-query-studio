@@ -112,6 +112,10 @@ public final class CatalogTable extends AbstractTable {
                 if (target == null) {
                     continue; // references a table the catalog does not show
                 }
+                if (fk.referencedColumns().contains(null) && fk.columns().size() != target.details().primaryKey().size()) {
+                    throw new IllegalStateException("Foreign key from " + name() + " to " + target.name()
+                            + " must match the number of columns in the primary key");
+                }
                 List<IntPair> pairs = new ArrayList<>();
                 for (int i = 0; i < fk.columns().size(); i++) {
                     String referenced = fk.referencedColumns().get(i) != null ? fk.referencedColumns().get(i)
