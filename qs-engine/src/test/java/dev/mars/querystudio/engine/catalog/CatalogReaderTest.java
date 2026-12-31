@@ -98,6 +98,53 @@ class CatalogReaderTest {
     }
 
     @Test
+    void sqliteKeysUseTheDeclaredTableAndColumnNamesEvenWhenReferencesChangeCase() throws Exception {
+        try (var connection = DriverManager.getConnection("jdbc:sqlite::memory:");
+             var statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE Parent (Label TEXT, Id INTEGER, PRIMARY KEY (id))");
+            statement.execute("CREATE TABLE Child (Ref INTEGER, FOREIGN KEY (ref) REFERENCES parent(ID))");
+            var schema = CatalogReader.read(connection, DialectSupport.forId("sqlite"));
+            assertThat(schema.tables().get("Parent").getStatistic().getKeys()).containsExactly(ImmutableBitSet.of(1));
+            assertThat(schema.tables().get("Child").getStatistic().getReferentialConstraints())
+                    .singleElement().satisfies(fk -> {
+                        assertThat(fk.getTargetQualifiedName()).containsExactly("Parent");
+                        assertThat(fk.getColumnPairs()).containsExactly(IntPair.of(0, 1));
+                    });
+        }
+    }
+
+    @Test
+    void separateReferencesToTheSameTableKeepTheirOwnColumnOrder() throws Exception {
+        try (var connection = DriverManager.getConnection("jdbc:sqlite::memory:");
+             var statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE Sites (code TEXT, region INTEGER, PRIMARY KEY (region, code), UNIQUE (code, region))");
+            statement.execute("""
+                    CREATE TABLE "Today's trips" (origin TEXT, destination TEXT, start_region INTEGER, end_region INTEGER,
+                        FOREIGN KEY (start_region, origin) REFERENCES Sites,
+                        FOREIGN KEY (destination, end_region) REFERENCES Sites(code, region))
+                    """);
+            var schema = CatalogReader.read(connection, DialectSupport.forId("sqlite"));
+            var trips = schema.tables().get("Today's trips");
+            assertThat(trips.getStatistic().getReferentialConstraints())
+                    .extracting(RelReferentialConstraint::getColumnPairs)
+                    .containsExactlyInAnyOrder(List.of(IntPair.of(2, 1), IntPair.of(0, 0)),
+                            List.of(IntPair.of(1, 0), IntPair.of(3, 1)));
+        }
+    }
+
+    @Test
+    void anImplicitReferenceMustCoverTheWholePrimaryKey() throws Exception {
+        try (var connection = DriverManager.getConnection("jdbc:sqlite::memory:");
+             var statement = connection.createStatement()) {
+            statement.execute("CREATE TABLE Parent (region INTEGER, code TEXT, PRIMARY KEY (region, code))");
+            statement.execute("CREATE TABLE Child (region INTEGER REFERENCES Parent)");
+            assertThatThrownBy(() -> CatalogReader.read(connection, DialectSupport.forId("sqlite")))
+                    .isInstanceOf(IllegalStateException.class).hasMessageContaining("Child")
+                    .hasMessageContaining("Parent").hasMessageContaining("primary key");
+        }
+    }
+
+    @Test
     void aForeignKeyToAMissingColumnReportsItsNameInsteadOfJoiningTheWrongField() throws Exception {
         try (var connection = DriverManager.getConnection("jdbc:sqlite::memory:");
              var statement = connection.createStatement()) {
