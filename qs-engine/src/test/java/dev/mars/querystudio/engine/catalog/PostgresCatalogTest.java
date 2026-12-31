@@ -69,6 +69,38 @@ class PostgresCatalogTest {
     }
 
     @Test
+    void quotedNamesWithDifferentCaseRemainDistinctInForeignKeys() throws Exception {
+        try (var connection = DriverManager.getConnection(url);
+             var statement = connection.createStatement()) {
+            connection.setAutoCommit(false);
+            statement.execute("CREATE TABLE sales.orders (ref text, \"Ref\" text PRIMARY KEY)");
+            statement.execute("CREATE TABLE sales.lines (id text REFERENCES sales.orders(\"Ref\"))");
+            var schema = CatalogReader.read(connection, POSTGRESQL).subSchemas().get("sales");
+            assertThat(schema.tables().get("lines").getStatistic().getReferentialConstraints())
+                    .singleElement().satisfies(fk -> {
+                        assertThat(fk.getTargetQualifiedName()).containsExactly("sales", "orders");
+                        assertThat(fk.getColumnPairs()).containsExactly(IntPair.of(0, 1));
+                    });
+            connection.rollback();
+        }
+    }
+
+    @Test
+    void hiddenSchemasAndTablesDoNotLeaveDanglingRelationships() throws Exception {
+        var pg = POSTGRESQL;
+        var filtered = new DialectSupport(pg.id(), pg.displayName(), pg.sqlDialect(), pg.columnTypes(), pg.binder(),
+                pg.systemSchema().or("sales"::equals), "Customers"::equals, pg.readOnly(), pg.lacks());
+        try (var connection = DriverManager.getConnection(url)) {
+            var schema = CatalogReader.read(connection, filtered);
+            assertThat(schema.subSchemas().getNames(LikePattern.any())).containsExactly("public");
+            var tables = schema.subSchemas().get("public").tables();
+            assertThat(tables.getNames(LikePattern.any())).doesNotContain("Customers");
+            assertThat(tables.get("Orders").getStatistic().getReferentialConstraints()).isEmpty();
+            assertThat(tables.get("OrderItems").getStatistic().getReferentialConstraints()).hasSize(2);
+        }
+    }
+
+    @Test
     void aNameInTwoSchemasIsTwoTables() {
         assertThat(table("public", "Orders").getRowType(TYPES).getFieldNames())
                 .containsExactly("order_id", "customer_id", "order_date", "status", "total");
