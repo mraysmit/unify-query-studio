@@ -98,6 +98,36 @@ class CanvasTest {
     }
 
     @Test
+    void implicitCompoundReferencesJoinEachFieldInPrimaryKeyOrder(@TempDir Path temp) throws Exception {
+        String url = "jdbc:sqlite:" + temp.resolve("shipments.db");
+        try (var connection = DriverManager.getConnection(url);
+             var statement = connection.createStatement()) {
+            statement.execute("PRAGMA foreign_keys = ON");
+            statement.execute("CREATE TABLE Shipments (code TEXT, region INTEGER, PRIMARY KEY (region, code))");
+            statement.execute("CREATE TABLE Parcels (ship_code TEXT, ship_region INTEGER, "
+                    + "FOREIGN KEY (ship_region, ship_code) REFERENCES Shipments)");
+            statement.execute("INSERT INTO Shipments VALUES ('A', 1), ('A', 2), ('B', 1)");
+            statement.execute("INSERT INTO Parcels VALUES ('A', 1)");
+        }
+        var schema = CatalogReader.read(() -> SQLITE.openReadOnly(url), SQLITE);
+        var design = add(schema, "Shipments", "Parcels");
+        assertThat(design.joins()).containsExactly(
+                new JoinLine("Shipments", "region", "Parcels", "ship_region", JoinType.INNER),
+                new JoinLine("Shipments", "code", "Parcels", "ship_code", JoinType.INNER));
+        var query = DesignView.of(design.sources(), design.joins(), List.of(
+                GridColumn.field("Shipments", "region"), GridColumn.field("Shipments", "code")));
+        var sql = DesignCompiler.compile(query, new QueryCompiler(schema, SQLITE)).query().sql();
+        try (var connection = SQLITE.openReadOnly(url);
+             var statement = connection.createStatement();
+             var rows = statement.executeQuery(sql)) {
+            assertThat(rows.next()).isTrue();
+            assertThat(rows.getInt(1)).isEqualTo(1);
+            assertThat(rows.getString(2)).isEqualTo("A");
+            assertThat(rows.next()).isFalse();
+        }
+    }
+
+    @Test
     void aTableRelatedToSeveralSourcesIsJoinedToEach() {
         assertThat(add(northstar, "Orders", "Products", "OrderItems").joins()).containsExactly(
                 new JoinLine("Orders", "order_id", "OrderItems", "order_id", JoinType.INNER),
