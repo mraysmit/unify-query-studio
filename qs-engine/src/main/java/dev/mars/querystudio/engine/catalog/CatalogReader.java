@@ -2,6 +2,7 @@ package dev.mars.querystudio.engine.catalog;
 
 import dev.mars.querystudio.engine.dialects.DialectSupport;
 import dev.mars.querystudio.engine.dialects.JdbcColumn;
+import dev.mars.querystudio.engine.dialects.KeyMetadata;
 import org.apache.calcite.rel.RelReferentialConstraint;
 import org.apache.calcite.schema.Schema;
 import org.apache.calcite.schema.SchemaPlus;
@@ -19,7 +20,7 @@ import java.util.Map;
 import java.util.TreeMap;
 
 /**
- * Reads a database's catalog through standard JDBC metadata into a Calcite schema: one
+ * Reads a database's catalog through JDBC into a Calcite schema: one
  * {@link CatalogTable} per table or view, with primary keys as {@code Statistic} keys and foreign
  * keys as {@link RelReferentialConstraint}s. A database with schemas gets a Calcite sub-schema per
  * schema, so its tables are named by schema and table. Database-specific behaviour comes from the
@@ -107,7 +108,7 @@ public final class CatalogReader {
         Map<List<String>, CatalogTable> tables = new LinkedHashMap<>();
         CatalogTable.Loader loader = (table, kind) -> {
             try {
-                return metadata.read(meta -> details(meta, table, kind));
+                return metadata.read(meta -> details(meta, table, kind, dialect));
             } catch (SQLException e) {
                 throw new IllegalStateException("The catalog could not read " + String.join(".", table) + ": "
                         + e.getMessage(), e);
@@ -140,13 +141,14 @@ public final class CatalogReader {
     }
 
     /** A table's columns, and for a table (not a view) its primary key and foreign keys. */
-    private static CatalogTable.Details details(DatabaseMetaData meta, List<String> table, Schema.TableType kind)
-            throws SQLException {
+    private static CatalogTable.Details details(DatabaseMetaData meta, List<String> table, Schema.TableType kind,
+                                                DialectSupport dialect) throws SQLException {
         List<JdbcColumn> columns = columns(meta, table);
         if (kind != Schema.TableType.TABLE) {
             return new CatalogTable.Details(columns, List.of(), List.of());
         }
-        return new CatalogTable.Details(columns, primaryKey(meta, table), foreignKeys(meta, table));
+        var keys = KeyMetadata.read(dialect, meta, schema(table), table.getLast());
+        return new CatalogTable.Details(columns, keys.primaryKey(), foreignKeys(keys.imported()));
     }
 
     /**
@@ -172,35 +174,22 @@ public final class CatalogReader {
         return List.copyOf(byPosition.values());
     }
 
-    private static List<String> primaryKey(DatabaseMetaData meta, List<String> table) throws SQLException {
-        TreeMap<Integer, String> bySequence = new TreeMap<>();
-        try (ResultSet rs = meta.getPrimaryKeys(null, schema(table), table.getLast())) {
-            while (rs.next()) {
-                bySequence.put(rs.getInt("KEY_SEQ"), rs.getString("COLUMN_NAME"));
-            }
-        }
-        return List.copyOf(bySequence.values());
-    }
-
     /** One per foreign key; a compound key's columns arrive as KEY_SEQ 1, 2, … */
-    private static List<CatalogTable.ForeignKey> foreignKeys(DatabaseMetaData meta, List<String> table)
-            throws SQLException {
+    private static List<CatalogTable.ForeignKey> foreignKeys(List<KeyMetadata.ImportedColumn> imported) {
         List<CatalogTable.ForeignKey> result = new ArrayList<>();
         List<String> target = null;
         List<String> from = new ArrayList<>();
         List<String> to = new ArrayList<>();
-        try (ResultSet rs = meta.getImportedKeys(null, schema(table), table.getLast())) {
-            while (rs.next()) {
-                if (rs.getInt("KEY_SEQ") == 1 && target != null) {
-                    result.add(new CatalogTable.ForeignKey(target, from, to));
-                    from = new ArrayList<>();
-                    to = new ArrayList<>();
-                }
-                target = qualified(rs.getString("PKTABLE_SCHEM"), rs.getString("PKTABLE_NAME"));
-                String referenced = rs.getString("PKCOLUMN_NAME");
-                from.add(rs.getString("FKCOLUMN_NAME"));
-                to.add(referenced == null || referenced.isEmpty() ? null : referenced);
+        for (var column : imported) {
+            if (column.sequence() == 1 && target != null) {
+                result.add(new CatalogTable.ForeignKey(target, from, to));
+                from = new ArrayList<>();
+                to = new ArrayList<>();
             }
+            target = qualified(column.targetSchema(), column.targetTable());
+            from.add(column.column());
+            String referenced = column.targetColumn();
+            to.add(referenced == null || referenced.isEmpty() ? null : referenced);
         }
         if (target != null) {
             result.add(new CatalogTable.ForeignKey(target, from, to));
