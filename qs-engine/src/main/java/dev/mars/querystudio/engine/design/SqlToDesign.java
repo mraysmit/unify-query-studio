@@ -332,7 +332,7 @@ public final class SqlToDesign {
                         && ((SqlCall) condition).operand(1) instanceof SqlIdentifier b && b.names.size() == 2
                         && (a.names.getFirst().equals(shown) ? others.contains(b.names.getFirst())
                             : b.names.getFirst().equals(shown) && others.contains(a.names.getFirst()))) {
-                    joins.add(new JoinLine(a.names.get(0), a.names.get(1), b.names.get(0), b.names.get(1), JoinType.INNER));
+                    addJoin(a, b, JoinType.INNER);
                 } else {
                     criteria.add(condition);
                 }
@@ -381,16 +381,33 @@ public final class SqlToDesign {
                 JoinType lineType = type == JoinType.INNER ? JoinType.INNER
                         // The joined (right) source is null-supplying for LEFT, preserved for RIGHT.
                         : (type == JoinType.LEFT) == !a.names.getFirst().equals(right) ? JoinType.LEFT : JoinType.RIGHT;
-                joins.add(new JoinLine(a.names.get(0), a.names.get(1), b.names.get(0), b.names.get(1), lineType));
+                addJoin(a, b, lineType);
             }
+        }
+
+        private void addJoin(SqlIdentifier a, SqlIdentifier b, JoinType type) {
+            requireField(a);
+            requireField(b);
+            joins.add(new JoinLine(a.names.getFirst(), a.names.getLast(), b.names.getFirst(), b.names.getLast(), type));
         }
 
         // ---------------------------------------------------------------- SELECT
 
         private void selectItem(SqlNode item) {
-            if (item instanceof SqlIdentifier star && star.isStar() && star.names.size() == 1) {
+            if (item instanceof SqlIdentifier star && star.isStar()) {
                 if (sources.isEmpty()) {
                     throw new NotRepresentable("SELECT * without a FROM clause can only be shown in SQL view.");
+                }
+                if (totals) {
+                    throw new NotRepresentable("Selecting all fields in a totals query is only possible in SQL view.");
+                }
+                if (star.names.size() == 2) {
+                    columns.add(GridColumn.allFields(star.names.getFirst()));
+                    values.add(text(star));
+                    return;
+                }
+                if (star.names.size() > 2) {
+                    throw new NotRepresentable("Use a table alias to show " + text(star) + " in Design view, or use SQL view.");
                 }
                 // A bare * is every field of every source, in FROM order: a Table.* column for each.
                 for (Source source : sources) {
@@ -414,9 +431,6 @@ public final class SqlToDesign {
 
         /** The grid column showing {@code expression}, named {@code name} (null for the default). */
         private GridColumn column(SqlNode expression, String name) {
-            if (expression instanceof SqlIdentifier id && id.isStar()) {
-                return GridColumn.allFields(id.names.getFirst());
-            }
             if (expression instanceof SqlIdentifier id && id.names.size() == 2) {
                 GridColumn c = GridColumn.field(id.names.get(0), id.names.get(1));
                 return name == null || name.equals(id.names.get(1)) ? c : c.alias(name);
@@ -438,13 +452,19 @@ public final class SqlToDesign {
             return totals && containsAggregate(expression) ? c.total(Total.EXPRESSION) : c;
         }
 
+        /** Calcite represents a wildcard with an empty last name. The grid reserves "*" for all fields. */
+        private static void requireField(SqlIdentifier id) {
+            if (id.isStar() || id.names.getLast().equals("*")) {
+                throw new NotRepresentable("Using " + text(id) + " as an individual field requires SQL view.");
+            }
+        }
+
         private SqlNode qualify(SqlNode node) {
+            if (node instanceof SqlIdentifier id) {
+                requireField(id);
+            }
             if (sources.isEmpty()) {
                 return node; // without FROM there is no source to name: names stay as written
-            }
-            if (node instanceof SqlIdentifier id && id.isStar() && id.names.size() == 1) {
-                return SqlIdentifier.star(List.of(onlySource(), ""), SqlParserPos.ZERO,
-                        List.of(SqlParserPos.ZERO, SqlParserPos.ZERO));
             }
             if (node instanceof SqlIdentifier id && id.isSimple() && id.isComponentQuoted(0)) {
                 return new SqlIdentifier(List.of(onlySource(), id.getSimple()), SqlParserPos.ZERO);
@@ -675,12 +695,22 @@ public final class SqlToDesign {
                 case EQUALS -> CellSql.text(call.operand(1));
                 case NOT_EQUALS, LESS_THAN, LESS_THAN_OR_EQUAL, GREATER_THAN, GREATER_THAN_OR_EQUAL ->
                         call.getOperator().getName() + " " + CellSql.text(call.operand(1));
-                case IN, NOT_IN -> (call.getKind() == SqlKind.NOT_IN ? "NOT IN (" : "IN (")
-                        + String.join(", ", ((SqlNodeList) call.operand(1)).stream().map(CellSql::text).toList()) + ")";
-                case BETWEEN -> (((SqlBetweenOperator) call.getOperator()).isNegated() ? "NOT BETWEEN " : "BETWEEN ")
-                        + CellSql.text(call.operand(1)) + " AND " + CellSql.text(call.operand(2));
+                case IN, NOT_IN -> {
+                    if (!(call.operand(1) instanceof SqlNodeList list)) {
+                        throw new NotRepresentable("An IN or NOT IN subquery can only be shown in SQL view.");
+                    }
+                    yield (call.getKind() == SqlKind.NOT_IN ? "NOT IN (" : "IN (")
+                            + String.join(", ", list.stream().map(CellSql::text).toList()) + ")";
+                }
+                case BETWEEN -> {
+                    var between = (SqlBetweenOperator) call.getOperator();
+                    yield (between.isNegated() ? "NOT BETWEEN " : "BETWEEN ")
+                            + (between.flag == SqlBetweenOperator.Flag.SYMMETRIC ? "SYMMETRIC " : "")
+                            + CellSql.text(call.operand(1)) + " AND " + CellSql.text(call.operand(2));
+                }
                 case LIKE -> (((SqlLikeOperator) call.getOperator()).isNegated() ? "NOT LIKE " : "LIKE ")
-                        + CellSql.text(call.operand(1));
+                        + CellSql.text(call.operand(1))
+                        + (call.operandCount() == 3 ? " ESCAPE " + CellSql.text(call.operand(2)) : "");
                 case IS_NULL -> "IS NULL";
                 case IS_NOT_NULL -> "IS NOT NULL";
                 default -> throw new NotRepresentable("The criteria " + text(predicate) + " cannot be shown in Design view.");
