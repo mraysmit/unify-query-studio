@@ -1,5 +1,6 @@
 import {z} from 'zod'
 import {designSchema, addedCard, checkDesigner} from './designer'
+import {workspaceClient, failure, refused, root, type OpenQuery, type Request, type Result as Reply} from './workspace'
 import type {components} from '../../target/generated/api'
 
 type WorkspaceEdit = components['schemas']['WorkspaceEdit']
@@ -7,11 +8,8 @@ type Command = components['schemas']['Command']
 type View = components['schemas']['Editor']
 type EditorRun = components['schemas']['EditorRun']
 type Response = {ok:boolean,status:number,data:unknown,kind?:string}
-type Request = (method:string, path:string, body:unknown) => Promise<Response>
 type GridResult = (Result & {changed?:boolean,retry?:()=>Promise<GridResult>})
-type Result =
-  | {ok:true,status:number,data:View,kind?:string}
-  | {ok:false,status:number,data:{message:string,current?:unknown},kind?:string}
+type Result = Reply<View>
 
 const id = z.uuid()
 const integer = z.number().int().nonnegative()
@@ -27,43 +25,26 @@ const snapshot: z.ZodType<View> = z.object({
     savedType:z.string().nullish(), currentType:z.string().nullish()})).optional(),
   prompt:z.enum(['NAME','UNSAVED']).nullable(),decision:id.nullable()
 })
-const workspaceId = z.object({id,connectionId:z.string()})
-const opened = z.object({workspace:z.object({id}),editor:snapshot})
-/** Only what the page uses. A proxy in front of the server may answer with less. */
-const failure = z.object({message:z.string(),retryable:z.boolean().optional(),
-  current:z.object({id,version:integer,author:z.string()}).nullish()})
+export function createWorkspaceClient(connectionId:string,request:Request,uuid:()=>string,project:string|null=null) {
+  return workspaceClient(connectionId,request,uuid,snapshot,project)
+}
 const mayRecover = (response:Response) =>
   response.status === 0 || (failure.safeParse(response.data).data?.retryable ?? response.status >= 500)
 
 /**
  * One open query. Keep only the most recent server view in memory. An interrupted command retains its ID.
- * The page has no tabs yet, so each query gets a workspace of its own when it is first changed.
+ * Editors sharing a workspace have independent command queues.
  */
-export function createEditor(connectionId:string, request:Request, uuid:()=>string, outputAllFields=false) {
-  const root = 'api/v1/workspaces'
+export function createEditor(connectionId:string, request:Request, uuid:()=>string, outputAllFields=false,
+                             group=createWorkspaceClient(connectionId,request,uuid), query:OpenQuery={}) {
   let workspace: string | undefined, opening: string | undefined, view: View | undefined
   const invalid:Result = {ok:false,status:0,kind:'invalid',data:{message:'The editor response could not be verified.'}}
 
-  function refused(response:Response):Result {
-    return {...response,ok:false,data:failure.safeParse(response.data).data ?? {message:'The workspace could not be updated.'}}
-  }
-
   async function open():Promise<Result> {
-    if (!workspace) {
-      const response = await request('POST',root,{connectionId})
-      if (!response.ok) return refused(response)
-      const started = workspaceId.safeParse(response.data).data
-      if (started?.connectionId !== connectionId) return invalid
-      workspace = started.id
-    }
-    // The same command until it is answered, so that the workspace never gets a second query.
-    const path = root+'/'+workspace+'/editors', body = {id:opening ??= uuid(),revision:0,...(outputAllFields && {outputAllFields})}
-    let response = await request('POST',path,body)
-    if (response.status === 0) response = await request('POST',path,body)
-    if (!response.ok) return refused(response)
-    const value = opened.safeParse(response.data).data
-    if (value?.workspace.id !== workspace || value.editor.connectionId !== connectionId) return invalid
-    view = value.editor
+    const response=await group.open(opening ??= uuid(),{...query,...(outputAllFields && {outputAllFields})})
+    if (!response.ok) return response
+    workspace=response.data.workspace.id
+    view=response.data.editor
     return {ok:true,status:response.status,data:view}
   }
 
@@ -79,6 +60,7 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
     if (grid && value.revision === revision - 1) return {ok:true,status:response.status,data:value}
     if (value.revision !== revision || (grid && !value.grid)) return invalid
     view = value
+    group.edited(workspace,value)
     return {ok:true,status:response.status,data:value}
   }
 
@@ -115,12 +97,15 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
     // Before Flyway V9 a page kept one ID. The upgrade gave the query's workspace that ID too.
     const [owner,editor = owner] = place?.split('/') ?? []
     if (!id.safeParse(owner).success || !id.safeParse(editor).success || (view && place !== token())) return false
+    const active = group.current()
+    if (active && (active.id !== owner || !active.editors.some(e=>e.id===editor))) return false
     const result = await request('GET',root+'/'+owner+'/editors/'+editor,undefined)
     if (mayRecover(result)) retryable?.()
     const current = result.ok && snapshot.safeParse(result.data).data
     if (!current || current.id !== editor || current.connectionId !== connectionId || (view && current.revision < view.revision)) return false
     workspace = owner
     view = current
+    group.edited(owner,current)
     return true
   }
   // Save and grid updates consume revisions from the same stream.
@@ -130,14 +115,17 @@ export function createEditor(connectionId:string, request:Request, uuid:()=>stri
     tail = pending
     return pending
   }
+  function ensure() {
+    return queue(async():Promise<Result> => view ? {ok:true,status:200,data:view} : open())
+  }
   /** Runs the query as it is after the changes already queued. Later ones do not wait for its rows. */
   async function run(intent:Omit<EditorRun,'revision'>) {
-    const ready = await queue(async():Promise<Result> => view ? {ok:true,status:200,data:view} : open())
+    const ready = await ensure()
     if (!ready.ok) return ready
     const {id:editor,revision} = ready.data
     return checkDesigner('runs',await request('POST',root+'/'+workspace+'/editors/'+editor+'/runs',{...intent,revision}))
   }
   return {run,send:(...args:Parameters<typeof send>)=>queue(()=>send(...args)),
     edit:(intent:Omit<WorkspaceEdit,'id'|'revision'>)=>queue(()=>writeGrid(intent)),
-    resume, token, current:()=>view, prompt:()=>view?.prompt}
+    resume, token, ensure, current:()=>view, prompt:()=>view?.prompt}
 }
