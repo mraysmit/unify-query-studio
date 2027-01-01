@@ -336,6 +336,13 @@ public abstract class GridCases extends BrowserTest {
         assertThat(input).hasClass(Pattern.compile("criteria-error"));
         assertThat(input).hasAttribute("aria-invalid", "true");
         assertThat(input).hasAttribute("title", Pattern.compile(".+"));
+        assertThat(input).hasAttribute("aria-describedby", Pattern.compile(".+"));
+        assertThat(input).hasAccessibleDescription(input.getAttribute("title"));
+        input.fill(">= 10");
+        assertThat(sql()).containsText(">= 10");
+        assertThat(input).not().hasAttribute("aria-invalid", "true");
+        assertThat(input).not().hasAttribute("aria-describedby", Pattern.compile(".+"));
+        assertThat(input).hasAccessibleDescription("");
     }
 
     @Test
@@ -600,9 +607,12 @@ public abstract class GridCases extends BrowserTest {
         assertThat(field).hasValue("customer_id");
         assertThat(field).hasClass(Pattern.compile("criteria-error"));
         assertThat(field).hasAttribute("title", "Column 'customer_id' is ambiguous");
+        assertThat(field).hasAttribute("aria-describedby", Pattern.compile(".+"));
+        assertThat(field).hasAccessibleDescription("Column 'customer_id' is ambiguous");
         enter(field, "Orders.customer_id");
         assertThat(cell(0, "table").locator("select")).hasValue("Orders");
         assertThat(field).not().hasClass(Pattern.compile("criteria-error"));
+        assertThat(field).hasAccessibleDescription("");
         assertThat(sql()).containsText("SELECT \"Orders\".\"customer_id\"");
     }
 
