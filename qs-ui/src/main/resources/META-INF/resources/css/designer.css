@@ -446,6 +446,24 @@ body.overtype input,body.overtype textarea{caret-shape:block}
 .nav-pane .saved-query .add-source:hover{background:var(--theme-pressed);color:var(--theme-ink)}
 .query-window{grid-row:3;min-width:0;min-height:0;display:flex;flex-direction:column;background:#fff}
 .document-tabs{display:flex;background:#eef0f5;border-bottom:1px solid #b9bfcc;padding:4px 6px 0}
+.document-tabs:has(#queryTabs:not([hidden])){background:#fff;border-color:#e1e7ef;align-items:center;flex-wrap:wrap;padding:0 12px}
+#queryTabs{min-width:0;flex:1 1 220px;max-width:100%}
+#queryTabs .ant-tabs-content-holder,#queryTabs .document-tab .icon{display:none}
+#queryTabs .query-strip{display:flex;align-items:center;min-width:0}
+#queryTabs .query-scroll{display:grid;flex:1;min-width:0;grid-auto-columns:max-content;overflow-x:auto;scrollbar-width:thin}
+#queryTabs .query-list{display:contents}
+#queryTabs .query-list button,#queryTabs .active-title,#queryTabs .tab-action{grid-row:1;display:flex;align-items:center;gap:5px;border:0;border-bottom:2px solid transparent;white-space:nowrap;background:transparent}
+#queryTabs .query-list button{color:#68778b;font:inherit;font-weight:500;cursor:pointer;padding:11px 1px 10px}
+#queryTabs .query-list button:hover,#queryTabs .query-list button[aria-selected=true]{color:#2c60ce}
+#queryTabs .query-list button[aria-selected=true],#queryTabs .tab-action.selected{border-bottom-color:#2c60ce}
+#queryTabs .tab-action{margin-right:17px}
+#queryTabs .active-title{padding:0 5px;border-bottom-color:#2c60ce}
+#queryTabs .document-tab{padding:0;background:transparent;border:0;margin:0;color:#2c60ce}
+#queryTabs .query-title,#queryTabs .tab-name{display:block;font:inherit;overflow:hidden;text-overflow:ellipsis;max-width:min(230px,36vw)}
+#queryTabs .unsaved-mark{font-size:10px;color:#2c60ce}
+#queryTabs .empty-queries{display:flex;gap:8px;padding:12px 0}
+#queryTabs :is([role=tab],button):focus-visible{outline:3px solid #75a2ff;outline-offset:-2px}
+.query-window.no-query>.content>:not(#tableView){display:none}
 .document-tab{display:flex;align-items:center;gap:7px;background:#fff;border:1px solid #b9bfcc;border-bottom:0;border-radius:3px 3px 0 0;padding:4px 12px;margin-bottom:-1px;min-width:0}
 .document-tab .icon{width:15px;height:15px;color:var(--theme-overtype);flex:none}
 .document-tab .query-title{font-size:13px;font-weight:600;margin:0;line-height:1.4;max-width:420px;min-width:60px;white-space:nowrap;overflow:hidden}
