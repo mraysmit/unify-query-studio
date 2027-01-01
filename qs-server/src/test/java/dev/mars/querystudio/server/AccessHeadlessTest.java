@@ -84,8 +84,8 @@ class AccessHeadlessTest {
         var catalogs = new Catalogs(targets, library);
         var execution = new JdbcExecution(targets, config);
         AuditLog audit = new AuditLog() {
-            public void run(Attempt a, String target, Integer rows, Duration d, String outcome, String message) { audited.add(outcome); }
-            public void columnHeadings(Attempt a, String target, Integer rows, Duration d, String outcome, String message) {}
+            public void run(Attempt a, String target, Integer rows, Duration d, String outcome, DatabaseError error) { audited.add(outcome); }
+            public void columnHeadings(Attempt a, String target, Integer rows, Duration d, String outcome, DatabaseError error) {}
         };
         catalog = new CatalogService(targets, catalogs);
         designs = new DesignService(library, targets, catalogs, audit, execution);
@@ -110,6 +110,16 @@ class AccessHeadlessTest {
 
     private PreviewService.RunRequest run() {
         return new PreviewService.RunRequest(UUID.randomUUID().toString(), SQL, null, null, 5, Map.of(), Map.of());
+    }
+
+    @Test
+    void databaseErrorsKeepVendorCodesAndDiscardMalformedSqlStates() {
+        var driver = new SQLException("sensitive value", "invalid state with data", 19);
+        var failure = new dev.mars.querystudio.engine.execution.QueryFailedException(driver);
+        assertThat(AuditLog.DatabaseError.from(failure)).isEqualTo(new AuditLog.DatabaseError(null, 19));
+        assertThat(AuditLog.DatabaseError.from(new SQLException("sensitive value", null, 1)))
+                .isEqualTo(new AuditLog.DatabaseError(null, 1));
+        assertThat(AuditLog.DatabaseError.from(new IllegalStateException("sensitive value"))).isNull();
     }
 
     @Test
