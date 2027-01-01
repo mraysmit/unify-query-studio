@@ -117,6 +117,61 @@ class AuditLogTest {
     }
 
     @Test
+    void invalidSqlAndParametersLeaveNoDiagnosticTextInTheAuditLog() throws Exception {
+        String user = "invalid-" + UUID.randomUUID();
+        RunsResourceTest.run(user, UUID.randomUUID().toString(),
+                "SELECT \"private_marker\" FROM \"Orders\"", 5).statusCode(422);
+        checkFailure(user, "RUN", "INVALID", null);
+
+        String binding = "binding-" + UUID.randomUUID();
+        RunsResourceTest.as(binding).body(Map.of("runId", UUID.randomUUID().toString(),
+                "sql", SQL + " WHERE \"order_id\" = :amount", "parameterTypes", Map.of("amount", "INTEGER"),
+                "parameterValues", Map.of("amount", "private_marker")))
+                .post("/api/connections/northstar/runs").then().statusCode(422);
+        checkFailure(binding, "RUN", "INVALID", null);
+    }
+
+    @Test
+    void postgresFailuresKeepTheDatabaseCodeWithoutTheRejectedValue() throws Exception {
+        String user = "preview-" + UUID.randomUUID();
+        PermissionsTest.as(user, "pg").body(Map.of("runId", UUID.randomUUID().toString(),
+                "sql", "SELECT CAST(\"status\" AS INTEGER) FROM \"public\".\"Orders\""))
+                .post("/api/connections/northstar-pg/runs").then().statusCode(502);
+        checkFailure(user, "RUN", "FAILED", "22P02");
+    }
+
+    @Test
+    void failedHeadingReadsAlsoDiscardTheDriverMessage() throws Exception {
+        String user = "headings-" + UUID.randomUUID();
+        String design = DesignResourceTest.CROSSTAB.formatted("status", "", "[]")
+                .replace("\"table\": [", "\"table\": [\"public\", ")
+                .replace("\"table\": \"Orders\", \"field\": \"status\"",
+                        "\"expression\": \"CAST(\\\"Orders\\\".\\\"status\\\" AS INTEGER)\"");
+        PermissionsTest.as(user, "pg").body(design)
+                .post("/api/connections/northstar-pg/design:compile").then().statusCode(422);
+        checkFailure(user, "COLUMN_HEADINGS", "FAILED", "22P02");
+    }
+
+    private void checkFailure(String user, String action, String outcome, String state) throws SQLException {
+        try (var connection = db.getConnection();
+             var statement = connection.prepareStatement("""
+                     SELECT action, outcome, message, sql_state, request_id, vendor_code
+                     FROM audit_event WHERE user_name = ?""")) {
+            statement.setString(1, user);
+            try (var rows = statement.executeQuery()) {
+                assertThat(rows.next()).as(action).isTrue();
+                assertThat(rows.getString(1)).isEqualTo(action);
+                assertThat(rows.getString(2)).isEqualTo(outcome);
+                assertThat(rows.getString(3)).isNull();
+                assertThat(rows.getString(4)).isEqualTo(state);
+                assertThat(rows.getObject(5)).isNotNull();
+                assertThat(rows.getObject(6)).isNull();
+                assertThat(rows.next()).isFalse();
+            }
+        }
+    }
+
+    @Test
     void aCancelledRunIsAuditedAsCancelled() throws Exception {
         String runId = UUID.randomUUID().toString();
         var status = java.util.concurrent.CompletableFuture.supplyAsync(
