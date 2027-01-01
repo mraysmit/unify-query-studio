@@ -1,5 +1,6 @@
 package dev.mars.querystudio.server.infrastructure;
 
+import dev.mars.querystudio.engine.execution.DatabaseError;
 import io.agroal.api.AgroalDataSource;
 import jakarta.enterprise.context.ApplicationScoped;
 import jakarta.inject.Inject;
