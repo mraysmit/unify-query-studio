@@ -192,7 +192,9 @@ A review compared this plan and the technical design with the code. It confirmed
 
 The [implementation record](IMPLEMENTATION_RECORD.md) lists each finished change with its commits, tests and checks.
 
-**Remaining work.** Finish P0 and the step 3b tab strip. The server and typed client can share one workspace across editors. Both pages still open one query per workspace. Confirm the Unify pattern for closing tabs, overflow and unsaved changes before building the controls. Exercise T1–T14 on both pages. Step 3c is done. Project and demo grids still use the stateless connection endpoint. Step 4 moves project state, switching and demo isolation into Java. P3 still needs manual accessibility and latency checks.
+**Step 3b.** Both pages use the same React and Ant Design query tabs for standalone databases. Each tab has its own server editor in a shared workspace. The [tab checklist](FUNCTIONAL_DESIGN.md#query-tab-checks) covers opening, switching, saving, closing and recovery. Step 3c is done.
+
+**Remaining work.** Finish the outstanding P0 decisions and staging checks. Project and demo grids still use the stateless connection endpoint. Step 4 moves project state, switching and demo isolation into Java. P3 still needs manual accessibility and latency checks.
 
 ## Product and release criteria
 
@@ -368,6 +370,8 @@ Both pages run every scenario against SQLite and PostgreSQL. The two-sample test
 | `browser` | S4, S5, S9 | OutputTest covers clipboard, downloads and naming |
 | `browser` | R2, R4, R5, R6, R8, R9, R12, R14 | OutputTest covers limits, invalid, empty and null results, cancellation, reruns and typed output |
 | `browser` | Q4, Q5, Q8, Q9, Q10, Q11, Q12, Q13, Q14, Q15 | SavingTest covers conflicts, schema drift, rejected saves, slow and unavailable versions, unloading and SQL view persistence |
+| `browser` | T1, T2, T3, T4, T5, T6, T7, T8 | QueryTabsTest checks switching, late runs, marks, close decisions and reload. OutputTest checks import, ChoosingADatabaseTest checks a failed switch and WorkspaceTest checks server workspace operations. |
+| `browser` | T9, T10, T11, T12, T13, T14 | QueryTabsTest covers rename, the empty window, overflow, focus and dependent fields. SavingTest covers versions and conflicts. |
 | `browser` | F1, F2, F3, F4, F5, F6, F7, F8 | ProjectTest covers File commands, independent downloads and versions, reconnecting, recovery, recent projects and close |
 | `browser` | K2, K3, K4, K6, K7, K8, K9, K10, K11, K12, K13 | KeyboardTest covers contrast, focus, reflow, shortcuts and overtype |
 | `browser` | L1, L2, L3, L13 | LayoutTest covers panel resizing, positioning and extra grid rows |
