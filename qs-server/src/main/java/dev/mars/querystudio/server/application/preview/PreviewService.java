@@ -1,6 +1,7 @@
 package dev.mars.querystudio.server.application.preview;
 
 import dev.mars.querystudio.server.application.Problem;
+import dev.mars.querystudio.engine.execution.DatabaseError;
 import dev.mars.querystudio.server.application.execution.AuditLog;
 import dev.mars.querystudio.server.application.execution.Execution;
 import dev.mars.querystudio.server.application.library.QueryLibrary;
@@ -151,7 +152,7 @@ public class PreviewService {
             audit.run(attempt, null, null, null, "INVALID", null);
             return failure(Outcome.INVALID, e.getMessage(), e.diagnostics().stream().map(DiagnosticJson::sql).toList());
         } catch (DatabaseUnavailable e) {
-            audit.run(attempt, null, null, null, "UNREACHABLE", AuditLog.DatabaseError.from(e));
+            audit.run(attempt, null, null, null, "UNREACHABLE", DatabaseError.from(e));
             throw e;
         }
         try {
@@ -173,16 +174,16 @@ public class PreviewService {
             audit.run(attempt, query.targetSql(), result.rows().size(), result.elapsed(), "OK", null);
             return new Result(Outcome.COMPLETED, null, List.of(), null, Rows.from(result));
         } catch (QueryCancelledException e) {
-            audit.run(attempt, query.targetSql(), null, since(start), "CANCELLED", AuditLog.DatabaseError.from(e));
+            audit.run(attempt, query.targetSql(), null, since(start), "CANCELLED", DatabaseError.from(e));
             return failure(Outcome.CANCELLED, "The run was cancelled.", List.of());
         } catch (QueryTimeoutException e) {
-            audit.run(attempt, query.targetSql(), null, since(start), "TIMEOUT", AuditLog.DatabaseError.from(e));
+            audit.run(attempt, query.targetSql(), null, since(start), "TIMEOUT", DatabaseError.from(e));
             return failure(Outcome.TIMED_OUT, "The query took longer than " + execution.timeout().toSeconds() + " seconds and was stopped.", List.of());
         } catch (QueryFailedException e) {
-            audit.run(attempt, query.targetSql(), null, since(start), "FAILED", AuditLog.DatabaseError.from(e));
+            audit.run(attempt, query.targetSql(), null, since(start), "FAILED", DatabaseError.from(e));
             return failure(Outcome.FAILED, "The database could not run the query: " + e.getCause().getMessage(), List.of());
         } catch (DatabaseUnavailable e) {
-            audit.run(attempt, query.targetSql(), null, since(start), "UNREACHABLE", AuditLog.DatabaseError.from(e));
+            audit.run(attempt, query.targetSql(), null, since(start), "UNREACHABLE", DatabaseError.from(e));
             throw e;
         }
     }
