@@ -4,6 +4,22 @@
 
 This is the history of finished changes, with their commits, tests and checks. The [implementation plan](IMPLEMENTATION_PLAN.md) says what comes next. Each entry describes the code at the commits it names, so a later entry can replace an earlier one.
 
+## Step 3b · Standalone query tabs
+
+**1 January 2027.** Both designer pages now use [QueryTabs](../qs-ui/src/frontend/QueryTabs.tsx) (`a2cd30d7`). The [workbench](../qs-ui/src/main/resources/META-INF/resources/js/ui/workbench.js) and [workspace controller](../qs-ui/src/main/resources/META-INF/resources/js/application/workspace.js) (`dc3a5f25`, `d8f07ea0`) keep each query's design, unfinished SQL and preview separate. Reload restores the acknowledged editors and selection. Results must be run again. A failed database switch or a cancelled Close All keeps every editor open. Replacing a version with unsaved changes requires the matching decision for that same saved query (`d735a13c`, `58060d8f`).
+
+**Regression through `8368204f`.** The clean five-module run with JDK 25, `-Pbackend-coverage verify` and Chromium coverage passed 2,486 tests in 48 min 41 s without retries or skips. The separate packaged check initially expected an empty window after closing one of two tabs. It now verifies the original tab survives, closes it, reopens the saved query and checks its history. Both packaged pages passed, bringing the total to **2,488** across 80 fixture, 577 engine, 112 server, 311 native JavaScript, 33 component, 1,373 API and browser, and two packaged tests.
+
+| Coverage scope | Result |
+| --- | --- |
+| JaCoCo backend | 3,287 of 3,363 branches (97.74%), 4,576 of 4,668 lines (98.03%) and 1,151 of 1,164 methods (98.88%). Includes the 27 workspace cases rerun with an additional assertion that an unnamed draft survives a refused replacement. |
+| Typed frontend | All 198 branches, 223 lines, 276 statements and 83 functions in the Vitest report. |
+| Native browser modules | All 1,191 required browser cases executed. Combined Node and Chromium coverage reached 100% of lines and code in every reported module. |
+
+[QueryTabsCases](../qs-api/src/test/java/dev/mars/querystudio/api/browser/QueryTabsCases.java) and the [browser matrix](../qs-api/src/test/resources/browser-baseline.tsv) (`15d76025`, `c2a57cfa`) cover [T1–T14](FUNCTIONAL_DESIGN.md#query-tab-checks) with the saving, import and database-switch cases. All eight separate baseline runs (`e329debb`) captured the two-query state. The matrix, workspace rerun and captures add no extra tests to the total. Local evidence is in `test-reports/tabs`, `test-reports/backend` and `test-reports/qs-ui`.
+
+**Scope.** Projects and demos still use a single editor. The staging and pilot decisions under P0 and the manual zoom, screen reader and latency checks remain open.
+
 ## A13 · Audit failure details
 
 **1 January 2027.** [AuditLogTest](../qs-api/src/test/java/dev/mars/querystudio/api/AuditLogTest.java) at `f5a69cc5` reproduced two leaks. Invalid input could leave a name in the audit message and PostgreSQL could quote a rejected value. The test now exercises a failing cast in a preview and a crosstab heading read. Both retain the request ID, outcome and SQLSTATE `22P02` with no stored message.
