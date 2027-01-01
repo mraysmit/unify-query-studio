@@ -4,6 +4,7 @@ import dev.mars.querystudio.server.application.Problem;
 import dev.mars.querystudio.server.application.connections.DatabaseUnavailable;
 import dev.mars.querystudio.server.application.connections.Targets;
 import dev.mars.querystudio.server.application.library.RequestScope;
+import dev.mars.querystudio.engine.execution.DatabaseError;
 import dev.mars.querystudio.server.application.execution.AuditLog;
 import dev.mars.querystudio.server.application.execution.Execution;
 import dev.mars.querystudio.server.application.library.QueryLibrary;
@@ -162,14 +163,14 @@ public class DesignService {
         try {
             result = execution.execute(target, query, MAX_HEADINGS, dev.mars.querystudio.engine.execution.RunHandle::await);
         } catch (DatabaseUnavailable e) {
-            audit.columnHeadings(attempt, query.targetSql(), null, null, "UNREACHABLE", AuditLog.DatabaseError.from(e));
+            audit.columnHeadings(attempt, query.targetSql(), null, null, "UNREACHABLE", DatabaseError.from(e));
             throw e;
         } catch (dev.mars.querystudio.engine.execution.QueryTimeoutException e) {
-            audit.columnHeadings(attempt, query.targetSql(), null, null, "TIMEOUT", AuditLog.DatabaseError.from(e));
+            audit.columnHeadings(attempt, query.targetSql(), null, null, "TIMEOUT", DatabaseError.from(e));
             return Headings.unreadable("Reading the column headings took longer than " + execution.timeout().toSeconds()
                     + " seconds and was stopped; type the headings in Column Headings.");
         } catch (RuntimeException e) {
-            audit.columnHeadings(attempt, query.targetSql(), null, null, "FAILED", AuditLog.DatabaseError.from(e));
+            audit.columnHeadings(attempt, query.targetSql(), null, null, "FAILED", DatabaseError.from(e));
             return Headings.unreadable("The database could not read the column headings: " + e.getMessage());
         }
         audit.columnHeadings(attempt, query.targetSql(), result.rows().size(), result.elapsed(), "OK", null);
