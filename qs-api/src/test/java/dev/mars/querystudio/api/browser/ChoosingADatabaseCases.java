@@ -380,6 +380,33 @@ public abstract class ChoosingADatabaseCases extends BrowserTest {
     }
 
     @Test
+    protected void t7_switchingWithTwoDraftsIsAtomicOnCancelFailureAndSuccess() {
+        emptyDesign();
+        addTable("Customers");
+        newDesignFromFile();
+        page.keyboard().press("Escape");
+        addTable("Orders");
+        Locator tabs = page.locator("#queryTabs [role=tab]");
+        for (String outcome : new String[]{"cancel", "failure", "success"}) {
+            if (outcome.equals("failure")) answer("**/copy/catalog", 502, "{\"message\":\"Database unavailable.\"}");
+            choose("Northstar PostgreSQL");
+            assertThat(card("Customers")).isVisible();
+            page.locator("#discardContinue").click();
+            assertThat(card("Orders")).isVisible();
+            if (outcome.equals("cancel")) page.locator("#dialogFoot [data-close]").click();
+            else page.locator("#discardContinue").click();
+            if (outcome.equals("failure")) assertThat(toast()).containsText("Database unavailable.");
+            if (!outcome.equals("success")) {
+                assertThat(tabs).hasCount(2);
+                assertThat(page.locator("#databaseName")).hasText("Northstar sample");
+            }
+        }
+        assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
+        assertThat(tabs).hasCount(1);
+        assertThat(page.locator("#cards .table-card")).hasCount(0);
+    }
+
+    @Test
     protected void c19_switchingWaitsForTheSourceCommandAndAnExplicitDiscard() {
         emptyDesign();
         hold("/edits");
@@ -400,6 +427,8 @@ public abstract class ChoosingADatabaseCases extends BrowserTest {
         addField("Customers", "name");
         String name = unique("Late query");
         SavingCases.saveAs(page, name);
+        closeCurrentQuery();
+        assertThat(page.locator("#emptyNewQuery")).isVisible();
         newDesignFromFile();
         assertThat(page.locator("#queryName")).hasText("Untitled query");
         hold("sql:parse");
