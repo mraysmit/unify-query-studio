@@ -12,7 +12,7 @@ export function boot() {
   const services = browserServices();
   const lifetime = browserLifetime(services);
   const screen = mountWorkbench(intent=>workspace.dispatch(intent),services.listen,markup,
-    {panels:services.preferences.panels(),collapsed:services.preferences.collapsed()}, lifetime.closeTour, services.mountFileMenu);
+    {panels:services.preferences.panels(),collapsed:services.preferences.collapsed()}, lifetime.closeTour, services.mountFileMenu, services.mountQueryTabs);
   const workspace = createWorkspace(session,services,screen);
   installDemo(createDemo(workspace.tour,services.schedule),services.signal);
   lifetime.bind(workspace.dispatch,screen.resize);
