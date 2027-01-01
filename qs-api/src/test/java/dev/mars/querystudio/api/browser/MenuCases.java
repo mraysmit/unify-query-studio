@@ -120,11 +120,11 @@ public abstract class MenuCases extends BrowserTest {
         assertThat(page.locator("#propertySheet")).isVisible();
         page.locator("#closeSheet").click();
         rightClickUpperPane();
-        item("Close").click(); // the query closes, after the unsaved-changes prompt; a new one takes its place
+        item("Close").click();
         assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes");
         page.locator("#discardContinue").click();
         assertThat(page.locator(".table-card")).hasCount(0);
-        assertThat(page.locator("#queryName")).hasText("Untitled query");
+        assertThat(page.locator("#emptyNewQuery")).isVisible();
     }
 
     @Test
@@ -155,8 +155,8 @@ public abstract class MenuCases extends BrowserTest {
         rightClick(card(name).locator(".table-head"));
         assertThat(item("Design View")).not().hasClass(GREYED);
         item("Open").click();
-        assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes");
-        page.locator("#discardContinue").click();
+        assertThat(page.locator("#queryTabs [role=tab]")).hasCount(2);
+        assertThat(page.locator("#dialog")).isHidden();
         assertThat(page.locator("#queryName")).hasText(name);
         assertThat(page.locator("#resultsView .result-table")).isVisible(); // Open runs it, as Access's opens a query's datasheet
         newDesignFromFile();
@@ -164,7 +164,7 @@ public abstract class MenuCases extends BrowserTest {
         addSavedQuery(name);
         rightClick(card(name).locator(".table-head"));
         item("Design View").click();
-        page.locator("#discardContinue").click();
+        assertThat(page.locator("#queryTabs [role=tab]")).hasCount(3);
         assertThat(page.locator("#queryName")).hasText(name);
         assertThat(page.locator("#designView")).isVisible();
         rightClick(card("Customers").locator(".table-head"));
@@ -275,6 +275,9 @@ public abstract class MenuCases extends BrowserTest {
         page.locator("#discardContinue").click();
         assertThat(tab).hasCount(0);
         assertThat(page.locator(".table-card")).hasCount(0);
+        page.locator("#emptyNewQuery").click();
+        assertThat(page.locator("#addTables")).isVisible();
+        page.keyboard().press("Escape");
         addTable("Customers");
         rightClick(page.locator("#queryTab"));
         item("Close").click();
@@ -503,6 +506,11 @@ public abstract class MenuCases extends BrowserTest {
         assertThat(toast()).hasText("You can't delete the query " + name + " 2 while it's open. Close it, and then delete it.");
         newDesignFromFile();
         page.keyboard().press("Escape");
+        rightClick(savedRow(name + " 2"));
+        item("Delete").click();
+        assertThat(toast()).containsText("while it's open");
+        page.locator("#queryTabs button[aria-label='Close " + name + " 2']").click();
+        assertThat(page.locator("#queryTabs [role=tab]")).hasCount(2);
         rightClick(savedRow(name + " 2"));
         item("Delete").click();
         assertThat(page.locator("#dialogTitle")).hasText("Delete Query");
