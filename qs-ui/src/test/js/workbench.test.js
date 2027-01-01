@@ -35,7 +35,9 @@ for(const page of ['index.html','unify.html']) {
       if(intent.type==='cancelOpening') return canCancel;
       if(intent.type==='databaseList') return Object.freeze({rows:[],recent:[]});
     }
-    const screen = mountWorkbench(dispatch,(host,event,fn)=>host.addEventListener(event,fn),{}, {panels:{},collapsed:false},()=>{},()=>({update(){},dispose(){}}));
+    const component = ()=>({update(){},dispose(){}});
+    const screen = mountWorkbench(dispatch,(host,event,fn)=>host.addEventListener(event,fn),{},
+      {panels:{},collapsed:false},()=>{},component,component);
     screen.update(Object.freeze({conn:null}));
     screen.refreshRows();
     assert.match(document.getElementById('connectionList').innerHTML,/No recent files/);
