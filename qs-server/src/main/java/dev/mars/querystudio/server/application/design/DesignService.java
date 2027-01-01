@@ -162,14 +162,14 @@ public class DesignService {
         try {
             result = execution.execute(target, query, MAX_HEADINGS, dev.mars.querystudio.engine.execution.RunHandle::await);
         } catch (DatabaseUnavailable e) {
-            audit.columnHeadings(attempt, query.targetSql(), null, null, "UNREACHABLE", null);
+            audit.columnHeadings(attempt, query.targetSql(), null, null, "UNREACHABLE", AuditLog.DatabaseError.from(e));
             throw e;
         } catch (dev.mars.querystudio.engine.execution.QueryTimeoutException e) {
-            audit.columnHeadings(attempt, query.targetSql(), null, null, "TIMEOUT", null);
+            audit.columnHeadings(attempt, query.targetSql(), null, null, "TIMEOUT", AuditLog.DatabaseError.from(e));
             return Headings.unreadable("Reading the column headings took longer than " + execution.timeout().toSeconds()
                     + " seconds and was stopped; type the headings in Column Headings.");
         } catch (RuntimeException e) {
-            audit.columnHeadings(attempt, query.targetSql(), null, null, "FAILED", e.getMessage());
+            audit.columnHeadings(attempt, query.targetSql(), null, null, "FAILED", AuditLog.DatabaseError.from(e));
             return Headings.unreadable("The database could not read the column headings: " + e.getMessage());
         }
         audit.columnHeadings(attempt, query.targetSql(), result.rows().size(), result.elapsed(), "OK", null);
