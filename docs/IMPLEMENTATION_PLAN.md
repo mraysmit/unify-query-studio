@@ -4,7 +4,7 @@
 
 Do not edit, move, delete, refactor, regenerate or migrate prototype files. Keep formatters, dependency installation, build output and test updates away from them. Use observed behavior to write independent production code and tests. Do not import or package prototype code, assets or fixtures.
 
-**Version 1.0 · Working delivery plan · Updated 23 December 2026**
+**Version 1.0 · Working delivery plan · Updated 1 January 2027**
 
 Start with the [review findings](#review-findings--22-december-2026) and [implementation order](#implementation-order). The [implementation record](IMPLEMENTATION_RECORD.md) lists what is finished. The 21 December 2026 baseline began at `3f89475`. The [archived review](archive/2026-12-21/modularisation-review.md) records earlier findings.
 
@@ -184,15 +184,15 @@ A review compared this plan and the technical design with the code. It confirmed
 
 **Closed on 23 December 2026:** A1 for standalone queries, A2, A3, A6, A7, A8, A9, A10, A11, A14 and A15. Test reports now stay outside `target/` (A4). The [record](IMPLEMENTATION_RECORD.md) names the tests.
 
-**Open:** A1 for projects and demos, A5, A12 and A13. Before the first production upgrade, rehearse linking former user names on a restored copy of that database.
+**Closed on 1 January 2027.** A13 for new preview and heading audit events. Flyway V12 preserves old records. The [implementation record](IMPLEMENTATION_RECORD.md) describes what the tests cover.
 
-**Order of work.** Test reports (A4), the server part of step 3b, the rest of step 3, step 3c, then step 4. The tab strip can follow the server part of step 3b while step 3 continues.
+**Open findings** include A1 for projects and demos, A5 and A12. Before the first production upgrade, rehearse linking former user names on a restored copy of that database.
 
 ### Progress
 
 The [implementation record](IMPLEMENTATION_RECORD.md) lists each finished change with its commits, tests and checks.
 
-**Remaining work.** Complete P3 qualification, including manual accessibility and latency checks. Project and demo grids still use the stateless connection endpoint. The server part of step 3b is done, so a workspace can hold every open query, but both pages still open one query in each workspace until the tab strip is built. Step 3c is done. Step 4 moves project state, switching and demo isolation into Java.
+**Remaining work.** Finish P0 and the step 3b tab strip. The server and typed client can share one workspace across editors. Both pages still open one query per workspace. Confirm the Unify pattern for closing tabs, overflow and unsaved changes before building the controls. Exercise T1–T14 on both pages. Step 3c is done. Project and demo grids still use the stateless connection endpoint. Step 4 moves project state, switching and demo isolation into Java. P3 still needs manual accessibility and latency checks.
 
 ## Product and release criteria
 
@@ -214,10 +214,10 @@ The [implementation record](IMPLEMENTATION_RECORD.md) lists each finished change
 
 ## P0 · Establish the baseline
 
-All four items are still open (A5). Complete them, or record a waiver with its reason and owner, before step 4.
+See the [implementation record](IMPLEMENTATION_RECORD.md) for local evidence and outstanding checks. Complete the remaining items, or record a waiver with its reason and owner, before step 4.
 
-- [ ] Build a clean checkout with JDK 25, Maven 3.9+, Docker and Node 22+. Use the [repository build instructions](../README.md#building-and-testing) and record revision, tool versions, test results, coverage and elapsed time. Investigate existing failures separately.
-- [ ] Generate both SQLite files under [the project samples directory](../README.md#running-the-designer-locally). Check four tables, distinct upload identities and preservation of existing files. Prepare a disposable PostgreSQL target, a **separate** PostgreSQL application database and two identities with different roles.
+- [x] Build a clean checkout with JDK 25, Maven 3.9+, Docker and Node 22+. Use the [repository build instructions](../README.md#building-and-testing) and record revision, tool versions, test results, coverage and elapsed time. Investigate existing failures separately.
+- [x] Generate both SQLite files under [the project samples directory](../README.md#running-the-designer-locally). Check four tables, distinct upload identities and preservation of existing files. Prepare a disposable PostgreSQL target, a **separate** PostgreSQL application database and two identities with different roles.
 - [ ] Capture start, Open, empty design, populated design, SQL, results, conflict, drift, switch and demo states on both pages. Start at 1440 × 900 and 1280 × 720. Repeat with keyboard and zoom. Include loading, denied, failed, empty and retry states in the checklist. Record the expected focus after each dialog.
 - [ ] Inventory existing saved owners and versions, target roles, personal uploads, identity provider, production secrets provider and packaging environment. Resolve the scope decisions above. Assign a named owner to each open finding.
 
@@ -267,7 +267,7 @@ Use the [archived review’s open findings](archive/security-review.md#open-to-s
 | Existing data (step 3c) | Rehearse a forward Flyway migration after V9 against a restored application database. Map historical owners to verified identities. Preserve prior audit attribution. Personal connection IDs depend on the owner and target, so support verified relinking on reconnect. | Compare owner, query, version and audit counts before and after. Quarantine ambiguous mappings for manual resolution. Confirm that a reconnect resolves the original queries only for their owner. |
 | Permissions and secrets | Recheck grants on list, history, open, nested saved sources, catalog, compile, preview, headings and cancel. Protect cookie mutations, isolate dev sign-in, require production credentials and separate configured secrets from JDBC URLs. Use approved PostgreSQL targets and read-only database roles. | Test revoked access, use-only and run roles, another account, missing secrets and disabled personal roles. Verify UI, API, logs and browser storage contain no credentials. Verify deployed target permissions with the DBA. |
 | Fair use and failure handling | Limit per-user previews across all open tabs, heading reads, request rate, design complexity and upload resources. Reserve catalog capacity. Preserve server caps and cancellation. Map database errors to safe messages and correlate support details with a request ID. | Concurrent previews by one account leave another able to browse and compile. Test saturation, timeout, early cancel, retry and cleanup. No abandoned statement, connection slot or file. |
-| Audit and operations | Exercise `AuditLog`, `RunsResource` and `DesignResource` for preview and heading outcomes. Replace stored error text with the outcome and the database's error code (A13). Decide retention, audit store access, treatment of SQL literals and behavior when audit writes fail. | Check success, refusal, invalid input, timeout, failure, cancellation and unavailable targets where applicable. Reconcile attempts to records without logging passwords or parameter values. |
+| Audit and operations | Exercise `AuditLog`, `RunsResource` and `DesignResource` for preview and heading outcomes. Keep A13 regression checks on structured codes. Decide retention of historical messages, audit store access, treatment of SQL literals and behavior when audit writes fail. | Check success, refusal, invalid input, timeout, failure, cancellation and unavailable targets where applicable. Reconcile attempts to records without logging passwords or parameter values. |
 
 **Revocation.** The current owner can still list and export history after losing target access. Before pilot, agree the policy with the data owner. Default to withholding history and export for revoked targets, including multi-target projects. Test direct calls, previously open tabs and cached recent entries. Keep stored history intact for authorised recovery.
 
