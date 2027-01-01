@@ -458,8 +458,9 @@ public abstract class LayoutCases extends BrowserTest {
         org.assertj.core.api.Assertions.assertThat(java.nio.file.Files.readString(download.path())).contains("\"name\"");
         ribbonTab("Create").click();
         command("#createRibbon", "Query Design").click();
-        assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes"); // the design has changed
-        page.locator("#discardContinue").click();
+        assertThat(page.locator("#queryTabs [role=tab]")).hasCount(2);
+        assertThat(page.locator("#queryTabs [role=tab]").first()).hasAccessibleName("Untitled query, unsaved");
+        assertThat(page.locator("#dialog")).isHidden();
         assertThat(page.locator("#addTables")).isVisible();
         assertThat(page.locator(".table-card")).hasCount(0);
         assertThat(ribbonTab("Query Design")).hasAttribute("aria-selected", "true"); // a query is open again
