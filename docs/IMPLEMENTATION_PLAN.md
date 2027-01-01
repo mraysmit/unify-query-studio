@@ -194,7 +194,7 @@ The [implementation record](IMPLEMENTATION_RECORD.md) lists each finished change
 
 **Step 3b.** Both pages use the same React and Ant Design query tabs for standalone databases. Each tab has its own server editor in a shared workspace. The [tab checklist](FUNCTIONAL_DESIGN.md#query-tab-checks) covers opening, switching, saving, closing and recovery. Step 3c is done.
 
-**Remaining work.** Finish the outstanding P0 decisions and staging checks. Project and demo grids still use the stateless connection endpoint. Step 4 moves project state, switching and demo isolation into Java. P3 still needs manual accessibility and latency checks.
+**Remaining work.** The [workflow inventory](operations/workflows.md) and [qualification runbook](operations/qualification.md) cover the local baseline and identify the outstanding P0 decisions and staging checks. Project and demo grids still use the stateless connection endpoint. Step 4 moves project state, switching and demo isolation into Java. P3 still needs human accessibility review and measurements on the agreed pilot environment.
 
 ## Product and release criteria
 
@@ -220,7 +220,7 @@ See the [implementation record](IMPLEMENTATION_RECORD.md) for local evidence and
 
 - [x] Build a clean checkout with JDK 25, Maven 3.9+, Docker and Node 22+. Use the [repository build instructions](../README.md#building-and-testing) and record revision, tool versions, test results, coverage and elapsed time. Investigate existing failures separately.
 - [x] Generate both SQLite files under [the project samples directory](../README.md#running-the-designer-locally). Check four tables, distinct upload identities and preservation of existing files. Prepare a disposable PostgreSQL target, a **separate** PostgreSQL application database and two identities with different roles.
-- [ ] Capture start, Open, empty design, populated design, SQL, results, conflict, drift, switch and demo states on both pages. Start at 1440 × 900 and 1280 × 720. Repeat with keyboard and zoom. Include loading, denied, failed, empty and retry states in the checklist. Record the expected focus after each dialog.
+- [x] Capture start, Open, empty design, populated design, SQL, results, conflict, drift, switch and demo states on both pages. Start at 1440 × 900 and 1280 × 720. Repeat with keyboard and zoom. Include loading, denied, failed, empty and retry states in the checklist. Record the expected focus after each dialog. See the [local captures and focus checks](IMPLEMENTATION_RECORD.md#local-qualification-before-step-4). Manual P3 review remains open.
 - [ ] Inventory existing saved owners and versions, target roles, personal uploads, identity provider, production secrets provider and packaging environment. Resolve the scope decisions above. Assign a named owner to each open finding.
 
 ## P1 · Verify the complete database journey
@@ -300,6 +300,8 @@ This is the regression matrix for existing features. For any gap, add a failing 
 **SQL handoff.** Verify a saved version recompiles to the expected parameterised target SQL, ordered bind metadata and target dialect. Recheck dynamic crosstab headings against the catalog and data at compile time. Agree a versioned example with the Unify consumer before promising integration. Keep canonical SQL, generated SQL and the limited preview distinct. Any new transport or publishing endpoint needs a separate contract.
 
 ## P4 · Package and rehearse the release
+
+Use the [qualification runbook](operations/qualification.md) for the [configuration example](operations/application.properties.example), separate application and target checks, [owner inventory](operations/owner-inventory.sql) and restore procedure. A successful fixture run does not establish readiness of a deployment.
 
 - [ ] **Release build.** From a clean workspace run the full reactor, unit tests and browser checks below. Archive test and coverage reports, golden SQL changes, visual comparisons and the exact source revision. Build the Quarkus application once and promote the same versioned artifact through staging and production.
 - [ ] **Deployment.** Supply a production configuration example without secrets, including HTTPS, identity provider, application database, permitted targets, limits and audit policy. Check that test-only database cleaning, dev sign-in and loopback exceptions are absent. Add readiness checks for required services and separate diagnostics for optional targets.
