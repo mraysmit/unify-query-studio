@@ -35,21 +35,26 @@ export function createWorkspace(session,services,screen) {
   const {toast,form,showStart,closeBackstage,closeDialog,showAddTables,renderSidebar,clearResults,
     mark,render,showSql,openSqlEditor,closeSqlEditor,sqlDraft,projectError,busyProject} = screen;
   function display() {
+    const empty = group && !selected && !demoSession;
+    screen.showTabs?.(group && !demoSession ? {active:selected?.key ?? null,items:tabs.map(tab=>{
+      const current = tab === selected;
+      return {key:tab.key,name:current ? q.name : tab.q.name,dirty:current ? dirty || sqlDraft() : tab.dirty || tab.draft};
+    })} : null);
     screen.update(freeze({
       q,saved,catalog,dirty,compiled,diagnostics,result,demoSession:!!demoSession,
       conn:conn && {name:conn.name,id:conn.id,dialect:conn.dialect},
       project:project && {name:project.name,changed:project.changed,downloadPending:project.downloadPending},
-      options:{...options}, actions:commands({project:!!project,canSave:!!conn}), content:hasQueryContent()
+      options:{...options}, actions:commands({project:!!project,canSave:!!conn && !empty}), content:hasQueryContent()
     }));
   }
   function showProject() { display(); screen.showProject(); }
   function showCompiled(answer,problems) {
     compiled = answer; diagnostics = problems; display(); screen.showCompiled();
   }
-  let editor;
+  let editor, group, selected, tabs = [];
   /** The server's copy of a new query. The queries of a project or of the demo have none. */
   function createEditor() {
-    if (conn && !demoSession && !project) return server.editor?.(conn.id,uuid,options.outputAllFields);
+    if (conn && !demoSession && !project) return server.editor?.(conn.id,uuid,options.outputAllFields,group);
   }
   function serverFor(workspace, expectedId, attempt) {
     return services.server({workspace, expectedId, attempt, unreachable: () => {
@@ -118,7 +123,7 @@ export function createWorkspace(session,services,screen) {
   function chooseConnection(id) {
     closeBackstage();
     if (!conn) return useConnection(id);
-    if (id !== conn.id) return confirmUnsaved(() => useConnection(id));
+    if (id !== conn.id) return confirmWorkspace(() => useConnection(id));
   }
   async function submitConnection({key, name, postgres, file:input}) {
     const choice = formModel(key, connections, canAdd, !!demoSession);
@@ -155,7 +160,7 @@ export function createWorkspace(session,services,screen) {
       if (!await useConnection(added.id, {available, attempt})) await registration.abort(attempt);
     };
     if (candidate || !conn) return prepare();
-    const outcome = await confirmUnsaved(prepare);
+    const outcome = await confirmWorkspace(prepare);
     if (outcome?.status === 'cancelled') { form.close(); closeBackstage(); }
   }
 
@@ -173,19 +178,27 @@ export function createWorkspace(session,services,screen) {
   }
   let publishing = false, openingId = 0;
 
-  async function recoverGrid(api, id, token, current, retryable) {
-    const active = api.editor(id,uuid);
+  async function recoverGrid(api, id, token, current, retryable, shared) {
+    const active = api.editor(id,uuid,false,shared);
     if (!await active.resume(token,retryable) || !current()) return;
     const view = active.current();
-    if (!view.dirty || !view.grid) return;
-    const {design,layout,lastColumn,description,title,sqlOnly} = view.grid;
+    if (shared && !view.grid && !view.queryId) return {query:Design.blank(),active};
+    if (!view.grid || (!shared && !view.dirty)) return;
+    const {design,lastColumn,description,title,sqlOnly} = view.grid;
+    const layout = view.dirty ? view.grid.layout : view.draft?.layout;
+    const saved = shared && view.queryId && !view.dirty && await api.query(view.queryId);
+    const name = view.dirty && title || view.name || title;
     const target = {...Design.blank(),id:view.queryId,version:view.version || null,description:description || '',
-      drift:view.drift || [],...(title || view.name ? {name:title || view.name} : {})};
+      drift:saved?.data?.drift || view.drift || [],...(name ? {name} : {})};
     const hydrated = await sqlWorkflow.hydrate(design,target,current,{api,connection:id},undefined,lastColumn);
     if (!current()) return;
     if (hydrated.status !== 'design') return retryable();
     const query = hydrated.query;
     query.sqlOnly = sqlOnly ?? null;
+    if (saved && sqlOnly) {
+      const parsed = await api.parse(id,sqlOnly.sql);
+      if (!parsed.ok) query.sqlOnly = {...sqlOnly,reason:messageOf(parsed)};
+    }
     // A layout is by column ID once the query has been edited, and by position as it was saved.
     const positions = layout?.byId && query.columns.map(c=>layout.byId[c.id]);
     const placed = transition(query,'placeCards',positions ? {sources:layout.sources,
@@ -193,6 +206,25 @@ export function createWorkspace(session,services,screen) {
     // Abandon an interrupted prompt, keeping the draft and leaving saved history untouched.
     if (view.prompt && !await applyEditor(active,{action:'CANCEL'})) return retryable();
     return {query:placed,active};
+  }
+
+  async function restoreTabs(api,id,token,current,retryable,shared) {
+    const [owner,chosen=owner] = token.split('/');
+    const restored = await shared.restore(owner);
+    if (!restored.ok) {
+      if (!restored.status || restored.status >= 500) retryable();
+      return;
+    }
+    const entries = [];
+    for (const summary of restored.data.editors) {
+      const item = await recoverGrid(api,id,owner+'/'+summary.id,current,retryable,shared);
+      if (!item) return;
+      const view = item.active.current();
+      if (!view.grid?.title && !view.name) item.query = {...item.query,name:untitled(entries)};
+      entries.push({key:summary.id,q:item.query,editor:item.active,dirty:view.pendingSql?.baseDirty ?? view.dirty,
+        draft:!!view.pendingSql,preview:newPreview()});
+    }
+    return {entries,active:entries.find(t=>t.key===chosen) || entries[0]};
   }
 
   async function useConnection(id, {automatic = false, destination = project, available = connections, attempt, current = () => !signal.aborted} = {}) {
@@ -221,14 +253,31 @@ export function createWorkspace(session,services,screen) {
     const token = automatic && !destination && !demoSession && api.editor && prefs.draftId?.();
     const stillOpening = () => openingId === opening && current() && screen.isOpening();
     let retry = false;
-    const recovered = token && outcome.status === 'opened' && await recoverGrid(api,id,token,stillOpening,()=>{retry=true;});
+    const shared = !destination && !demoSession && api.workspace?.(id,uuid);
+    const recovered = token && outcome.status === 'opened' && await (shared ? restoreTabs : recoverGrid)(api,id,token,stillOpening,()=>{retry=true;},shared);
     if (!stillOpening()) return;
+    // Keep the old editors inaccessible until their atomic close has finished.
+    if (outcome.status === 'opened' && !demoSession && group) {
+      publishing = true;
+      screen.publishing(true);
+      try {
+        if (!await releaseTabs(tabs)) { screen.opened(); return; }
+      } finally {
+        publishing = false;
+        screen.publishing(false);
+      }
+    }
     screen.opened();
     if (outcome.status === 'failed') {
       const {failure} = outcome;
       if (!conn && !demoSession) prefs.rememberConnection(null);
       if (failure.status) toast(messageOf(failure));
       return;
+    }
+    if (!demoSession) {
+      group = shared && !recovered && token ? api.workspace(id,uuid) : shared;
+      selected = null;
+      tabs = [];
     }
     // Commit only after both reads succeeded. Give each visit its own identity, even on returning to the same database.
     connections = available;
@@ -247,7 +296,14 @@ export function createWorkspace(session,services,screen) {
     catalog = outcome.catalog;
     saved = visibleQueries(outcome.queries);
     display(); screen.connected();
-    if (recovered) {
+    if (recovered && shared) {
+      tabs = recovered.entries;
+      if (recovered.active) {
+        await selectTab(recovered.active);
+        if (sqlDraft()) toast('Recovered unfinished SQL. Apply it or press Escape to discard the text.');
+        else if (dirty) toast('Recovered your unsaved query.');
+      } else emptyWindow();
+    } else if (recovered) {
       screen.tableNames(options.showTableNames);
       load(recovered.query,recovered.active,true);
       const pending = recovered.active.current().pendingSql;
@@ -292,6 +348,11 @@ export function createWorkspace(session,services,screen) {
   function catalogTable(source) { return catalog.tables.find(t => Design.sameName(t.qualifiedName, source.table)) || null; }
 
   function load(query, active = createEditor(), recovered = false) {
+    if (group && !demoSession && active && selected?.editor !== active) {
+      selected = {key:active.current()?.id || uuid(),editor:active,preview:newPreview()};
+      tabs.push(selected);
+      preview = selected.preview;
+    }
     if (!demoSession && !project) prefs.rememberDraft?.(recovered ? active.token() : null);
     if (metadataTimer != null) cancel(metadataTimer);
     metadataTimer = null;
@@ -302,8 +363,107 @@ export function createWorkspace(session,services,screen) {
     parameterValues = recall(demoSession ? 'demo' : account, project?.workspace, conn?.id,
       query.id || session.snapshot().editor);
 
-    q = query; dirty = recovered && (active.current().pendingSql?.baseDirty ?? true); compiled = null; diagnostics = []; result = null;
+    q = query; dirty = recovered && (active.current().pendingSql?.baseDirty ?? active.current().dirty); compiled = null; diagnostics = []; result = null;
+    if (group && !demoSession && active?.token()) prefs.rememberDraft(active.token());
     preview.cancel(); display(); screen.resetEditor(); compileNow();
+  }
+  function untitled(entries = tabs) {
+    const used = new Set(entries.map(t=>t === selected ? q.name : t.q.name));
+    let name = 'Untitled query';
+    for (let n=2; used.has(name); n++) name = 'Untitled query ' + n;
+    return name;
+  }
+  // Finish the old editor's writes before reusing the canvas. Draft text may still be invalid SQL.
+  async function readyToLeave() {
+    if (saving) await saving;
+    // The receipt belongs to this editor. Keep it selected so Save can reconcile the original request.
+    if (library.unresolved()) { toast('Save not confirmed. Save again to check the original request.'); return false; }
+    if (applyingSql) await applyingSql;
+    if (!await flushGrid() || !await storeChanges()) return false;
+    if (sqlDraft() && editor.current()?.pendingSql?.text !== screen.draft()) {
+      checkpoint();
+      if (!await flushGrid() || grid.behind()) return false;
+    }
+    const opened = await editor.ensure();
+    if (!opened.ok) { toast(messageOf(opened)); return false; }
+    return true;
+  }
+  function rememberTab() {
+    if (!selected) return;
+    Object.assign(selected,{q,dirty,draft:sqlDraft(),compiled,diagnostics,result,parameterValues,visuals:screen.captureVisuals()});
+  }
+  async function selectTab(tab) {
+    if (!tab || tab === selected) return;
+    if (selected && !await readyToLeave()) return;
+    rememberTab();
+    selected = tab;
+    preview = tab.preview;
+    editor = tab.editor;
+    if (!tab.visuals) {
+      load(tab.q,editor,true);
+      const text = editor.current().pendingSql?.text;
+      if (text != null) { await compiling; screen.restoreSql(text); }
+      else if (editor.current().draft?.layout?.view === 'sql') { await compiling; openSqlEditor(); }
+      return;
+    }
+    grid.reset(); sqlWorkflow.reset(); session.replaceEditor();
+    ({q,dirty,compiled,diagnostics,result,parameterValues}=tab);
+    prefs.rememberDraft(editor.token());
+    closeSqlEditor(); display();
+    screen.restoreVisuals(tab.visuals);
+    screen.running(preview.running());
+    if (tab.outcome) { presentRun(tab.outcome); tab.outcome = null; }
+    compileNow();
+  }
+  function emptyWindow() {
+    selected = null; editor = null;
+    preview = newPreview();
+    sqlWorkflow.reset(); grid.reset(); session.replaceEditor();
+    q = Design.blank(); dirty = false; compiled = null; diagnostics = []; result = null;
+    closeSqlEditor(); display(); screen.resetEditor();
+    prefs.rememberDraft(group.current().id+'/');
+  }
+  async function releaseTabs(entries) {
+    const closing = entries.map(t=>t.editor.current()).filter(Boolean).map(({id,revision})=>({id,revision,discard:true}));
+    if (closing.length) {
+      const reply = await group.close(closing);
+      if (!reply.ok || reply.data.unsaved.length) {
+        toast(reply.ok ? 'A query changed. Reload before closing.' : messageOf(reply));
+        return false;
+      }
+    }
+    for (const t of entries) t.preview.cancel();
+    return true;
+  }
+  async function confirmTabs(entries) {
+    if (selected && !await readyToLeave()) return false;
+    for (const tab of entries) {
+      if (tab !== selected && !tab.dirty && !tab.draft) continue;
+      await selectTab(tab);
+      if (tab !== selected) return false;
+      const answer = await confirmUnsaved(()=>true);
+      if (answer !== true && !answer?.value) return false;
+    }
+    return true;
+  }
+  async function confirmWorkspace(action) {
+    if (!group || demoSession) return confirmUnsaved(action);
+    if (await confirmTabs(tabs)) return action();
+    return {status:'cancelled'};
+  }
+  async function closeQuery(key) {
+    if (!group || demoSession) return beginQuery(key);
+    const all = key === 'all';
+    const entries = all ? tabs : tabs.filter(t=>t.key===(key || selected.key));
+    if (!await confirmTabs(entries) || !await releaseTabs(entries)) return;
+    const index = tabs.indexOf(selected);
+    tabs = tabs.filter(t=>!entries.includes(t));
+    if (all) screen.closeTables();
+    if (!tabs.length) return emptyWindow();
+    if (!tabs.includes(selected)) {
+      selected = null;
+      await selectTab(tabs[Math.min(index,tabs.length-1)]);
+    } else display();
   }
   function edit(kind,...args) {
     const next = transition(q,kind,...args);
@@ -403,7 +563,7 @@ export function createWorkspace(session,services,screen) {
       const response = await active.send({action:'REVERT_SQL'});
       if (active !== editor) return;
       if (!response.ok) { toast(messageOf(response)); return; }
-      prefs.rememberDraft?.(response.data.dirty ? active.token() : null);
+      prefs.rememberDraft?.(group || response.data.dirty ? active.token() : null);
       if (draft !== session.snapshot().draft) return;
     }
     if (close) closeSqlEditor();
@@ -461,8 +621,8 @@ export function createWorkspace(session,services,screen) {
     files.download(file.name, file.text + '\n', 'application/sql');
   }
   /**
-   * Import SQL, the way back from Export: a .sql file opens as a new query named after the file, once unsaved
-   * changes are dealt with. Its SQL fills the canvas and grid, or the query is SQL only, as edited SQL is. A file
+   * A .sql file opens as a new query named after the file. Its SQL fills the canvas and grid, or the
+   * query is SQL only, as edited SQL is. A file
    * with no SQL, or SQL that cannot be read, says why before anything is asked, and the open query stays.
    */
   async function importSql(file) {
@@ -474,25 +634,31 @@ export function createWorkspace(session,services,screen) {
     const outcome = await sqlWorkflow.parse(sql,false,candidate);
     if (outcome.status === 'stale') return;
     if (outcome.status === 'failed') { toast(`${file.name} could not be read as a query: ${messageOf(outcome.response)}`); return; }
-    await confirmUnsaved(async () => {
+    const importQuery = async () => {
       if (!owner.current()) return;
       const active = createEditor();
       const kept = await active?.edit({sql,title:candidate.name});
       if (!owner.current()) return;
       if (kept && !kept.ok) { toast(messageOf(kept)); return; }
+      if (group && !demoSession) rememberTab();
       loadUnsaved(outcome.query,active);
-    });
+    };
+    if (!group || demoSession) return confirmUnsaved(importQuery);
+    if (!selected || await readyToLeave()) return importQuery();
   }
 
-  const preview = createPreview(() => {
-    const {visit,editor,semantic} = session.snapshot();
-    return {api:server,connection:conn?.id,owner:[visit,editor,semantic].join('/')};
-  },uuid,parameterError);
-  session.onDispose(preview.cancel);
+  function newPreview() {
+    return createPreview(() => {
+      const {visit,editor,semantic} = session.snapshot();
+      return {api:server,connection:conn?.id,owner:group && !demoSession ? visit : [visit,editor,semantic].join('/')};
+    },uuid,parameterError);
+  }
+  let preview = newPreview();
+  session.onDispose(()=>{ preview.cancel(); preview.leaveTable(); for (const tab of tabs) tab.preview.cancel(); });
   session.onDispose(()=>{ if (metadataTimer != null) cancel(metadataTimer); });
-  session.onDispose(preview.leaveTable);
 
   async function run() {
+    const origin = editor;
     if ((metadataTimer != null || grid.pending()) && !await flushGrid()) return;
     if (preview.running()) {
       preview.cancel();
@@ -503,12 +669,14 @@ export function createWorkspace(session,services,screen) {
     if (screen.editing()) await applySql();
     if (sqlDraft()) { toast('Fix the SQL before running.'); return; }
     await compileNow();
+    if (editor !== origin) return;
     const sql = q.sqlOnly ? q.sqlOnly.sql : compiled?.canonicalSql;
     const refused = diagnostics.length ? diagnostics.map(d => d.message).join(' ') : !sql ? 'Add fields to the grid first.' : null;
     if (refused) { screen.setView('datasheet'); screen.showRunError(refused); return; }
     const active = editor;
     if (active && !await storeChanges()) return;
-    const outcome = await preview.query({sql,parameters:q.sqlOnly ? [] : compiled.parameters,types:q.parameterTypes,
+    const source = preview, tab = selected;
+    const outcome = await source.query({sql,parameters:q.sqlOnly ? [] : compiled.parameters,types:q.parameterTypes,
       submit:active ? request => active.run(request) : undefined},
       async (p,reason) => {
         const memory = parameterValues;
@@ -516,6 +684,13 @@ export function createWorkspace(session,services,screen) {
         if (answer !== undefined) memory[p.name] = answer;
         return answer;
       },() => { screen.setView('datasheet'); screen.running(true); });
+    if (source !== preview) {
+      if (tab && tabs.includes(tab)) tab.outcome = outcome;
+      return;
+    }
+    presentRun(outcome);
+  }
+  function presentRun(outcome) {
     if (!preview.running()) screen.running(false);
     if (outcome.status === 'failed') screen.showRunError(messageOf(outcome.response));
     if (outcome.status === 'rows') { result = outcome.data; display(); screen.displayRows(result); }
@@ -585,7 +760,9 @@ export function createWorkspace(session,services,screen) {
     }
     edit('metadata',{id:result.id, version:result.version, name:q.name === originalName ? result.name : q.name});
     dirty = result.dirty;
-    if (!dirty && editor) prefs.rememberDraft?.(null);
+    if (!dirty && editor) prefs.rememberDraft?.(group ? editor.token() : null);
+    display();
+    if (group && !demoSession && id) await refreshDependents(id);
     await loadSaved();
     if (session.snapshot().editor !== target || dirty || sqlDraft()) return false;
     if (!id) render();
@@ -593,13 +770,38 @@ export function createWorkspace(session,services,screen) {
     stayIn(view);
     return true;
   }
+  async function refreshDependents(id) {
+    const uses = source=>source.kind === 'query' && source.table[1] === id;
+    const affected = tabs.filter(t=>t !== selected && t.q.sources.some(uses));
+    if (!affected.length) return;
+    const updated = await server.addSource(conn.id,null,{query:id});
+    if (!updated.ok) { toast(messageOf(updated)); return; }
+    for (const tab of affected) {
+      const sources = tab.q.sources.map((s,i)=>uses(s) ? Design.sourceOf(s,updated.data.fields,i,s) : s);
+      tab.q = {...tab.q,sources};
+    }
+  }
   /** Saved in SQL view, the query stays in it, as in Access: the editor opens again on the SQL as saved. */
   function stayIn(view) { if (view === 'sql') openSqlEditor(); }
 
-  async function open(id, version) {
+  async function open(id, version, replace = true) {
     const database = conn;
-    const candidate = createEditor();
+    const shared = group && !demoSession;
+    const existing = shared && tabs.find(t=>(t === selected ? q : t.q).id===id);
+    if (existing && !replace) {
+      if (existing !== selected) return selectTab(existing);
+      if (applyingSql) await applyingSql;
+      if (!sqlDraft() && screen.view() === 'sql') openSqlEditor();
+      return;
+    }
+    if (shared && selected && !existing && !await readyToLeave()) return;
+    const candidate = existing ? editor : createEditor();
+    if (existing && candidate.current().dirty && !await applyEditor(candidate,{action:'NEW'})) return;
     const read = await library.read(id, version, candidate);
+    if (read.status !== 'opened' && shared && shared === group) {
+      if (existing && candidate.prompt()) await applyEditor(candidate,{action:'CANCEL'});
+      if (!existing && candidate.current()) await group.close([{id:candidate.current().id,revision:candidate.current().revision}]);
+    }
     if (read.status === 'superseded') return;
     if (read.status === 'unavailable') { toast('The saved query could not be opened.'); return; }
     if (read.status === 'failed') { toast(messageOf(read.response)); return; }
@@ -619,6 +821,7 @@ export function createWorkspace(session,services,screen) {
       else query.sqlOnly = {sql:view.sql,reason:messageOf(outcome.response)};
     }
     if (database !== conn || !read.valid()) return;
+    if (shared && !existing) rememberTab();
     (version == null ? load : loadUnsaved)(transition(query,'placeCards',view.layout).query,candidate);
     if (view.layout?.view === 'sql') { await compiling; openSqlEditor(); } // it opens in the view it was saved in
     if (version != null) toast(`Version ${version} is open. Save to restore it as the newest version.`);
@@ -651,6 +854,16 @@ export function createWorkspace(session,services,screen) {
   async function beginQuery(mode) {
     if ((metadataTimer != null || grid.pending()) && !await flushGrid()) return;
     if (applyingSql) await applyingSql;
+    if (group && !demoSession) {
+      if (selected && !await readyToLeave()) return;
+      const next = createEditor();
+      if (!await applyEditor(next,{action:'NEW',outputAllFields:options.outputAllFields})) return;
+      rememberTab();
+      load({...freshQuery(),name:untitled()},next);
+      if (mode === 'sql') screen.editQuerySql();
+      else showAddTables();
+      return;
+    }
     const active = editor;
     const start = session.snapshot();
     const current = () => {
@@ -700,7 +913,7 @@ export function createWorkspace(session,services,screen) {
     return session.dispatch('confirm.unsaved', async op => {
       const allowed = !draft && hasQueryContent();
       const pendingChoice = op.ask('unsaved',allowed ? ['discard','save'] : ['discard']);
-      screen.unsaved(draft,allowed,session.snapshot().prompt.id);
+      screen.unsaved(draft,allowed,session.snapshot().prompt.id,group && !demoSession ? q.name : null);
       const choice = await pendingChoice;
       if (!op.current()) return;
       if (choice === 'save' && !await save()) return;
@@ -721,6 +934,7 @@ export function createWorkspace(session,services,screen) {
   function activate(next) {
     if (project && project.workspace !== next?.workspace) documents.release(server).then(ok => { if (!ok) cleanupWarning(); });
     project = next;
+    group = null; tabs = []; selected = null;
     // A newly exported project has a separate library even when the target stays the same.
     editor = null;
     server = serverFor(project?.workspace);
@@ -759,7 +973,7 @@ export function createWorkspace(session,services,screen) {
     return answer;
   }
   function leaveProject(action) {
-    return confirmUnsaved(async () => {
+    return confirmWorkspace(async () => {
       if (!project) return action();
       if (project.changed) {
         const result = await session.dispatch('project.leave', op => {
@@ -802,7 +1016,15 @@ export function createWorkspace(session,services,screen) {
       const name = await screen.nameProject(false);
       if (name) return writeProject(project ? {...project,id:uuid(),name} : newDocument(name));
     };
-    if ((dirty || sqlDraft()) && !await save()) return;
+    if (group) {
+      const original = selected;
+      for (const tab of tabs) {
+        if (tab !== selected && !tab.dirty && !tab.draft) continue;
+        await selectTab(tab);
+        if (tab !== selected || ((dirty || sqlDraft()) && !await save())) return;
+      }
+      await selectTab(original);
+    } else if ((dirty || sqlDraft()) && !await save()) return;
     return finish();
   }
 
@@ -871,6 +1093,10 @@ export function createWorkspace(session,services,screen) {
     const u = await library.rename(id, name);
     if (!u) return;
     if (!u.ok) { renderSidebar(); toast(messageOf(u)); return; }
+    const other = !demoSession && tabs.find(t=>t !== selected && t.q.id === id);
+    if (other && other.q.version + 1 === u.data.version) {
+      if (await applyEditor(other.editor,{action:'RENAMED'})) other.q = {...other.q,name,version:u.data.version};
+    }
     if (q.id === id) {
       // Rename writes a library version independently of any edits on the canvas.
       // Only follow that exact version. A concurrent change must still conflict on save.
@@ -887,7 +1113,7 @@ export function createWorkspace(session,services,screen) {
 
   async function deleteSaved(id) {
     const s = saved.find(x => x.id === id);
-    if (q.id === id) { toast(`You can't delete the query ${s.name} while it's open. Close it, and then delete it.`); return; }
+    if (q.id === id || (!demoSession && tabs.some(t=>t !== selected && t.q.id === id))) { toast(`You can't delete the query ${s.name} while it's open. Close it, and then delete it.`); return; }
 
     if (!await screen.confirmDelete(s.name)) return;
     const r = await library.remove(id);
@@ -914,7 +1140,7 @@ export function createWorkspace(session,services,screen) {
     settle:async () => { await settle(); tidy(); },
     remove:id=>server.deleteQuery(id),
     restore:kept=>{
-      ({connections,conn,catalog,saved,q,dirty,compiled,diagnostics,result,project,editor,parameterValues} = kept);
+      ({connections,conn,catalog,saved,q,dirty,compiled,diagnostics,result,project,editor,parameterValues,preview} = kept);
       Object.assign(options,kept.options);
       server = serverFor(project?.workspace);
       demoSession = null;
@@ -927,14 +1153,14 @@ export function createWorkspace(session,services,screen) {
   const tour = {
     connections:() => connections.filter(isSample),
     // Edits on their way do not count: keep() waits for them. One waiting to be retried would keep it waiting.
-    busy:() => preview.running() || pending.size > 0 || grid.paused() || screen.busy(),
+    busy:() => preview.running() || tabs.some(t=>t.preview.running()) || pending.size > 0 || grid.paused() || screen.busy(),
     async keep() {
       await settle();
       screen.keepVisuals();
-      const state = suspended.begin({connections,conn,catalog,saved,q,dirty,compiled,diagnostics,result,project,editor,
+      const state = suspended.begin({connections,conn,catalog,saved,q,dirty,compiled,diagnostics,result,project,editor,preview,
         parameterValues,options:{...options},needsCompile:sqlWorkflow.pending()});
       demoSession = {owned:state.owned,unsaved:dirty || sqlDraft(),project};
-      project = null; server = serverFor(null); showProject();
+      preview = newPreview(); project = null; server = serverFor(null); showProject();
       connections = connections.filter(isSample);
     },
     async fresh(id) {
@@ -947,7 +1173,11 @@ export function createWorkspace(session,services,screen) {
   };
 
   function changeConnection() {
-    return confirmUnsaved(() => {
+    return confirmWorkspace(async () => {
+      if (group && !demoSession) {
+        if (!await releaseTabs(tabs)) return;
+        group = null; selected = null; tabs = []; prefs.rememberDraft(null);
+      }
       dirty = false; closeSqlEditor(); conn = null;
       sqlWorkflow.reset(); session.visit(null);
       if (!demoSession) prefs.rememberConnection(null);
@@ -971,10 +1201,10 @@ export function createWorkspace(session,services,screen) {
     cancelOpening:() => { if (publishing) return false; connectionVisits.cancel(); return true; },
     answer:session.answer,
     addSource,edit:userEdit,loadCatalog,save,run,applySql,copySql,exportSql,
-    draft:() => { session.changed('draft'); sqlWorkflow.typing(() => applyEditedSql(true)); },
+    draft:() => { session.changed('draft'); display(); sqlWorkflow.typing(() => applyEditedSql(true)); },
     stopTyping:sqlWorkflow.stopTyping, parsed:() => applyingSql,
     revertSql, retryDraft:grid.retry,
-    leaveTable:preview.leaveTable,
+    leaveTable:()=>preview.leaveTable(),
     table:async table => {
       const outcome = await preview.table(table);
       if (outcome.status === 'failed') toast(messageOf(outcome.response));
@@ -1000,7 +1230,14 @@ export function createWorkspace(session,services,screen) {
       return importSql(files.sqlFile(example.data.sql,'Product list.sql'));
     })()),
     history:() => track(history()),
-    open:(id,version) => confirmUnsaved(() => track(open(id,version))),
+    open:(id,version) => group && !demoSession && version == null ? track(open(id,version,false)) : confirmUnsaved(() => track(open(id,version))),
+    selectQuery:key=>track(selectTab(tabs.find(t=>t.key===key))),
+    closeQuery:key=>track(closeQuery(key)),
+    saveTab:async key=>{
+      const tab = tabs.find(t=>t.key===key);
+      await selectTab(tab);
+      if (!tab || tab === selected) return save();
+    },
     newQuery:mode => track(beginQuery(mode)),
     keepName:(id,name)=>track(keepName(id,name)),
     deleteSaved:id=>track(deleteSaved(id)),
@@ -1022,7 +1259,7 @@ export function createWorkspace(session,services,screen) {
       return source === conn && r.ok ? freeze(r.data) : [];
     },
     renameSource,
-    shouldWarn:() => !!grid.pending() || dirty || sqlDraft() || project?.changed || project?.downloadPending || demoSession?.unsaved,
+    shouldWarn:() => !!grid.pending() || dirty || sqlDraft() || tabs.some(t=>t!==selected && (t.dirty || t.draft)) || project?.changed || project?.downloadPending || demoSession?.unsaved,
     pageHidden:() => {
       const active = project || demoSession?.project;
       if (active && !active.downloadPending && !active.changed) serverFor(active.workspace).closeProject();
