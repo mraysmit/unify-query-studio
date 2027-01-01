@@ -43,6 +43,12 @@ public class PersonalConnections implements Personal {
     record Entry(String name, String dialect, String jdbcUrl, Optional<Set<String>> runRoles,
                  AgroalDataSource source, Path file, PostgresTarget postgres) implements QueryStudioConfig.Connection {
         @Override
+        public Optional<QueryStudioConfig.Credentials> credentials() {
+            // A personal connection already owns its pool. Do not retain a second copy of its password.
+            return Optional.empty();
+        }
+
+        @Override
         public Optional<Set<String>> useRoles() {
             return runRoles;
         }
