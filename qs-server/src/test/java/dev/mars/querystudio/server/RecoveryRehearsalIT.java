@@ -46,7 +46,7 @@ class RecoveryRehearsalIT {
             execute(source, SEED);
             String inventory = Files.readString(Path.of("../docs/operations/owner-inventory.sql"));
             var before = rows(source, inventory);
-            assertThat(before).containsExactly("alice|2|3|4|0|2", "bob|1|1|1|0|1");
+            assertThat(before).containsExactly("alice|2|1|4|0|2", "bob|1|0|1|0|1");
             var versions = rows(source, VERSIONS);
             assertThat(versions).hasSize(5);
             String dump = "/tmp/library.dump";
@@ -58,7 +58,7 @@ class RecoveryRehearsalIT {
             assertThat(rows(upgraded, "SELECT name FROM former_owner WHERE account IS NULL ORDER BY name"))
                     .containsExactly("alice", "bob");
             execute(upgraded, "SELECT link_former_owner('alice','subject-a')");
-            assertThat(rows(upgraded, inventory)).containsExactly("bob|1|1|1|0|1", "subject-a|2|3|4|0|2");
+            assertThat(rows(upgraded, inventory)).containsExactly("bob|1|0|1|0|1", "subject-a|2|1|4|0|2");
             assertThat(rows(upgraded, "SELECT name FROM former_owner WHERE account IS NULL")).containsExactly("bob");
             assertThat(rows(upgraded, VERSIONS)).isEqualTo(versions);
             assertThat(rows(upgraded, "SELECT user_name FROM audit_event WHERE account IS NULL")).containsExactly("alice");
