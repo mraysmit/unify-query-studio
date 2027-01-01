@@ -26,7 +26,7 @@ import static io.restassured.RestAssured.given;
 @TestProfile(ChoosingADatabaseCases.TwoDatabases.class)
 @QuarkusTestResource(NorthstarConnection.class)
 @QuarkusTestResource(OidcWiremockTestResource.class)
-class DesignerBaselineIT extends BrowserTest {
+class DesignerBaselineIT extends ZoomBrowserTest {
     private String path;
 
     @Override
@@ -36,10 +36,13 @@ class DesignerBaselineIT extends BrowserTest {
 
     private void capture(String state) throws IOException {
         Path root = Path.of("../test-reports/p0", path.equals("/") ? "access" : "unify");
-        // The smaller viewports approximate the CSS space at 125% and 200% zoom on a 1280 x 720 display.
         for (int width : new int[]{1440, 1280, 1024, 640}) {
             int height = width == 1440 ? 900 : width * 9 / 16;
-            page.setViewportSize(width, height);
+            int physicalWidth = Math.max(width, 1280);
+            page.setViewportSize(physicalWidth, physicalWidth == 1440 ? 900 : 720);
+            zoom(physicalWidth * 100 / width, physicalWidth);
+            org.assertj.core.api.Assertions.assertThat(page.evaluate("document.documentElement.scrollWidth <= innerWidth"))
+                    .as("%s %s at %d", path, state, width).isEqualTo(true);
             Path directory = Files.createDirectories(root.resolve(width + "x" + height));
             page.screenshot(new Page.ScreenshotOptions().setPath(directory.resolve(state + ".png")));
             // The narrow layout stacks the panes below the ribbon. Retain the first screen and the content below it.
@@ -50,10 +53,11 @@ class DesignerBaselineIT extends BrowserTest {
                     () => {
                       const el = document.activeElement
                       return JSON.stringify({focus: el.id || el.getAttribute('aria-label') || el.tagName,
-                        width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth})
+                        scale: devicePixelRatio, width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth})
                     }""").toString());
         }
         page.setViewportSize(1440, 900);
+        zoom(100, 1440);
     }
 
     @ParameterizedTest
@@ -151,6 +155,8 @@ class DesignerBaselineIT extends BrowserTest {
         page.locator("#saveQuery").click();
         assertThat(page.locator("#dialog")).containsText("newer version");
         capture("conflict");
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#saveQuery")).isFocused();
     }
 
     @ParameterizedTest
@@ -171,7 +177,12 @@ class DesignerBaselineIT extends BrowserTest {
             reload();
             saved(name).click();
             assertThat(page.locator("#driftNotice")).isVisible();
+            assertThat(page.locator("#driftNotice")).hasAttribute("role", "alert");
             capture("drift");
+            page.keyboard().press("F6");
+            assertThat(card(table).locator(".table-head")).isFocused();
+            page.keyboard().press("F6");
+            assertThat(cell(0, "field").locator("input")).isFocused();
         } finally {
             SavingCases.execute("DROP TABLE " + table);
         }
