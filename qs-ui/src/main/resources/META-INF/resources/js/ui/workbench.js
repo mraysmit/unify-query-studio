@@ -8,7 +8,7 @@ import {mountRows, mountConnectionForm} from './connections.js';
 
 import {ico} from '../contracts/markup.js';
 
-export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFileMenu) {
+export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFileMenu,mountQueryTabs) {
   const {catalogHtml,savedQueriesHtml,cardsHtml,gridHtml,gridTemplate,resultsHtml,picksHtml} = markup;
   const send = (type,...args) => dispatch({type,args});
   const command = type => (...args) => send(type,...args);
@@ -23,6 +23,28 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
   function track(action) { localPending.add(action); action.finally(() => localPending.delete(action)); return action; }
   const settings = initial;
   const $ = id => document.getElementById(id);
+  const queryTabs = mountQueryTabs($('queryTab'),(action,key)=>{
+    if (action === 'openList') return $('databaseName').click();
+    if (action === 'selectQuery' && shownTable) setView(shownView);
+    send(action,key);
+  });
+  let empty = false;
+  function showTabs(tabs) {
+    queryTabs.update(tabs);
+    const next = !!tabs && !tabs.active;
+    if (next === empty) return;
+    empty = next;
+    $('queryWindow').classList.toggle('no-query',empty);
+    const controls = '#designRibbon button:not(#importSql),#topValues,[data-view],[data-command=view],[data-command=views],[data-command=export],[data-command=relationships]';
+    for (const el of document.querySelectorAll(controls)) {
+      if (empty && !el.disabled) { el.disabled = true; el.dataset.needsQuery = 'true'; }
+      if (!empty && el.dataset.needsQuery) { el.disabled = false; delete el.dataset.needsQuery; }
+    }
+    if (empty) {
+      $('propertySheet').hidden = $('addTables').hidden = true;
+      $('emptyNewQuery').focus();
+    }
+  }
 
   let conn,project,catalog,saved,q,compiled,diagnostics,result,dirty,demoSession,options,actions,content;
   function update(model) {
@@ -309,10 +331,14 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
 
   let editingSql = false;
   function openSqlEditor() {
+    showSqlEditor(q.sqlOnly ? q.sqlOnly.sql : (compiled?.canonicalSql || ''));
+    $('sqlEditor').focus();
+  }
+  function showSqlEditor(text,original = text) {
     setView('sql'); editingSql = true;
-    $('sqlEditor').value = q.sqlOnly ? q.sqlOnly.sql : (compiled?.canonicalSql || '');
-    $('sqlEditor').dataset.original = $('sqlEditor').value;
-    $('sqlCode').hidden = true; $('sqlLines').hidden = true; $('sqlEditor').hidden = false; $('sqlEditor').focus();
+    $('sqlEditor').value = text;
+    $('sqlEditor').dataset.original = original;
+    $('sqlCode').hidden = true; $('sqlLines').hidden = true; $('sqlEditor').hidden = false;
   }
   function closeSqlEditor() { send('stopTyping'); editingSql = false; $('sqlEditor').hidden = true; $('sqlCode').hidden = false; $('sqlLines').hidden = false; }
 
@@ -421,12 +447,12 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
 
   function sqlDraft() { return editingSql && $('sqlEditor').value !== $('sqlEditor').dataset.original; }
 
-  function unsaved(draft,allowed,id) {
-    dialog('Unsaved changes', draft
+  function unsaved(draft,allowed,id,name) {
+    dialog('Unsaved changes', (name ? '<p><strong>'+esc(name)+'</strong></p>' : '') + (draft
       ? '<p>The SQL has unfinished edits. Cancel to fix them before saving, or discard them to continue.</p>'
       : !allowed
       ? '<p>Add a field before saving this query. Cancel to keep editing, or discard the changes to continue.</p>'
-      : '<p>This query has unsaved changes. Save them first, or discard them?</p>',
+      : '<p>This query has unsaved changes. Save them first, or discard them?</p>'),
       '<button class="btn" data-close>Cancel</button><button class="btn" id="discardContinue">Discard &amp; continue</button><button class="btn primary" id="saveContinue">Save &amp; continue</button>');
 
     $('saveContinue').disabled = !allowed;
@@ -824,7 +850,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     if (datum) return [cellMenu(datum), datum];
     if (target.closest('#resultsView')) return [datasheetMenu(), $('resultsView')];
     if (target.closest('#sqlCode, #sqlEditor')) { if (!editingSql) openSqlEditor(); return [textMenu($('sqlEditor')), $('sqlEditor')]; }
-    if (target.closest('#queryTab')) return [queryTabMenu(), $('queryName')];
+    if (target.closest('#queryTab,#queryTabs [data-node-key]')) return [queryTabMenu(target.closest('[data-node-key]')?.dataset.nodeKey), $('queryName')];
     const paneTable = target.closest('#catalog [data-table]');
     if (paneTable) return [paneTableMenu(send('tableName',paneTable.dataset.table, paneTable.dataset.schema)), paneTable];
     const paneQuery = target.closest('#savedQueries [data-query]');
@@ -852,7 +878,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
   }
   function datasheetMenu() {
     return [['Query Design', VIEWS.design], ['SQL View', VIEWS.sql], '|', ['Cut', null, GREY], ['Copy', null, GREY], ['Paste', null, GREY], '|',
-      ['Font…', null, GREY], ['Datasheet…', null, GREY], ['Unhide Fields', unhideColumns], '|', ['Close', () => newQuery()]];
+      ['Font…', null, GREY], ['Datasheet…', null, GREY], ['Unhide Fields', unhideColumns], '|', ['Close', () => send('closeQuery')]];
   }
   /** Access's Column Width box: a width in pixels, or Best Fit, as wide as the column's widest value. */
   function fieldWidth(th) {
@@ -932,9 +958,13 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
   /** Access's Property Sheet menu: Zoom on a text box, and no builder for Query Studio's properties. */
   function propertyMenu(control) { return [['Build…', null, GREY], ['Zoom…', () => zoom(control), isText(control) ? {} : GREY], '|', ...textMenu(control)]; }
   /** A document tab's menu, as Access's: save, close, close all, and the object's views. */
-  const closeAll = () => send('newQuery','all');
-  function queryTabMenu() {
-    return [['Save', () => save()], ['Close', () => newQuery()], '|', ['Close All', closeAll], '|', ['Design View', VIEWS.design], ['SQL View', VIEWS.sql], ['Datasheet View', VIEWS.datasheet]];
+  const closeAll = () => send('closeQuery','all');
+  function queryTabMenu(key) {
+    const view = mode => async () => {
+      if (key) await send('selectQuery',key);
+      VIEWS[mode]();
+    };
+    return [['Save', () => send('saveTab',key)], ['Close', () => send('closeQuery',key)], '|', ['Close All', closeAll], '|', ['Design View', view('design')], ['SQL View', view('sql')], ['Datasheet View', view('datasheet')]];
   }
   function tableTabMenu(key) {
     return [['Save', null, GREY], ['Close', () => closeTable(key)], '|', ['Close All', closeAll], '|', ['Design View', null, GREY], ['Datasheet View', () => showTable(openTables.find(t => t.key === key))]];
@@ -946,7 +976,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
         ['Make Table Query…', null, GREY], ['Update Query', null, GREY], ['Append Query…', null, GREY], ['Delete Query', null, GREY]]}],
       ['SQL Specific', null, {submenu: [['Union', VIEWS.sql], ['Pass-Through', null, GREY], ['Data Definition', null, GREY]]}], '|',
       ['Relationships…', showRelationships], '|', ['Properties…', () => { selectedJoin = null; selectedColumn = null; selectedSource = null; markSelection(); toggleSheet(true); }], '|',
-      ['Close', () => newQuery()]];
+      ['Close', () => send('closeQuery')]];
   }
   /**
    * Access's field list menu, on the title bar and on each field alike. Open shows a table's or view's rows in its own
@@ -954,7 +984,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
    */
   function fieldListMenu(alias) {
     const s = q.sources.find(x => x.alias === alias), saved = s.kind === 'query';
-    const openSaved = async run => { await open(s.table[1]); if (run) VIEWS.datasheet(); };
+    const openSaved = async run => { await open(s.table[1]); if (run) VIEWS.datasheet(); else VIEWS.design(); };
     return [['Open', () => saved ? openSaved(true) : openTable(s.table)], ['Design View', () => openSaved(false), saved ? {} : GREY],
       ['Size to Fit', () => { edit('sizeToFit', alias); renderCards(); }], ['Remove Table', () => removeSource(alias)], '|',
       ['Properties…', () => { selectedSource = alias; selectedJoin = null; selectedColumn = null; markSelection(); toggleSheet(true); }]];
@@ -1533,7 +1563,7 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
   // A resized card's field list scrolls, and its join lines follow (scroll events do not bubble).
   $('cards').addEventListener('scroll', drawJoins, true);
   listen(document, 'keydown', e => {
-    if (!conn) return;
+    if (!conn || empty) return;
     const typing = e.target.closest?.('input, textarea, select, [contenteditable]');
     if ($('openingDatabase').open || projectProgress.open) return;
     if ($('newConnection').open) return;
@@ -1560,22 +1590,31 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
 
   }
   let kept;
-  function keepVisuals() {
+  function captureVisuals() {
     const editor = $('sqlEditor');
 
-    kept = {tableNames,
+    return {tableNames,
       selectedJoin, selectedColumn, selectedSource, picked, criteriaRow, paneSort, sheetTab, movingInGrid,
       shownView, openTables, shownTable, pickTab, editingSql, draft: editor.value, original: editor.dataset.original,
       search: $('tableSearch').value, pickSearch: $('pickSearch').value, addHidden: $('addTables').hidden,
       sheetHidden: $('propertySheet').hidden, ribbon: RIBBON_TABS.find(t => t.getAttribute('aria-selected') === 'true'),
       shut: $('shutter').getAttribute('aria-expanded') === 'false', folded: paneGroups().map(h => h.getAttribute('aria-expanded') === 'false'),
 
-      widths:resultDisplay.widths,hidden:hiddenColumns,
+      widths:resultDisplay.widths,hidden:hiddenColumns,selection:[editor.selectionStart,editor.selectionEnd],
+      scroll:['canvasViewport','gridScroll','sqlEditor','resultsView'].map(id=>[id,$(id).scrollLeft,$(id).scrollTop]),
       contents: ['queryStatus', 'resultsView', 'resultCount', 'resultLimit', 'sqlCode', 'sqlLines', 'tableRows']
         .map(id => [id, [...$(id).childNodes]])};
 
   }
-  function restoreVisuals() {
+  function keepVisuals() { kept = captureVisuals(); }
+  function restoreVisuals(state) {
+    const snapshot = state || kept;
+    if (state) Object.assign(snapshot,{openTables,shownTable:null,search:$('tableSearch').value,paneSort,tableNames,
+      shut:$('shutter').getAttribute('aria-expanded') === 'false',folded:paneGroups().map(h=>h.getAttribute('aria-expanded') === 'false')});
+    else kept = null;
+    restoreSnapshot(snapshot);
+  }
+  function restoreSnapshot(kept) {
     ({tableNames,selectedJoin,selectedColumn,selectedSource,picked,
       criteriaRow, paneSort, sheetTab, movingInGrid, openTables, pickTab, widths: resultDisplay.widths, hidden: hiddenColumns} = kept);
 
@@ -1589,11 +1628,13 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     render(); markSelection(); renderPicks(); showCompiled(); mark();
     for (const [id, children] of kept.contents) $(id).replaceChildren(...children);
     if (kept.editingSql) {
-      openSqlEditor(); $('sqlEditor').value = kept.draft; $('sqlEditor').dataset.original = kept.original;
+      // Restoring a tab must not move focus from its button or the next close prompt.
+      showSqlEditor(kept.draft,kept.original);
+      $('sqlEditor').setSelectionRange(...kept.selection);
     }
     if (kept.shownTable) showTable(kept.shownTable);
 
-    kept = null;
+    for (const [id,x,y] of kept.scroll) $(id).scrollTo(x,y);
   }
   function fresh() {
       paneSort = null; sheetTab = 'general'; movingInGrid = false; resultDisplay.widths = new Map(); hiddenColumns = new Set();
@@ -1609,9 +1650,9 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
     acceptSql:sql=>{$('sqlEditor').dataset.original=sql;}, running,setView,showRunError,askParameter,displayRows,
     view:()=>shownView,askName,conflict,historyState,focusHistory:()=>$('historyButton').focus(),history,unsaved,
     tableNames:on=>{tableNames=on;},arrange({panels,collapsed}) { sizePanels(panels); shutNavPane(collapsed); },endProgress:()=>projectProgress.close(),downloadPrompt,leavePrompt,choices,
-    nameProject,recent,rename:name=>{$('queryName').textContent=name;},confirmDelete,tidy,keepVisuals,restoreVisuals,
+    nameProject,recent,rename:name=>{$('queryName').textContent=name;},confirmDelete,tidy,keepVisuals,restoreVisuals,captureVisuals,showTabs,
     busy:()=>localPending.size>0,fresh,focusStart,editQuerySql,closeTables:()=>{openTables=[];},
     resize:()=>{ if (conn) { updateCanvasSize(); drawJoins(); mark(); } },
-    dispose:()=>{ fileMenu.dispose(); startRows.dispose(); openRows.dispose(); }
+    dispose:()=>{ queryTabs.dispose(); fileMenu.dispose(); startRows.dispose(); openRows.dispose(); }
   };
 }
