@@ -158,18 +158,40 @@ export function mountWorkbench(dispatch,listen,markup,initial,closeTour,mountFil
   }
   /** Puts each diagnostic on the element at fault: a cell, a column, a source card or a join line; the rest in a notice. */
   function mark() {
-    document.querySelectorAll('.criteria-error').forEach(el => { el.classList.remove('criteria-error'); el.removeAttribute('aria-invalid'); el.title = ''; });
-    document.querySelectorAll('.cell-fault-layer').forEach(el => el.remove());
+    document.querySelectorAll('.criteria-error').forEach(el => {
+      el.classList.remove('criteria-error');
+      el.removeAttribute('aria-invalid');
+      el.removeAttribute('aria-describedby');
+      el.title = '';
+    });
+    document.querySelectorAll('.cell-fault-layer, .cell-error-description').forEach(el => el.remove());
     document.querySelectorAll('.table-card.error, .grid-column.error, #connections .join.error').forEach(el => { el.classList.remove('error'); if (!el.classList.contains('drift')) el.removeAttribute('title'); });
-    const notes = [];
+    const notes = [], cells = new Map();
     for (const d of diagnostics) {
       let el = null;
       if (d.element === 'cell') el = document.querySelector(`.grid-column[data-column="${CSS.escape(d.column)}"] [data-row="c${d.row}"] input`);
       if (d.element === 'column') el = document.querySelector(`.grid-column[data-column="${CSS.escape(d.column)}"] [data-row="field"] input`);
-      if (el) { el.classList.add('criteria-error'); el.setAttribute('aria-invalid', 'true'); el.title = d.message; if (d.startColumn) underline(el, d.startColumn - 1, d.endColumn); }
+      if (el) {
+        cells.set(el, d.message);
+        if (d.startColumn) underline(el, d.startColumn - 1, d.endColumn);
+      }
       if (d.element === 'source') { const card = cardFor(d.source); if (card) { card.classList.add('error'); card.title = d.message; } }
       if (d.element === 'join') { const line = document.querySelector(`#connections .join[data-join="${d.join}"]`); if (line) line.classList.add('error'); }
       if (!el) notes.push(d.message);
+    }
+    // Associate each input with the same message a pointer user sees on hover.
+    let index = 0;
+    for (const [input, message] of cells) {
+      const description = document.createElement('span');
+      description.id = 'cell-error-' + index++;
+      description.className = 'cell-error-description';
+      description.hidden = true;
+      description.textContent = message;
+      input.parentElement.append(description);
+      input.classList.add('criteria-error');
+      input.title = message;
+      input.setAttribute('aria-invalid', 'true');
+      input.setAttribute('aria-describedby', description.id);
     }
     // In Design view, what no cell or card shows is said above the panes; SQL view lists every problem above the SQL.
     $('designNotice').hidden = !notes.length;
