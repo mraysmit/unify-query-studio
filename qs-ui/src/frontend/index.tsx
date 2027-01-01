@@ -1,7 +1,8 @@
 import {createRoot} from 'react-dom/client'
 import {flushSync} from 'react-dom'
 import {FileMenu} from './FileMenu'
-export {createEditor} from './client'
+import {SuiteTheme} from './theme'
+export {createEditor, createWorkspaceClient} from './client'
 export {checkDesigner} from './designer'
 
 export function mountFileMenu(host:HTMLElement, onAction:(id:string)=>void) {
@@ -9,7 +10,9 @@ export function mountFileMenu(host:HTMLElement, onAction:(id:string)=>void) {
   return {
     update(page:string, project:boolean, actions:Record<string,string|false>) {
       const enabled = {newQuery:!!actions.newQuery,backstageSave:!!actions.backstageSave}
-      flushSync(()=>root.render(<FileMenu page={page} project={project} enabled={enabled} onAction={onAction}/>))
+      flushSync(()=>root.render(<SuiteTheme>
+        <FileMenu page={page} project={project} enabled={enabled} onAction={onAction}/>
+      </SuiteTheme>))
     },
     dispose(){ root.unmount() }
   }
