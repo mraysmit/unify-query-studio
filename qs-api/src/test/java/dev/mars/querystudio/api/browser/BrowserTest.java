@@ -222,10 +222,17 @@ public abstract class BrowserTest {
         page.locator("#" + id).click();
     }
 
-    /** File -> New query -> Design view. Leaves any unsaved-changes decision to the caller. */
+    void closeCurrentQuery() {
+        page.locator("#queryTabs .tab-action.selected button").click();
+    }
+
+    /** File -> New query -> Design view. Projects and demos still use a single editor. */
     void newDesignFromFile() {
+        Locator tabs = page.locator("#queryTabs [role=tab]");
+        int before = tabs.count();
         fromFile("newQuery");
         page.locator("#startDesign").click();
+        if (before > 0) assertThat(tabs).hasCount(before + 1);
         // New is a server command. Escape or a drag must address the new canvas, or the pending decision.
         assertThat(page.locator("#addTables:visible, #discardContinue:visible").first()).isVisible();
     }
