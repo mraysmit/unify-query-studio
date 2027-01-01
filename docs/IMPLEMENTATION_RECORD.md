@@ -1,8 +1,71 @@
 # Query Studio implementation record
 
-**Updated 1 January 2027**
+**Updated 2 January 2027**
 
 This is the history of finished changes, with their commits, tests and checks. The [implementation plan](IMPLEMENTATION_PLAN.md) says what comes next. Each entry describes the code at the commits it names, so a later entry can replace an earlier one.
+
+## Local qualification before step 4
+
+**1 January 2027.** The [workflow inventory](operations/workflows.md) maps the current browser and Java responsibilities. The [runbook](operations/qualification.md) lists the remaining staging checks and decisions. P0 has three completed items. A5 stays open for the staging inventory and named decisions. No waiver, staging deployment or approval for step 4 was recorded.
+
+### Local checks
+
+The runbook's combined opt-in command passed all **17 checks** in 3 min 34 s through `0057d8e1`. The report is `test-reports/qualification/opt-in.log`. These checks are separate from the regression total. Local evidence is available for review. A pilot reviewer has yet to be assigned.
+
+| Item | First failure or baseline | Implementation and evidence |
+| --- | --- | --- |
+| P0 and P3 keyboard, zoom and focus | `e23c541d` exposed a collapsed grid on all three routes at 125% tab zoom. | `58e80a1d` reserves space for the grid. `4a4b9fea`, `bcab671e` and `4ed5c4b3` exercise the keyboard and capture the two pages at real zoom. See `baseline/index.html`, `baseline/screen-states.csv` and `zoom/` under `test-reports/qualification`. |
+| P3 validation, G8 and G9 | `diagnostic-red.log` showed two failed checks for a missing error description. | `66af150c` and `677cbe2e` associate a grid input with its message and remove the association after correction. All 28 selected grid cases passed in `diagnostic.log`. |
+| N5 input latency | `baseline.log` measured one route with SQLite. | `174afd66` times both engines on three routes. See the measurements below. |
+| P0 and P4 recovery | `restore-red.log` precedes the owner inventory. | `43981d3a`, `a45564b6` and `4f6ee014` test the [inventory](operations/owner-inventory.sql) and an isolated dump and restore. |
+| P4 configured targets | `targets-red.log` reproduced rejection of separate target credentials. | `4392c03c` through `307917c1` support paired credentials, reject incomplete pairs and exercise a read-only PostgreSQL pool using the [deployment template](operations/application.properties.example). See `targets1.log` and `config-http.log`. |
+| P4 readiness | `readiness-red.log` recorded the missing checks. | `f6d0e77b` and `2a464470` check the authenticated library revision separately from the target catalog. `readiness.log` records the local 200, 401 and 404 cases. The external deployment was not exercised. |
+
+### Captures and focus expectations
+
+Headless Chromium 159 on Windows captured 15 states for each designer at 1440 × 900 and 1280 × 720, plus 125% and 200% tab zoom on the 1280 × 720 viewport. All 120 viewport captures fit the document width. Another 30 full-page images show the narrow layout. The tab-zoom checks also exercise the explicit index route.
+
+| Interaction | Expected focus |
+| --- | --- |
+| Start, open database and dismiss Add Tables | The initial document, then connection type, then Add Table after Escape. |
+| Design, SQL, run and Save Query | F6 reaches the table heading and Field input. SQL View and Run retain focus after activation. Ctrl+S focuses the name input. Escape returns to the Field input that opened it. |
+| Switch, retry and demo | The unsaved prompt opens on Close dialog. Cancellation preserves the existing design. Denied and failed opens return to the database button. A successful retry reaches table search. The demo chooser keeps focus on its button. |
+| Conflict and schema change | Close dialog receives focus for the conflict. Escape returns to Save Query. After a schema change the alert is present and F6 reaches the canvas and grid. |
+| Join menu | Shift+F10 focuses Join Properties. Escape returns to the join. Increased text spacing still permits F6 navigation into the grid. |
+
+The [manual follow-up](archive/accessibility-audit.md#still-to-check-by-hand) remains open. Chromium emulation does not establish actual screen reader announcements, Windows contrast behaviour, native file selection or staging login.
+
+### Local recovery
+
+PostgreSQL 18 restored a V7 dump and migrated a separate database in 476 ms. A second restore stayed at V7 and took 224 ms. All three queries and five versions survived. One former owner was linked, one remained unresolved and the old audit event retained its original attribution. These fixture timings exclude backup creation. They give no production recovery guarantee. The previous binary, live owner mappings and reconciliation after new writes still require staging evidence.
+
+### Regression and edit latency
+
+**2 January 2027.** The isolated five-module run at `307917c19eaaed15b1e9c159b9181ae14b1ded17` passed **2,495 tests** including both packaged pages, with no retries, failures, errors or skips. The reactor took 53 min 21 s and the separate packaged run took 35.58 s. The counts were 80 fixture, 577 engine, 114 server, 311 native JavaScript, 33 component, 1,378 API and browser and two packaged tests. The build used JDK 25, Maven 3.9.11, Docker 29.10.2, Node 22.22.2 and Quarkus 4.0.1. Later changes were confined to tests and documentation.
+
+| Coverage in the clean run | Branches | Lines | Methods |
+| --- | ---: | ---: | ---: |
+| Engine | 97.58% | 98.75% | 99.37% |
+| Server | 97.89% | 97.03% | 98.79% |
+| API | 100% | 98.63% | 97.37% |
+| Backend | 3,288/3,363 (97.77%) | 4,581/4,674 (98.01%) | 1,152/1,166 (98.80%) |
+
+The typed frontend covered all 198 branches, 223 lines, 276 statements and 83 functions. All 1,191 required browser cases ran, with 100% line and within-line coverage for the reported native modules. Those cases overlap the regression total. See `test-reports/backend/regression.txt`, `test-reports/qs-ui/browser-coverage.txt` and `test-reports/qualification`. The latter holds the logs, report archive, `query-studio-307917c1.zip` and `artifact.txt`. All 216 files in the application archive matched the build output. The artifact remains local.
+
+A follow-up assertion in `24a02b24` checks that personal connections expose no configured credentials. The 771 fixture, engine and server tests passed again. The separate `server-followup.xml` confirms execution of the previously missed accessor. This rerun is excluded from the clean-build totals and coverage above.
+
+The browser measured 21 edits after 10 warm-ups for each route and database. Both clocks stop when the updated criterion appears in the SQL. The N5 threshold applies to the median from Tab. Values are in milliseconds.
+
+| Route | Database | First input median | First input p95 | Tab median | Tab p95 | Tab maximum |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| `/unify.html` | SQLite | 96.6 | 101.7 | 82.0 | 87.7 | 93.2 |
+| `/unify.html` | PostgreSQL | 99.7 | 107.1 | 85.7 | 94.1 | 96.9 |
+| `/index.html` | SQLite | 101.2 | 105.9 | 85.0 | 91.8 | 92.5 |
+| `/index.html` | PostgreSQL | 99.5 | 108.8 | 84.3 | 93.7 | 95.1 |
+| `/` | SQLite | 116.6 | 158.7 | 98.1 | 125.3 | 143.2 |
+| `/` | PostgreSQL | 102.7 | 107.5 | 88.6 | 94.5 | 103.7 |
+
+All six medians were below 200 ms. Separate HTTP measurements gave a median edit time of 14 ms on each fixture. Including SQL took 30 ms on SQLite, 33 ms on PostgreSQL and 31 ms on the large fixture. The results measure this local build with coverage enabled. They do not predict pilot latency under load.
 
 ## Step 3b · Standalone query tabs
 
