@@ -260,22 +260,24 @@ public abstract class OutputCases extends BrowserTest {
         assertThat(cell(1, "field").locator("input")).hasValue("total");
         assertThat(page.locator(".grid-column:not(.blank) [data-row='c0'] input").last()).hasValue("> 100");
         assertThat(sql()).containsText("> 100");
-        newDesignFromFile();
+        closeCurrentQuery();
         assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes"); // it is not saved until Save
     }
 
     @Test
-    protected void s10_importingOverUnsavedChangesAsksFirst_andCancelKeepsTheQuery() throws Exception {
+    protected void s10_importingSqlKeepsTheUnsavedQueryInItsOwnTab() throws Exception {
         emptyDesign();
         addTable("Products");
         addField("Products", "name");
         importSql("Big orders.sql", bigOrders());
-        assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes");
-        page.locator("#dialogFoot [data-close]").click();
+        Locator tabs = page.locator("#queryTabs [role=tab]");
+        assertThat(tabs).hasCount(2);
+        assertThat(page.locator("#dialog")).isHidden();
+        assertThat(tabs.last()).hasAccessibleName("Big orders, unsaved");
+        tabs.first().click();
         assertThat(card("Products")).isVisible();
         assertThat(page.locator("#queryName")).hasText("Untitled query");
-        importSql("Big orders.sql", bigOrders());
-        page.locator("#discardContinue").click();
+        tabs.last().click();
         assertThat(page.locator("#queryName")).hasText("Big orders");
         assertThat(card("Orders")).isVisible();
         assertThat(card("Products")).hasCount(0);
