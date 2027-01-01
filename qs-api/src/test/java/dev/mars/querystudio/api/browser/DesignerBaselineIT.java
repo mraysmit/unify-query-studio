@@ -42,6 +42,10 @@ class DesignerBaselineIT extends BrowserTest {
             page.setViewportSize(width, height);
             Path directory = Files.createDirectories(root.resolve(width + "x" + height));
             page.screenshot(new Page.ScreenshotOptions().setPath(directory.resolve(state + ".png")));
+            // The narrow layout stacks the panes below the ribbon. Retain the first screen and the content below it.
+            if (width == 640) {
+                page.screenshot(new Page.ScreenshotOptions().setFullPage(true).setPath(directory.resolve(state + "-full.png")));
+            }
             Files.writeString(directory.resolve(state + ".txt"), page.evaluate("""
                     () => {
                       const el = document.activeElement
