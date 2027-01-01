@@ -1,0 +1,38 @@
+# External configuration for a single instance. Resolve the placeholders at deployment.
+# Keep private keys and passwords out of source control, URLs and command lines.
+quarkus.http.insecure-requests=disabled
+quarkus.http.ssl-port=8443
+quarkus.http.ssl.certificate.files=${TLS_CERTIFICATE_PATH}
+quarkus.http.ssl.certificate.key-files=${TLS_KEY_PATH}
+quarkus.oidc.auth-server-url=${OIDC_ISSUER_URL}
+quarkus.oidc.client-id=${OIDC_CLIENT_ID}
+quarkus.oidc.credentials.secret=${OIDC_CLIENT_SECRET}
+quarkus.oidc.web.authentication.cookie-force-secure=true
+qs.dev.sign-in.enabled=false
+
+# This database stores libraries, workspaces and audit records. Review migrations before startup.
+quarkus.datasource.jdbc.url=${APPLICATION_JDBC_URL}
+quarkus.datasource.username=${APPLICATION_USER}
+quarkus.datasource.password=${APPLICATION_PASSWORD}
+quarkus.flyway.clean-at-start=false
+quarkus.flyway.clean-disabled=true
+
+# One approved read-only PostgreSQL target. Use a JDBC URL without login parameters.
+qs.connections.reports.name=Reports
+qs.connections.reports.dialect=postgresql
+qs.connections.reports.jdbc-url=${REPORTS_JDBC_URL}
+qs.connections.reports.credentials.username=${REPORTS_USER}
+qs.connections.reports.credentials.password=${REPORTS_PASSWORD}
+qs.connections.reports.use-roles=report-designers
+qs.connections.reports.run-roles=report-runners
+qs.personal.loopback=false
+# Personal connections stay disabled while qs.personal.roles is absent.
+
+# Current defaults for qualification. Operations must confirm the pilot limits.
+qs.run.max-per-user=4
+qs.run.max-rows=1000
+qs.run.timeout=PT30S
+qs.pool.max-size=8
+qs.pool.acquisition-timeout=PT5S
+qs.workspace.retention=PT24H
+# Audit retention is a separate database policy. The workspace timeout does not delete audit rows.
