@@ -85,7 +85,9 @@ class PersonalRegistrationTest {
 
         var staged = personal.sqlite(first, "Orders", upload, 100, file.length, end, null);
         assertThat(personal.find(live, staged.id())).isNull();
-        var path = personal.find(first, staged.id()).file();
+        var entry = personal.find(first, staged.id());
+        assertThat(entry.credentials()).isEmpty();
+        var path = entry.file();
         assertThat(Files.readAllBytes(path)).isEqualTo(file);
         assertThat(personal.commit(live, first.attempt())).isEqualTo("committed");
         assertThat(personal.ids(live)).containsExactly(staged.id());
