@@ -93,19 +93,18 @@ public abstract class SavingCases extends BrowserTest {
     }
 
     @Test
-    protected void q3_unsavedChangesAskBeforeANewQuery() {
+    protected void q3_closingAnUnsavedTabAsksBeforeDiscardingIt() {
         ordersDesign();
-        newDesignFromFile();
+        closeCurrentQuery();
         Locator dialog = page.locator("#dialog");
         assertThat(dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Cancel"))).isVisible();
         assertThat(dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Save & continue"))).isVisible();
         dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Cancel")).click();
         assertThat(card("Orders")).isVisible();
-        newDesignFromFile();
+        closeCurrentQuery();
         dialog.getByRole(AriaRole.BUTTON, new Locator.GetByRoleOptions().setName("Discard & continue")).click();
         assertThat(card("Orders")).hasCount(0);
-        assertThat(page.locator("#queryName")).hasText("Untitled query");
-        assertThat(page.locator("#addTables")).isVisible();
+        assertThat(page.locator("#emptyNewQuery")).isVisible();
     }
 
     @Test
@@ -244,6 +243,8 @@ public abstract class SavingCases extends BrowserTest {
         assertThat(page.locator("#sqlEditor")).isFocused();
         page.keyboard().press("Escape");
         assertThat(page.locator("#sqlEditor")).isHidden();
+        view("Design View");
+        assertThat(cell(0, "field").locator("input")).isVisible();
         page.locator("#saveQuery").click();
         assertThat(toast()).containsText("Saved version 2.");
         reload();
@@ -345,22 +346,21 @@ public abstract class SavingCases extends BrowserTest {
     @Test
     protected void q3_saveAndContinueSavesFirst_aNewQueryAsksForItsName() {
         ordersDesign();
-        newDesignFromFile();
+        closeCurrentQuery();
         button("Save & continue").click();
         String name = unique("Continued");
         page.locator("#saveName").fill(name);
         page.locator("#confirmSave").click();
-        assertThat(page.locator("#addTables")).isVisible();
-        assertThat(page.locator("#queryName")).hasText("Untitled query");
+        assertThat(page.locator("#emptyNewQuery")).isVisible();
         assertThat(savedQuery(name)).isVisible();
         page.keyboard().press("Escape");
-        // A saved query with changes is saved as a new version, then the new query opens.
+        // A saved query with changes is saved as a new version before the tab closes.
         savedQuery(name).locator(".open-query").click();
         assertThat(page.locator("#queryName")).hasText(name);
         addField("Customers", "city");
-        newDesignFromFile();
+        closeCurrentQuery();
         button("Save & continue").click();
-        assertThat(page.locator("#addTables")).isVisible();
+        assertThat(page.locator("#emptyNewQuery")).isVisible();
         page.keyboard().press("Escape");
         savedQuery(name).locator(".open-query").click();
         assertThat(page.locator(".grid-column:not(.blank)")).hasCount(3);
@@ -399,6 +399,7 @@ public abstract class SavingCases extends BrowserTest {
         assertThat(dialog()).isVisible();
         page.locator("#dialog .version[data-version='1']").click();
         assertThat(toast()).hasText("Version 1 is open. Save to restore it as the newest version.");
+        assertThat(page.locator("#queryTabs [role=tab]")).hasCount(1);
         assertThat(page.locator(".grid-column:not(.blank)")).hasCount(2);
         page.locator("body").press("Control+s");
         assertThat(toast()).hasText("Saved version 3.");
@@ -458,6 +459,9 @@ public abstract class SavingCases extends BrowserTest {
         answer("**/api/queries/*/versions", 500, "{\"message\":\"The history is unavailable.\"}");
         fromFile("historyButton");
         assertThat(toast()).hasText("The history is unavailable.");
+        page.keyboard().press("Escape");
+        closeCurrentQuery();
+        assertThat(page.locator("#emptyNewQuery")).isVisible();
         newDesignFromFile();
         page.keyboard().press("Escape");
         answer("**/api/v1/workspaces/*/editors/*/commands", 404, "");
