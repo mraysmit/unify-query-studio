@@ -4,6 +4,7 @@ import {FileMenu} from './FileMenu'
 import {SuiteTheme} from './theme'
 export {createEditor, createWorkspaceClient} from './client'
 export {checkDesigner} from './designer'
+export {mountQueryTabs} from './QueryTabs'
 
 export function mountFileMenu(host:HTMLElement, onAction:(id:string)=>void) {
   const root = createRoot(host)
