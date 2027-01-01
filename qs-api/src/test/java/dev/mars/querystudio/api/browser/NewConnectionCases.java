@@ -139,6 +139,9 @@ public abstract class NewConnectionCases extends BrowserTest {
             page.locator("#connectDatabase").click();
             assertThat(page.locator("#catalog [data-table=" + name + "]")).isVisible();
             fromFile("changeConnection");
+            // Closing now waits for the server to release the editors. Reload only after it completes.
+            assertThat(page.locator("#startCard")).isVisible();
+            org.assertj.core.api.Assertions.assertThat(lastDatabase()).isNull();
         }
         reload();
         assertThat(start.locator("strong")).hasText(new String[]{"Beta", "Alpha"});
