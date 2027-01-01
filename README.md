@@ -53,13 +53,13 @@ The browser calls `qs-api` over HTTP. The API invokes `qs-server` in the same JV
 | [qs-ui](qs-ui) | React File menu, typed workspace client and both designers, packaged as static resources |
 | [qs-testkit](qs-testkit) | Shared Northstar fixtures for SQLite and PostgreSQL. Its tests check Calcite and JDBC driver behaviour |
 
-The [Access](qs-ui/src/main/resources/META-INF/resources/index.html) and [Unify](qs-ui/src/main/resources/META-INF/resources/unify.html) designers load the [shared bootstrap](qs-ui/src/main/resources/META-INF/resources/js/bootstrap.js). They share a [React File menu](qs-ui/src/frontend/FileMenu.tsx) and a [TypeScript client](qs-ui/src/frontend/client.ts) for standalone query workspaces. Maven builds the Vite bundle for both pages. The rest of the designer, portable project handling and tours still use native ES modules.
+The [Access](qs-ui/src/main/resources/META-INF/resources/index.html) and [Unify](qs-ui/src/main/resources/META-INF/resources/unify.html) designers load the [shared bootstrap](qs-ui/src/main/resources/META-INF/resources/js/bootstrap.js). They share a [React File menu](qs-ui/src/frontend/FileMenu.tsx), [query tabs](qs-ui/src/frontend/QueryTabs.tsx) and a [TypeScript client](qs-ui/src/frontend/client.ts) for standalone query workspaces. Maven builds the Vite bundle for both pages. The rest of the designer, portable project handling and tours still use native ES modules.
 
 ### API
 
 The [workspace contract](qs-api/src/main/resources/META-INF/openapi.yaml) is available at `/q/openapi?format=json`. A workspace is one database in one library, and holds any number of open queries. Each open query is an editor with a revision of its own. The server checks the user, project and connection on every request.
 
-The page sends each change to the server soon after you make it. Reloading brings back the design, layout and unfinished SQL as the server last acknowledged them. Both pages still show one query at a time, each in its own workspace. [Query tabs](docs/FUNCTIONAL_DESIGN.md#open-queries-in-tabs) are the next step. Projects and the demo do not use workspaces yet.
+For a standalone database, each new, imported or opened query has its own [tab](docs/FUNCTIONAL_DESIGN.md#open-queries-in-tabs). Save acts on the selected query. Reloading restores the open tabs and the last selection, including designs, layouts and unfinished SQL acknowledged by the server. Run a query again to refresh its results. Projects and the demo still use a single editor outside this workspace.
 
 Commands carry an operation ID and expected revision. Answer a prompt with its decision ID. Retry an interrupted command with the same ID and body. A successful save updates the editor and writes the query version and receipt in one transaction. A workspace and its open queries expire 24 hours after the last change, unless `qs.workspace.retention` says otherwise. Saved queries stay.
 
