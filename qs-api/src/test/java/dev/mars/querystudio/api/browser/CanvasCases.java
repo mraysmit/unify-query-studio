@@ -483,7 +483,7 @@ public abstract class CanvasCases extends BrowserTest {
         page.mouse().up();
         assertThat(card("Orders")).hasAttribute("style", Pattern.compile("left: 460px; top: 90px"));
         assertThat(joins().first().locator(".join-path")).not().hasAttribute("d", line);
-        newDesignFromFile();
+        closeCurrentQuery();
         assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes");
     }
 
