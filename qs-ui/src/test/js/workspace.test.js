@@ -465,6 +465,152 @@ const opened = (more={}) => ({ok:true,data:{queryId:'doc',draft:{sql:'select 1'}
   grid:{sqlOnly:{sql:'select 1',reason:'SQL only'}},...more}});
 const blank = {sources:[],joins:[],columns:[],criteria:[{},{}]};
 
+/** A shared connection, with a separate revision and token for each editor. */
+async function tabGroup({close,restore,editor,api={},token}={}) {
+  let serial=0;
+  const group={current:()=>({id:'group'}),restore,close:close ?? (async()=>({ok:true,data:{unsaved:[]}}))};
+  const state=harness({...api,workspace:()=>group,editor:(_connection,_uuid,_flags,owner)=>{
+    assert.equal(owner,group);
+    const view={id:'e'+ ++serial,revision:1,dirty:false};
+    return keeping(()=>({ok:true,data:view}),{
+      token:()=> 'group/'+view.id,current:()=>view,ensure:async()=>({ok:true,data:view}),
+      ...editor?.(view)
+    });
+  }});
+  Object.assign(state.prefs,{lastConnection:()=> 'northstar',draftId:()=>token,rememberDraft:value=>{state.token=value;}});
+  Object.assign(state.screen,{captureVisuals:()=>({}),showTabs:tabs=>{state.tabs=tabs;},running(){},closeTables(){}});
+  await state.workspace.start();
+  return state;
+}
+
+test('tab group keeps every tab if a close is refused or a revision changed',async()=>{
+  const replies=[{ok:false,data:{message:'Unavailable'}},{ok:true,data:{unsaved:['e1']}},{ok:true,data:{unsaved:[]}}];
+  const state=await tabGroup({close:async entries=>{
+    assert.deepEqual(entries,[{id:'e1',revision:1,discard:true}]);
+    return replies.shift();
+  }});
+  const {send,notices}=state;
+  await send('newQuery');
+  await send('closeQuery','e1');
+  assert.equal(notices.at(-1),'Unavailable');
+  assert.equal(state.tabs.items.length,2);
+  await send('closeQuery','e1');
+  assert.match(notices.at(-1),/query changed/);
+  assert.equal(state.tabs.items.length,2);
+  await send('closeQuery','e1');
+  assert.equal(state.tabs.active,'e2');
+  assert.deepEqual(state.tabs.items.map(t=>t.key),['e2']);
+});
+
+test('tab group refuses to switch when the current editor cannot be confirmed',async()=>{
+  const state=await tabGroup({editor:()=>({ensure:async()=>({ok:false,data:{message:'Try again'}})})});
+  await state.send('newQuery');
+  await state.send('open','other');
+  await state.send('closeQuery','all');
+  assert.deepEqual(state.notices,['Try again','Try again','Try again']);
+  assert.equal(state.tabs.active,'e1');
+});
+
+test('tab group keeps the last source fields on a failed refresh and updates only the matching query on retry',async()=>{
+  const design={...blank,sources:[{alias:'A',table:['queries','doc']},{alias:'B',table:['Customers']}]};
+  const fields={A:[{name:'city'}],B:[{name:'name'}]};
+  let online=false;
+  const state=await tabGroup({
+    api:{parse:async()=>({ok:true,data:{fields}}),addSource:async(_id,_query,source)=>{
+      assert.deepEqual(source,{query:'doc'});
+      return online ? {ok:true,data:{fields:[{name:'country'}]}} : {ok:false,data:{message:'Refresh unavailable'}};
+    }},
+    editor:()=>({send:async({queryId})=>queryId==='joined' ?
+      opened({queryId,name:'Joined',grid:{design,lastColumn:0}}) : opened()})
+  });
+  const {send,screen,notices}=state;
+  await send('open','joined');
+  await send('open','doc');
+  for (online of [false,true]) {
+    assert.equal(await send('save'),true);
+    await send('open','joined');
+    assert.deepEqual(screen.model.q.sources.map(s=>s.fields[0].name),[online ? 'country' : 'city','name']);
+    await send('open','doc');
+  }
+  assert.ok(notices.includes('Refresh unavailable'));
+  state.session.dispose();
+});
+
+test('tab group project export skips clean tabs and stops at a refused save',async()=>{
+  const state=await tabGroup({editor:()=>({send:async({action})=>
+    action==='SAVE' ? {ok:false,data:{message:'Cannot save'}} : opened()})});
+  const {send,screen}=state;
+  await send('open','doc');
+  await write(state,'select 9');
+  await send('newQuery');
+  screen.nameProject=()=>assert.fail('offered to export an unsaved project');
+  await send('saveProject');
+  assert.equal(state.tabs.active,'e2');
+  assert.equal(screen.model.dirty,true);
+  assert.equal(state.notices.at(-1),'Cannot save');
+});
+
+test('tab group reschedules an interrupted compile when returning from a tour',async()=>{
+  const state=await tabGroup();
+  const {workspace,screen}=state;
+  screen.timer='pending';
+  await write(state,'select 7');
+  await workspace.tour.keep();
+  screen.scheduled=null;
+  await workspace.tour.restore();
+  assert.equal(typeof screen.scheduled,'function');
+  await screen.scheduled();
+  assert.equal(screen.model.q.sqlOnly.sql,'select 7');
+  assert.equal(screen.model.dirty,true);
+});
+
+test('tab group warns before unloading if the only unfinished SQL is in the background',async()=>{
+  const state=await tabGroup();
+  state.screen.draftPending=true;
+  state.screen.draft=()=> 'select (';
+  state.screen.resetEditor=()=>{state.screen.draftPending=false;};
+  await state.send('newQuery');
+  assert.equal(state.screen.draftPending,false);
+  assert.equal(state.screen.model.dirty,false);
+  assert.equal(state.send('shouldWarn'),true);
+});
+
+test('tab group preserves the recovery token after a temporary failure and accepts an empty workspace',async()=>{
+  const failed=await tabGroup({token:'group/e1',restore:async()=>({ok:false,status:503})});
+  assert.equal(failed.token,'group/e1');
+  assert.match(failed.notices.at(-1),/Reload to retry/);
+  const empty=await tabGroup({token:'group/',restore:async()=>({ok:true,data:{editors:[]}})});
+  assert.deepEqual(empty.tabs,{items:[],active:null});
+  assert.equal(empty.token,'group/');
+  await empty.send('newQuery');
+  assert.equal(empty.tabs.active,'e1');
+});
+
+test('tab group keeps an uncertain save with its owner until the receipt confirms it',async()=>{
+  let confirmed=false, attempts=0;
+  const state=await tabGroup({
+    api:{receipt:async()=>confirmed ? {ok:true,data:{id:'doc',version:2}} : {ok:false,status:503}},
+    editor:()=>({resume:async()=>true,send:async({action})=>{
+      if (action==='OPEN') return opened();
+      if (action==='SAVE') { attempts++; return {ok:false,status:0}; }
+      return {ok:true};
+    }})
+  });
+  const {send,screen,notices}=state;
+  await send('open','doc');
+  await write(state,'select 5');
+  assert.equal(await send('save'),false);
+  await send('selectQuery','e1');
+  assert.match(notices.at(-1),/Save not confirmed/);
+  assert.equal(state.tabs.active,'e2');
+  confirmed=true;
+  assert.equal(await send('saveTab','e2'),true);
+  assert.equal(attempts,1);
+  assert.equal(screen.model.q.version,2);
+  await send('selectQuery','e1');
+  assert.equal(state.tabs.active,'e1');
+});
+
 test('Save names the query and how it is shown, and leaves its SQL to the server',async()=>{
   const sent=[];
   let prompt=null;
@@ -582,6 +728,94 @@ test('renaming the open query keeps its unsaved changes and moves its editor on 
   assert.deepEqual(seen,['OPEN','RENAMED','SAVE']);
   assert.equal(screen.model.q.sqlOnly.sql,'select 2');
   assert.equal(screen.model.q.name,'Renamed');
+});
+
+test('a single editor resolves the pending decision before replacing a design',async()=>{
+  for (const choice of ['discard','save',null]) {
+    const actions=[];
+    let prompt=null;
+    const state=await connected({editor:()=>keeping(({action})=>{
+      actions.push(action);
+      prompt=action==='NEW' && actions.length===1 ? 'UNSAVED' : null;
+      return {ok:true,data:{queryId:'saved',version:1}};
+    },{prompt:()=>prompt})});
+    await write(state,'select 1');
+    const {screen,send}=state;
+    screen.unsaved=(_,allowed,id)=>send('answer',id,choice);
+    await send('newQuery');
+    assert.equal(screen.model.dirty,choice===null);
+    assert.deepEqual(actions,choice==='save' ? ['NEW','CANCEL','SAVE','SAVE','NEW'] :
+      ['NEW',choice==='discard' ? 'DISCARD' : 'CANCEL']);
+  }
+});
+
+test('a single editor keeps its changes when the discard or save is refused',async()=>{
+  for (const choice of ['discard','save']) {
+    let prompt=null;
+    const state=await connected({editor:()=>keeping(({action})=>{
+      prompt=action==='NEW' ? 'UNSAVED' : null;
+      return ['SAVE','DISCARD'].includes(action) ? {ok:false,data:{message:'Refused'}} : {ok:true};
+    },{prompt:()=>prompt})});
+    const {screen,send}=state;
+    if (choice==='save') await write(state,'select 1');
+    screen.unsaved=(_,allowed,id)=>{
+      assert.equal(allowed,choice==='save');
+      send('answer',id,choice);
+    };
+    await send('newQuery');
+    assert.equal(state.notices.at(-1),'Refused');
+  }
+});
+
+test('close all also closes read-only tables in a single-editor session',async()=>{
+  const {send,screen}=await connected();
+  let closed=false;
+  screen.closeTables=()=>{closed=true;};
+  await send('closeQuery','all');
+  assert.equal(closed,true);
+});
+
+test('tab group refuses a database switch if closing its editors fails',async()=>{
+  const state=await tabGroup({close:async()=>({ok:false,data:{message:'Reload the workspace'}})});
+  await state.send('handleConnection',{type:'connection.openRequested',key:'personal'});
+  assert.equal(state.notices.at(-1),'Reload the workspace');
+  assert.equal(state.session.snapshot().connectionId,'northstar');
+  assert.equal(state.screen.committing,false);
+  assert.equal(state.tabs.active,'e1');
+});
+
+test('tab group never closes another editor when selecting its unsaved tab fails',async()=>{
+  const checks=[true,false,true,false];
+  const state=await tabGroup({editor:()=>({ensure:async()=>({ok:checks.shift(),data:{message:'No connection'}})}),
+    close:async()=>assert.fail('closed an unconfirmed tab')});
+  await write(state,'select 1');
+  await state.send('newQuery');
+  assert.equal(state.send('shouldWarn'),true);
+  state.screen.unsaved=()=>assert.fail('asked about the wrong tab');
+  // Confirming the group checks the foreground editor, then selects the first dirty tab.
+  await state.send('saveTab','e1');
+  await state.send('closeQuery','e1');
+  assert.deepEqual(state.notices,['No connection','No connection']);
+  assert.equal(state.tabs.active,'e2');
+});
+
+test('a single editor ignores a discard choice if the query changed while the prompt was open',async()=>{
+  const asked=Promise.withResolvers();
+  let prompt=null;
+  const state=await connected({editor:()=>keeping(({action})=>{
+    assert.equal(action,'NEW');
+    prompt='UNSAVED';
+    return {ok:true};
+  },{prompt:()=>prompt})});
+  await write(state,'select 1');
+  state.screen.unsaved=(_,allowed,id)=>asked.resolve(id);
+  const creating=state.send('newQuery');
+  const id=await asked.promise;
+  await write(state,'select 2');
+  state.send('answer',id,'discard');
+  await creating;
+  assert.equal(state.screen.model.q.sqlOnly.sql,'select 2');
+  assert.equal(state.screen.model.dirty,true);
 });
 
 test('discard applies only to the draft that raised the New prompt',async()=>{
