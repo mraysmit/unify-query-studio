@@ -432,8 +432,8 @@ class DesignerHeadlessTest {
 
     private static final class Events implements AuditLog {
         final List<String> events = new ArrayList<>();
-        public void run(Attempt a, String sql, Integer rows, Duration d, String outcome, String message) { events.add(outcome); }
-        public void columnHeadings(Attempt a, String sql, Integer rows, Duration d, String outcome, String message) {
+        public void run(Attempt a, String sql, Integer rows, Duration d, String outcome, DatabaseError error) { events.add(outcome); }
+        public void columnHeadings(Attempt a, String sql, Integer rows, Duration d, String outcome, DatabaseError error) {
             events.add("headings:" + outcome);
         }
     }
