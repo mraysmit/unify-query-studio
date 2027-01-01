@@ -261,7 +261,7 @@ A problem with the query that belongs to no single cell (an incomplete crosstab,
 - A bare `*` in the SQL comes into the grid as a `Table.*` column for each source, in the order the sources are named, where the `*` stands (decided 2026-12-07). Output All Fields is written the same way, so a saved query with it set reopens with those columns in the grid; the query is the same.
 - SQL the designer cannot show (a UNION, a non-equality join, a subquery in FROM it cannot place) switches the query to SQL-only. The canvas and grid are replaced by a notice in Access's words, for example "Query Studio can't represent the join expression … in Design view". The query still runs and saves.
 - Actions above the SQL, which Access lacks: *Copy SQL* and *Export* (downloads a `.sql` file).
-- *Import SQL*, in the Query Design tab's Query Setup group, is the way back from *Export* (asked for 2026-12-17). It opens a `.sql` file as a new query named after the file, once unsaved changes are dealt with. The file's SQL fills the canvas and grid as edited SQL does, or the query becomes SQL only; the semicolon ending the file's statement is dropped. A file with no SQL, or SQL that cannot be read, says why, and the open query stays. The imported query is not saved until Save.
+- *Import SQL*, in the Query Design tab's Query Setup group, is the way back from *Export* (asked for 2026-12-17). It opens a `.sql` file as a new query named after the file, in its own tab for a standalone database. The file's SQL fills the canvas and grid as edited SQL does, or the query becomes SQL only; the semicolon ending the file's statement is dropped. A file with no SQL, or SQL that cannot be read, says why, and the open query stays. The imported query is not saved until Save.
 
 **Datasheet view**
 
@@ -282,7 +282,7 @@ Queries are saved on the server with every version kept, and reopen in the view 
 - **Save.** *Save* or Ctrl+S saves a new version. The first save of an untitled query asks for a name.
 - **New query.** *New query* starts an empty design and opens the Add Tables pane.
 - **Opening.** Clicking a saved query in the sidebar opens it with its layout restored. The open query is highlighted in the list.
-- **Unsaved changes.** Opening another query, starting a new one or changing connection with unsaved changes offers *Cancel*, *Discard & continue* and *Save & continue*. An unfinished SQL edit disables *Save & continue* and explains how to return to the draft. Leaving the page with unsaved changes invokes the browser's own prompt. The [planned tabs](#open-queries-in-tabs) remove the question when opening or starting a query. Unsaved work is not kept to come back to later (decided 23 December 2026).
+- **Unsaved changes.** Closing an unsaved query offers *Cancel*, *Discard & continue* and *Save & continue*. Unfinished SQL disables *Save & continue* until the text is applied or discarded. Leaving the page with changes in any tab invokes the browser prompt. See [open queries in tabs](#open-queries-in-tabs) for switching databases and recovery.
 - **Someone else saved first.** If another user saved a newer version since this one was opened, Save offers to open the newer version or save this one as a copy. Nothing is overwritten silently.
 - **Schema changes.** If a table or field the query uses no longer exists or has changed type, the query opens with the affected cards, lines and cells marked and the reason shown. Nothing is dropped silently.
 - **Versions.** A query's history lists its versions with author and time; any version can be opened or restored.
@@ -290,7 +290,7 @@ Queries are saved on the server with every version kept, and reopen in the view 
 
 ## Open queries in tabs
 
-**Decided 22 December 2026. Not built yet.** A user can keep as many queries open as they wish, each under its own document tab. There is no limit on the number of tabs. Today the page holds one query and asks about unsaved changes before it opens another.
+Both designer pages support multiple queries for a standalone database. The tabs share one server workspace. Projects and the demo still use a single editor.
 
 - **Opening.** *New query*, opening a saved query and *Import SQL* each open a new tab. The other tabs are left as they are, so none of these asks about unsaved changes. Opening a query that is already open selects its tab.
 - **One database at a time.** All tabs use the database named in the title bar. Switching or closing the database closes every tab.
@@ -301,28 +301,9 @@ Queries are saved on the server with every version kept, and reopen in the view 
 - **Reloading.** A reload brings back every query tab with its unsaved changes and selects the same one. Results are not kept. Read-only table tabs close, as they do now.
 - **Older and newer versions.** A version chosen in *History*, or the newer version offered after a save conflict, opens in that query's own tab after the usual question about unsaved changes.
 
-**Planned checklist items.** Move each item to the [behaviour checklist](#behaviour-checklist) with its first failing browser test, and assign it in the [coverage map](IMPLEMENTATION_PLAN.md#automated-demo-coverage).
+**Keyboard and overflow.** Left and Right wrap through the tabs. Home and End select the first and last. *All open queries* lists every query, including those outside the visible strip. The dot and the accessible name indicate unsaved changes. Ctrl+Tab and Ctrl+W remain browser shortcuts.
 
-| Item | Behaviour |
-| --- | --- |
-| T1 | *New query*, a saved query and *Import SQL* open in a new tab without a question. The other tabs keep their unsaved changes. |
-| T2 | Opening a query that is already open selects its tab and adds none. |
-| T3 | Going to another tab and back keeps the design, view, unfinished SQL, selection, scroll position and results. |
-| T4 | A run started in one tab finishes there while another tab is selected. A run over the user's limit says so and can be tried again. |
-| T5 | *Save* saves only the selected tab. Unsaved tabs are marked on screen and in their accessible names. |
-| T6 | A tab closes from its × or its menu, asking only if it has unsaved changes. The tab to its right is selected next, or the one to its left if it was last. |
-| T7 | *Close All*, *Close database* and a database switch ask about each unsaved query. *Cancel* at any question, or a failed switch, leaves every tab open. |
-| T8 | A reload restores every query tab in order, with unsaved designs and unfinished SQL, and selects the same tab. |
-| T9 | Renaming an open query renames its tab, and its next save reports no conflict. An open query can't be deleted, whichever tab is selected. |
-| T10 | Another version opens in the query's own tab. |
-| T11 | After the last tab closes, the query window is empty and offers *New query* and *Open*. Commands that need a query are disabled. |
-| T12 | With more tabs than fit, the strip scrolls, the selected tab stays in view and a list names every open query. The page does not scroll sideways at 320 px. |
-| T13 | Left, Right, Home and End move along the tab strip, and focus stays visible. |
-| T14 | A saved query used as a source is read as last saved. Saving it in one tab updates the tabs that use it. |
-
-**Checklist items that change when this is built:** Q3, L10 and S10 (no question before a new, opened or imported query); C11, C13, C19 and C21 (switching covers every open query); Q13 (leaving the page with unsaved changes in any tab); M2 and M3 (*Close* and *Close All*); D1, D12 and D22 (the demo leaves every tab as it was).
-
-**Check in Access before building:** how it asks about several unsaved objects on *Close All*, which tab it selects after closing one, and its keys for moving between open objects. The [Access reference](archive/2026-12-21/access-reference.md#shortcut-menus-read-from-access) records only the tab menu. Browsers keep Ctrl+Tab and Ctrl+W for themselves. The unsaved mark and the list of open queries are Query Studio's additions.
+See the [tab checklist](#query-tab-checks) and the [coverage map](IMPLEMENTATION_PLAN.md#automated-demo-coverage).
 
 ## Shortcut menus
 
@@ -332,7 +313,7 @@ Right-clicking opens a shortcut menu of the commands for the thing clicked, as i
 
 | Right-click on | Items (greyed in *italics*) |
 | --- | --- |
-| The empty upper pane | SQL View, Datasheet View \| Show Table…, Parameters… \| Query Type ▸ (Select Query, Crosstab Query, *Make Table Query…*, *Update Query*, *Append Query…*, *Delete Query*), SQL Specific ▸ (Union, which opens SQL view; *Pass-Through*, *Data Definition*) \| Relationships… \| Properties… \| Close (closes the query, after the unsaved-changes prompt; a new query takes its place) |
+| The empty upper pane | SQL View, Datasheet View \| Show Table…, Parameters… \| Query Type ▸ (Select Query, Crosstab Query, *Make Table Query…*, *Update Query*, *Append Query…*, *Delete Query*), SQL Specific ▸ (Union, which opens SQL view; *Pass-Through*, *Data Definition*) \| Relationships… \| Properties… \| Close (closes the query, after the unsaved-changes prompt; closing the last tab leaves the query window empty) |
 | A join line | Join Properties, Delete [Del] |
 | A card's title bar or one of its fields | Open (a table or view: its rows in its own tab; a saved query: opened and run), Design View (a saved query: opened in Design view; *a table or view*), Size to Fit, Remove Table \| Properties… |
 | A grid cell | Totals, Table Names (each marked when it is on, as Access marks them) \| Cut, Copy, Paste \| Build…, Zoom… \| Properties… \| Move Column Left, Move Column Right (Query Studio's, so a column moves from the keyboard; not on the empty column). On a list or check box, *Cut*, *Copy*, *Paste*, *Build…* and *Zoom…* |
@@ -605,7 +586,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - S7. `SELECT *` comes into the grid as the table's `Table.*` column.
 - S8. Ctrl+Enter on SQL that cannot be read says why (or shows the server's error), and the editor stays open with the design as it was; SQL naming a field its table does not have still fills the design, with the field marked.
 - S9. An emptied query name becomes "Untitled query"; Enter leaves the name.
-- S10. *Import SQL* (Query Setup) opens a `.sql` file as a new, unsaved query named after the file, without `.sql`: its SQL fills the canvas and grid, a trailing semicolon dropped, or SQL the designer cannot show becomes SQL only. Over unsaved changes it asks first, and Cancel keeps the open query. A file with no SQL, or SQL that cannot be read, says why and leaves the open query as it was. (Asked for 2026-12-17.)
+- S10. *Import SQL* (Query Setup) opens a `.sql` file as a new, unsaved query named after the file, without `.sql`: its SQL fills the canvas and grid, a trailing semicolon dropped, or SQL the designer cannot show becomes SQL only. Other standalone tabs keep their changes without a prompt. A file with no SQL, or SQL that cannot be read, says why and leaves the open query as it was. (Asked for 2026-12-17.)
 - R1. *Run query* shows a results table with a row-number column and numbers right-aligned, and the status line gives the row count.
 - R2. More than 100 rows shows `100+` and says the preview holds the first 100.
 - R3. A parameter is prompted for on Run, and its value is offered again in the same session.
@@ -621,11 +602,30 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - R13. Run asks for parameters one at a time. A value the database refuses is reported and asked for again, and the query runs again; Cancel stops the run, also then; OK with nothing typed gives NULL; a run refused for another reason asks for nothing again.
 - R14. A parameter alone in a Field cell outputs the value entered, as text unless the Parameters dialog declares its type.
 
+<a id="query-tab-checks"></a>
+
+**Standalone query tabs** (`QueryTabsTest`, `ChoosingADatabaseTest`, `SavingTest` and `OutputTest`)
+
+- T1. *New query*, a saved query and *Import SQL* open in a new tab without a question. The other tabs keep their unsaved changes.
+- T2. Opening a query that is already open selects its tab and adds none.
+- T3. Going to another tab and back keeps the design, view, unfinished SQL, selection, scroll position and results.
+- T4. A run started in one tab finishes there while another tab is selected. A run over the user's limit says so and can be tried again.
+- T5. *Save* saves only the selected tab. Unsaved tabs are marked on screen and in their accessible names.
+- T6. A tab closes from its × or its menu, asking only if it has unsaved changes. The tab to its right is selected next, or the one to its left if it was last.
+- T7. *Close All*, *Close database* and a database switch ask about each unsaved query. *Cancel* at any question, or a failed switch, leaves every tab open.
+- T8. A reload restores every query tab in order, with unsaved designs and unfinished SQL, and selects the same tab.
+- T9. Renaming an open query renames its tab, and its next save reports no conflict. An open query can't be deleted, whichever tab is selected.
+- T10. Another version opens in the query's own tab.
+- T11. After the last tab closes, the query window is empty and offers *New query* and *Open*. Commands that need a query are disabled.
+- T12. With more tabs than fit, the strip scrolls, the selected tab stays in view and a list names every open query. The page does not scroll sideways at 320 px.
+- T13. Left, Right, Home and End move along the tab strip, and focus stays visible.
+- T14. A saved query used as a source is read as last saved. Saving it in one tab updates the tabs that use it.
+
 **Saving and opening queries** (`SavingTest`)
 
 - Q1. The first save asks for a name, offering the query's own if it has been given one; an empty name is refused, and Enter saves. The query is then listed and highlighted.
 - Q2. Opening a saved query restores its design and card positions.
-- Q3. Unsaved changes ask before a new query, with *Cancel*, *Discard & continue* and *Save & continue*; *Save & continue* saves first (asking for a name if the query has none), then goes on.
+- Q3. Closing an unsaved query offers *Cancel*, *Discard & continue* and *Save & continue*. Saving asks for a name if necessary and closes the query only after the save succeeds.
 - Q4. If a newer version was saved elsewhere, Save offers to open it or save a copy; nothing is overwritten. *Open newer version* opens it.
 - Q5. A field or table that changed in the database since the query was saved is marked when it opens, with the reason: a field gone, a field whose type changed, or a table gone.
 - Q6. The Description property is saved with the query.
@@ -635,7 +635,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - Q10. Save says why it cannot save: there are no fields, or there are marked problems.
 - Q11. A save or a first save the server refuses is reported, and the query stays as it was.
 - Q12. Unavailable saved queries and versions report an error and leave the current design intact. While Version History loads, its button shows progress and prevents duplicate requests. Leaving Query info dismisses pending history results. If opening a version fails, the user can retry from Query info.
-- Q13. Leaving the page with unsaved changes asks first.
+- Q13. Leaving the page with unsaved changes in any tab asks first.
 - Q14. Clicking the saved query list outside a query opens nothing.
 - Q15. A query saved while its SQL is being edited stays in SQL view, and opens again in SQL view with the editor on its SQL; saved from the design, it opens in the design, as Access queries reopen in the view they were saved in.
 
@@ -678,7 +678,7 @@ Each behaviour below has an end-to-end test that drives the page in a real brows
 - L8. The Navigation Pane's *Tables* and *Queries* groups fold up at their headers; « shuts the pane to a narrow bar labelled *Navigation Pane*, the query window widening, and opens it again, and a shut pane stays shut on the next visit. Its rows are an icon and a name, and a saved query is dragged from it into the upper pane to be a source.
 - L9. The ribbon has Access's tabs: *File*, *Home*, *Create*, *External Data*, *Database Tools* and *Query Design*, chosen when a query is open. Each holds the Access groups whose commands Query Studio carries out: Home's Views (View), Clipboard (Paste, Cut, Copy, on the text box last used) and Records (Refresh All, Save); Create's Queries (Query Design, a new query); External Data's Export (SQL File); Database Tools' Relationships (the foreign keys between the query's tables, read-only). Clicking a tab shows its commands; Left and Right move between tabs.
 - L10. *File* dismisses the idle demo chooser and opens *Query info* with the query's name, database, description and save status. *Open* shows databases and saved queries. *Close database* returns to the start card. *Options* opens the defaults for new queries. Back or Esc returns focus to the opener. The quick guide is the title bar's *?*.
-  - *New query* names the current database and offers Design view or SQL view. Cancel leaves the current work intact. Choosing a view checks for unsaved work before starting the new query, then focuses Add Tables or the SQL editor.
+  - *New query* names the current database and offers Design view or SQL view. Cancel leaves the current work intact. Choosing a view opens a new standalone tab without disturbing other queries, then focuses Add Tables or the SQL editor.
   - *Save query* waits for pending SQL edits. It asks for a nonblank name on first save and creates a version on later saves. Version History appears after the first save. Reopening after a reload must run the latest saved query.
   - On an empty query, Save offers Add tables or Write SQL. When a design needs a field, Choose fields returns to the canvas. When SQL is incomplete, Edit SQL returns to the existing text.
 - L11. The View button is split, as Access's: clicking it switches between Design view and Datasheet view, and its arrow lists the views.
