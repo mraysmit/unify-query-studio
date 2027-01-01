@@ -1,0 +1,144 @@
+package dev.mars.querystudio.api.browser;
+
+import com.microsoft.playwright.Locator;
+import com.microsoft.playwright.Page;
+import dev.mars.querystudio.api.NorthstarConnection;
+import dev.mars.querystudio.api.Users;
+import io.quarkus.test.common.QuarkusTestResource;
+import io.quarkus.test.junit.QuarkusTest;
+import io.quarkus.test.junit.TestProfile;
+import io.quarkus.test.oidc.server.OidcWiremockTestResource;
+import io.restassured.http.ContentType;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.Map;
+import java.util.UUID;
+
+import static com.microsoft.playwright.assertions.PlaywrightAssertions.assertThat;
+import static io.restassured.RestAssured.given;
+
+/** Opt-in P0 evidence for review. Run with -Dtest=DesignerBaselineIT against the test fixtures. */
+@QuarkusTest
+@TestProfile(ChoosingADatabaseCases.TwoDatabases.class)
+@QuarkusTestResource(NorthstarConnection.class)
+@QuarkusTestResource(OidcWiremockTestResource.class)
+class DesignerBaselineIT extends BrowserTest {
+    private String path;
+
+    @Override
+    String designerPath() {
+        return path;
+    }
+
+    private void capture(String state) throws IOException {
+        Path root = Path.of("../test-reports/p0", path.equals("/") ? "access" : "unify");
+        // The last viewport gives the CSS space available at 1280 x 720 with 125% zoom.
+        for (int width : new int[]{1440, 1280, 1024}) {
+            int height = width == 1440 ? 900 : width * 9 / 16;
+            page.setViewportSize(width, height);
+            Path directory = Files.createDirectories(root.resolve(width + "x" + height));
+            page.screenshot(new Page.ScreenshotOptions().setPath(directory.resolve(state + ".png")));
+            Files.writeString(directory.resolve(state + ".txt"), page.evaluate("""
+                    () => {
+                      const el = document.activeElement
+                      return JSON.stringify({focus: el.id || el.getAttribute('aria-label') || el.tagName,
+                        width: innerWidth, height: innerHeight, scrollWidth: document.documentElement.scrollWidth})
+                    }""").toString());
+        }
+        page.setViewportSize(1440, 900);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/", "/unify.html"})
+    void openDesignRunAndSwitch(String entry) throws Exception {
+        path = entry;
+        page.setViewportSize(1440, 900);
+        signIn();
+        capture("start");
+        page.locator("[data-new-connection]:visible").click();
+        page.locator("#connectionType").selectOption("northstar");
+        capture("open");
+        page.locator("#connectDatabase").click();
+        assertThat(page.locator("#addTables")).isVisible();
+        page.keyboard().press("Escape");
+        assertThat(page.locator("#addTables")).isHidden();
+        capture("empty");
+        addTable("Customers");
+        addField("Customers", "city");
+        assertThat(sql()).containsText("city");
+        page.locator("#tableSearch").focus();
+        page.keyboard().press("F6");
+        assertThat(card("Customers").locator(".table-head")).isFocused();
+        page.keyboard().press("F6");
+        assertThat(cell(0, "field").locator("input")).isFocused();
+        capture("design");
+        view("SQL View");
+        assertThat(sql()).isVisible();
+        capture("sql");
+        page.locator("#runQuery").click();
+        assertThat(page.locator("#resultCount")).hasText("12");
+        capture("results");
+        view("Design View");
+        fromFile("openItem");
+        page.locator("#openPage .connection").filter(new Locator.FilterOptions().setHasText("Northstar PostgreSQL")).click();
+        assertThat(page.locator("#dialogTitle")).hasText("Unsaved changes");
+        capture("switch");
+        page.locator("#dialogFoot [data-close]").click();
+        assertThat(card("Customers")).isVisible();
+        page.locator("#demoButton").click();
+        assertThat(page.locator(".demo-list")).isVisible();
+        capture("demo");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/", "/unify.html"})
+    void saveConflict(String entry) throws Exception {
+        path = entry;
+        emptyDesign();
+        addTable("Customers");
+        addField("Customers", "name");
+        String name = unique("Baseline");
+        SavingCases.saveAs(page, name);
+        String id = saved(name).getAttribute("data-query");
+        given().auth().oauth2(Users.token("alice")).contentType(ContentType.JSON)
+                .body(Map.of("name", name, "connectionId", "northstar", "baseVersion", 1,
+                        "sql", "SELECT \"city\" FROM \"Customers\""))
+                .put(server + "api/queries/" + id).then().statusCode(200);
+        addField("Customers", "city");
+        page.locator("#saveQuery").click();
+        assertThat(page.locator("#dialog")).containsText("newer version");
+        capture("conflict");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/", "/unify.html"})
+    void changedCatalog(String entry) throws Exception {
+        path = entry;
+        String table = "Baseline_" + UUID.randomUUID().toString().substring(0, 8);
+        SavingCases.execute("CREATE TABLE " + table + " (code INTEGER, label TEXT)");
+        try {
+            emptyDesign();
+            page.locator("#refreshCatalog").click();
+            addTable(table);
+            addField(table, "code");
+            addField(table, "label");
+            String name = unique("Changed catalog");
+            SavingCases.saveAs(page, name);
+            SavingCases.execute("ALTER TABLE " + table + " RENAME COLUMN label TO description");
+            reload();
+            saved(name).click();
+            assertThat(page.locator("#driftNotice")).isVisible();
+            capture("drift");
+        } finally {
+            SavingCases.execute("DROP TABLE " + table);
+        }
+    }
+
+    private Locator saved(String name) {
+        return page.locator("#savedQueries .saved-query", new Page.LocatorOptions().setHasText(name));
+    }
+}
