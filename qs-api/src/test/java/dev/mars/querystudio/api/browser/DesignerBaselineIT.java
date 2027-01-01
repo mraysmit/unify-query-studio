@@ -96,6 +96,10 @@ class DesignerBaselineIT extends BrowserTest {
         page.locator("#demoButton").click();
         assertThat(page.locator(".demo-list")).isVisible();
         capture("demo");
+        page.locator("[data-demo=close]").click();
+        newDesignFromFile();
+        assertThat(page.locator("#queryTabs [role=tab]")).hasCount(2);
+        capture("queries");
     }
 
     @ParameterizedTest
