@@ -234,6 +234,25 @@ class WorkspaceTest {
     }
 
     @Test
+    void openingAnotherVersionOnlyDiscardsEditsWhenThatVersionCanBeRead() {
+        String query = twoVersions(), path = open(workspace(), 0, Map.of("queryId", query));
+        String untitled = open(workspace(), 0, Map.of());
+        edit(untitled, 0, Map.of("pendingSql", "SELECT")).statusCode(200);
+        String discard = command(untitled, 1, "NEW", Map.of()).statusCode(200).extract().path("decision");
+        command(untitled, 2, "OPEN", Map.of("queryId", query, "decision", discard)).statusCode(409);
+        as("alice").get(untitled).then().body("pendingSql.text", equalTo("SELECT")).body("revision", equalTo(2));
+
+        edit(path, 0, Map.of("pendingSql", "SELECT city FROM")).statusCode(200);
+        command(path, 1, "OPEN", Map.of("queryId", query, "version", 1)).statusCode(409);
+        String decision = command(path, 1, "NEW", Map.of()).statusCode(200).extract().path("decision");
+        command(path, 2, "OPEN", Map.of("queryId", UUID.randomUUID(), "decision", decision)).statusCode(409);
+        command(path, 2, "OPEN", Map.of("queryId", query, "version", 9, "decision", decision)).statusCode(404);
+        as("alice").get(path).then().body("pendingSql.text", equalTo("SELECT city FROM")).body("revision", equalTo(2));
+        command(path, 2, "OPEN", Map.of("queryId", query, "version", 1, "decision", decision)).statusCode(200)
+                .body("grid.design.columns.field", contains("city")).body("pendingSql", nullValue()).body("prompt", nullValue());
+    }
+
+    @Test
     void anEarlierVersionOpensAsUnsavedWorkOnTheNewest() {
         String query = twoVersions(), editor = start();
         command(editor, 0, "OPEN", Map.of("queryId", query, "version", 9)).statusCode(404)
