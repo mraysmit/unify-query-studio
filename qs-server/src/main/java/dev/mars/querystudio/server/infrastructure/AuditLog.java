@@ -33,24 +33,24 @@ public class AuditLog implements dev.mars.querystudio.server.application.executi
      * Target SQL, rows and duration only when known.
      */
     public void run(Attempt attempt, String targetSql, Integer rowCount, Duration duration, String outcome,
-                    String message) {
-        record("RUN", attempt, targetSql, rowCount, duration, outcome, message);
+                    DatabaseError error) {
+        record("RUN", attempt, targetSql, rowCount, duration, outcome, error);
     }
 
     /** As {@link #run}, for a query run to read a crosstab's column headings. */
     public void columnHeadings(Attempt attempt, String targetSql, Integer rowCount, Duration duration, String outcome,
-                               String message) {
-        record("COLUMN_HEADINGS", attempt, targetSql, rowCount, duration, outcome, message);
+                               DatabaseError error) {
+        record("COLUMN_HEADINGS", attempt, targetSql, rowCount, duration, outcome, error);
     }
 
     private void record(String action, Attempt attempt, String targetSql, Integer rowCount, Duration duration,
-                        String outcome, String message) {
+                        String outcome, DatabaseError error) {
         try (Connection c = db.getConnection();
              PreparedStatement s = c.prepareStatement("""
                      INSERT INTO audit_event (id, at, user_name, action, connection_id, run_id, query_id,
                                               query_version, sql_sha256, target_sql, row_count, duration_ms,
-                                              outcome, message, request_id, account)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")) {
+                                              outcome, sql_state, vendor_code, request_id, account)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")) {
             s.setObject(1, UUID.randomUUID());
             s.setTimestamp(2, Timestamp.from(Instant.now()));
             s.setString(3, attempt.actor().name());
@@ -64,9 +64,10 @@ public class AuditLog implements dev.mars.querystudio.server.application.executi
             s.setObject(11, rowCount, Types.INTEGER);
             s.setObject(12, duration == null ? null : duration.toMillis(), Types.BIGINT);
             s.setString(13, outcome);
-            s.setString(14, message);
-            s.setObject(15, attempt.request(), Types.OTHER);
-            s.setString(16, attempt.actor().subject());
+            s.setString(14, error == null ? null : error.sqlState());
+            s.setObject(15, error == null ? null : error.vendorCode(), Types.INTEGER);
+            s.setObject(16, attempt.request(), Types.OTHER);
+            s.setString(17, attempt.actor().subject());
             s.executeUpdate();
         } catch (SQLException e) {
             // An audit log that silently loses events is worse than a failed request.
