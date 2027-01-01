@@ -480,7 +480,8 @@ body.overtype input,body.overtype textarea{caret-shape:block}
 #canvasSection{flex:none}
 .design-view .canvas-viewport{border-radius:0;background-image:none;background-color:#eef0f5}
 .design-view .splitter{margin:0;height:9px;flex:none}
-.design-view .field-panel{flex:1;min-height:0;display:flex;flex-direction:column;border-radius:0}
+/* Give the grid room for the focused row and scrollbar. The query window scrolls below the canvas at high zoom. */
+.design-view .field-panel{flex:1;min-height:64px;display:flex;flex-direction:column;border-radius:0}
 .design-view .grid-scroll{flex:1;min-height:0;height:auto}
 .view-pane{flex:1;min-height:0;display:flex;flex-direction:column;border:1px solid var(--panel-border);background:#fff}
 .view-pane .output-content{max-height:none;flex:1;min-height:0}
