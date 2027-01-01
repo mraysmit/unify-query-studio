@@ -8,7 +8,7 @@ Query Studio is a designer, not a query tool. What it produces is a valid SQL st
 
 ## Designer modules
 
-The [production plan](docs/IMPLEMENTATION_PLAN.md#implementation-order) tracks the transfer of browser workflows into Java. Maven builds four production JARs and one test-support JAR. The parent POM only coordinates the build. Both pages still share the client editor and workspace described in the [earlier modular design](docs/archive/2026-12-21/modularisation-design.md). The [implementation record](docs/IMPLEMENTATION_RECORD.md) lists finished changes and their checks. The [earlier record](docs/archive/2026-12-21/modularisation-tasks.md) links the qualification evidence to the [original review](docs/archive/2026-12-21/modularisation-review.md) and [source inventory](docs/modularisation-inventory.csv).
+The [production plan](docs/IMPLEMENTATION_PLAN.md#implementation-order) tracks the transfer of browser workflows into Java. Maven builds four production JARs and one test-support JAR. The parent POM only coordinates the build. The [workflow inventory](docs/operations/workflows.md) maps each designer action to its current UI, HTTP requests, stored state, Java owner and tests. The [implementation record](docs/IMPLEMENTATION_RECORD.md) lists finished changes and their checks. The [earlier record](docs/archive/2026-12-21/modularisation-tasks.md) links the qualification evidence to the [original review](docs/archive/2026-12-21/modularisation-review.md).
 
 ## Features
 
@@ -235,7 +235,8 @@ Target databases and limits are set under the `qs.*` prefix ([QueryStudioConfig]
 | --- | --- | --- |
 | `qs.connections.<id>.name` | Name shown to users | — |
 | `qs.connections.<id>.dialect` | `sqlite` or `postgresql` | — |
-| `qs.connections.<id>.jdbc-url` | JDBC URL of the target database | — |
+| `qs.connections.<id>.jdbc-url` | JDBC URL of the target database. Keep login parameters out of this URL. | — |
+| `qs.connections.<id>.credentials.username` and `.credentials.password` | Set both from the deployment environment for a configured PostgreSQL login. Supplying only one fails configuration validation. | absent |
 | `qs.connections.<id>.use-roles` | Groups that may see and design against the connection | nobody |
 | `qs.connections.<id>.run-roles` | Groups that may also run queries on it | nobody |
 | `qs.personal.roles` | Groups allowed to add and run personal databases | none in production, `user` in dev and test |
@@ -250,6 +251,8 @@ Target databases and limits are set under the `qs.*` prefix ([QueryStudioConfig]
 | `qs.dev.sign-in.enabled` / `.user` / `.roles` | Dev-mode sign-in (dev profile only) | `true` / `dev` / `user` |
 
 Every `qs.*` key must be declared in `QueryStudioConfig`. An unknown key stops the server from starting.
+
+The [single-instance configuration example](docs/operations/application.properties.example) separates the application database from a read-only reporting target. Resolve its placeholders through the deployment environment. Keep credentials and private keys outside version control. Review limits, target roles and audit retention with operations before staging. The [owner inventory](docs/operations/owner-inventory.sql) is for the DBA to run on a restricted restore of the application database at V7 or later. Keep the results private.
 
 In production, also set the OIDC provider (`quarkus.oidc.auth-server-url`, `quarkus.oidc.client-id`, `quarkus.oidc.credentials.secret`) and the application database (`quarkus.datasource.jdbc.url`, `username`, `password`). See [application.properties](qs-api/src/main/resources/application.properties).
 
