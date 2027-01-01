@@ -91,8 +91,17 @@ class PackagedDesignerIT extends BrowserTest {
         assertThat(saved).isVisible();
         reload();
         assertThat(saved).isVisible();
-        saved.dblclick();
+        assertThat(page.locator("#queryName")).hasText(name);
+        var tabs = page.locator("#queryTabs [role=tab]");
+        assertThat(tabs).hasCount(2);
+        closeCurrentQuery();
+        assertThat(tabs).hasCount(1);
+        assertThat(page.locator("#queryName")).hasText("Untitled query");
+        closeCurrentQuery();
+        assertThat(page.locator("#emptyNewQuery")).isVisible();
+        saved.click();
         assertThat(sql()).containsText("city");
+        assertThat(tabs).hasCount(1);
         assertThat(card("Customers")).isVisible();
         fromFile("historyButton");
         assertThat(page.locator("#dialogBody .version")).hasCount(1);
