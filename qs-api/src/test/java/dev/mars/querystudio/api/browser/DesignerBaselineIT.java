@@ -36,8 +36,8 @@ class DesignerBaselineIT extends BrowserTest {
 
     private void capture(String state) throws IOException {
         Path root = Path.of("../test-reports/p0", path.equals("/") ? "access" : "unify");
-        // The last viewport gives the CSS space available at 1280 x 720 with 125% zoom.
-        for (int width : new int[]{1440, 1280, 1024}) {
+        // The smaller viewports approximate the CSS space at 125% and 200% zoom on a 1280 x 720 display.
+        for (int width : new int[]{1440, 1280, 1024, 640}) {
             int height = width == 1440 ? 900 : width * 9 / 16;
             page.setViewportSize(width, height);
             Path directory = Files.createDirectories(root.resolve(width + "x" + height));
@@ -92,6 +92,37 @@ class DesignerBaselineIT extends BrowserTest {
         page.locator("#demoButton").click();
         assertThat(page.locator(".demo-list")).isVisible();
         capture("demo");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/", "/unify.html"})
+    void keyboardSwitchWithLostAccessAndRetry(String entry) throws Exception {
+        path = entry;
+        emptyDesign();
+        Locator original = page.locator("#databaseName");
+        Locator destination = page.locator("#openPage .connection")
+                .filter(new Locator.FilterOptions().setHasText("Northstar PostgreSQL"));
+        // Simulate a grant lost after the chooser loaded, then an unavailable target.
+        for (int status : new int[]{403, 502}) {
+            original.press("Enter");
+            assertThat(page.locator("#openItem")).isFocused();
+            String message = status == 403 ? "Access denied." : "Database unavailable.";
+            answer("**/copy/catalog", status, "{\"message\":\"" + message + "\"}");
+            destination.press("Enter");
+            assertThat(toast()).containsText(message);
+            assertThat(original).hasText("Northstar sample");
+            capture(status == 403 ? "denied" : "failed");
+        }
+        hold("/copy/catalog");
+        original.press("Enter");
+        destination.press("Enter");
+        waitUntilHeld();
+        assertThat(page.locator("#openingDatabase")).isVisible();
+        capture("loading");
+        release();
+        assertThat(original).hasText("Northstar PostgreSQL");
+        assertThat(page.locator("#catalog [data-table='Customers']")).isVisible();
+        capture("retry");
     }
 
     @ParameterizedTest
