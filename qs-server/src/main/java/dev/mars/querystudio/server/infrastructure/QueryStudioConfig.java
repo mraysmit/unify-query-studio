@@ -52,11 +52,19 @@ public interface QueryStudioConfig {
 
         String jdbcUrl();
 
+        /** Optional as a pair. Resolve secrets independently of the URL and connection metadata. */
+        Optional<Credentials> credentials();
+
         /** Groups that may see this connection, its catalog, and design against it. None configured: nobody. */
         Optional<Set<String>> useRoles();
 
         /** Groups that may also run queries on it. None configured: nobody. */
         Optional<Set<String>> runRoles();
+    }
+
+    interface Credentials {
+        String username();
+        String password();
     }
 
     interface Pool {
