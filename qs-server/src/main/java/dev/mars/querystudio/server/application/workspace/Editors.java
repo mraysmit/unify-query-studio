@@ -141,7 +141,10 @@ public class Editors {
             throw stale();
         }
         if (!Objects.equals(current.decision(), command.decision())) throw stale();
-        if (current.prompt() != null && command.action() != Action.CANCEL && command.action() != Action.SAVE
+        // The same decision can replace an editor with another version in one commit. A failed read keeps the draft.
+        boolean replacing = current.prompt() == Prompt.UNSAVED && command.action() == Action.OPEN
+                && current.queryId() != null && current.queryId().equals(command.queryId());
+        if (current.prompt() != null && !replacing && command.action() != Action.CANCEL && command.action() != Action.SAVE
                 && command.action() != Action.DISCARD) throw stale();
         return store.commit(scope, at, command, transition(scope, current, command));
     }
@@ -188,7 +191,7 @@ public class Editors {
                         v.name(), v.draft(), dirty, null, null, v.drift(), v.grid(), null);
             }
             case OPEN -> {
-                if (v.dirty()) throw new Problem(CONFLICT, "Resolve the unsaved query first.");
+                if (v.dirty() && v.prompt() != Prompt.UNSAVED) throw new Problem(CONFLICT, "Resolve the unsaved query first.");
                 if (c.queryId() == null) throw invalid("Choose a query.");
                 yield open(scope, v.empty(false), c.queryId(), c.version());
             }
