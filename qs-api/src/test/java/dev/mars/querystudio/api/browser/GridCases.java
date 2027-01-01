@@ -162,8 +162,9 @@ public abstract class GridCases extends BrowserTest {
         fromFile("historyButton");
         assertThat(page.locator("#dialogBody .version")).hasCount(2);
         reload();
-        assertThat(page.locator("#queryName")).hasText("Untitled query");
-        assertThat(card("Customers")).hasCount(0);
+        assertThat(page.locator("#queryName")).hasText(name);
+        assertThat(fieldInput(1)).hasValue("name");
+        assertThat(page.locator("#queryTabs [role=tab]")).hasAccessibleName(name);
     }
 
     @Test
@@ -192,17 +193,17 @@ public abstract class GridCases extends BrowserTest {
         assertThat(fieldInput(0)).hasValue("city");
         assertThat(cell(0, "c0").locator("input")).hasValue("'Seattle'");
         assertThat(sql()).containsText("Seattle");
-        newDesignFromFile();
+        closeCurrentQuery();
         page.locator("#dialogFoot [data-close]").click();
         addField("Customers", "name");
         assertThat(sql()).containsText("\"name\"");
         reload();
         assertThat(fieldInput(1)).hasValue("name");
-        newDesignFromFile();
+        closeCurrentQuery();
         page.locator("#discardContinue").click();
         assertThat(card("Customers")).hasCount(0);
         reload();
-        assertThat(page.locator("#queryName")).hasText("Untitled query");
+        assertThat(page.locator("#emptyNewQuery")).isVisible();
         assertThat(card("Customers")).hasCount(0);
     }
 
