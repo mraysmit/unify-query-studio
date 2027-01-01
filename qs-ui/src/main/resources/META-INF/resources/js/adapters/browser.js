@@ -10,10 +10,11 @@ export function browserServices() {
     target.addEventListener(event, handler, {capture, signal});
   return {
     mountFileMenu:window.QueryStudioFile.mountFileMenu,
+    mountQueryTabs:window.QueryStudioFile.mountQueryTabs,
     signal, listen,parameterError,messageOf, dispose: () => controller.abort(),
     uuid, files, preferences: preferences(), recall: parameterRecall(),
     schedule: (fn, ms) => setTimeout(fn, ms), cancel: id => clearTimeout(id),
-    server: scope => createServer((path, options) => fetch(path, {...options, signal}), scope, window.QueryStudioFile.createEditor, window.QueryStudioFile.checkDesigner)
+    server: scope => createServer((path, options) => fetch(path, {...options, signal}), scope, window.QueryStudioFile.createEditor, window.QueryStudioFile.checkDesigner, window.QueryStudioFile.createWorkspaceClient)
   };
 }
 
