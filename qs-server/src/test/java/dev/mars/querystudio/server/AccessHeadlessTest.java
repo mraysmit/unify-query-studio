@@ -1,5 +1,6 @@
 package dev.mars.querystudio.server;
 
+import dev.mars.querystudio.engine.execution.DatabaseError;
 import dev.mars.querystudio.server.application.Actor;
 import dev.mars.querystudio.server.application.Problem;
 import dev.mars.querystudio.server.application.connections.Connections;
@@ -110,16 +111,6 @@ class AccessHeadlessTest {
 
     private PreviewService.RunRequest run() {
         return new PreviewService.RunRequest(UUID.randomUUID().toString(), SQL, null, null, 5, Map.of(), Map.of());
-    }
-
-    @Test
-    void databaseErrorsKeepVendorCodesAndDiscardMalformedSqlStates() {
-        var driver = new SQLException("sensitive value", "invalid state with data", 19);
-        var failure = new dev.mars.querystudio.engine.execution.QueryFailedException(driver);
-        assertThat(AuditLog.DatabaseError.from(failure)).isEqualTo(new AuditLog.DatabaseError(null, 19));
-        assertThat(AuditLog.DatabaseError.from(new SQLException("sensitive value", null, 1)))
-                .isEqualTo(new AuditLog.DatabaseError(null, 1));
-        assertThat(AuditLog.DatabaseError.from(new IllegalStateException("sensitive value"))).isNull();
     }
 
     @Test
