@@ -95,7 +95,12 @@ public class TargetDatabases implements Targets {
         if (target.config() instanceof PersonalConnections.Entry entry) return entry.source().getConnection();
         return pools.computeIfAbsent(target.id(), id -> {
             try {
-                return factory.create(config.pool().maxSize(), config.pool().acquisitionTimeout(), target.config().jdbcUrl(), target.dialect(), Map.of());
+                var connection = target.config();
+                var properties = connection.credentials()
+                        .map(login -> Map.of("user", login.username(), "password", login.password()))
+                        .orElseGet(Map::of);
+                return factory.create(config.pool().maxSize(), config.pool().acquisitionTimeout(),
+                        connection.jdbcUrl(), target.dialect(), properties);
             } catch (SQLException e) {
                 throw new IllegalStateException("Could not create the connection pool for " + id, e);
             }
