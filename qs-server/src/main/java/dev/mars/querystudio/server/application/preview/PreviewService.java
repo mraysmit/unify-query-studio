@@ -108,7 +108,7 @@ public class PreviewService {
             throw e;
         }
         if (runId == null || (request.sql() == null) == (request.queryId() == null)) {
-            audit.run(attempt, null, null, null, "INVALID", "Malformed request");
+            audit.run(attempt, null, null, null, "INVALID", null);
             throw new Problem(Problem.Reason.INVALID_INPUT, "A run needs a UUID run ID and either SQL or a saved query ID, not both.");
         }
         if (request.queryId() != null) {
@@ -116,7 +116,7 @@ public class PreviewService {
             Optional<QueryView> saved = queryId == null ? Optional.empty()
                     : savedQueries.version(queryId, scope, request.version()).filter(q -> q.connectionId().equals(id));
             if (saved.isEmpty()) {
-                audit.run(attempt, null, null, null, "DENIED", "Saved query not found");
+                audit.run(attempt, null, null, null, "DENIED", null);
                 throw new Problem(Problem.Reason.NOT_FOUND, "Saved query not found");
             }
             attempt = attempt.withSavedQuery(saved.get().sql(), queryId, saved.get().version());
@@ -124,7 +124,7 @@ public class PreviewService {
         switch (runs.reserve(runId, scope, editor, execution.maxPerUser())) {
             case RESERVED -> { }
             case ID_IN_USE -> {
-                audit.run(attempt, null, null, null, "INVALID", "Duplicate run ID");
+                audit.run(attempt, null, null, null, "INVALID", null);
                 return failure(Outcome.ALREADY_RUNNING, "A run with this ID is already in progress.", List.of());
             }
             case TOO_MANY -> {
@@ -148,16 +148,16 @@ public class PreviewService {
             query = new QueryCompiler(catalogs.withSavedQueries(target, scope), target.dialect())
                     .withParameterTypes(parameterTypes).compile(attempt.canonicalSql());
         } catch (CompilationException e) {
-            audit.run(attempt, null, null, null, "INVALID", e.getMessage());
+            audit.run(attempt, null, null, null, "INVALID", null);
             return failure(Outcome.INVALID, e.getMessage(), e.diagnostics().stream().map(DiagnosticJson::sql).toList());
         } catch (DatabaseUnavailable e) {
-            audit.run(attempt, null, null, null, "UNREACHABLE", null);
+            audit.run(attempt, null, null, null, "UNREACHABLE", AuditLog.DatabaseError.from(e));
             throw e;
         }
         try {
             query = query.bind(parameterValues);
         } catch (ParameterException e) {
-            audit.run(attempt, null, null, null, "INVALID", e.getMessage());
+            audit.run(attempt, null, null, null, "INVALID", null);
             return new Result(Outcome.INVALID, e.getMessage(), List.of(), e.parameter(), null);
         }
         int limit = execution.maxRows();
@@ -173,16 +173,16 @@ public class PreviewService {
             audit.run(attempt, query.targetSql(), result.rows().size(), result.elapsed(), "OK", null);
             return new Result(Outcome.COMPLETED, null, List.of(), null, Rows.from(result));
         } catch (QueryCancelledException e) {
-            audit.run(attempt, query.targetSql(), null, since(start), "CANCELLED", null);
+            audit.run(attempt, query.targetSql(), null, since(start), "CANCELLED", AuditLog.DatabaseError.from(e));
             return failure(Outcome.CANCELLED, "The run was cancelled.", List.of());
         } catch (QueryTimeoutException e) {
-            audit.run(attempt, query.targetSql(), null, since(start), "TIMEOUT", null);
+            audit.run(attempt, query.targetSql(), null, since(start), "TIMEOUT", AuditLog.DatabaseError.from(e));
             return failure(Outcome.TIMED_OUT, "The query took longer than " + execution.timeout().toSeconds() + " seconds and was stopped.", List.of());
         } catch (QueryFailedException e) {
-            audit.run(attempt, query.targetSql(), null, since(start), "FAILED", e.getCause().getMessage());
+            audit.run(attempt, query.targetSql(), null, since(start), "FAILED", AuditLog.DatabaseError.from(e));
             return failure(Outcome.FAILED, "The database could not run the query: " + e.getCause().getMessage(), List.of());
         } catch (DatabaseUnavailable e) {
-            audit.run(attempt, query.targetSql(), null, since(start), "UNREACHABLE", null);
+            audit.run(attempt, query.targetSql(), null, since(start), "UNREACHABLE", AuditLog.DatabaseError.from(e));
             throw e;
         }
     }
