@@ -1,8 +1,51 @@
 # Query Studio implementation record
 
-**Updated 23 December 2026**
+**Updated 1 January 2027**
 
 This is the history of finished changes, with their commits, tests and checks. The [implementation plan](IMPLEMENTATION_PLAN.md) says what comes next. Each entry describes the code at the commits it names, so a later entry can replace an earlier one.
+
+## A13 · Audit failure details
+
+**1 January 2027.** [AuditLogTest](../qs-api/src/test/java/dev/mars/querystudio/api/AuditLogTest.java) at `f5a69cc5` reproduced two leaks. Invalid input could leave a name in the audit message and PostgreSQL could quote a rejected value. The test now exercises a failing cast in a preview and a crosstab heading read. Both retain the request ID, outcome and SQLSTATE `22P02` with no stored message.
+
+Flyway V12 (`663eaec0`) adds nullable SQLSTATE and vendor code columns. The engine extracts structured codes from wrapped driver exceptions (`61c2f1d7`). Application services and the audit writer accept only these codes for failures. Existing messages remain in the database. Retention of historical records and treatment of literals in target SQL still require P2 decisions.
+
+## Step 3b · Shared browser client
+
+**1 January 2027.** The suite dependencies and lock file are pinned in `e2824df6` and `c965926c`. Both pages use the Unify theme provider for the React File menu (`759e0bc7`, `169f908e`). The shared [workspace client](../qs-ui/src/frontend/workspace.ts) and editor adapter (`fa7c7ef1`, `a4745808`) keep membership changes in order and give each editor its own revision and queue. The client rejects partial close replies and stale summaries cannot undo later edits.
+
+[WorkspaceClientTest](../qs-api/src/test/java/dev/mars/querystudio/api/browser/WorkspaceClientTest.java) at `3610c57a` uses the shipped bundle over authenticated HTTP on both pages. It opens three queries, edits two, saves one, reloads and restores unfinished SQL. Close All reports one unsaved query and leaves all three open until discard is confirmed. This exercises the client directly. The visible tab strip, selection and keyboard behaviour still need T1–T14 qualification.
+
+## P0 · Local evidence
+
+**1 January 2027.** Windows 11, OpenJDK 25, Maven 3.9.11, Docker 29.10.2, Node 22.22.2 and npm 10.9.4. The clean build uses a Git export of the reactor, samples and documentation without either read-only prototype file.
+
+**Regression at `413f8b9b`.** The five-module build with `-Pbackend-coverage verify` and Chromium coverage took 46 min 22 s. The packaged application check took another 44 s. All 2,446 tests passed without a retry, failure, error or skip. These comprise 80 fixture, 577 engine, 112 server, 297 native JavaScript, 32 component, 1,346 API and browser tests, and two packaged-page tests. The eight opt-in screen capture tests at `68afcfcb` also passed separately.
+
+| Coverage scope | Result |
+| --- | --- |
+| JaCoCo backend | 3,276 of 3,351 branches (97.76%), 4,575 of 4,666 lines (98.05%), 1,154 of 1,164 methods (99.14%) |
+| Typed frontend | All 170 branches and 172 lines in the Vitest report |
+| Native browser modules | All 1,165 required browser cases executed. Combined unit and Chromium coverage reached 100% lines and code for every reported module, matching the earlier matrix. |
+
+The local reports are `test-reports/backend/regression.txt`, `test-reports/backend/index.html`, `test-reports/qs-ui/browser-coverage.txt` and `test-reports/qs-ui/component-coverage/coverage-summary.json`. The browser matrix overlaps the regression total.
+
+**Database isolation.** Two overlapping builds initially reused the same PostgreSQL application container. Flyway cleans the test schema on startup. This interfered with workspace ordering and browser tests. Commit `c5ffc809` disables Dev Services reuse in the test profile. The isolated rerun passed all 50 selected tests, including the original workspace ordering assertion and edit timing.
+
+**Fixtures.** Both existing SQLite files retained their distinct SHA-256 prefixes (`747d550a` and `5b2aeac5`). Each contains Customers, OrderItems, Orders and Products. `NorthstarDatabaseTest` regenerates both files in a temporary directory and verifies preservation on a second invocation. `NorthstarConnection` starts a separate PostgreSQL target. The test identity provider issues Alice a user token and Vic a viewer token. `PermissionsTest` verifies that a viewer can design and cannot run.
+
+**Screens and keyboard.** Run `mvn -pl qs-api -am test -Dtest=DesignerBaselineIT -Dsurefire.failIfNoSpecifiedTests=false` with the repository toolchain. [DesignerBaselineIT](../qs-api/src/test/java/dev/mars/querystudio/api/browser/DesignerBaselineIT.java) writes Chromium captures and focus metadata to `test-reports/p0` outside the build directories. Fourteen states on two pages at 1440 × 900, 1280 × 720, 1024 × 576 and 640 × 360 gave 112 viewport captures. No document exceeded its viewport width. The two smaller sizes approximate the space available at 125% and 200% zoom on a 1280 × 720 display.
+
+At 640 × 360 the test also saves 28 full-page images to show the panes below the ribbon. The local review gallery is `test-reports/p0/index.html`. The focus and overflow table is `test-reports/p0/screen-states.csv`.
+
+| Check | Observed focus and behaviour on both pages |
+| --- | --- |
+| Start, Open, empty design | The document body initially has focus. Open focuses the connection type. Escape from Add Tables returns to Add Table. |
+| Design, SQL, results | F6 moves from search to the table heading and then the Field cell. SQL View and Run retain focus after activation. |
+| Switch, conflict, drift, demo | The two prompts initially focus Close dialog. The drift capture reports the document body. The demo chooser keeps focus on the demo button. |
+| Denied, failed, loading, retry | A simulated 403 or 502 leaves the original database selected and returns focus to the database button. During a delayed open a button has focus. A successful retry against PostgreSQL focuses table search. |
+
+**Still open.** Check actual browser zoom, screen-reader announcements and keyboard focus when dismissing dialogs, especially after drift. In the narrow layout the ribbon fills the initial viewport. Verify that keyboard users can reach the panes below it. Inventory staging owners and versions, grants, personal uploads, identity and secrets providers and packaging. Record named owners, pilot access, concurrency, retention and recovery objectives. No waiver or pilot approval has been recorded.
 
 ## A11 · Edit speed
 
