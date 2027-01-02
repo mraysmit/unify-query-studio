@@ -8,20 +8,13 @@ function data(response) {
 
 export async function snapshot(server, {id, name, connections}, activeConnection, settings) {
   const before = data(await server.revision()).revision;
-  const queries = [];
-  for (const q of data(await server.queries())) {
-    if (!connections.some(c => c.id === q.connectionId)) continue;
-    const history = data(await server.versions(q.id));
-    if (history.length !== q.version) throw Error('The query changed while saving.');
-    const versions = history.toReversed().map(({version, sql, layout, author, savedAt, references}) =>
-      ({version, sql, layout, author, savedAt, references}));
-    queries.push({id: q.id, connectionId: q.connectionId, name: q.name, description: q.description, versions});
-  }
+  const {queries, ...header} = normalizeProject({format:'Query Studio', version:1, id, name,
+    activeConnection, connections, settings, queries:[]});
+  const file = data(await server.exportProject(header));
   if (!Number.isSafeInteger(before) || data(await server.revision()).revision !== before) {
     throw Error('The query library changed while saving.');
   }
-  return normalizeProject({format: 'Query Studio', version: 1, id, name, activeConnection,
-    connections, settings, queries});
+  return normalizeProject(file);
 }
 
 // Only the candidate owns the new workspace. Release never touches the currently displayed project.
@@ -117,8 +110,11 @@ export function createDocuments(ports) {
 // Stage into a fresh workspace so errors never replace the live document. One request per version
 // keeps large histories independent of the server's per-request limit.
 export async function restore(server, file) {
-  const document = normalizeProject(file);
-  for (const query of document.queries) {
-    for (const version of query.versions) data(await server.restore(restorePayload(query, version)));
+  const {queries, ...header} = normalizeProject(file);
+  let count = 0;
+  for (const query of queries) {
+    for (const version of query.versions) data(await server.restore(restorePayload(query, version), count++));
   }
+  const published = await server.publishProject(header, count);
+  data(published.status === 0 ? await server.publishProject(header, count) : published);
 }
