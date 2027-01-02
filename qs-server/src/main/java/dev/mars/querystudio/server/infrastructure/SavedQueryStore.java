@@ -42,8 +42,10 @@ public class SavedQueryStore implements QueryLibrary, ProjectLibrary {
     private static final TypeReference<List<FieldReference>> REFERENCES = new TypeReference<>() {
     };
 
-    private static final String VIEW = """
+    private static final String COLUMNS = """
             SELECT q.logical_id, q.name, q.connection_id, v.version, v.sql, v.layout, v.author, v.saved_at, q.description, v.catalog_refs
+            """;
+    private static final String VIEW = COLUMNS + """
             FROM saved_query q JOIN query_version v ON v.query_id = q.id
             """;
 
@@ -197,13 +199,19 @@ public class SavedQueryStore implements QueryLibrary, ProjectLibrary {
         });
     }
 
-    public List<QueryView> history(RequestScope scope) {
+    public List<QueryView> history(RequestScope scope, Set<String> connections) {
+        // Standalone libraries may contain unrelated databases. A project must export in full.
+        boolean standalone = scope.project().isEmpty();
         try (var c = db.getConnection();
-             var s = c.prepareStatement(VIEW + """
+             var s = c.prepareStatement(COLUMNS + """
+                     , q.latest_version, count(v.id) OVER (PARTITION BY q.id)
+                     FROM saved_query q LEFT JOIN query_version v ON v.query_id = q.id
                      WHERE q.owner = ? AND q.workspace = ?
-                     ORDER BY q.name, q.logical_id, v.version""")) {
+                     """ + (standalone ? "AND q.connection_id = ANY (?) " : "")
+                     + "ORDER BY q.name, q.logical_id, v.version")) {
             bind(s, scope);
-            return views(s);
+            if (standalone) s.setArray(3, c.createArrayOf("text", connections.toArray()));
+            return views(s, true);
         } catch (SQLException e) {
             throw new IllegalStateException(e);
         }
@@ -409,9 +417,14 @@ public class SavedQueryStore implements QueryLibrary, ProjectLibrary {
     }
 
     private List<QueryView> views(PreparedStatement s) throws SQLException {
+        return views(s, false);
+    }
+
+    private List<QueryView> views(PreparedStatement s, boolean verifyHistory) throws SQLException {
         List<QueryView> out = new ArrayList<>();
         try (ResultSet r = s.executeQuery()) {
             while (r.next()) {
+                if (verifyHistory && (r.getInt(11) < 1 || r.getInt(11) != r.getLong(12))) throw new Conflict();
                 String layout = r.getString(6);
                 out.add(new QueryView(r.getString(1), r.getString(2), r.getString(9), r.getString(3), r.getInt(4), r.getString(5),
                         layout == null ? null : json.readValue(layout, LAYOUT), r.getString(7),
