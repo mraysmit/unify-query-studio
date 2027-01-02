@@ -10,6 +10,9 @@ import dev.mars.querystudio.server.application.library.QueryData.*;
 import dev.mars.querystudio.server.application.Actor;
 import dev.mars.querystudio.server.application.library.RequestScope;
 import dev.mars.querystudio.server.application.queries.SavedQueries;
+import dev.mars.querystudio.server.application.queries.ProjectFiles;
+import dev.mars.querystudio.server.application.queries.ProjectFiles.Header;
+import dev.mars.querystudio.server.application.queries.ProjectFiles.Settings;
 import dev.mars.querystudio.server.application.workspace.Editors;
 import dev.mars.querystudio.server.application.workspace.Editors.*;
 import dev.mars.querystudio.server.application.workspace.GridEditor;
@@ -230,6 +233,61 @@ class SavedQueriesHeadlessTest {
         assertThat(queries.revision(owner)).isEqualTo(2);
     }
 
+    @Test
+    void projectImportPublishesAllVersionsOrNoneAndSurvivesRestart(@TempDir Path directory) {
+        var db = new PGSimpleDataSource();
+        db.setUrl(NorthstarPostgres.url("postgres"));
+        Flyway.configure().dataSource(db).load().migrate();
+        var store = new SavedQueryStore(db, new ObjectMapper());
+        var targets = new SQLite(NorthstarDatabase.create(directory.resolve("project.db")));
+        var projects = new ProjectFiles(store, targets);
+        var actor = new Actor("importer", Set.of());
+        var copy = new RequestScope(actor, UUID.randomUUID().toString());
+        var broken = new RequestScope(actor, UUID.randomUUID().toString());
+        var other = new RequestScope(new Actor("visitor", Set.of()), copy.project());
+        var library = new RequestScope(actor, "");
+        var header = new Header("Query Studio", 1, UUID.randomUUID(), "Sales", "northstar",
+                List.of(targets.describe(copy, "northstar")), new Settings(true, true, false));
+        var id = UUID.randomUUID().toString();
+        var at = java.time.Instant.parse("2026-12-15T09:20:00Z");
+        var one = new QueryView(id, "Sales", null, "northstar", 1, "SELECT 1",
+                Map.of("view", "sql", "parameterValues", "private"), "untrusted", at, null, List.of());
+        var two = new QueryView(id, "Sales", null, "northstar", 2, "SELECT 2",
+                null, null, at, null, List.of());
+        assertThatThrownBy(() -> projects.stage(library, 0, one)).isInstanceOf(Problem.class);
+        projects.stage(broken, 0, one);
+        projects.stage(broken, 1, one);
+        assertThatThrownBy(() -> projects.publish(broken, header, 2)).isInstanceOf(Conflict.class);
+        assertThat(store.list(broken)).isEmpty();
+        assertThat(store.revision(broken)).isZero();
+        store.closeProject(broken);
+        projects.stage(copy, 0, one);
+        projects.stage(copy, 0, one);
+        assertThatThrownBy(() -> projects.stage(copy, 0, two)).isInstanceOf(Conflict.class);
+        assertThatThrownBy(() -> projects.publish(copy, header, 2)).isInstanceOf(Conflict.class);
+        assertThat(store.list(copy)).isEmpty();
+        assertThatThrownBy(() -> projects.publish(other, header, 1)).isInstanceOf(Conflict.class);
+        projects.stage(copy, 1, two);
+        var reopened = new ProjectFiles(new SavedQueryStore(db, new ObjectMapper()), targets);
+        reopened.publish(copy, header, 2);
+        projects.publish(copy, header, 2);
+        assertThat(store.revision(copy)).isOne();
+        var exported = reopened.snapshot(copy, header);
+        assertThat(exported.queries()).hasSize(1);
+        var versions = exported.queries().getFirst().versions();
+        assertThat(versions).extracting(v -> v.sql()).containsExactly("SELECT 1", "SELECT 2");
+        assertThat(versions.getFirst().layout()).containsOnly(entry("view", "sql"));
+        assertThat(versions.getFirst().author()).isEqualTo(actor.name());
+        assertThat(reopened.snapshot(other, header).queries()).isEmpty();
+        assertThat(reopened.snapshot(library, header).queries()).isEmpty();
+        var second = new RequestScope(actor, UUID.randomUUID().toString());
+        projects.stage(second, 0, one);
+        projects.publish(second, header, 1);
+        store.closeProject(copy);
+        assertThatThrownBy(() -> projects.publish(copy, header, 2)).isInstanceOf(Conflict.class);
+        assertThat(reopened.snapshot(second, header).queries().getFirst().versions()).hasSize(1);
+    }
+
     private record SQLite(Path file) implements Targets, Targets.Target {
         public String id() { return "northstar"; }
         public DialectSupport dialect() { return DialectSupport.forId("sqlite"); }
@@ -246,6 +304,8 @@ class SavedQueriesHeadlessTest {
         }
         public Set<String> usable(RequestScope scope) { return Set.of(id()); }
         public Target runnable(RequestScope scope, String id) { throw new AssertionError("Unexpected execution"); }
-        public Personal.ConnectionInfo describe(RequestScope scope, String id) { throw new UnsupportedOperationException(); }
+        public Personal.ConnectionInfo describe(RequestScope scope, String id) {
+            return new Personal.ConnectionInfo(target(scope, id).id(), "Northstar", "sqlite", false, null);
+        }
     }
 }
