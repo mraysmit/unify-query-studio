@@ -69,8 +69,19 @@ public abstract class ProjectCases extends BrowserTest {
         assertThat(page.locator("#startCard [data-recent-project]")).hasCount(0);
         var restores = new java.util.ArrayList<String>();
         page.onRequest(request -> {
-            if (request.url().endsWith("/api/queries/restore")) restores.add(request.url());
+            if (request.url().contains("/api/v1/projects/versions/")) restores.add(request.url());
         });
+        // Lose the successful publish reply. A replay must not create a second copy or extra versions.
+        var publishes = new java.util.ArrayList<String>();
+        page.route("**/api/v1/projects/publish/*", route -> {
+            publishes.add(route.request().headers().get("x-query-studio-project"));
+            if (publishes.size() == 1) {
+                var reply = route.fetch();
+                org.assertj.core.api.Assertions.assertThat(reply.status()).isEqualTo(204);
+                reply.dispose();
+                route.abort();
+            } else route.resume();
+        }, new com.microsoft.playwright.Page.RouteOptions().setTimes(2));
         String exported = Files.readString(files.resolve("Forecast.qstudio"));
         int lastReferences = exported.lastIndexOf("\"references\"");
         org.assertj.core.api.Assertions.assertThat(lastReferences).isPositive();
@@ -86,6 +97,7 @@ public abstract class ProjectCases extends BrowserTest {
                 .setFiles(recovery(files.resolve("Forecast.qstudio")));
         assertThat(page.locator("#projectTitle")).containsText("Forecast");
         org.assertj.core.api.Assertions.assertThat(restores).hasSize(3);
+        org.assertj.core.api.Assertions.assertThat(publishes).hasSize(2).doesNotContainNull().containsOnly(publishes.getFirst());
         runAnswer("95");
         fromFile("historyButton");
         assertThat(page.locator("#dialogBody .version")).hasCount(3);
@@ -152,7 +164,7 @@ public abstract class ProjectCases extends BrowserTest {
         // Abort the last restore after the first query has really been staged. Neither the
         // candidate target nor the partially restored library may escape that attempt.
         var restores = new java.util.ArrayList<String>();
-        page.route("**/api/queries/restore", route -> {
+        page.route("**/api/v1/projects/versions/*", route -> {
             restores.add(route.request().headers().get("x-query-studio-project"));
             if (restores.size() == 2) {
                 route.fulfill(new com.microsoft.playwright.Route.FulfillOptions().setStatus(503).setBody("{}"));
@@ -275,13 +287,13 @@ public abstract class ProjectCases extends BrowserTest {
         var download = page.waitForDownload(() -> page.locator("#projectName").press("Enter"));
         assertThat(page.locator("#projectTitle")).containsText("Library");
         var input = new FilePayload("Library.qstudio", "application/json", Files.readAllBytes(download.path()));
-        answer("**/api/queries/restore", 503, "{}");
+        answer("**/api/v1/projects/versions/*", 503, "{}");
         page.locator("#projectFile").setInputFiles(input);
         assertThat(page.locator("#dialogBody")).containsText("Could not open");
         page.keyboard().press("Escape");
         assertThat(page.locator("#queryName")).hasText(title);
         assertThat(card("Customers")).isVisible();
-        answer("**/api/queries", 503, "{}");
+        answer("**/api/v1/projects/export", 503, "{}");
         fromFile("saveProject");
         assertThat(page.locator("#dialogBody")).containsText("Could not save");
         page.keyboard().press("Escape");
@@ -301,7 +313,7 @@ public abstract class ProjectCases extends BrowserTest {
     protected void f5_openExampleThroughThePickerAndRunItsDesign() {
         signIn();
         var chooser = page.waitForFileChooser(() -> page.locator("#startCard [data-open-project]").click());
-        hold("api/queries/restore");
+        hold("api/v1/projects/versions/0");
         chooser.setFiles(Path.of("..", "samples", "Northstar.qstudio").toAbsolutePath());
         waitUntilHeld();
         page.keyboard().press("Escape");
@@ -350,7 +362,7 @@ public abstract class ProjectCases extends BrowserTest {
         input.setInputFiles(good);
         assertThat(toast()).containsText("Offline");
         assertThat(card("Customers")).isVisible();
-        answer("**/api/queries/restore", 503, "{}");
+        answer("**/api/v1/projects/versions/*", 503, "{}");
         fromFile("saveProject");
         page.locator("#confirmProject").click();
         assertThat(page.locator("#dialogBody")).containsText("Could not save");
