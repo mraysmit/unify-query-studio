@@ -312,6 +312,12 @@ public abstract class ProjectCases extends BrowserTest {
     @Test
     protected void f5_openExampleThroughThePickerAndRunItsDesign() {
         signIn();
+        var runs = new java.util.ArrayList<String>();
+        page.onRequest(request -> {
+            if (request.url().contains("/editors/") && request.url().endsWith("/runs")) {
+                runs.add(request.headers().get("x-query-studio-project"));
+            }
+        });
         var chooser = page.waitForFileChooser(() -> page.locator("#startCard [data-open-project]").click());
         hold("api/v1/projects/versions/0");
         chooser.setFiles(Path.of("..", "samples", "Northstar.qstudio").toAbsolutePath());
@@ -325,6 +331,7 @@ public abstract class ProjectCases extends BrowserTest {
         assertThat(page.locator("#resultsView tbody tr")).hasCount(2);
         assertThat(page.locator("#resultsView")).containsText("Amelia Chen");
         assertThat(page.locator("#resultsView")).containsText("Mia Johnson");
+        org.assertj.core.api.Assertions.assertThat(runs).hasSize(1).doesNotContainNull();
         page.waitForDownload(() -> page.keyboard().press("Control+s"));
         reload();
         assertThat(page.locator("#startCard")).isVisible();
