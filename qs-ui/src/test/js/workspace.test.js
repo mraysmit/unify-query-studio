@@ -439,23 +439,27 @@ test('unsuccessful candidate release is reported on both save failure and projec
 
 test('saving a project detaches its query from the standalone editor',async()=>{
   const writes = [];
+  let serial = 0;
   const state = await connected({
     revision:()=>({ok:true,data:{revision:0}}),
-    editor:()=>({prompt:()=>null,send:async command=>{
-      writes.push(command.action);
-      return {ok:false,data:{message:'Wrong library'}};
-    }}),
-    createQuery:async()=>{writes.push('project');return {ok:true,data:{id:'new',version:1}};}
+    editor:()=>{
+      const id = ++serial;
+      return keeping(command=>{
+        writes.push([id,command.action,command.name]);
+        return {ok:true,data:command.name ? {queryId:'new',version:1} : {prompt:'NAME'}};
+      },{prompt:()=>writes.length === 1 ? 'NAME' : null});
+    }
   });
   const {send,screen,files} = state;
   screen.nameProject = async()=> 'Work';
+  screen.askName = async()=> 'Cities';
   screen.endProgress = ()=>{};
   files.download = ()=>{};
   await send('saveProject');
   assert.equal(screen.model.project.name,'Work');
   await write(state,'select 3');
   await send('save');
-  assert.deepEqual(writes,['project']);
+  assert.deepEqual(writes,[[2,'SAVE',undefined],[2,'SAVE','Cities']]);
   assert.equal(screen.model.q.id,'new');
 });
 
@@ -977,7 +981,7 @@ test('an import on its way to the server gives way to another query opened meanw
   assert.equal(screen.model.q.name,'Untitled query');
 });
 
-test('SQL is imported into a project, whose queries have no copy on the server',async()=>{
+test('SQL is imported into a project without replacing the document',async()=>{
   const {send,screen,files}=await connected({revision:()=>({ok:true,data:{revision:0}})});
   screen.nameProject=async()=>'Work';
   screen.endProgress=()=>{};
