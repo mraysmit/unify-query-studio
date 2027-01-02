@@ -39,8 +39,10 @@ test('whitelist PostgreSQL fields, exclude other connections and detect partial 
   query.version = 2;
   const server = {
     revision: () => ({ok:true,data:{revision:1}}),
-    queries: async () => ({ok: true, data: [{connectionId: 'other'}, query]}),
-    versions: async () => ({ok: true, data: [...query.versions].reverse()})
+    exportProject: async header => {
+      assert.doesNotMatch(JSON.stringify(header), /hidden|password|jdbcUrl|queries/);
+      return {ok:true, data:{...header,queries:[query]}};
+    }
   };
   const text = JSON.stringify(await snapshot(server, file, file.activeConnection, file.settings));
   assert.doesNotMatch(text, /hidden|password|jdbcUrl/);
@@ -48,10 +50,14 @@ test('whitelist PostgreSQL fields, exclude other connections and detect partial 
   assert.deepEqual(opened.connections[0].postgres, postgres);
   assert.equal(opened.queries.length, 1);
   const restored = [];
-  await restore({restore: async v => { restored.push(v.version); return {ok: true}; }}, opened);
+  await restore({restore: async (v,position) => {
+    assert.equal(position, restored.length);
+    restored.push(v.version);
+    return {ok:true};
+  }, publishProject: (_,count) => ({ok:count === 2})}, opened);
   assert.deepEqual(restored, [1, 2]);
-  query.version++;
-  await assert.rejects(snapshot(server, file, file.activeConnection, file.settings), /changed/);
+  server.exportProject = async () => ({ok:false});
+  await assert.rejects(snapshot(server, file, file.activeConnection, file.settings), /failed/);
   await assert.rejects(restore({restore: async () => ({ok: false})}, opened), /failed/);
   assert.deepEqual(await recentProjects(null, file), []);
 });
@@ -92,18 +98,16 @@ test('read and write reconstruct only portable data, including SQL view and decl
   assert.deepEqual(saved.references, references);
   assert.doesNotMatch(JSON.stringify(normalized), /hidden/);
   assert.deepEqual(readProject(JSON.stringify(normalized)), normalized);
-  const server = {revision: () => ({ok:true,data:{revision:1}}), queries: async () => ({ok:true, data:[{...q, version:2}]}),
-    versions: async () => ({ok:true, data:[...q.versions].reverse()})};
+  const server = {revision: () => ({ok:true,data:{revision:1}}), exportProject: async () => ({ok:true, data:file})};
   assert.deepEqual(await snapshot(server, file, 'northstar', file.settings), normalized);
 });
 
 test('a change to the library after history capture invalidates the complete snapshot', async () => {
-  const file = sample(), query = file.queries[0];
+  const file = sample();
   let revision = 0;
   const server = {
     revision: async () => ({ok:true, data:{revision}}),
-    queries: async () => ({ok:true, data:[{...query,version:2}]}),
-    versions: async () => { revision++; return {ok:true, data:query.versions.toReversed()}; }
+    exportProject: async () => { revision++; return {ok:true, data:file}; }
   };
   await assert.rejects(snapshot(server, file, 'northstar', file.settings), /changed/);
 });
