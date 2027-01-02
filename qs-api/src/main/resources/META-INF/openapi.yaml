@@ -1,11 +1,56 @@
 openapi: 3.1.0
 info:
   title: Query Studio Workspace API
-  version: 1.1.0
+  version: 1.2.0
 security:
   - bearer: []
   - session: []
 paths:
+  /api/v1/projects/versions/{position}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectScope'
+      - {name: position, in: path, required: true, schema: {type: integer, minimum: 0}}
+    post:
+      operationId: stageProjectVersion
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StagedVersion'}
+      responses:
+        '204': {description: Version staged privately at the supplied zero-based position}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/projects/publish/{count}:
+    parameters:
+      - $ref: '#/components/parameters/ProjectScope'
+      - {name: count, in: path, required: true, schema: {type: integer, minimum: 0}}
+    post:
+      operationId: publishProject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectHeader'}
+      responses:
+        '204': {description: Published all versions or acknowledged an identical retry}
+        default: {$ref: '#/components/responses/Failure'}
+  /api/v1/projects/export:
+    parameters:
+      - $ref: '#/components/parameters/Project'
+    post:
+      operationId: exportProject
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ProjectHeader'}
+      responses:
+        '200':
+          description: Consistent V1 document including authorized version histories
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/ProjectDocument'}
+        default: {$ref: '#/components/responses/Failure'}
   /api/v1/workspaces:
     parameters:
       - $ref: '#/components/parameters/Project'
@@ -277,6 +322,11 @@ components:
       in: path
       required: true
       schema: {type: string, format: uuid}
+    ProjectScope:
+      name: X-Query-Studio-Project
+      in: header
+      required: true
+      schema: {type: string, format: uuid}
     Project:
       name: X-Query-Studio-Project
       in: header
@@ -308,6 +358,114 @@ components:
         application/json:
           schema: {$ref: '#/components/schemas/Failure'}
   schemas:
+    ProjectConnection:
+      type: object
+      required: [id, name, dialect, personal]
+      properties:
+        id: {type: string}
+        name: {type: string}
+        dialect: {type: string, enum: [sqlite, postgresql]}
+        personal: {type: boolean}
+        postgres:
+          type: [object, 'null']
+          required: [host, port, database, username]
+          properties:
+            host: {type: string}
+            port: {type: integer, minimum: 1, maximum: 65535}
+            database: {type: string}
+            username: {type: string}
+    ProjectHeader:
+      type: object
+      required: [format, version, id, name, activeConnection, connections, settings]
+      properties:
+        format: {type: string, const: 'Query Studio'}
+        version: {type: integer, const: 1}
+        id: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 100}
+        activeConnection: {type: string}
+        settings:
+          type: object
+          required: [showTableNames, autoJoin, outputAllFields]
+          properties:
+            showTableNames: {type: boolean}
+            autoJoin: {type: boolean}
+            outputAllFields: {type: boolean}
+        connections:
+          type: array
+          items: {$ref: '#/components/schemas/ProjectConnection'}
+    ProjectDocument:
+      type: object
+      required: [format, version, id, name, activeConnection, connections, settings, queries]
+      properties:
+        format: {type: string, const: 'Query Studio'}
+        version: {type: integer, const: 1}
+        id: {type: string, format: uuid}
+        name: {type: string, minLength: 1, maxLength: 100}
+        activeConnection: {type: string}
+        settings:
+          type: object
+          required: [showTableNames, autoJoin, outputAllFields]
+          properties:
+            showTableNames: {type: boolean}
+            autoJoin: {type: boolean}
+            outputAllFields: {type: boolean}
+        connections:
+          type: array
+          items: {$ref: '#/components/schemas/ProjectConnection'}
+        queries:
+          type: array
+          items: {$ref: '#/components/schemas/ProjectQuery'}
+    ProjectQuery:
+      type: object
+      required: [id, name, connectionId, versions]
+      properties:
+        id: {type: string, format: uuid}
+        connectionId: {type: string}
+        name: {type: string}
+        description: {type: [string, 'null']}
+        versions:
+          type: array
+          minItems: 1
+          items: {$ref: '#/components/schemas/ProjectVersion'}
+    ProjectVersion:
+      type: object
+      required: [version, sql, savedAt, references]
+      properties:
+        version: {type: integer, minimum: 1}
+        sql: {type: string}
+        layout: {type: [object, 'null']}
+        savedAt: {type: string, format: date-time}
+        references:
+          type: array
+          items:
+            type: object
+            required: [table, column, type]
+            properties:
+              table: {type: array, items: {type: string}}
+              column: {type: string}
+              type: {type: string}
+        author: {type: [string, 'null']}
+    StagedVersion:
+      type: object
+      required: [id, name, connectionId, version, sql, savedAt, references]
+      properties:
+        id: {type: string, format: uuid}
+        connectionId: {type: string}
+        name: {type: string}
+        description: {type: [string, 'null']}
+        version: {type: integer, minimum: 1}
+        sql: {type: string}
+        layout: {type: [object, 'null']}
+        savedAt: {type: string, format: date-time}
+        references:
+          type: array
+          items:
+            type: object
+            required: [table, column, type]
+            properties:
+              table: {type: array, items: {type: string}}
+              column: {type: string}
+              type: {type: string}
     EditorSummary:
       type: object
       required: [id, revision, name, queryId, dirty]
