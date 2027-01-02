@@ -23,6 +23,7 @@ function harness(api={},options={}) {
     saveRecent:()=>writes.push('recent'),saveZoom:()=>writes.push('zoom')};
   const files = {recentProjects:async ()=>[{id:'p',name:'Private',queries:[{sql:'secret'}]}]};
   const server = () => ({
+    exportProject: header=>({ok:true,data:{...header,queries:[]}}),publishProject:()=>({ok:true}),
     queries: async()=>({ok:true,data:[]}),catalog:async()=>({ok:true,data:{tables:[]}}),
     parse:async()=>({ok:true,data:{reason:'SQL only'}}),
     ...api,
