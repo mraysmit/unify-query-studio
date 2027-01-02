@@ -234,7 +234,7 @@ class SavedQueriesHeadlessTest {
     }
 
     @Test
-    void projectImportPublishesAllVersionsOrNoneAndSurvivesRestart(@TempDir Path directory) {
+    void projectImportPublishesAllVersionsOrNoneAndSurvivesRestart(@TempDir Path directory) throws SQLException {
         var db = new PGSimpleDataSource();
         db.setUrl(NorthstarPostgres.url("postgres"));
         Flyway.configure().dataSource(db).load().migrate();
@@ -286,6 +286,14 @@ class SavedQueriesHeadlessTest {
         store.closeProject(copy);
         assertThatThrownBy(() -> projects.publish(copy, header, 2)).isInstanceOf(Conflict.class);
         assertThat(reopened.snapshot(second, header).queries().getFirst().versions()).hasSize(1);
+        try (var c = db.getConnection(); var s = c.prepareStatement("""
+                DELETE FROM query_version WHERE query_id IN
+                (SELECT id FROM saved_query WHERE owner = ? AND workspace = ?)""")) {
+            s.setString(1, second.owner());
+            s.setString(2, second.project());
+            assertThat(s.executeUpdate()).isOne();
+        }
+        assertThatThrownBy(() -> reopened.snapshot(second, header)).isInstanceOf(Conflict.class);
     }
 
     private record SQLite(Path file) implements Targets, Targets.Target {
