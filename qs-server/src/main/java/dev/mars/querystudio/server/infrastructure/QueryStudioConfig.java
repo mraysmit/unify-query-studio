@@ -82,13 +82,22 @@ public interface QueryStudioConfig {
         @WithDefault("1000")
         int maxRows();
 
-        /** How many queries one user may run at a time. A target database's pool is shared by everyone. */
+        /** Default per-user preview limit for one database. */
         @WithDefault("4")
         int maxPerUser();
+
+        /** Optional policy by connection ID. */
+        Map<String, TargetLimits> targets();
 
         /** How long a statement may run before it is stopped. */
         @WithDefault("PT30S")
         Duration timeout();
+    }
+
+    interface TargetLimits {
+        Optional<Boolean> shared();
+        Optional<Integer> maxPerUser();
+        Optional<Integer> maxTotal();
     }
 
     interface Workspace {
