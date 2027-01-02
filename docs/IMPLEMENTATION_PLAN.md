@@ -142,7 +142,7 @@ Follow this sequence. P0–P5 below are acceptance criteria referenced by the st
 
 | Step | Work in dependency order | First failing test and exit evidence |
 | --- | --- | --- |
-| 0 · Baseline | Complete P0, which is still open (A5), and keep test reports outside `target/` (A4). Inventory each existing action, current owner, HTTP exchange, stored data and target Java use case. Identify existing tests for both pages. | Reproduce the current Seattle and project journeys. Record current dependency violations and fail the build on new ones. |
+| 0 · Baseline | Track deferred P0 staging evidence through release (A5), and keep test reports outside `target/` (A4). Inventory each existing action, current owner, HTTP exchange, stored data and target Java use case. Identify existing tests for both pages. | Reproduce the current Seattle and project journeys. Record current dependency violations and fail the build on new ones. |
 | 1 · Separate builds | Introduce the Java facade. Move save and restore policy behind it. Move HTTP, DTOs and Quarkus bootstrap to `qs-api`, and static assets and browser tooling to `qs-ui`. Keep old routes working. | First prohibit `SavedQueriesResource` from calling the compiler or store directly. Run save, conflict and history tests without HTTP. Enforce the import rules, build the UI independently and load both pages from the packaged application. |
 | 2 · First complete slice | Implement a scoped workspace, typed command results, API contract, client and a shared File menu. Deliver New Query → edit → Save Query → reopen against SQLite before expanding the command set. | Start with a headless test that saves exactly one version after a lost reply. Repeat over real HTTP and by clicking File menu items on both pages. A cancelled New preserves the previous draft. |
 | 3 · Designer and execution | Transfer editor transitions, SQL round trips, validation, example and table preview generation, parameters, run, stop and result ownership. Remove corresponding browser processors as each action moves. | The step ends when Save and Run on a standalone query use the server's own copy (A1) and edits meet N5 (A11). A Java-only Seattle test produces the four rows below on both engines. Add invalid SQL, rapid editing, late result and cancellation tests. Repeat through the browser using P3. |
@@ -170,7 +170,7 @@ A review compared this plan and the technical design with the code. It confirmed
 | A2 | Permissions are read from the current HTTP request, and no `qs-server` test covers a refusal. | Pass an actor with roles to every use case and test refusals headlessly. [Design](TECHNICAL_DESIGN.md#every-use-case-receives-an-actor-a2-a3) | Step 3b, with the other signature changes |
 | A3 | Ownership uses a name that can change, and bearer tokens are not checked for audience. V8 added another table keyed by owner. | Own work by the account's permanent ID, accept only this application's tokens, and let an administrator link earlier work. [Design](TECHNICAL_DESIGN.md#work-belongs-to-an-accounts-permanent-id-a3) | Step 3c |
 | A4 | Test evidence is in `target/`, which Git ignores and `mvn clean` deletes. | Keep test reports outside `target/`. | Now, before step 3b |
-| A5 | All four P0 items are open, although step 0 requires them and steps 1–3 went ahead. | Complete each one, or record why it is waived and by whom. | Before step 4 |
+| A5 | Three baseline items completed locally. Staging evidence remains outstanding. | [Owner waiver](operations/qualification.md#development-waiver-and-pilot-decisions) recorded 3 January 2027. | Local development may proceed. Qualify before release. |
 | A6 | The technical design did not describe the new API, editor state or V8 tables. The README still says a reload loses unsent edits and leaves out several `/api/v1` routes. | Technical design corrected 23 December 2026. Correct the README. | With step 3b |
 | A7 | The same Java records are the HTTP format, the internal model and the stored draft, with no version number. | Separate the types and number the stored format. [Design](TECHNICAL_DESIGN.md#separate-types-for-http-java-and-storage-a7) | Step 3b, in Flyway V9 |
 | A8 | The facade and bootstrap package do not exist, and the test named for the facade allows almost any `application` class. | List the permitted use cases in the test and add `bootstrap`. [Design](TECHNICAL_DESIGN.md#an-enforced-boundary-a8) | Step 3b |
@@ -186,7 +186,7 @@ A review compared this plan and the technical design with the code. It confirmed
 
 **Closed on 1 January 2027.** A13 for new preview and heading audit events. Flyway V12 preserves old records. The [implementation record](IMPLEMENTATION_RECORD.md) describes what the tests cover.
 
-**Open findings** include A1 for projects and demos, A5 and A12. Before the first production upgrade, rehearse linking former user names on a restored copy of that database.
+**Open findings** include A1 for projects and demos, and A12. Before the first production upgrade, rehearse linking former user names on a restored copy of that database.
 
 ### Progress
 
@@ -194,19 +194,20 @@ The [implementation record](IMPLEMENTATION_RECORD.md) lists each finished change
 
 **Step 3b.** Both pages use the same React and Ant Design query tabs for standalone databases. Each tab has its own server editor in a shared workspace. The [tab checklist](FUNCTIONAL_DESIGN.md#query-tab-checks) covers opening, switching, saving, closing and recovery. Step 3c is done.
 
-**Remaining work.** The [workflow inventory](operations/workflows.md) and [qualification runbook](operations/qualification.md) cover the local baseline and identify the outstanding P0 decisions and staging checks. Project and demo grids still use the stateless connection endpoint. Step 4 moves project state, switching and demo isolation into Java. P3 still needs human accessibility review and measurements on the agreed pilot environment.
+**Remaining work.** The [workflow inventory](operations/workflows.md) covers the local baseline. The [project owner's waiver](operations/qualification.md#development-waiver-and-pilot-decisions) allows step 4 and later development to proceed while staging is unavailable. Step 4 moves project state, switching and demo isolation into Java. Staging, human accessibility review and measurements on the agreed pilot environment remain release prerequisites.
 
 ## Product and release criteria
 
-| Decision | Proposed starting position | Confirm by |
+| Decision | Scope | Status |
 | --- | --- | --- |
-| Product boundary | Query Studio produces validated dialect SQL and typed parameters. Preview is bounded and read-only. Unify owns operational runs. Exclude pipeline editing, scheduling, result-set exports, federation, DDL and data changes. | Product and Unify integration owner at P0 |
+| Product boundary | Query Studio produces validated dialect SQL and typed parameters. Preview is bounded and read-only. Unify owns operational runs. Exclude pipeline editing, scheduling, result-set exports, federation, DDL and data changes. | Approved 3 January 2027 |
 | Pages | Use `/unify.html` for the Unify walkthrough and retain `/` and `/index.html`. Users go to `/unify.html`, which follows Unify. **Decided 23 December 2026.** The Access-styled page at `/` keeps working for development but is not offered to users. | Whether `/` should then open the Unify page: product before the pilot |
-| Open queries | As many as the user wishes, in tabs, on one database at a time. **Decided 22 December 2026.** Limit simultaneous runs per user, not open tabs. | The default is four runs. Operations confirm or change it before P2 |
+| Open queries | Multiple tabs on one database. Per-connection overrides for concurrent queries. Local private SQLite has no shared limit. Local private PostgreSQL defaults to four per user. Remote shared PostgreSQL defaults to two per user plus a configurable database limit. | Approved 3 January 2027 |
 | Unsaved work | Not kept for later. On leaving the application, the user saves or discards it. **Decided 23 December 2026.** The server's working copy only covers a page reload and is removed after 24 hours. | Decided |
-| Access | Pilot with private saved queries on authorised connections. F8 sharing and finer table and column controls remain explicit work below. An audience that needs either must wait for that capability. | Product and data owners before P2 |
-| Personal connections | Preserve opt-in roles. Pilot on one instance with private temporary uploads. Reserve the two Northstar IDs for disposable, explicitly configured samples. Never install samples as ordinary production data. | Operations and data owners before P2 |
-| Operating envelope | Agree expected concurrent designers, target sizes, audit retention, staging data, recovery time and maximum tolerable data loss. Record measured limits and owners in the runbook. | Operations and DBA before P2 load tests |
+| Access | Pilot with private saved queries on authorised connections. F8 sharing and finer table and column controls remain explicit work below. An audience that needs either must wait for that capability. | Private queries approved 3 January 2027. Defer sharing and granular permissions. |
+| Personal connections | Explicit grants only. Private connections and temporary uploads. Remove SQLite copies on disconnect or expiry. Reserve both Northstar IDs for disposable samples. | Approved 3 January 2027 |
+| Retention and recovery | Configurable limits. Unsaved workspaces expire after 24 hours. Keep saved queries and history until explicitly deleted. Retain audit records for 90 days. Recover within four hours with at most one hour of data loss. | Approved 3 January 2027. Verify in staging. |
+| Supported clients | Chrome and Edge on Windows, NVDA, Windows contrast themes, keyboard-only use and browser zoom up to 200%. | Approved 3 January 2027 |
 
 ### What governs the build
 
@@ -216,12 +217,12 @@ The [implementation record](IMPLEMENTATION_RECORD.md) lists each finished change
 
 ## P0 · Establish the baseline
 
-See the [implementation record](IMPLEMENTATION_RECORD.md) for local evidence and outstanding checks. Complete the remaining items, or record a waiver with its reason and owner, before step 4.
+See the [implementation record](IMPLEMENTATION_RECORD.md) for local evidence. On 3 January 2027 Mark Raysmith, project owner, [waived the pre-development deadline](operations/qualification.md#development-waiver-and-pilot-decisions) for the external checks because staging is unavailable. The final item remains required before release.
 
 - [x] Build a clean checkout with JDK 25, Maven 3.9+, Docker and Node 22+. Use the [repository build instructions](../README.md#building-and-testing) and record revision, tool versions, test results, coverage and elapsed time. Investigate existing failures separately.
 - [x] Generate both SQLite files under [the project samples directory](../README.md#running-the-designer-locally). Check four tables, distinct upload identities and preservation of existing files. Prepare a disposable PostgreSQL target, a **separate** PostgreSQL application database and two identities with different roles.
 - [x] Capture start, Open, empty design, populated design, SQL, results, conflict, drift, switch and demo states on both pages. Start at 1440 × 900 and 1280 × 720. Repeat with keyboard and zoom. Include loading, denied, failed, empty and retry states in the checklist. Record the expected focus after each dialog. See the [local captures and focus checks](IMPLEMENTATION_RECORD.md#local-qualification-before-step-4). Manual P3 review remains open.
-- [ ] Inventory existing saved owners and versions, target roles, personal uploads, identity provider, production secrets provider and packaging environment. Resolve the scope decisions above. Assign a named owner to each open finding.
+- [ ] Inventory existing saved owners and versions, target roles, personal uploads, identity provider, production secrets provider and packaging environment. Mark Raysmith owns this follow-up. Record staging operators and evidence in the runbook.
 
 ## P1 · Verify the complete database journey
 
