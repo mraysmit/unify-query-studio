@@ -122,7 +122,7 @@ public class PreviewService {
             }
             attempt = attempt.withSavedQuery(saved.get().sql(), queryId, saved.get().version());
         }
-        switch (runs.reserve(runId, scope, editor, execution.maxPerUser())) {
+        switch (runs.reserve(runId, scope, editor, execution.limits(target))) {
             case RESERVED -> { }
             case ID_IN_USE -> {
                 audit.run(attempt, null, null, null, "INVALID", null);
@@ -131,6 +131,10 @@ public class PreviewService {
             case TOO_MANY -> {
                 audit.run(attempt, null, null, null, "BUSY", null);
                 return failure(Outcome.BUSY, "You already have as many queries running as you can. Wait for one to finish, or stop it.", List.of());
+            }
+            case DATABASE_BUSY -> {
+                audit.run(attempt, null, null, null, "BUSY", null);
+                return failure(Outcome.BUSY, "This database has reached its query limit. Wait for a running query to finish.", List.of());
             }
         }
         try {
