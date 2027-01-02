@@ -66,11 +66,8 @@ public class ProjectFiles {
     public Document snapshot(RequestScope scope, Header header) {
         Set<String> included = check(scope, header);
         var queries = new ArrayList<Query>();
-        for (var row : library.history(scope)) {
-            if (!included.contains(row.connectionId())) {
-                if (!scope.project().isEmpty()) throw invalid();
-                continue;
-            }
+        for (var row : library.history(scope, included)) {
+            if (!included.contains(row.connectionId())) throw invalid();
             if (row.version() == 1) {
                 queries.add(new Query(row.id(), row.connectionId(), row.name(), row.description(), new ArrayList<>()));
             }
