@@ -451,7 +451,7 @@ class DesignerHeadlessTest {
         public Set<String> usable(RequestScope scope) { return Set.of(id()); }
         public Personal.ConnectionInfo describe(RequestScope scope, String id) { throw new UnsupportedOperationException(); }
         public int maxRows() { return 100; }
-        public int maxPerUser() { return 4; }
+        public Limits limits(Target target) { return new Limits(target.id(), 4, Integer.MAX_VALUE); }
         public Duration timeout() { return Duration.ofSeconds(5); }
         public RunResult execute(Target target, CompiledQuery query, int rows, Function<RunHandle, RunResult> consume) {
             try (var c = DriverManager.getConnection(url)) {
