@@ -38,7 +38,7 @@ class ApiArchitectureTest {
     private static final Set<String> PERMITTED = Set.of(
             "connections.Connections", "connections.Personal",
             "design.CatalogService", "design.DesignService", "design.FunctionsService", "design.SqlService",
-            "preview.PreviewService", "preview.Runs", "queries.SavedQueries",
+            "preview.PreviewService", "preview.Runs", "queries.SavedQueries", "queries.ProjectFiles",
             "workspace.Editors", "workspace.EditorRuns", "workspace.GridEditor", "workspace.Workspaces",
             "Actor", "Problem", "connections.DatabaseUnavailable", "library.RequestScope", "library.QueryData",
             "design.DesignEdits", "design.DesignJson", "design.DiagnosticJson", "design.GridChoices");
