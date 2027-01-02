@@ -9,8 +9,8 @@ function fixture() {
   const ok = data => ({ok:true, data});
   const api = {
     revision: () => ok({revision:1}),
-    queries: () => ok([{...file.queries[0],version:2}]),
-    versions: () => ok(file.queries[0].versions.toReversed()),
+    exportProject: header => ok({...header, queries:file.queries}),
+    publishProject: () => ok(),
     connections: () => ok([]),
     restore: v => { calls.push('restore ' + v.version); return ok(); },
     catalog: id => { calls.push('catalog ' + id); return ok({}); },
@@ -130,4 +130,19 @@ test('published projects survive cache failure and failed cleanup is reported se
   const cancelled = await docs.open(file,true);
   assert.equal(cancelled.status,'cancelled');
   assert.equal(cancelled.cleanupFailed,true);
+});
+
+test('retry only an unacknowledged publication with the same version count', async () => {
+  const {file, ports, calls, api} = fixture();
+  api.connections = () => ({ok:true, data:file.connections});
+  let attempts = 0;
+  api.publishProject = (header,count) => {
+    assert.equal(count,2);
+    assert.equal(header.id,file.id);
+    assert.equal('queries' in header,false);
+    return ++attempts === 1 ? {ok:false,status:0} : {ok:true};
+  };
+  assert.equal((await createDocuments(ports).open(file,true)).status,'opened');
+  assert.equal(attempts,2);
+  assert.deepEqual(calls,['restore 1','restore 2','publish','remember']);
 });
