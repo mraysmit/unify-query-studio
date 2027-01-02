@@ -44,6 +44,8 @@ public abstract class DemoSafetyCases extends BrowserTest {
 
     void passed() {
         assertThat(page.locator("#demo-results .sc")).not().hasCount(0);
+        org.assertj.core.api.Assertions.assertThat(DemoCases.failures(com.google.gson.JsonParser.parseString(
+                page.locator("#demo-results").getAttribute("data-results")).getAsJsonArray())).isEmpty();
         assertThat(page.locator("#demo-results .fail")).hasCount(0);
     }
 
@@ -209,16 +211,28 @@ public abstract class DemoSafetyCases extends BrowserTest {
     @Test
     protected void d15_stoppingDuringTheSwitchCleansUpTheSavedEditAndIgnoresLateTables() {
         start("copy");
+        var scopes = new java.util.ArrayList<String>();
+        page.onRequest(request -> {
+            if (request.url().endsWith("/commands") && request.postData().contains("\"SAVE\"")) {
+                scopes.add(request.headers().get("x-query-studio-project"));
+            }
+        });
         addTable("Orders");
         hold("northstar-secondary/catalog");
         page.evaluate("() => { window.reviewRun = QueryStudioDemo.run({speed:0.03, ids:['databases']}); }");
         waitUntilHeld();
         String id = page.locator("#savedQueries .active").getAttribute("data-query");
+        org.assertj.core.api.Assertions.assertThat(scopes).isNotEmpty().doesNotContainNull().containsOnly(scopes.getFirst());
+        assertThat(page.evaluate("id => fetch('api/queries/' + id).then(r => r.status)", id)).isEqualTo(404);
+        assertThat(page.evaluate("p => fetch('api/queries/' + p[0], {headers:{'X-Query-Studio-Project':p[1]}}).then(r => r.status)",
+                List.of(id, scopes.getFirst()))).isEqualTo(200);
         assertThat(page.locator("#openingName")).hasText("Second Northstar sample");
         page.locator("[data-demo=stop]").click();
         page.evaluate("() => window.reviewRun");
         assertThat(page.locator("#demo-results")).containsText("Stopped by you");
         page.waitForResponse("**/northstar-secondary/catalog", this::release);
+        assertThat(page.evaluate("p => fetch('api/queries/' + p[0], {headers:{'X-Query-Studio-Project':p[1]}}).then(r => r.status)",
+                List.of(id, scopes.getFirst()))).isEqualTo(404);
         assertThat(page.evaluate("id => fetch('api/queries/' + id).then(r => r.status)", id)).isEqualTo(404);
         assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
         assertThat(card("Orders")).isVisible();
@@ -244,9 +258,11 @@ public abstract class DemoSafetyCases extends BrowserTest {
     protected void d17_aRefusedCleanupIsReportedWithTheIdAndDoesNotStrandTheDesigner() {
         start("copy");
         List<String> rejected = new ArrayList<>();
+        List<String> scopes = new ArrayList<>();
         page.route("**/api/queries/*", route -> {
-            if (route.request().method().equals("DELETE")) {
+            if (route.request().method().equals("DELETE") && !route.request().url().endsWith("/project")) {
                 rejected.add(route.request().url());
+                scopes.add(route.request().headers().get("x-query-studio-project"));
                 route.fulfill(new com.microsoft.playwright.Route.FulfillOptions().setStatus(503).setBody("{}"));
             } else route.resume();
         });
@@ -258,7 +274,9 @@ public abstract class DemoSafetyCases extends BrowserTest {
         assertThat(page.locator("#demo-results .sum")).hasClass(java.util.regex.Pattern.compile("\\bfail\\b"));
         assertThat(page.locator("#databaseName")).hasText("Northstar PostgreSQL");
         page.unroute("**/api/queries/*");
-        assertThat(page.evaluate("url => fetch(url, {method:'DELETE'}).then(r=>r.ok)", url)).isEqualTo(true);
+        assertThat(page.evaluate("p => fetch(p[0], {headers:{'X-Query-Studio-Project':p[1]}}).then(r => r.status)",
+                List.of(url, scopes.getFirst()))).isEqualTo(404);
+        assertThat(page.evaluate("url => fetch(url).then(r=>r.status)", url)).isEqualTo(404);
     }
 
     @Test
