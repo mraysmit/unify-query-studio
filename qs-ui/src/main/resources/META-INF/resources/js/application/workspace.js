@@ -52,9 +52,14 @@ export function createWorkspace(session,services,screen) {
     compiled = answer; diagnostics = problems; display(); screen.showCompiled();
   }
   let editor, group, selected, tabs = [];
-  /** The server's copy of a new query. The queries of a project or of the demo have none. */
+  /** A project or tour never attaches an editor to the suspended standalone tabs. */
   function createEditor() {
-    if (conn && !demoSession && !project) return server.editor?.(conn.id,uuid,options.outputAllFields,group);
+    if (!conn) return;
+    const owner = project || demoSession ? server.workspace?.(conn.id,uuid) : group;
+    return server.editor?.(conn.id,uuid,options.outputAllFields,owner);
+  }
+  function rememberDraft(token) {
+    if (!project && !demoSession) prefs.rememberDraft?.(token);
   }
   function serverFor(workspace, expectedId, attempt) {
     return services.server({workspace, expectedId, attempt, unreachable: () => {
@@ -478,21 +483,21 @@ export function createWorkspace(session,services,screen) {
   function loadUnsaved(query, active) {
     load(query,active);
     markEdited();
-    if (active) prefs.rememberDraft?.(active.token());
+    if (active) rememberDraft(active.token());
   }
   const grid = createGrid(session,()=>({api:server,connection:conn?.id,query:q,editor,
     typeOf:source=>catalogTable(source)?.type}), (query,kind)=>{
-    if (editor?.current?.()?.grid) prefs.rememberDraft?.(editor.token());
+    if (editor?.current?.()?.grid) rememberDraft(editor.token());
     q = query;
     invalidate();
     if (['setCriteria','column','declareParameter','setUniqueValues','setUniqueRecords','setTop','setHeadings','setOutputAll'].includes(kind)) screen.syncTools();
     else render();
-  }, response=>{ toast(messageOf(response)); render(); }, ()=>prefs.rememberDraft?.(editor.token()), state=>screen.syncDraft?.(state));
+  }, response=>{ toast(messageOf(response)); render(); }, ()=>rememberDraft(editor.token()), state=>screen.syncDraft?.(state));
   session.onDispose(grid.reset);
 
   let metadataTimer;
   function checkpoint(defer = false) {
-    if (!editor || demoSession || project) return;
+    if (!editor) return;
     if (metadataTimer != null) cancel(metadataTimer);
     metadataTimer = null;
     if (defer) {
@@ -563,7 +568,7 @@ export function createWorkspace(session,services,screen) {
       const response = await active.send({action:'REVERT_SQL'});
       if (active !== editor) return;
       if (!response.ok) { toast(messageOf(response)); return; }
-      prefs.rememberDraft?.(group || response.data.dirty ? active.token() : null);
+      rememberDraft(group || response.data.dirty ? active.token() : null);
       if (draft !== session.snapshot().draft) return;
     }
     if (close) closeSqlEditor();
@@ -760,7 +765,7 @@ export function createWorkspace(session,services,screen) {
     }
     edit('metadata',{id:result.id, version:result.version, name:q.name === originalName ? result.name : q.name});
     dirty = result.dirty;
-    if (!dirty && editor) prefs.rememberDraft?.(group ? editor.token() : null);
+    if (!dirty && editor) rememberDraft(group ? editor.token() : null);
     display();
     if (group && !demoSession && id) await refreshDependents(id);
     await loadSaved();
@@ -933,10 +938,10 @@ export function createWorkspace(session,services,screen) {
   }
   function activate(next) {
     if (project && project.workspace !== next?.workspace) documents.release(server).then(ok => { if (!ok) cleanupWarning(); });
+    const sameLibrary = project && project.workspace === next?.workspace;
     project = next;
     group = null; tabs = []; selected = null;
-    // A newly exported project has a separate library even when the target stays the same.
-    editor = null;
+    if (!sameLibrary) editor = null;
     server = serverFor(project?.workspace);
     prefs.rememberConnection(null);
     Object.assign(options, DEFAULT_OPTIONS, project?.settings || prefs.options());
@@ -1036,7 +1041,12 @@ export function createWorkspace(session,services,screen) {
       projectError('Could not save the project. Your work is still open.');
       return false;
     }
+    const standalone = !project;
     activate({...next, settings:outcome.file.settings, changed:false, downloadPending:outcome.confirmRequired});
+    if (standalone) {
+      if (q.id) await open(q.id);
+      else editor = createEditor();
+    }
     screen.endProgress();
     stayIn(screen.view());
     toast('Download requested for ' + next.name + '.qstudio.' + (outcome.confirmRequired ? ' Recent projects unavailable.' : ''));
@@ -1160,7 +1170,7 @@ export function createWorkspace(session,services,screen) {
       const state = suspended.begin({connections,conn,catalog,saved,q,dirty,compiled,diagnostics,result,project,editor,preview,
         parameterValues,options:{...options},needsCompile:sqlWorkflow.pending()});
       demoSession = {owned:state.owned,unsaved:dirty || sqlDraft(),project};
-      preview = newPreview(); project = null; server = serverFor(null); showProject();
+      preview = newPreview(); project = null; editor = null; server = serverFor(uuid()); showProject();
       connections = connections.filter(isSample);
     },
     async fresh(id) {
@@ -1169,7 +1179,12 @@ export function createWorkspace(session,services,screen) {
       screen.fresh();
       return useConnection(id,{automatic:true});
     },
-    restore:suspended.stop
+    async restore() {
+      const temporary = server;
+      const failures = await suspended.stop();
+      if (!await documents.release(temporary)) failures.push('Could not release the temporary demo workspace.');
+      return failures;
+    }
   };
 
   function changeConnection() {
@@ -1261,6 +1276,7 @@ export function createWorkspace(session,services,screen) {
     renameSource,
     shouldWarn:() => !!grid.pending() || dirty || sqlDraft() || tabs.some(t=>t!==selected && (t.dirty || t.draft)) || project?.changed || project?.downloadPending || demoSession?.unsaved,
     pageHidden:() => {
+      if (demoSession) server.closeProject();
       const active = project || demoSession?.project;
       if (active && !active.downloadPending && !active.changed) serverFor(active.workspace).closeProject();
     },
