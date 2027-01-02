@@ -22,6 +22,43 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 class ConfiguredTargetTest {
     private static final String PREFIX = "qs.connections.reports.";
 
+    @Test
+    void previewLimitsDistinguishPrivateAndSharedDatabasesAndRespectOverrides() {
+        var values = new HashMap<String, String>();
+        values.put(PREFIX + "name", "Reports");
+        values.put(PREFIX + "dialect", "postgresql");
+        values.put(PREFIX + "jdbc-url", "jdbc:postgresql://reports.example.org/sales");
+        values.put(PREFIX + "run-roles", "reader");
+        var remote = limits(values);
+        assertThat(remote.perUser()).isEqualTo(2);
+        assertThat(remote.total()).isEqualTo(8);
+        values.put(PREFIX + "jdbc-url", "jdbc:postgresql://REPORTS.example.org:5432/sales?user=another");
+        assertThat(limits(values)).isEqualTo(remote);
+        values.put("qs.run.targets.reports.max-per-user", "3");
+        values.put("qs.run.targets.reports.max-total", "6");
+        assertThat(limits(values).perUser()).isEqualTo(3);
+        assertThat(limits(values).total()).isEqualTo(6);
+        values.put("qs.run.targets.reports.max-total", "0");
+        assertThatThrownBy(() -> limits(values)).isInstanceOf(IllegalArgumentException.class);
+        values.keySet().removeIf(key -> key.startsWith("qs.run."));
+        values.put(PREFIX + "jdbc-url", "jdbc:postgresql://localhost/private");
+        assertThat(limits(values).perUser()).isEqualTo(4);
+        assertThat(limits(values).total()).isEqualTo(Integer.MAX_VALUE);
+        values.put("qs.run.targets.reports.shared", "true");
+        assertThat(limits(values).perUser()).isEqualTo(2);
+        values.remove("qs.run.targets.reports.shared");
+        values.put(PREFIX + "dialect", "sqlite");
+        values.put(PREFIX + "jdbc-url", "jdbc:sqlite:private.db");
+        assertThat(limits(values).total()).isEqualTo(Integer.MAX_VALUE);
+    }
+
+    private static dev.mars.querystudio.server.application.execution.Execution.Limits limits(Map<String, String> values) {
+        var config = config(values);
+        var databases = new TargetDatabases(config, new PoolFactory(), null);
+        var scope = new RequestScope(new Actor("analyst", Set.of("reader")), "");
+        return new JdbcExecution(databases, config).limits(databases.runnable(scope, "reports"));
+    }
+
     private static QueryStudioConfig config(Map<String, String> values) {
         return new SmallRyeConfigBuilder().addDefaultInterceptors().withMapping(QueryStudioConfig.class)
                 .withSources(new PropertiesConfigSource(values, "fixture", 500)).build()
