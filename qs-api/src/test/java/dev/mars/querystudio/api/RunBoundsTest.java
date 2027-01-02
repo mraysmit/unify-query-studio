@@ -27,11 +27,34 @@ class RunBoundsTest {
             return Map.of(
                     "qs.run.timeout", "PT0.3S",
                     "qs.run.max-per-user", "1",
+                    "qs.run.targets.northstar.max-total", "2",
                     "qs.connections.missing.name", "Gone",
                     "qs.connections.missing.dialect", "sqlite",
                     "qs.connections.missing.jdbc-url", "jdbc:sqlite:/no/such/dir/secret-name.db",
                     "qs.connections.missing.use-roles", "user");
         }
+    }
+
+    @Test
+    void aSharedDatabaseRefusesExcessWorkAndRecoversAfterTimeout() throws Exception {
+        try (var workers = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()) {
+            var start = new java.util.concurrent.CyclicBarrier(3);
+            var statuses = new java.util.ArrayList<java.util.concurrent.Future<Integer>>();
+            for (String user : java.util.List.of("alice", "bob", "carol")) {
+                statuses.add(workers.submit(() -> {
+                    start.await();
+                    var reply = RunsResourceTest.run(user, UUID.randomUUID().toString(), RunsResourceTest.SLOW, 10);
+                    int status = reply.extract().statusCode();
+                    if (status == 429) reply.body("code", equalTo("BUSY"))
+                            .body("retryable", equalTo(true)).body("message", containsString("database"));
+                    return status;
+                }));
+            }
+            org.assertj.core.api.Assertions.assertThat(java.util.List.of(
+                    statuses.get(0).get(), statuses.get(1).get(), statuses.get(2).get()))
+                    .containsExactlyInAnyOrder(504, 504, 429);
+        }
+        RunsResourceTest.run("carol", UUID.randomUUID().toString(), "SELECT 1 AS \"One\"", 10).statusCode(200);
     }
 
     @Test
