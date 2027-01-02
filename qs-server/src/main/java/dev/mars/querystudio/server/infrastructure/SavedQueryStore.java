@@ -2,6 +2,8 @@ package dev.mars.querystudio.server.infrastructure;
 
 import dev.mars.querystudio.engine.compiler.FieldReference;
 import dev.mars.querystudio.server.application.library.QueryLibrary;
+import dev.mars.querystudio.server.application.queries.ProjectLibrary;
+import dev.mars.querystudio.server.application.queries.ProjectFiles.Header;
 import dev.mars.querystudio.server.application.library.RequestScope;
 import dev.mars.querystudio.server.application.library.QueryData.*;
 import javax.sql.DataSource;
@@ -32,7 +34,7 @@ import java.util.UUID;
  * method checks ownership in its own statements, so a query that is not the caller's is "not found".
  */
 @ApplicationScoped
-public class SavedQueryStore implements QueryLibrary {
+public class SavedQueryStore implements QueryLibrary, ProjectLibrary {
 
     private static final TypeReference<Map<String, Object>> LAYOUT = new TypeReference<>() {
     };
@@ -94,27 +96,117 @@ public class SavedQueryStore implements QueryLibrary {
     // storage only. The usual catalog, compiler and run authorization apply when it is used.
     public void restore(RequestScope scope, UUID id, QueryView view) {
         inTransaction(scope, c -> {
-            if (view.version() == 1) {
-                create(c, id, scope, view.name(), view.description(), view.connectionId(), view.sql(),
-                        view.layout(), view.references(), view.savedAt());
-            } else {
-                try (PreparedStatement s = c.prepareStatement("""
-                        UPDATE saved_query SET latest_version = latest_version + 1
-                        WHERE logical_id = ? AND owner = ? AND workspace = ? AND connection_id = ?
-                        AND latest_version = ? RETURNING id""")) {
-                    identify(s, id, scope);
-                    s.setString(4, view.connectionId());
-                    s.setInt(5, view.version() - 1);
-                    try (ResultSet r = s.executeQuery()) {
-                        if (!r.next()) throw new Conflict();
-                        insertVersion(c, r.getObject(1, UUID.class), view.version(), view.sql(), view.layout(),
-                                view.references(), scope.actor().name(), view.savedAt());
-                    }
-                }
-            }
+            restoreOne(c, scope, id, view);
             advance(c, scope);
             return null;
         });
+    }
+
+    private void restoreOne(Connection c, RequestScope scope, UUID id, QueryView view) throws SQLException {
+        if (view.version() == 1) {
+            create(c, id, scope, view.name(), view.description(), view.connectionId(), view.sql(),
+                    view.layout(), view.references(), view.savedAt());
+        } else {
+            try (PreparedStatement s = c.prepareStatement("""
+                    UPDATE saved_query SET latest_version = latest_version + 1
+                    WHERE logical_id = ? AND owner = ? AND workspace = ? AND connection_id = ?
+                    AND latest_version = ? RETURNING id""")) {
+                identify(s, id, scope);
+                s.setString(4, view.connectionId());
+                s.setInt(5, view.version() - 1);
+                try (ResultSet r = s.executeQuery()) {
+                    if (!r.next()) throw new Conflict();
+                    insertVersion(c, r.getObject(1, UUID.class), view.version(), view.sql(), view.layout(),
+                            view.references(), scope.actor().name(), view.savedAt());
+                }
+            }
+        }
+    }
+
+    public void stage(RequestScope scope, int position, QueryView version) {
+        inTransaction(scope, c -> {
+            try (var cleanup = c.prepareStatement("DELETE FROM project_import WHERE expires_at <= now()")) {
+                cleanup.executeUpdate();
+            }
+            try (var s = c.prepareStatement("""
+                    INSERT INTO project_import (owner, workspace, position, payload, expires_at)
+                    SELECT owner, workspace, ?, ?::jsonb, now() + interval '1 hour' FROM query_library
+                    WHERE owner = ? AND workspace = ? AND revision = 0 AND imported_project IS NULL
+                    ON CONFLICT (owner, workspace, position) DO UPDATE SET expires_at = excluded.expires_at
+                    WHERE project_import.payload = excluded.payload""")) {
+                s.setInt(1, position);
+                s.setString(2, json.writeValueAsString(version));
+                s.setString(3, scope.owner());
+                s.setString(4, scope.project());
+                if (s.executeUpdate() != 1) throw new Conflict();
+            }
+            return null;
+        });
+    }
+
+    public void publish(RequestScope scope, Header header, int count) {
+        var receipt = json.writeValueAsString(Map.of("header", header, "count", count));
+        var targets = new HashSet<String>();
+        header.connections().forEach(target -> targets.add(target.id()));
+        inTransaction(scope, c -> {
+            try (var s = c.prepareStatement("""
+                    SELECT revision, imported_project = ?::jsonb FROM query_library
+                    WHERE owner = ? AND workspace = ?""")) {
+                s.setString(1, receipt);
+                s.setString(2, scope.owner());
+                s.setString(3, scope.project());
+                try (var r = s.executeQuery()) {
+                    if (!r.next()) throw new Conflict();
+                    if (r.getBoolean(2)) return null;
+                    if (r.getLong(1) != 0) throw new Conflict();
+                }
+            }
+            try (var s = c.prepareStatement("""
+                    SELECT position, payload FROM project_import
+                    WHERE owner = ? AND workspace = ? AND expires_at > now() ORDER BY position FOR UPDATE""")) {
+                bind(s, scope);
+                int index = 0;
+                QueryView previous = null;
+                try (var r = s.executeQuery()) {
+                    while (r.next()) {
+                        if (index >= count || r.getInt(1) != index++) throw new Conflict();
+                        var view = json.readValue(r.getString(2), QueryView.class);
+                        if (!targets.contains(view.connectionId())) throw new Conflict();
+                        if (view.version() > 1 && (previous == null || !view.id().equals(previous.id())
+                                || !view.name().equals(previous.name())
+                                || !java.util.Objects.equals(view.description(), previous.description()))) throw new Conflict();
+                        restoreOne(c, scope, UUID.fromString(view.id()), view);
+                        previous = view;
+                    }
+                }
+                if (index != count) throw new Conflict();
+            }
+            try (var s = c.prepareStatement("DELETE FROM project_import WHERE owner = ? AND workspace = ?")) {
+                bind(s, scope);
+                s.executeUpdate();
+            }
+            try (var s = c.prepareStatement("""
+                    UPDATE query_library SET revision = 1, imported_project = ?::jsonb
+                    WHERE owner = ? AND workspace = ?""")) {
+                s.setString(1, receipt);
+                s.setString(2, scope.owner());
+                s.setString(3, scope.project());
+                s.executeUpdate();
+            }
+            return null;
+        });
+    }
+
+    public List<QueryView> history(RequestScope scope) {
+        try (var c = db.getConnection();
+             var s = c.prepareStatement(VIEW + """
+                     WHERE q.owner = ? AND q.workspace = ?
+                     ORDER BY q.name, q.logical_id, v.version""")) {
+            bind(s, scope);
+            return views(s);
+        } catch (SQLException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     public void closeProject(RequestScope scope) {
