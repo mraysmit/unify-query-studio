@@ -501,6 +501,7 @@ export function createDemo(page,schedule) {
         await click('#newQuery', 'New query');
         await click('#startDesign', 'Design view');
         await click('#discardContinue', 'Discard this demonstration query');
+        await until(() => shown($('#addTables')), 'the new query after discarding the draft');
         check('Discard starts an empty query', () => !columns().length && shown($('#addTables')));
     },
     import: async () => {
