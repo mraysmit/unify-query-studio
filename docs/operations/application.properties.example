@@ -28,11 +28,14 @@ qs.connections.reports.run-roles=report-runners
 qs.personal.loopback=false
 # Personal connections stay disabled while qs.personal.roles is absent.
 
-# Current defaults for qualification. Operations must confirm the pilot limits.
+# The reporting database is shared, even when reached through a local tunnel.
 qs.run.max-per-user=4
+qs.run.targets.reports.shared=true
+qs.run.targets.reports.max-per-user=2
+qs.run.targets.reports.max-total=8
 qs.run.max-rows=1000
 qs.run.timeout=PT30S
 qs.pool.max-size=8
 qs.pool.acquisition-timeout=PT5S
 qs.workspace.retention=PT24H
-# Audit retention is a separate database policy. The workspace timeout does not delete audit rows.
+# Schedule expire-audit.sql separately on the application database for 90-day retention.
