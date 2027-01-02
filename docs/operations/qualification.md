@@ -1,16 +1,32 @@
 # Query Studio qualification runbook
 
-The [plan](../IMPLEMENTATION_PLAN.md#p0--establish-the-baseline) requires a completed baseline or a named waiver before step 4. Use this checklist with the [workflow inventory](workflows.md) and [local results](../IMPLEMENTATION_RECORD.md). No waiver or release approval has been recorded.
+## Development waiver and pilot decisions
 
-## Open decisions
+**3 January 2027 · Mark Raysmith, project owner.** The owner approved completing local development before staging is available. This waives the [P0 sequencing requirement](../IMPLEMENTATION_PLAN.md#p0--establish-the-baseline) for the outstanding environment inventory and external acceptance work. Staging access, real owners and grants, human accessibility checks, recovery and pilot evidence depend on the deployment environment and its users. They remain required before release. This decision does not authorise a deployment, production data changes or pilot access.
 
-| Responsible team | Evidence still needed | Named owner |
-| --- | --- | --- |
-| Product and Unify integration | Confirm SQL handoff, example and supported scope, pilot users, need for sharing and finer access controls, and future behaviour of the root URL. | Unassigned |
-| Product and accessibility | Record supported OS, browser and assistive technology versions and approve screen comparisons. | Unassigned |
-| Identity and data owners | Supply the staging reference, issuer, intended audience, role mapping, target grants, existing owner mappings, temporary upload policy and staging data scope. | Unassigned |
-| Operations and DBA | Identify the secrets provider, packaging host, network boundaries, instance count, expected load, target sizes, limits, audit retention, recovery time and allowable data loss. | Unassigned |
-| Release and on-call teams | Identify the release and rollback owners, alert destinations, thresholds, last compatible artifact and recovery evidence. | Unassigned |
+Mark Raysmith owns the outstanding P0 decisions and this waiver. The following are approved requirements. Use the [implementation record](../IMPLEMENTATION_RECORD.md) to distinguish implemented features from planned work.
+
+| Decision | Approved scope |
+| --- | --- |
+| Execution | Query Studio designs, validates and previews queries. Unify performs operational execution. |
+| Access | Saved queries are private for the initial release. Sharing and granular permissions are deferred. |
+| Personal databases | Only explicitly authorised users may register private connections and upload temporary SQLite copies. |
+| Concurrency | Administrators can override limits per connection. Local private SQLite has no shared query limit. Local private PostgreSQL defaults to four concurrent queries per user. Remote shared PostgreSQL defaults to two per user with a configurable aggregate limit per database. |
+| Retention | Keep unsaved workspaces for 24 hours, saved queries and versions until explicitly deleted, and audit records for 90 days. Remove temporary SQLite uploads on disconnect or expiry. |
+| Recovery | Recovery time objective of four hours and recovery point objective of one hour. Operational limits are configurable. |
+| Accessibility | Chrome and Edge on Windows, NVDA, Windows contrast themes, keyboard-only operation and browser zoom through 200%. |
+
+## Evidence required before release
+
+Mark Raysmith coordinates the following items. Assign deployment operators and reviewers before the relevant rehearsal.
+
+| Responsible team | Evidence still needed |
+| --- | --- |
+| Product and Unify integration | Verify the SQL handoff example, identify pilot users and decide the future behaviour of the root URL. |
+| Product and accessibility | Record the tested versions and approve screen comparisons and manual results. |
+| Identity and data owners | Supply the staging reference, issuer, audience, role mapping, target grants, existing owner mappings, uploads inventory and staging data scope. |
+| Operations and DBA | Identify the secrets provider, packaging host, network boundaries, instance count, expected load, target sizes and aggregate database limits. Verify capacity, retention and recovery. |
+| Release and on-call teams | Identify the release and rollback operators, alert destinations, thresholds, last compatible artifact and recovery evidence. |
 
 Record each decision with a date, accountable person and restricted evidence location. Keep credentials, tokens, owner lists, private filenames and database contents out of this repository. A waiver must identify the specific item, owner and reason.
 
