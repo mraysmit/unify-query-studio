@@ -102,6 +102,20 @@ class ContractTest {
             for (int i = 0; i < 100 && alice().delete("/api/runs/" + run).statusCode() != 204; i++) Thread.sleep(50);
             assertThat(stopped.get()).isEqualTo("CANCELLED");
         }
+        String project = "/api/v1/projects/";
+        String scope = UUID.randomUUID().toString();
+        var header = Map.of("id", UUID.randomUUID(), "name", "Contract", "format", "Query Studio",
+                "version", 1, "activeConnection", "northstar",
+                "connections", List.of(Map.of("id", "northstar", "name", "Northstar", "dialect", "sqlite", "personal", false)),
+                "settings", Map.of("showTableNames", true, "autoJoin", true, "outputAllFields", false));
+        var version = Map.of("id", UUID.randomUUID(), "name", "Cities", "connectionId", "northstar",
+                "version", 1, "sql", "SELECT 1", "references", List.of(), "savedAt", "2026-12-20T14:20:00Z");
+        alice().body(version).post(project + "versions/0").then().statusCode(400);
+        alice().header("X-Query-Studio-Project", scope).body(version).post(project + "versions/0").then().statusCode(204);
+        alice().header("X-Query-Studio-Project", scope).body(header).post(project + "publish/2").then().statusCode(409);
+        alice().header("X-Query-Studio-Project", scope).body(header).post(project + "publish/1").then().statusCode(204);
+        alice().body(Map.of("format", "unknown")).post(project + "export").then().statusCode(400);
+        alice().header("X-Query-Studio-Project", scope).body(header).post(project + "export").then().statusCode(200);
         assertThat(CONTRACT.checked).containsAll(CONTRACT.operations.stream()
                 .flatMap(o -> Stream.of(o.id() + " success", o.id() + " failure")).toList());
     }
